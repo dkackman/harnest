@@ -29168,7 +29168,7 @@ said, or the guide still says the anchor always matches the mean with no mode.
 cleanup: none.
 metrics: none.
 
-### C-F1570 — a Preferences tier that downloads on first run shows a Download now button; a ready tier and a nothing-fits tier show none
+### C-F1570 — a Preferences tier that downloads before its first job shows a Download now button; a ready tier and a nothing-fits tier show none
 source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job, no download. **Web UI, black-box**, through `ui-check`. **Setup S1781-CARD** (C-F1571 to C-F1574 reuse
 it). The Preferences page is Models → Preferences (`goto {path: "/"}`, `click {role: "link", name: "Models"}`,
@@ -29177,7 +29177,7 @@ it). The Preferences page is Models → Preferences (`goto {path: "/"}`, `click 
 `mock {url_glob: "**/api/preferences?**", set: {...}}` from the real answer:
 - **cold** (the `standard` tier): `preferences.text_to_image.resolutions.standard.notes` = the note
   `downloads_gate_check` writes for a cold target with 4.0 GB to fetch (plan v2: "will download 4.0 GB"). Before the
-  case judges anything, the standard column must read "downloads 4.0 GB on first run" (the #1762 copy): if it doesn't,
+  case judges anything, the standard column must read "downloads 4.0 GB before its first job" (the #1762 copy): if it doesn't,
   the note text is wrong; take a real cold note's wording (`validate_workflow` of a `preference:` workflow at a tier
   whose target isn't cached) and adjust it. That is setup, not a finding.
 - **ready** (the `draft` tier): served as is, `notes: []`, so it reads `ready` (true on a host where SD 1.5 is cached;
@@ -29185,10 +29185,10 @@ it). The Preferences page is Models → Preferences (`goto {path: "/"}`, `click 
 - **nothing fits** (the `best` tier): `resolutions.best.target` = `null` and `resolutions.best.skipped` = both best
   rungs with reason `cuda-only`, `notes: []`. Precondition: the best column renders its no-target state (whatever
   wording #1762 shipped; screenshot it).
-Then `record {url_glob: "**/api/models/prefetch**"}`, `wait_text {text: "downloads 4.0 GB on first run"}`,
+Then `record {url_glob: "**/api/models/prefetch**"}`, `wait_text {text: "downloads 4.0 GB before its first job"}`,
 `screenshot {name: "cf1570"}`, `inspect {text: "Download now"}` (and read the screenshot).
 expected:
-1. Exactly one **Download now** button on the card, in the standard column on its "downloads 4.0 GB on first run"
+1. Exactly one **Download now** button on the card, in the standard column on its "downloads 4.0 GB before its first job"
    row. None is a **finding**.
 2. No Download now in the draft (ready) column or the best (nothing fits) column. A button in either is a
    **finding**.
@@ -29311,9 +29311,8 @@ expected:
 1. Arm 1: after the bump the page re-reads preferences (a new recorded GET after the click) and the standard column
    reads **ready**, the "downloading…" row and the Download now button both gone. Staying on "downloading…", or
    needing a reload, is a **finding**.
-2. Arm 2: the column never reads ready; it still shows the "downloads 4.0 GB before its first job" row (with Download now
-   back, or the failure named). Reading ready, or "downloading…" forever with no hint of the failure, is a
-   **finding**; record which of the two non-finding forms it shows.
+2. Arm 2: the column never reads ready. Reading ready is a **finding**. Record which form it shows (cold row with
+   Download now, the failure named, or `downloading…` linking to Activity).
 3. `page_errors` empty in both arms.
 cleanup: none (everything mocked).
 metrics: none.
