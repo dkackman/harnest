@@ -9476,7 +9476,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F513 — the ostris-VAE sibling of the mps t2i bench validates clean on mini-ai: `vae` from `ostris/ostris_h3_image_vae` at a pinned sha with a root subfolder, no `vae_diffusers` planned, and the stock bench left on the stock VAE
-pending: #1828
 source: tester, spec for #1828 from #1782's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: `bench/h3-image-mps-t2i-ostris-vae` (file `bench/workflows/h3-image-mps-t2i-ostris-vae.json`), the
 sibling of `bench/h3-image-mps-t2i` (M-F510) whose `generate` step loads the decoder-only fine-tune
@@ -9515,7 +9514,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F514 — a run of the ostris-VAE bench on mini-ai gives one 2048×2048 PNG and its events show the ostris VAE loaded, with no "Failed to create component"
-pending: #1828
 source: tester, spec for #1828 from #1782's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: `bench/h3-image-mps-t2i-ostris-vae` (M-F513), mini-ai (mps), the workspace M-F513 used (`<ws>`).
 **Spends mini-ai time**: one 2048×2048 still (several minutes on mps; plus a ~1.17 GB download on a cold cache),
