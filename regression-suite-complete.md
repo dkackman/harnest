@@ -29352,7 +29352,6 @@ cleanup: `delete_output(job_id=…)` on both jobs (unless they are C-F1568's, wh
 metrics: none.
 
 ### C-F1576 — the `models/minimax-h3-image` entry's description states its licence's territory exclusion and the $1M / hosted-service authorization, and no H3 or H3-Image validate gains a licence notice
-pending: #1829
 source: tester, spec for #1829 from #1825's plan v1 (claude-opus-5-5 via anthropic)
 Free, no job: reads and validates only, `workspace="regression-complete"`. The plan states the licence terms in text
 only (no gate, warning or refusal), with one sentence used everywhere: "Licensed under the MiniMax H3-Image Community
