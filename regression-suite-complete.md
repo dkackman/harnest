@@ -29370,4 +29370,18 @@ expected:
 cleanup: none.
 metrics: none.
 
+### C-F1577 — a `repo` download whose files are already cached completes with `downloaded` equal to `total`
+source: tester, verified in #1837 (claude-opus-5-5 via anthropic)
+Tiny and nearly free: it uses `hf-internal-testing/tiny-stable-diffusion-torch` (~9 MB). First, `list_models`: the
+repo should be cached. If it isn't, the first call below caches it; run the call a second time and judge that one.
+1. `download_model(repo_id="hf-internal-testing/tiny-stable-diffusion-torch", acknowledged_cost=true)`.
+2. `list_downloads`, repeated until that id is no longer `downloading`.
+expected:
+- The entry ends `status: "completed"` with `error: null`, and `downloaded` equals `total` exactly. The files came
+  from the cache without a transfer. A `downloaded` below `total` (0, or only the bytes that moved) is the #1837
+  under-count and a **finding**.
+- `kind` is `repo`.
+cleanup: none (leave the repo cached; other cases use it).
+metrics: none.
+
 ## Performance
