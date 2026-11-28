@@ -29311,8 +29311,8 @@ expected:
 1. Arm 1: after the bump the page re-reads preferences (a new recorded GET after the click) and the standard column
    reads **ready**, the "downloading…" row and the Download now button both gone. Staying on "downloading…", or
    needing a reload, is a **finding**.
-2. Arm 2: the column never reads ready. Reading ready is a **finding**. Record which form it shows (cold row with
-   Download now, the failure named, or `downloading…` linking to Activity).
+2. Arm 2: the column never reads ready, and the row reads `download failed: disk full` and offers **Download now**
+   again. Reading ready, staying on `downloading…`, or no button is a **finding**.
 3. `page_errors` empty in both arms.
 cleanup: none (everything mocked).
 metrics: none.
