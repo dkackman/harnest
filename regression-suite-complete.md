@@ -29332,4 +29332,31 @@ expected:
 cleanup: none (everything mocked).
 metrics: none.
 
+### C-F1575 — on the same 2-segment H3 chain and seed, `anchor_mode: "contrast"` output differs from `full` in segment 2
+pending: #1823
+source: tester, spec for #1823 from #1814's plan v2 (claude-opus-5-5 via anthropic)
+GPU: two 2-segment H3 chains, about 12 min each, one at a time, `workspace="regression-complete"`. Same setup as
+C-F1568's arms F and C: copies of `templates/minimax/chained-segments` saved as C-F671 does, `c-f1575-f` with
+`"anchor": "segment_1", "anchor_mode": "full"` and `c-f1575-c` with `"anchor": "segment_1", "anchor_mode": "contrast"`
+in the `chain` block; shared arguments `{"image": "asset:qa-cast/priya-portrait.jpg", "continuity": "guide",
+"guide_frames": 22, "segments": 2, "seed": 1823}`. Segment spans in the 226-frame output: 1 = frames 0–123,
+2 = 124–225. When C-F1568 runs in the same pass, its F and C jobs may stand in for these two runs (take them before
+its cleanup) instead of rendering again. Validate each and bind its `acknowledged_cost`; `run_workflow(...,
+wait_seconds=55)`, then `wait_for_job` until done.
+1. Run F and C (or take C-F1568's).
+2. `get_job` on each.
+3. `compare_outputs(names=[F, C], at=["frame:60", "frame:120", "frame:150", "frame:190", "frame:224"],
+   texture_bands=false)`.
+expected:
+1. Both jobs `succeeded`, each 226 frames.
+2. `compare_outputs` does **not** report `identical`. The mode reaches the maths and is not quietly treated as
+   `full`. `identical` is a **finding**.
+3. At the segment-2 frames (150, 190, 224), at least one PSNR is below 35 dB, the band C-F1568 counts as a rerun
+   match. If every segment-2 frame is at or above 35 dB, `contrast` can't be told from rerun noise on `full`, and
+   that is a **finding**. Record the PSNR at every frame compared. Frames 60 and 120 (segment 1, the anchor's own
+   segment) are recorded only: the plan makes no promise about them.
+cleanup: `delete_output(job_id=…)` on both jobs (unless they are C-F1568's, which its cleanup removes);
+`delete_workflow` on every `c-f1575-*` copy.
+metrics: none.
+
 ## Performance
