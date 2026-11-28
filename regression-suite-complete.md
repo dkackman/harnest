@@ -29080,4 +29080,101 @@ expected:
 cleanup: `delete_output(job_id=...)` for step 2's job.
 metrics: none.
 
+### C-F1567 — `chain.anchor_mode` / `latent_anchor_mode` take `full` and `contrast`, need an anchor, refuse any other value, and stay refused on ref2va
+pending: #1823
+source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
+Free, validate only, `workspace="regression-complete"`. Fixtures: `asset:qa-cast/priya-portrait.jpg`,
+`asset:qa-cast/ep3-shot1-incident.mp4` (anchor clip). Save each chain copy as C-F671 does: `get_workflow` the source,
+set the keys named in its `chain` block (`steps[0].pipeline.chain`), `save_workflow` under the name given. Every chain
+validate passes `{"image": "asset:qa-cast/priya-portrait.jpg", "continuity": "guide", "seed": 42}`. Note the newest
+job id from `list_jobs` first.
+1. Chain, accepted, from `templates/minimax/chained-segments`:
+   - a. `c-f1567-c`: `"anchor": "segment_1", "anchor_mode": "contrast"`. Validate, then again with `"continuity":
+     "last_frame"`.
+   - b. `c-f1567-cs`: `"anchor": "segment_1", "anchor_mode": "contrast", "anchor_strength": 0.7`.
+   - c. `c-f1567-f`: `"anchor": "segment_1", "anchor_mode": "full"`.
+2. Chain, needs an anchor: `c-f1567-noanc`: `"anchor_mode": "contrast"` and no `anchor` key; `c-f1567-none`:
+   `"anchor": "none", "anchor_mode": "contrast"`; `c-f1567-fnoanc`: `"anchor_mode": "full"` and no `anchor` key.
+3. Chain, bad values, each with `"anchor": "segment_1"`: `c-f1567-soft` `"anchor_mode": "soft"`; `c-f1567-empty`
+   `""`; `c-f1567-case` `"Contrast"`; `c-f1567-num` `1`; `c-f1567-null` `null`.
+4. Step level, from `templates/minimax/image-to-video` (an `fl2va` step; confirm with `get_workflow`), keys in the
+   step's `pipeline.arguments`, validated with `{"image": "asset:qa-cast/priya-portrait.jpg", "seed": 42}`:
+   - a. `c-f1567-sc`: `"latent_anchor": "asset:qa-cast/ep3-shot1-incident.mp4", "latent_anchor_mode": "contrast"`.
+   - b. `c-f1567-snoanc`: `"latent_anchor_mode": "contrast"` and no `latent_anchor`.
+   - c. `c-f1567-ssoft`: 4a's anchor with `"latent_anchor_mode": "soft"`.
+5. ref2va: `validate_workflow(inline_workflow=…)` on C-F975 j's inline probe P with its `guides` and `guide_noise`
+   removed and `"latent_anchor_mode": "contrast"` added beside its `latent_anchor` (id `c-f1567-r`). Then the same
+   probe with `latent_anchor` removed too, `latent_anchor_mode` alone (id `c-f1567-r2`).
+6. `list_jobs`.
+expected:
+- 1a (both continuities), 1b, 1c, 4a: `valid: true` with a `plan.estimate`, no error naming `anchor_mode` or
+  `latent_anchor_mode`. An unknown-key or schema error on `anchor_mode` means the closed schema was not opened: a
+  finding.
+- 2 (all three): `valid: false`, an error at the chain's `anchor_mode` that names `anchor` (saying it needs `anchor:
+  "segment_1"`). If `c-f1567-fnoanc` is accepted instead, record it: the plan refuses the key without an anchor, so
+  that is a finding unless the guide states `full` alone is allowed.
+- 3 (all five): `valid: false`, an error at `anchor_mode` naming both allowed values, `full` and `contrast`. A bare
+  "invalid" without the values misses the intent.
+- 4b: `valid: false`, an error at `latent_anchor_mode` saying it needs a `latent_anchor`. 4c: `valid: false`, naming
+  `full` and `contrast`.
+- 5: `c-f1567-r` is `valid: false` with the ref2va refusal at `latent_anchor` still worded as C-F975 j records
+  ("cannot be combined with ref2va / references - use t2va or fl2va"); any error at `latent_anchor_mode` alongside is
+  welcome. `c-f1567-r2` is `valid: false` with an error at `latent_anchor_mode` (needs a `latent_anchor`, or ref2va):
+  accepting it, or refusing it only as an unknown argument, is a finding.
+- 6: no new job. Every refusal comes at validate, before any run.
+It is a **finding** if any arm of 1 or 4a is refused, any arm of 2, 3, 4b, 4c or 5 validates, or any job is queued.
+cleanup: `delete_workflow` on every `c-f1567-*` copy.
+metrics: none.
+
+### C-F1568 — a 2-segment H3 guide chain with `anchor_mode: "contrast"` completes and logs the mode, unset equals `full`, and contrast does not pull segment 2's lightness to segment 1's
+pending: #1823
+source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
+GPU: three 2-segment H3 chains, about 12 min each, one at a time, `workspace="regression-complete"`. Validate each
+and bind its `acknowledged_cost`; `run_workflow(..., wait_seconds=55)`, then `wait_for_job` until done. Shared
+arguments: `{"image": "asset:qa-cast/priya-portrait.jpg", "continuity": "guide", "guide_frames": 22, "segments": 2,
+"seed": 1823}`. Segment spans in the 226-frame output: 1 = frames 0–123, 2 = 124–225. Copies of
+`templates/minimax/chained-segments`, saved as C-F671 does, with in the `chain` block:
+- Arm U: `c-f1568-u`, `"anchor": "segment_1"` only (no `anchor_mode`).
+- Arm F: `c-f1568-f`, `"anchor": "segment_1", "anchor_mode": "full"`.
+- Arm C: `c-f1568-c`, `"anchor": "segment_1", "anchor_mode": "contrast"`.
+1. Run U, F and C.
+2. `get_job` and `get_job_events` on each; `get_gallery_metadata` on each output.
+3. `compare_outputs(names=[U, F], at=["frame:60", "frame:120", "frame:150", "frame:190", "frame:224"],
+   texture_bands=false)`.
+4. `assess_output(name=<output>, probe="analyze_seams")` on F and C (the detail form if the default leaves out
+   `segment_looks`). For each, L1 = mean of `segment_looks[0].first.lightness` and `.last.lightness`; L2 the same for
+   entry 1; D = |L2 − L1|.
+expected:
+- All three jobs `succeeded` with no error event, each 226 frames at 24 fps with an audio stream.
+- C's job log or events carry the anchor line for segment 2 (C-F673's "latent anchor applied", any wording) and name
+  mode `contrast`. U's and F's anchor lines name `full` or no mode; neither names `contrast`.
+- U and F match: `compare_outputs` reports `identical`, or, since repeat runs on this server may not be bit-exact,
+  PSNR ≥ 35 dB at every frame compared. Unset is `full`.
+- `segment_looks` has 2 entries on both. D(C) ≥ D(F): under `contrast` segment 2's lightness is no closer to
+  segment 1's than under `full`, since the mean is not matched. Record both D values in the run report. D(C) below
+  0.9 × D(F) is a finding (the mean was pulled); below D(F) by less than that is recorded as noise.
+It is a **finding** if any run fails, a length is not 226, C's log does not name `contrast`, U and F do not match, or
+D(C) < 0.9 × D(F).
+cleanup: `delete_output(job_id=…)` on all three jobs; `delete_workflow` on every `c-f1568-*` copy.
+metrics: none.
+
+### C-F1569 — the workflows guide and the H3 signature document `anchor_mode` / `latent_anchor_mode` as experimental, with values, default and rules
+pending: #1823
+source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
+Free: reads only.
+1. `get_guide("workflows", section="latent_anchor")` (the anchor section, "Anchoring a chain's colour").
+2. `get_pipeline_signature` for the MiniMax-H3 `fl2va` pipeline (`MiniMaxAI/MiniMax-H3`, workflow `fl2va`), in the
+   form its schema takes.
+expected:
+- 1: the section names the chain key `anchor_mode` and the step argument `latent_anchor_mode`, with the values
+  `full` and `contrast`, says unset is `full` (today's full match), marks the mode **experimental**, and says it needs
+  `anchor: "segment_1"` (or a step's `latent_anchor`). It describes `contrast` as keeping the latent's own mean, only
+  ever shrinking std toward the anchor's, and damping high-frequency energy, blended by `latent_anchor_strength`. The
+  rules table carries an `anchor_mode` row. The existing C-F676 rules are still there.
+- 2: the signature lists `latent_anchor_mode` beside `latent_anchor` and `latent_anchor_strength`.
+It is a **finding** if either name is missing, the values or default are absent or differ, `experimental` is not
+said, or the guide still says the anchor always matches the mean with no mode.
+cleanup: none.
+metrics: none.
+
 ## Performance
