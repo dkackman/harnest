@@ -29095,7 +29095,7 @@ job id from `list_jobs` first.
 2. Chain, needs an anchor: `c-f1567-noanc`: `"anchor_mode": "contrast"` and no `anchor` key; `c-f1567-none`:
    `"anchor": "none", "anchor_mode": "contrast"`; `c-f1567-fnoanc`: `"anchor_mode": "full"` and no `anchor` key.
 3. Chain, bad values, each with `"anchor": "segment_1"`: `c-f1567-soft` `"anchor_mode": "soft"`; `c-f1567-empty`
-   `""`; `c-f1567-case` `"Contrast"`; `c-f1567-num` `1`; `c-f1567-null` `null`.
+   `""`; `c-f1567-case` `"Contrast"`; `c-f1567-num` `1`. Then `c-f1567-null`: `"anchor": "segment_1", "anchor_mode": null`.
 4. Step level, from `templates/minimax/image-to-video` (an `fl2va` step; confirm with `get_workflow`), keys in the
    step's `pipeline.arguments`, validated with `{"image": "asset:qa-cast/priya-portrait.jpg", "seed": 42}`:
    - a. `c-f1567-sc`: `"latent_anchor": "asset:qa-cast/ep3-shot1-incident.mp4", "latent_anchor_mode": "contrast"`.
@@ -29109,11 +29109,12 @@ expected:
 - 1a (both continuities), 1b, 1c, 4a: `valid: true` with a `plan.estimate`, no error naming `anchor_mode` or
   `latent_anchor_mode`. An unknown-key or schema error on `anchor_mode` means the closed schema was not opened: a
   finding.
-- 2 (all three): `valid: false`, an error at the chain's `anchor_mode` that names `anchor` (saying it needs `anchor:
+- 2 (all three): `valid: false`, an error at the chain's `anchor` or `anchor_mode` that names `anchor` (saying it needs `anchor:
   "segment_1"`). If `c-f1567-fnoanc` is accepted instead, record it: the plan refuses the key without an anchor, so
   that is a finding unless the guide states `full` alone is allowed.
-- 3 (all five): `valid: false`, an error at `anchor_mode` naming both allowed values, `full` and `contrast`. A bare
+- 3 (all four): `valid: false`, an error at `anchor_mode` naming both allowed values, `full` and `contrast`. A bare
   "invalid" without the values misses the intent.
+- c-f1567-null: valid: true, treated as unset (no error at anchor_mode).
 - 4b: `valid: false`, an error at `latent_anchor_mode` saying it needs a `latent_anchor`. 4c: `valid: false`, naming
   `full` and `contrast`.
 - 5: `c-f1567-r` is `valid: false` with the ref2va refusal at `latent_anchor` still worded as C-F975 j records
@@ -29121,7 +29122,7 @@ expected:
   welcome. `c-f1567-r2` is `valid: false` with an error at `latent_anchor_mode` (needs a `latent_anchor`, or ref2va):
   accepting it, or refusing it only as an unknown argument, is a finding.
 - 6: no new job. Every refusal comes at validate, before any run.
-It is a **finding** if any arm of 1 or 4a is refused, any arm of 2, 3, 4b, 4c or 5 validates, or any job is queued.
+It is a **finding** if any arm of 1 or 4a is refused, any arm of 2, 3 (bar c-f1567-null), 4b, 4c or 5 validates, c-f1567-null is refused, or any job is queued.
 cleanup: `delete_workflow` on every `c-f1567-*` copy.
 metrics: none.
 
