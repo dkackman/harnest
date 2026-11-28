@@ -29344,10 +29344,9 @@ expected:
 1. Both jobs `succeeded`, each 226 frames.
 2. `compare_outputs` does **not** report `identical`. The mode reaches the maths and is not quietly treated as
    `full`. `identical` is a **finding**.
-3. At the segment-2 frames (150, 190, 224), at least one PSNR is below 35 dB, the band C-F1568 counts as a rerun
-   match. If every segment-2 frame is at or above 35 dB, `contrast` can't be told from rerun noise on `full`, and
-   that is a **finding**. Record the PSNR at every frame compared. Frames 60 and 120 (segment 1, the anchor's own
-   segment) are recorded only: the plan makes no promise about them.
+3. Record the PSNR at every frame compared. This is recorded only, with no bar: #1814's plan v2 makes "not
+   identical" (expected 2) the pass condition, and it makes no promise about frames 60 and 120 (segment 1, the
+   anchor's own segment).
 cleanup: `delete_output(job_id=…)` on both jobs (unless they are C-F1568's, which its cleanup removes);
 `delete_workflow` on every `c-f1575-*` copy.
 metrics: none.
