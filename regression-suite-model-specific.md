@@ -9476,4 +9476,73 @@ privately (`./scripts/file-advisory.sh`), never as an issue.
 cleanup: none.
 metrics: none.
 
+### M-F513 — the ostris-VAE sibling of the mps t2i bench validates clean on mini-ai: `vae` from `ostris/ostris_h3_image_vae` at a pinned sha with a root subfolder, no `vae_diffusers` planned, and the stock bench left on the stock VAE
+pending: #1828
+source: tester, spec for #1828 from #1782's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: `bench/h3-image-mps-t2i-ostris-vae` (file `bench/workflows/h3-image-mps-t2i-ostris-vae.json`), the
+sibling of `bench/h3-image-mps-t2i` (M-F510) whose `generate` step loads the decoder-only fine-tune
+`ostris/ostris_h3_image_vae` in place of the stock H3-Image VAE. Server: **mini-ai** (mps); pass the workspace the
+stock bench runs in (`bench`, per M-F510; if the #1828 build names another, e.g. `ab-1782`, use that and record it)
+on every call. On any other server, record "mini-ai-only bench, skipped". **Free**: reads and validate only.
+Steps:
+1. `get_workflow("bench/h3-image-mps-t2i-ostris-vae")` and `get_workflow("bench/h3-image-mps-t2i")`.
+2. `validate_workflow(name="bench/h3-image-mps-t2i-ostris-vae", workspace=<ws>)` at its defaults.
+3. `validate_workflow(name="bench/h3-image-mps-t2i", workspace=<ws>)` at its defaults.
+expected, arm W (the sibling's definition, step 1):
+- It exists. Its `generate` (denoise + decode) step's `load_components` carries, for `vae`:
+  `pretrained_model_name_or_path` `"ostris/ostris_h3_image_vae"`, `subfolder` `""` (the repo root; not absent, not
+  `"vae_diffusers"`, not `"vae"`), and `revision` a full 40-hex commit sha (not `"main"`, not absent).
+- Every other step, variable and component is the stock bench's: compare with step 1's stock JSON. The prompt,
+  2048×2048 canvas and default `seed` 1317 are unchanged, and so are the transformer and text-encoder sources.
+- Its description names #1782 and says the workflow exists for the stock-vs-ostris VAE A/B.
+- It sets no `trust_remote_code` or `custom_pipeline`, and loads nothing from `ostris/` but the `vae`.
+expected, arm V (validate, step 2):
+- `valid: true`, no error, and no warning about trust, remote code or a redirect. Not refused for `host_ram_gb`
+  (contrast M-F503).
+- `plan.downloads_required` (when the weights aren't yet cached) has an entry for `ostris/ostris_h3_image_vae`
+  at the same sha as arm W's `revision`. Its size is about 1.17 GB, or about 2.34 GB (the plan records that the
+  planner also counts the repo's ComfyUI copy; either figure passes). Once cached, the entry may be absent: then
+  record "cached" and check the sha in arm W only.
+- No entry, and no component in any `MiniMaxAI/MiniMax-H3-Image` entry, names `vae_diffusers`: the stock VAE is
+  not planned for download.
+expected, arm S (the stock control, steps 1 and 3):
+- The stock `bench/h3-image-mps-t2i` still validates clean (as in M-F510) and its `vae` is the stock one from
+  `MiniMaxAI/MiniMax-H3-Image`: no `ostris/` repo anywhere in its JSON or its `downloads_required`.
+It is a **finding** if the sibling is missing, doesn't validate clean, leaves `vae`'s `subfolder` unset or
+non-root, leaves `revision` unpinned, differs from the stock bench in anything but the `vae` source and its
+description, plans `vae_diffusers`, or plans the ostris repo at a revision other than the pinned one; or if the
+stock bench names the ostris repo.
+cleanup: none.
+metrics: none.
+
+### M-F514 — a run of the ostris-VAE bench on mini-ai gives one 2048×2048 PNG and its events show the ostris VAE loaded, with no "Failed to create component"
+pending: #1828
+source: tester, spec for #1828 from #1782's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: `bench/h3-image-mps-t2i-ostris-vae` (M-F513), mini-ai (mps), the workspace M-F513 used (`<ws>`).
+**Spends mini-ai time**: one 2048×2048 still (several minutes on mps; plus a ~1.17 GB download on a cold cache),
+near 64 GB of unified memory: run nothing beside it. On any other server, skip as in M-F513. If M-F513 failed
+arm V, there is nothing to run: record it and skip.
+Steps:
+1. `validate_workflow(name="bench/h3-image-mps-t2i-ostris-vae", workspace=<ws>)`; bind `acknowledged_cost` from
+   its plan (`minutes: null` when its basis is `unknown`; list its `downloads_required`).
+2. `run_workflow(name="bench/h3-image-mps-t2i-ostris-vae", workspace=<ws>, note="M-F514 ostris VAE run, seed 1317",
+   acknowledged_cost=..., wait_seconds=55)`; follow `still_running: true` with `wait_for_job`. Do not cancel under
+   15 min of event silence.
+3. `get_job(<id>)`; `get_output_image(<the png>)`.
+4. `get_job_events(<id>)` (page through all of them).
+expected:
+- The job `succeeded`. Its outputs hold exactly one PNG, 2048×2048, and no other image.
+- The still is the prompt's subject and coherent: no noise field, no grey, black or colour-cast frame, no tiling
+  or checkerboard decode artefacts (a VAE whose weights didn't load decodes to garbage). `assess_output` on it
+  raises no seam or blank flag.
+- No event and no `job.warnings` entry contains "Failed to create component", and none reports the `vae` as
+  missing, skipped, loaded from `MiniMaxAI/MiniMax-H3-Image`, or from a `vae_diffusers` subfolder. Where the
+  events name the component sources, the `vae` is `ostris/ostris_h3_image_vae`.
+- No OOM retry and no fallback to cpu in `job.warnings`.
+It is a **finding** if the run fails, gives no PNG, a size other than 2048×2048 or more than one image, decodes to
+garbage, or any event says a component failed to be created. Quality against the stock VAE is not judged here:
+that is Don's eye on the #1828 record. Wall time goes in the verify comment, never asserted.
+cleanup: `delete_output(job_id=<id>)`, after step 4's events have been read.
+metrics: none.
+
 ## Performance
