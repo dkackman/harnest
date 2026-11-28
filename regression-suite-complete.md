@@ -29177,4 +29177,159 @@ said, or the guide still says the anchor always matches the mean with no mode.
 cleanup: none.
 metrics: none.
 
+### C-F1570 — a Preferences tier that downloads on first run shows a Download now button; a ready tier and a nothing-fits tier show none
+pending: #1827
+source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job, no download. **Web UI, black-box**, through `ui-check`. **Setup S1781-CARD** (C-F1571 to C-F1574 reuse
+it). The Preferences page is Models → Preferences (`goto {path: "/"}`, `click {role: "link", name: "Models"}`,
+`click {text: "Preferences"}`); its cards come from `GET /api/preferences?resolve=true&full=true`, whose
+`preferences.text_to_image.resolutions.<tier>` carries `target`, `skipped`, `notes` and `line`. Before the `goto`,
+`mock {url_glob: "**/api/preferences?**", set: {...}}` from the real answer:
+- **cold** (the `standard` tier): `preferences.text_to_image.resolutions.standard.notes` = the note
+  `downloads_gate_check` writes for a cold target with 4.0 GB to fetch (plan v2: "will download 4.0 GB"). Before the
+  case judges anything, the standard column must read "downloads 4.0 GB on first run" (the #1762 copy): if it doesn't,
+  the note text is wrong; take a real cold note's wording (`validate_workflow` of a `preference:` workflow at a tier
+  whose target isn't cached) and adjust it. That is setup, not a finding.
+- **ready** (the `draft` tier): served as is, `notes: []`, so it reads `ready` (true on a host where SD 1.5 is cached;
+  if it isn't, set its `notes` to `[]` too: the card's ready state is what matters).
+- **nothing fits** (the `best` tier): `resolutions.best.target` = `null` and `resolutions.best.skipped` = both best
+  rungs with reason `cuda-only`, `notes: []`. Precondition: the best column renders its no-target state (whatever
+  wording #1762 shipped; screenshot it).
+Then `record {url_glob: "**/api/models/prefetch**"}`, `wait_text {text: "downloads 4.0 GB on first run"}`,
+`screenshot {name: "cf1570"}`, `inspect {text: "Download now"}` (and read the screenshot).
+expected:
+1. Exactly one **Download now** button on the card, in the standard column on its "downloads 4.0 GB on first run"
+   row. None is a **finding**.
+2. No Download now in the draft (ready) column or the best (nothing fits) column. A button in either is a
+   **finding**.
+3. Loading the page posts nothing: `recorded` for `**/api/models/prefetch**` is empty before any click. A request
+   there is a **finding** (a prefetch must only start from the click).
+4. `page_errors` empty; no text `undefined`, `null` or `NaN` on the card.
+cleanup: none (mocks only; nothing written).
+metrics: none.
+
+### C-F1571 — Download now sends one prefetch for that tier's target, then reads "downloading…" linking to Activity, and the button is gone
+pending: #1827
+source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job, no download. **Web UI, black-box**, `ui-check`, setup S1781-CARD (C-F1570). Before the `goto`, also
+`record {url_glob: "**/api/models/prefetch**"}` and `stub {url_glob: "**/api/models/prefetch**", method: "POST",
+json: <A>}` with `delay_ms` as each arm says. `<A>` is a started answer: `{"started": [{"id": "dl-cf1571", "repo_id":
+"Tongyi-MAI/Z-Image", "status": "downloading", "downloaded": 0, "total": 4294967296, "error": null, "started_at":
+<now>, "finished_at": null, "kind": "repo", "components": null, "filename": null, "revision": null}], "skipped": []}`
+(the `ModelDownload` fields as the served OpenAPI types them; `fetch {path: "/openapi.json"}` if a type is in doubt).
+Arms:
+1. **Click.** `wait_text` the cold row; `click {role: "button", name: "Download now"}`; `wait_text {regex:
+   "downloading"}`; `recorded`; `inspect {text: "downloading"}`; `screenshot`.
+2. **Double click.** `stub` with `delay_ms: 3000`; click Download now twice as fast as the runner allows (the second
+   click may fail to find the button: that is a pass for this arm, record it); `wait_text {regex: "downloading"}`;
+   `recorded`.
+3. **Empty plan.** `<A>` = `{"started": [], "skipped": []}` (the plan's "nothing to fetch", not an error); click;
+   `wait_text` 3 s for any change; `screenshot`; `recorded`.
+4. **Other tier.** Set the cold note on the `draft` tier instead of `standard` (C-F1570's ready arm moved); click
+   its Download now; `recorded`.
+expected:
+1. Arm 1: exactly one `POST /api/models/prefetch`. Its body names the card's target, so the server can recompute the
+   plan: the standard tier's target (`workflow_path: "models/z-image"`, or the preference itself,
+   `preference:text_to_image`, with `tier`), an `arguments` object (may be empty), and `tier: "standard"`. A missing
+   or other tier, a body naming a different workflow, or a body carrying a download list instead of the target is a
+   **finding**. After the answer the row reads "downloading…" with a link whose `href` opens Activity, and no Download
+   now remains on that row. A button still there, or no link, is a **finding**.
+2. Arm 2: exactly one POST is recorded. Two is a **finding** (the button must disable while the call is in flight).
+3. Arm 3: the page shows no error, raises no `page_errors`, and does not read "downloading…" forever with nothing
+   started. Any non-error wording (nothing to fetch, or the row re-checking) passes; record what it shows. An error
+   banner or a page error is a **finding**.
+4. Arm 4: the body's `tier` is `draft` and its target is the draft tier's (`templates/text-to-image`). Standard's
+   target or tier is a **finding** (the button posts its own column).
+5. Every arm: `page_errors` empty; `blocked` lists no unstubbed write.
+cleanup: none (the POST is stubbed; nothing starts).
+metrics: none.
+
+### C-F1572 — a prefetch answer's skips show inline: gated with its license link, a checkpoint URL as fetched on first run, not found by name; a 400 or a failed call shows the message and brings the button back
+pending: #1827
+source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job, no download. **Web UI, black-box**, `ui-check`, setup S1781-CARD (C-F1570), one fresh run per arm:
+`stub {url_glob: "**/api/models/prefetch**", method: "POST", ...}` as the arm says, `goto`, `wait_text` the cold row,
+`click {role: "button", name: "Download now"}`, `wait_text` the arm's text (30 s), `inspect` it, `screenshot`. A
+skipped entry is `{entry: <RequiredDownload>, reason}`; build `entry` from the served OpenAPI `RequiredDownload`
+schema (`repo`, `url`, `filename`, ...), and put the gated entry's license URL in the field that schema (or the
+prefetch answer's model) gives it.
+Arms (`json`, status 200 unless named):
+1. **Gated.** `started: []`, `skipped: [{entry: {repo: "org/model", ...}, reason: <gated>}]` with license URL
+   `https://huggingface.co/org/model`.
+2. **URL.** `started: []`, `skipped: [{entry: {repo: null, url: "https://example.com/ckpt.safetensors", ...}, reason:
+   <fetched on first run>}]`.
+3. **Not found.** `started: []`, `skipped: [{entry: {repo: "org/missing", ...}, reason: <not_found>}]`.
+4. **Mixed.** One started (C-F1571's `<A>` entry) plus the arm-1 and arm-2 skips.
+5. **400.** `status: 400`, the server's validation error body naming `prompt is required` (the shape `POST
+   /api/validate` refusals use; take a real one with `fetch` if unsure).
+6. **500.** `status: 500`, `json: {"detail": "boom"}`.
+expected:
+1. Arm 1 reads "gated, no access to org/model" with a link whose `href` is the license URL. No link, or the repo not
+   named, is a **finding**.
+2. Arm 2 reads "1 checkpoint URL is fetched on first run". The URL shown as an error, or as downloading, is a
+   **finding**.
+3. Arm 3 names `org/missing` as not found (wording free). Silently dropping it is a **finding**.
+4. Arm 4 shows "downloading…" for the started entry **and** both skip lines. Losing either side is a **finding**.
+5. Arm 5 shows the validation message (`prompt is required` visible) and the Download now button is back and
+   clickable. No message, or no button, is a **finding**.
+6. Arm 6 shows an error and the button comes back; it never reads "downloading…". A stuck in-flight state is a
+   **finding**.
+7. Every arm: `page_errors` empty; no text `undefined`, `null`, `NaN` or `[object Object]`.
+cleanup: none (the POST is stubbed).
+metrics: none.
+
+### C-F1573 — Activity and Models → Downloaded label a file download `repo/filename` and a subset `repo (components: a, b)`; a whole repo stays `repo`
+pending: #1827
+source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job, no download. **Web UI, black-box**, `ui-check`. Before the `goto`, `stub {url_glob:
+"**/api/models/downloads", json: {"downloads": [F, S, R]}}` (a GET, served on every poll), with the `ModelDownload`
+required fields (`id`, `repo_id`, `status`, `downloaded`, `total`, `error`, `started_at`, `finished_at`, typed as the
+served OpenAPI says) plus the plan's optional fields:
+- F: `id "dl-f"`, `repo_id "org/repo"`, `status "downloading"`, `downloaded 1048576`, `total 104857600`, `kind
+  "file"`, `filename "weights.pth"`, `revision "main"`, `components null`.
+- S: `id "dl-s"`, `repo_id "org/repo"`, `status "downloading"`, same sizes, `kind "components"`, `components
+  ["scheduler", "tokenizer"]`, `filename null`, `revision "main"`.
+- R: `id "dl-r"`, `repo_id "org/whole"`, `status "downloading"`, same sizes, `kind "repo"`, the three optionals
+  `null`.
+- R0 (arm 3 only, in place of R): R with `kind`, `components`, `filename` and `revision` **absent**, as a download
+  started by `POST /api/models/download` before the stage serialised it.
+Arms: 1. **Activity**: `goto {path: "/"}`, open Activity (the view C-F1571's "downloading…" link opens), `wait_text
+{text: "org/repo/weights.pth"}`, `screenshot`. 2. **Models → Downloaded**: `goto`, Models, `click {text:
+"Downloaded"}`, `wait_text {text: "org/repo/weights.pth"}`, `screenshot`. 3. Arm 1 and arm 2 again with R0.
+expected:
+1. In both views F reads `org/repo/weights.pth` and S reads `org/repo (components: scheduler, tokenizer)`, each as its
+   own row: F and S share `repo_id` and must not collapse into one `org/repo` row. A bare `org/repo` for either, or
+   one row for both, is a **finding**.
+2. R reads `org/whole` with no `(components` suffix and no `/` filename.
+3. Arm 3: R0 still reads `org/whole`, with no `undefined`/`null` suffix: a download without the new fields renders as
+   a whole repo. Anything else is a **finding**.
+4. `page_errors` empty in every arm.
+cleanup: none (the list is stubbed).
+metrics: none.
+
+### C-F1574 — once the downloads complete and the models counter bumps, the card re-checks and reads ready, without a reload
+pending: #1827
+source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job, no download. **Web UI, black-box**, `ui-check`, setup S1781-CARD (C-F1570) with C-F1571's stubbed
+prefetch answer `<A>`. The change counter is `GET /api/workspaces/<ws>/changes` (`kinds.models`).
+Steps: `record {url_glob: "**/api/preferences?**"}`; `goto`; `wait_text` the cold row; click Download now;
+`wait_text {regex: "downloading"}`. Then play the finish without a page reload: `unmock {url_glob:
+"**/api/preferences?**"}` and `mock` it again with the standard tier's `notes: []` (cached); `stub {url_glob:
+"**/api/models/downloads", json: {"downloads": [<A's entry with status "completed", downloaded = total, finished_at
+set>]}}`; `mock {url_glob: "**/api/workspaces/*/changes", set: {"kinds.models": <served value + 1>}}` (if the page
+takes changes from an event stream rather than this GET, play the same bump with `stream` on that route instead).
+`wait_text {text: "ready"}` scoped by `inspect` to the standard column (30 s); `recorded`; `screenshot`.
+Arm 2: the same, but the downloads list reports `status "failed"`, `error "disk full"`, and the counter does **not**
+bump, with preferences still cold.
+expected:
+1. Arm 1: after the bump the page re-reads preferences (a new recorded GET after the click) and the standard column
+   reads **ready**, the "downloading…" row and the Download now button both gone. Staying on "downloading…", or
+   needing a reload, is a **finding**.
+2. Arm 2: the column never reads ready; it still shows the "downloads 4.0 GB on first run" row (with Download now
+   back, or the failure named). Reading ready, or "downloading…" forever with no hint of the failure, is a
+   **finding**; record which of the two non-finding forms it shows.
+3. `page_errors` empty in both arms.
+cleanup: none (everything mocked).
+metrics: none.
+
 ## Performance
