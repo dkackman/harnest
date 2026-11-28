@@ -9542,4 +9542,39 @@ that is Don's eye on the #1828 record. Wall time goes in the verify comment, nev
 cleanup: `delete_output(job_id=<id>)`, after step 4's events have been read.
 metrics: none.
 
+### M-F515 — a modular step that moves one component to a revision-pinned repo root plans only that component's files at that revision, and nothing once that revision is cached
+source: tester, verified in #1835 (claude-opus-5-5 via anthropic)
+Model/pipeline: MiniMax-H3-Image (`ModularPipeline`, `MiniMaxAI/MiniMax-H3-Image`) with its `vae` moved to
+`ostris/ostris_h3_image_vae` at the repo root. Server: any. Validate only; it spends nothing unless arm C has to
+cache the VAE first (step 3). Workspace: `default`, passed on every call.
+Fixture `W(<rev>)`: inline `{"id": "MF515", "steps": [{"name": "text_to_image", "pipeline": {"configuration":
+{"component_type": "ModularPipeline", "pre_load_modules": ["sdnq"], "load_components": {"dtype": "torch.bfloat16",
+"pretrained_model_name_or_path": {"text_encoder": "MiniMaxAI/MiniMax-H3", "vae": "ostris/ostris_h3_image_vae"},
+"subfolder": {"vae": ""}, "revision": {"text_encoder": "0919fb684102ef115126612f3fbb84d1027e7317", "vae": <rev>}}},
+"from_pretrained_arguments": {"model_name": "MiniMaxAI/MiniMax-H3-Image"}, "arguments": {"prompt": "a lighthouse",
+"width": 2048, "height": 2048, "output": "images"}}, "result": {"content_type": "image/png"}}]}`. `P` is
+`98d01c458011fb20f48c27a81ec260729daf4a3f`.
+Steps:
+1. `validate_workflow(workflow=W(P), workspace="default")`.
+2. If step 1 listed `ostris/ostris_h3_image_vae`, check arm U on it. Otherwise record "cached" and skip arm U.
+3. If arm U ran, cache the pinned VAE through a real load: run `templates/minimax-h3-image/text-to-image`'s step with
+   the same `vae`/`subfolder`/`revision` override added to its `load_components` (validate, bind
+   `acknowledged_cost`, `run_workflow(..., wait_seconds=55)`, then `delete_output(job_id=<id>)`). Then repeat
+   step 1. On mps, or a host short of ~64 GB RAM, skip this step and arm C, and record why.
+4. `validate_workflow(workflow=W("0000000000000000000000000000000000000000"), workspace="default")`.
+expected, arm U (not cached):
+- `valid: true`. The `ostris/ostris_h3_image_vae` entries are exactly two, each with `filename` and
+  `revision: P`: `config.json` (`gb` about 0.01) and `diffusion_pytorch_model.safetensors` (`gb` about 1.09).
+- There is no whole-repo entry (no `filename`, `gb` about 2.2), and no entry for the repo's fp16 ComfyUI file
+  or its README.
+expected, arm C (cached at `P`):
+- `valid: true` and no `downloads_required` entry names `ostris/ostris_h3_image_vae`.
+expected, arm X (step 4, an uncached revision):
+- Exactly one entry for the repo: `{repo: "ostris/ostris_h3_image_vae", revision: "0000…0000", gb: null}`. A
+  cached `P` must not hide it.
+It is a **finding** if a cached `P` is still listed, if an uncached entry has no `revision` or is sized as the
+whole repo, or if step 4 lists nothing.
+cleanup: the step-3 run's output, if one was made (deleted in step 3).
+metrics: none.
+
 ## Performance
