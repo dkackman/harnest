@@ -29352,4 +29352,33 @@ cleanup: `delete_output(job_id=…)` on both jobs (unless they are C-F1568's, wh
 `delete_workflow` on every `c-f1575-*` copy.
 metrics: none.
 
+### C-F1576 — the `models/minimax-h3-image` entry's description states its licence's territory exclusion and the $1M / hosted-service authorization, and no H3 or H3-Image validate gains a licence notice
+pending: #1829
+source: tester, spec for #1829 from #1825's plan v1 (claude-opus-5-5 via anthropic)
+Free, no job: reads and validates only, `workspace="regression-complete"`. The plan states the licence terms in text
+only (no gate, warning or refusal), with one sentence used everywhere: "Licensed under the MiniMax H3-Image Community
+License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United
+States (its §V.4 covers Outputs too); read it before use", plus for H3-Image "commercial use above US$1M annualized
+revenue, or any hosted service, needs MiniMax's prior written authorization (§IV.1)". The check is on meaning, not the
+exact characters: a later rewording that keeps every point below passes.
+1. `get_workflow(name="models/minimax-h3-image")`; read its `description`.
+2. `list_workflows(shape="image", include_models=true)`; read the `models/minimax-h3-image` entry.
+3. `validate_workflow(name="templates/minimax-h3-image/text-to-image", workspace="regression-complete")` at defaults.
+4. `validate_workflow(name="templates/minimax/image-to-video", workspace="regression-complete")` at defaults; if it
+   refuses for a missing input image, pass `arguments={"image": "asset:qa-cast/priya-portrait.jpg"}`.
+expected:
+1. Step 1's `description` names the MiniMax-H3-Image Community License and says the grant covers use only outside (or
+   excludes) all four of: the European Union, the United Kingdom, the Republic of Korea, the United States. A missing
+   territory, or wording that makes the territory a commercial-only question, is a **finding**.
+2. The same description says the restriction covers Outputs (or names §V.4), and that commercial use above US$1M
+   annualized revenue (any of "US$1M", "$1M", "1 million") or any hosted service needs MiniMax's prior written
+   authorization. A $20M figure here (H3 video's threshold) is a **finding**.
+3. Step 2 still lists `models/minimax-h3-image` with `shape` `image` and `configures` `templates/text-to-image`. Its
+   `summary` is a cut first sentence, so the territory need not appear there; record whether it does.
+4. Steps 3 and 4 return valid (no `errors`), and neither `warnings` nor any notice names a licence, territory, the
+   EU/UK/Korea/USA or MiniMax authorization: the plan's non-goal is any validate-time notice. One that does is a
+   **finding**.
+cleanup: none.
+metrics: none.
+
 ## Performance
