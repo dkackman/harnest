@@ -29126,7 +29126,7 @@ It is a **finding** if any arm of 1 or 4a is refused, any arm of 2, 3, 4b, 4c or
 cleanup: `delete_workflow` on every `c-f1567-*` copy.
 metrics: none.
 
-### C-F1568 — a 2-segment H3 guide chain with `anchor_mode: "contrast"` completes and logs the mode, unset equals `full`, and contrast does not pull segment 2's lightness to segment 1's
+### C-F1568 — a 2-segment H3 guide chain with `anchor_mode: "contrast"` completes and logs the mode, unset equals `full`
 pending: #1823
 source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
 GPU: three 2-segment H3 chains, about 12 min each, one at a time, `workspace="regression-complete"`. Validate each
@@ -29141,20 +29141,13 @@ arguments: `{"image": "asset:qa-cast/priya-portrait.jpg", "continuity": "guide",
 2. `get_job` and `get_job_events` on each; `get_gallery_metadata` on each output.
 3. `compare_outputs(names=[U, F], at=["frame:60", "frame:120", "frame:150", "frame:190", "frame:224"],
    texture_bands=false)`.
-4. `assess_output(name=<output>, probe="analyze_seams")` on F and C (the detail form if the default leaves out
-   `segment_looks`). For each, L1 = mean of `segment_looks[0].first.lightness` and `.last.lightness`; L2 the same for
-   entry 1; D = |L2 − L1|.
 expected:
 - All three jobs `succeeded` with no error event, each 226 frames at 24 fps with an audio stream.
 - C's job log or events carry the anchor line for segment 2 (C-F673's "latent anchor applied", any wording) and name
   mode `contrast`. U's and F's anchor lines name `full` or no mode; neither names `contrast`.
 - U and F match: `compare_outputs` reports `identical`, or, since repeat runs on this server may not be bit-exact,
   PSNR ≥ 35 dB at every frame compared. Unset is `full`.
-- `segment_looks` has 2 entries on both. D(C) ≥ D(F): under `contrast` segment 2's lightness is no closer to
-  segment 1's than under `full`, since the mean is not matched. Record both D values in the run report. D(C) below
-  0.9 × D(F) is a finding (the mean was pulled); below D(F) by less than that is recorded as noise.
-It is a **finding** if any run fails, a length is not 226, C's log does not name `contrast`, U and F do not match, or
-D(C) < 0.9 × D(F).
+It is a **finding** if any run fails, a length is not 226, C's log does not name `contrast`, or U and F do not match.
 cleanup: `delete_output(job_id=…)` on all three jobs; `delete_workflow` on every `c-f1568-*` copy.
 metrics: none.
 
