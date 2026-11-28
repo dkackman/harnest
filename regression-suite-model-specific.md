@@ -8936,7 +8936,6 @@ absorbs: M-F494 (merged 2026-11-26, suite review), M-F483 (merged 2026-11-27, su
 - M-F483: tester, spec for #1570 from #1188's plan v1 (claude-opus-5-5 via anthropic)
 
 ### M-F512 — `anchor: "keystone_face"` is a legal value refused only by the flag, a bad `anchor` names all three legal values, and the face anchor stays off the MCP surface
-pending: #1784
 source: tester, spec for #1784 from #1188's plan v4 (claude-opus-5-5 via anthropic)
 Model/pipeline: `MiniMaxAI/MiniMax-H3` `t2va`. **Free**: validate and reads, plus one `run_workflow` call that must be
 refused before it queues. Same server (flag off: the deployed default), workspace and W_hyb as M-F478; arm F (e) also
