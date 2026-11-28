@@ -29232,7 +29232,7 @@ expected:
 cleanup: none (the POST is stubbed; nothing starts).
 metrics: none.
 
-### C-F1572 — a prefetch answer's skips show inline: gated with its license link, a checkpoint URL as fetched on first run, not found by name; a 400 or a failed call shows the message and brings the button back
+### C-F1572 — a prefetch answer's skips show inline: gated with its license link, a checkpoint URL as fetched by its first job, not found by name; a 400 or a failed call shows the message and brings the button back
 source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job, no download. **Web UI, black-box**, `ui-check`, setup S1781-CARD (C-F1570), one fresh run per arm:
 `stub {url_glob: "**/api/models/prefetch**", method: "POST", ...}` as the arm says, `goto`, `wait_text` the cold row,
@@ -29253,7 +29253,7 @@ Arms (`json`, status 200 unless named):
 expected:
 1. Arm 1 reads "gated, no access to org/model" with a link whose `href` is the license URL. No link, or the repo not
    named, is a **finding**.
-2. Arm 2 reads "1 checkpoint URL is fetched on first run". The URL shown as an error, or as downloading, is a
+2. Arm 2 reads "1 checkpoint URL is fetched by its first job". The URL shown as an error, or as downloading, is a
    **finding**.
 3. Arm 3 names `org/missing` as not found (wording free). Silently dropping it is a **finding**.
 4. Arm 4 shows "downloading…" for the started entry **and** both skip lines. Losing either side is a **finding**.
@@ -29310,7 +29310,7 @@ expected:
 1. Arm 1: after the bump the page re-reads preferences (a new recorded GET after the click) and the standard column
    reads **ready**, the "downloading…" row and the Download now button both gone. Staying on "downloading…", or
    needing a reload, is a **finding**.
-2. Arm 2: the column never reads ready; it still shows the "downloads 4.0 GB on first run" row (with Download now
+2. Arm 2: the column never reads ready; it still shows the "downloads 4.0 GB before its first job" row (with Download now
    back, or the failure named). Reading ready, or "downloading…" forever with no hint of the failure, is a
    **finding**; record which of the two non-finding forms it shows.
 3. `page_errors` empty in both arms.
