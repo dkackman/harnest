@@ -29081,7 +29081,6 @@ cleanup: `delete_output(job_id=...)` for step 2's job.
 metrics: none.
 
 ### C-F1567 — `chain.anchor_mode` / `latent_anchor_mode` take `full` and `contrast`, need an anchor, refuse any other value, and stay refused on ref2va
-pending: #1823
 source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
 Free, validate only, `workspace="regression-complete"`. Fixtures: `asset:qa-cast/priya-portrait.jpg`,
 `asset:qa-cast/ep3-shot1-incident.mp4` (anchor clip). Save each chain copy as C-F671 does: `get_workflow` the source,
@@ -29127,7 +29126,6 @@ cleanup: `delete_workflow` on every `c-f1567-*` copy.
 metrics: none.
 
 ### C-F1568 — a 2-segment H3 guide chain with `anchor_mode: "contrast"` completes and logs the mode, unset equals `full`
-pending: #1823
 source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
 GPU: three 2-segment H3 chains, about 12 min each, one at a time, `workspace="regression-complete"`. Validate each
 and bind its `acknowledged_cost`; `run_workflow(..., wait_seconds=55)`, then `wait_for_job` until done. Shared
@@ -29152,7 +29150,6 @@ cleanup: `delete_output(job_id=…)` on all three jobs; `delete_workflow` on eve
 metrics: none.
 
 ### C-F1569 — the workflows guide and the H3 signature document `anchor_mode` / `latent_anchor_mode` as experimental, with values, default and rules
-pending: #1823
 source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
 Free: reads only.
 1. `get_guide("workflows", section="latent_anchor")` (the anchor section, "Anchoring a chain's colour").
@@ -29326,7 +29323,6 @@ cleanup: none (everything mocked).
 metrics: none.
 
 ### C-F1575 — on the same 2-segment H3 chain and seed, `anchor_mode: "contrast"` output differs from `full` in segment 2
-pending: #1823
 source: tester, spec for #1823 from #1814's plan v2 (claude-opus-5-5 via anthropic)
 GPU: two 2-segment H3 chains, about 12 min each, one at a time, `workspace="regression-complete"`. Same setup as
 C-F1568's arms F and C: copies of `templates/minimax/chained-segments` saved as C-F671 does, `c-f1575-f` with
