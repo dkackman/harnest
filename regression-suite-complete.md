@@ -29168,7 +29168,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1570 — a Preferences tier that downloads on first run shows a Download now button; a ready tier and a nothing-fits tier show none
-pending: #1827
 source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job, no download. **Web UI, black-box**, through `ui-check`. **Setup S1781-CARD** (C-F1571 to C-F1574 reuse
 it). The Preferences page is Models → Preferences (`goto {path: "/"}`, `click {role: "link", name: "Models"}`,
@@ -29199,7 +29198,6 @@ cleanup: none (mocks only; nothing written).
 metrics: none.
 
 ### C-F1571 — Download now sends one prefetch for that tier's target, then reads "downloading…" linking to Activity, and the button is gone
-pending: #1827
 source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job, no download. **Web UI, black-box**, `ui-check`, setup S1781-CARD (C-F1570). Before the `goto`, also
 `record {url_glob: "**/api/models/prefetch**"}` and `stub {url_glob: "**/api/models/prefetch**", method: "POST",
@@ -29235,7 +29233,6 @@ cleanup: none (the POST is stubbed; nothing starts).
 metrics: none.
 
 ### C-F1572 — a prefetch answer's skips show inline: gated with its license link, a checkpoint URL as fetched on first run, not found by name; a 400 or a failed call shows the message and brings the button back
-pending: #1827
 source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job, no download. **Web UI, black-box**, `ui-check`, setup S1781-CARD (C-F1570), one fresh run per arm:
 `stub {url_glob: "**/api/models/prefetch**", method: "POST", ...}` as the arm says, `goto`, `wait_text` the cold row,
@@ -29269,7 +29266,6 @@ cleanup: none (the POST is stubbed).
 metrics: none.
 
 ### C-F1573 — Activity and Models → Downloaded label a file download `repo/filename` and a subset `repo (components: a, b)`; a whole repo stays `repo`
-pending: #1827
 source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job, no download. **Web UI, black-box**, `ui-check`. Before the `goto`, `stub {url_glob:
 "**/api/models/downloads", json: {"downloads": [F, S, R]}}` (a GET, served on every poll), with the `ModelDownload`
@@ -29298,7 +29294,6 @@ cleanup: none (the list is stubbed).
 metrics: none.
 
 ### C-F1574 — once the downloads complete and the models counter bumps, the card re-checks and reads ready, without a reload
-pending: #1827
 source: tester, spec for #1827 from #1781's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job, no download. **Web UI, black-box**, `ui-check`, setup S1781-CARD (C-F1570) with C-F1571's stubbed
 prefetch answer `<A>`. The change counter is `GET /api/workspaces/<ws>/changes` (`kinds.models`).
