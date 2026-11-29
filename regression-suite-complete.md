@@ -29384,4 +29384,27 @@ expected:
 cleanup: none (leave the repo cached; other cases use it).
 metrics: none.
 
+### C-F1578 — an argument for a declared variable that nothing reads is valid but warned, on validate and on the run; one that is read, or undeclared, is not
+source: tester, verified in #1839 (claude-opus-5-5 via anthropic)
+Nearly free: validates, then one CPU-only qr_code job, `workspace="regression-complete"`. W is this inline workflow:
+`{"id": "unread-var", "variables": {"text": "hello", "seed": 1166}, "seed": 1166, "steps": [{"name": "qr", "task":
+{"command": "qr_code", "arguments": {"qr_code_contents": "variable:text"}}, "result": {"content_type": "image/png"}}]}`.
+Its top-level `seed` is a literal, so `variables.seed` is declared but read by nothing. A saved run's `workflow.json`
+has the same shape.
+1. `validate_workflow(inline_workflow=W, arguments={"seed": 2, "text": "hi"})`.
+2. The same call on W with top-level `"seed": "variable:seed"`.
+3. `validate_workflow(name="templates/image-to-image", arguments={"width": 128, "height": 128, "seed": 3, "bogus": 1})`.
+4. `run_workflow(inline_workflow=W, arguments={"seed": 2}, acknowledged_cost=<step 1's plan>, wait_seconds=55)`.
+expected:
+1. Step 1 is `valid: true`, with exactly one warning at `arguments.seed`. It names variable `seed` and says nothing
+   reads it, so its value has no effect. There is no warning for `text`, which is read.
+2. Step 2 is `valid: true` with no unread-variable warning.
+3. Step 3 is still refused at `arguments.bogus` (unknown variable). Its `warnings` hold one unread-variable warning
+   each at `arguments.width` and `arguments.height`, and none for `seed`. If the template has since been changed to
+   read `width`/`height`, those two warnings drop out: that is a note, not a finding.
+4. Step 4 is queued and succeeds, and its `job.warnings` carries the step 1 warning. If either call gives a silent
+   accept, that is the #1839 regression and a **finding**. A refusal is also a **finding**: this must be a warning.
+cleanup: `delete_output(job_id=<step 4's job>)`.
+metrics: none.
+
 ## Performance
