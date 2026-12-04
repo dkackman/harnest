@@ -201,8 +201,11 @@ s_concurrent() {
   board "[$(issue 10 owner:lead idea), $(issue 11 owner:tester status:fixed-pending-verify), $(issue 12 owner:tester status:fixed-pending-verify)]"
   drv_start FAKE_CLAUDE_SLEEP=1.5 FAKE_CLAUDE_SLEEP_design=5 MAX_SESSIONS=3 \
     FAKE_CLAUDE_DO='case "$*" in *"VERIFY session"*) '"$add_case; $close_it"' ;; *"DESIGN session"*) '"$plan_to_don"' ;; esac' --
-  until_ 20 started 2; sleep 0.5
-  snap_state state-mid.json
+  until_ 20 started 2
+  # a snapshot while a verify holds the gpu slot: a fixed sleep could land in
+  # the gap between the two verifies, where the slot is rightly empty
+  gpu_busy_snap() { snap_state state-mid.json && [ "$(jq -r '.servers.lem.slots[] | select(.resource == "gpu:lem") | .session.kind' "$T/state-mid.json")" = tester:verify ]; }
+  until_ 10 gpu_busy_snap
   lockowner="$(cat "$T/h/logs/.driver.lock/owner" 2>/dev/null)"
   drv_wait; rc=$?
   eq  "loop: exits cleanly after MAX_SESSIONS" 0 "$rc"

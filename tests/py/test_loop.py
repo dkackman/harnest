@@ -870,3 +870,36 @@ class TaskClockTest(unittest.TestCase):
         self.assertEqual(loop.task_dry.last_run(d, default=42.0), 42.0)
         Path(d, "task-last").write_text("junk")
         self.assertEqual(loop.task_dry.last_run(d, default=42.0), 42.0)
+
+
+class ExitTest(unittest.TestCase):
+    def test_run_returns_only_once_the_heartbeat_thread_has_ended(self):
+        # A daemon thread still waking up while the interpreter finalizes can
+        # crash Python 3.13 (SIGSEGV in _PyThreadState_Attach): run() joins it.
+        import threading
+
+        lp = mk()
+        lp.hk_ready = True
+        lp.start_hk = lambda: None
+        slow = threading.Event()
+
+        def tick():
+            slow.wait(1.5)  # a health check in flight when the loop ends
+
+        lp.heartbeat_tick = tick
+        lp.loop = lambda: (time.sleep(1.2), 0)[1]
+        self.assertEqual(lp.run(), 0)
+        left = [t for t in threading.enumerate() if t.is_alive() and getattr(t, "_target", None) == lp.heartbeat]
+        self.assertEqual(left, [])
+
+    def test_no_child_starts_once_the_children_are_being_killed(self):
+        # The housekeeping thread runs on while the driver stops: a pass it
+        # starts after kill_children took its list was left running, orphaned
+        # (test-loop-py.sh's "SIGTERM: no item is left").
+        lp = mk()
+        lp.kill_children()
+        t0 = time.monotonic()
+        rc, _ = lp.sync(["sleep", "5"], dict(os.environ))
+        self.assertLess(time.monotonic() - t0, 2)
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(lp._children, set())

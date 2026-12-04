@@ -83,6 +83,9 @@ SUITE_WRITERS = frozenset(q for q in PASS if q.startswith("tester:") or q == "cu
 # write logs/delegate.log (HARNEST_LOOP_LOG), not the server's loop log, and
 # the dashboard shows them as a stream of their own.
 DELEGATE_KINDS = frozenset({"delegate:rule", "delegate:suite"})
+# How long the driver waits at exit for the heartbeat thread's last tick: a
+# tick health-checks each server (curl -m 5, at most 30 s each), two servers.
+HB_JOIN_SECS = 70
 # The queues a run may dispatch with no server lock (--only, run-features.sh).
 LOCKLESS_KINDS = frozenset({"lead:design", "lead:decompose"})
 # The sessions that hold gpu:S.
@@ -455,6 +458,7 @@ class Loop:
         self.runner = Runner()
         self._children = set()  # housekeeping and board processes running now
         self._children_mx = threading.Lock()
+        self._closing = False  # kill_children has begun: sync starts nothing
         self.git_timeout = GIT_TIMEOUT
         self.localtime = time.localtime
         self.last_wake = time.monotonic()
@@ -509,22 +513,26 @@ class Loop:
 
     def sync(self, argv, env, timeout=600):
         """A short child (a housekeeping pass, a park): run to its end, in its
-        own group, killed with the driver."""
-        try:
-            p = subprocess.Popen(
-                argv,
-                cwd=str(REPO),
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-                text=True,
-                errors="replace",
-            )
-        except OSError as e:
-            return 127, str(e)
+        own group, killed with the driver. Started and registered under the
+        children lock, and never once kill_children has begun (the housekeeping
+        thread runs on while the driver stops): a child it missed was orphaned."""
         with self._children_mx:
+            if self._closing:
+                return 143, "the driver is stopping"
+            try:
+                p = subprocess.Popen(
+                    argv,
+                    cwd=str(REPO),
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                    text=True,
+                    errors="replace",
+                )
+            except OSError as e:
+                return 127, str(e)
             self._children.add(p)
         try:
             out, _ = p.communicate(timeout=timeout)
@@ -1573,6 +1581,7 @@ class Loop:
         procs = [r.proc for r in self.running.values()]
         procs += [s.regression.proc for s in self.srv.values() if s.regression is not None]
         with self._children_mx:
+            self._closing = True  # sync starts nothing from here on
             procs += list(self._children)
         tree = {p.pid: _descendants(p.pid) for p in procs}
         for p in procs:
@@ -1710,7 +1719,8 @@ class Loop:
 
     def run(self):
         hb_stop = threading.Event()
-        threading.Thread(target=self.heartbeat, args=(hb_stop,), daemon=True).start()
+        hb = threading.Thread(target=self.heartbeat, args=(hb_stop,), daemon=True)
+        hb.start()
         # the first housekeeping runs beside the first dispatch; what needs it
         # (closures, the standing task, the curator, the nightly) waits for it.
         # A lockless run leaves housekeeping (board edits) to the live loop.
@@ -1761,6 +1771,11 @@ class Loop:
                 if srv.active:
                     lock.release(srv.lock)
             self.say(f"[loop] {ts()} the loop driver exits ({rc})")
+            # The heartbeat must be gone before the interpreter finalizes: a
+            # daemon thread waking from its wait then crashes Python 3.13
+            # (SIGSEGV in _PyThreadState_Attach, test-loop-py.sh's exit 139).
+            # Bounded by the slowest tick (a health check's timeout).
+            hb.join(timeout=HB_JOIN_SECS)
         return rc
 
     def wait_deploys(self):
