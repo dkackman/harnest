@@ -16,7 +16,7 @@ Seventeen files:
   `expect_reason` checks reasons too, for a state a driver reads by reason.
 - `test-consolidation.sh`: the curator's weekly consolidation (`lib/consolidation.py`) on a
   fixture tree with a canned `arch_report.py`.
-- `test-drivers.sh`: the real `run-loop.sh`, `run-features.sh`, `run-regression.sh`,
+- `test-drivers.sh`: the real `run-loop.sh`, `lib/features-pass.sh`, `run-regression.sh`,
   `run-release.sh`, `run-curate.sh` and `run-retro.sh` against `tests/fake-gh.py` (a JSON
   board that edits change; it lists newest first within `--limit`, honours the `--search`
   qualifiers the drivers use, and stamps comments with `FAKE_GH_AUTHOR` and the time) and a

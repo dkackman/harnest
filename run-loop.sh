@@ -47,7 +47,7 @@
 #   tester closures      one session, only on a cycle where a wontfix/duplicate
 #                        closure the tester hasn't seen is waiting and no task
 #                        session runs: responds to those closures (step 3)
-#   lead #N (design)     run-features.sh, as a subprocess, when a feature or
+#   lead #N (design)     lib/features-pass.sh, as a subprocess, when a feature or
 #                        idea waits on a design or a decomposition (queues
 #                        lead:design and lead:decompose; LEAD_DESIGN_IN_LOOP=0
 #                        leaves them to run-features.sh by hand)
@@ -87,7 +87,7 @@ SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent$tsfx}"
 # Detached worktree of SOURCE_DIR at origin/develop; the consumer roles load
 # the dw plugin from here (refresh_plugin_tree in providers.sh).
 PLUGIN_TREE="${PLUGIN_TREE:-$HOME/src/dkackman/dw-agent-plugin$tsfx}"
-# The feature lead's read-only tree, handed to run-features.sh.
+# The feature lead's read-only tree, handed to lib/features-pass.sh.
 LEAD_TREE="${LEAD_TREE:-$HOME/src/dkackman/dw-agent-lead$tsfx}"
 TICKET_REPO="${TICKET_REPO:-dkackman/diffusers-workflow}"
 TICKET_OWNER="${TICKET_OWNER:-dkackman}"   # GitHub login whose issues the agents may act on unasked
@@ -165,7 +165,7 @@ TRIAGE_PROVIDER="${TRIAGE_PROVIDER:-$TESTER_PROVIDER}"
 IMPLEMENTER_ESCALATE_AFTER="${IMPLEMENTER_ESCALATE_AFTER:-2}"
 IMPLEMENTER_PARK_AFTER="${IMPLEMENTER_PARK_AFTER:-4}"
 # The feature lead (roadmap R11) builds stages here, under the lock, because
-# a build deploys; its design and decompose sessions run in run-features.sh.
+# a build deploys; its design and decompose sessions run in lib/features-pass.sh.
 # Strong model by default, like triage and for the same reason: a wrong
 # plan-level call doesn't bounce back, and the lead holds the plan. Its code
 # workers are subagents on LEAD_WORKER_MODEL, whose mistakes meet pytest, the
@@ -212,7 +212,7 @@ TRIAGE_BUDGET_USD="${TRIAGE_BUDGET_USD:-3}"
 # that turns out bigger than one session. The spec session writes every
 # stage's cases in one go.
 LEAD_STAGE_BUDGET_USD="${LEAD_STAGE_BUDGET_USD:-15}"
-# 1: every cycle runs run-features.sh when a design or decompose waits, so
+# 1: every cycle runs lib/features-pass.sh when a design or decompose waits, so
 # Don's hand-back of a plan moves without anyone starting it. 0: by hand only.
 LEAD_DESIGN_IN_LOOP="${LEAD_DESIGN_IN_LOOP:-1}"
 DW_FROZEN=0   # set per cycle by dw_frozen (providers.sh)
@@ -555,7 +555,7 @@ mark_closures_seen() {
   [ $# -eq 0 ] || printf '%s\n' "$@" >> "$LOGS/closures-seen$TARGET_SUFFIX"
 }
 
-# issue_context lives in providers.sh (shared with run-features.sh).
+# issue_context lives in providers.sh (shared with lib/features-pass.sh).
 
 # deployed_head lives in providers.sh (run-regression.sh records it too).
 
@@ -704,7 +704,7 @@ $(issue_context "$n")" \
 }
 
 # features_pass — the lead's design and decompose sessions, by running
-# run-features.sh (the one place they are defined) when either queue holds an
+# lib/features-pass.sh (the one place they are defined) when either queue holds an
 # issue. Before implementer_pass, so an idea design hands to owner:implementer
 # as a single fix is triaged and fixed this cycle; and before tester_pass, so a
 # decompose this cycle gets its spec session this cycle. The sessions are read-only and take no lock; running
@@ -713,7 +713,7 @@ $(issue_context "$n")" \
 # which issues run; this check only saves starting it for nothing.
 # A loop that doesn't run the shared passes still designs and decomposes the
 # issues it has claimed (lib/classify.jq holds those from every other loop),
-# as reviewer_pass reviews them: it runs run-features.sh on just those.
+# as reviewer_pass reviews them: it runs lib/features-pass.sh on just those.
 features_pass() {
   local only="$ONLY_ISSUES" n
   [ "$LEAD_DESIGN_IN_LOOP" = 1 ] || return 0
@@ -732,7 +732,7 @@ features_pass() {
     PROVIDER="$PROVIDER" SOURCE_DIR="$SOURCE_DIR" LEAD_TREE="$LEAD_TREE" DW_TARGET="$DW_TARGET" TICKET_REPO="$TICKET_REPO" \
     TICKET_OWNER="$TICKET_OWNER" DW_URL="$DW_URL" DW_TOKEN="$DW_TOKEN" \
     FALLBACK_MODEL="$FALLBACK_MODEL" AUTOCOMPACT_TOKENS="$AUTOCOMPACT_TOKENS" \
-    ONLY_ISSUES="$only" HARNEST_LAST_SESSION="$LAST_SESSION" run_child_driver "$REPO/run-features.sh"
+    ONLY_ISSUES="$only" HARNEST_LAST_SESSION="$LAST_SESSION" run_child_driver "$REPO/lib/features-pass.sh"
 }
 
 # lead_pass — the feature lead's build and close-out sessions (roadmap R11).

@@ -83,6 +83,8 @@ SUITE_WRITERS = frozenset(q for q in PASS if q.startswith("tester:") or q == "cu
 # write logs/delegate.log (HARNEST_LOOP_LOG), not the server's loop log, and
 # the dashboard shows them as a stream of their own.
 DELEGATE_KINDS = frozenset({"delegate:rule", "delegate:suite"})
+# The queues a run may dispatch with no server lock (--only, run-features.sh).
+LOCKLESS_KINDS = frozenset({"lead:design", "lead:decompose"})
 # The sessions that hold gpu:S.
 GPU_KINDS = frozenset({"tester:verify", "tester:answer", "tester:task", "tester:closures"})
 # What waits for (and so triggers) a deploy: the spec's "verify (or answer)".
@@ -373,6 +375,11 @@ class Loop:
         bad = self.only - set(PASS)
         if bad:
             raise ProfileError(f"--only: unknown queue(s) {' '.join(sorted(bad))}; one of: {' '.join(PRIORITY)}")
+        # Lockless (run-features.sh, R17 1b): only the lead's read-only design
+        # queues, so no server lock. It runs beside a live loop, which keeps
+        # the deploys, housekeeping, stop flags and state.json; this run designs
+        # in a lead tree of its own (LEAD_TREE plus -hand).
+        self.lockless = bool(self.only) and self.only <= LOCKLESS_KINDS
         self.profile = load()
         loop_servers = [s for s in self.profile.servers if s.loop]
         if a.servers:
@@ -556,6 +563,8 @@ class Loop:
             src = self._tree("SOURCE_DIR", self.profile.get("clones.source"), s)
             plug = self._tree("PLUGIN_TREE", self.profile.get("clones.plugin"), s)
             lead = self._tree("LEAD_TREE", "~/src/dkackman/dw-agent-lead", s)
+            if self.lockless:
+                lead += "-hand"
             if not os.path.isdir(src):
                 err(f"SOURCE_DIR not found for {s.name}: {src}")
                 return 1
@@ -578,8 +587,18 @@ class Loop:
             )
             self.gpu_busy[s.name] = False
         for srv in self.srv.values():
+            if self.lockless:
+                # the item pass needs the plugin tree to exist; a live loop's
+                # is never refreshed from here (its sessions read it)
+                if not os.path.isdir(os.path.join(srv.plugin_tree, ".git")):
+                    refresh_plugin_tree(srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout)
+                srv.deployed = deploy.deployed_head(srv.server)
+                self.preflight(srv)  # a warning at most: a lockless run never deploys
+                continue
             lock.acquire(srv.lock, LOCK_NAME, srv.log.say, held="")
         for srv in self.srv.values():
+            if self.lockless:
+                break
             at = refresh_plugin_tree(srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout)
             if at is None and not os.path.isdir(os.path.join(srv.plugin_tree, ".git")):
                 err(f"could not create/refresh the plugin worktree {srv.plugin_tree} from {srv.source_dir}")
@@ -597,7 +616,9 @@ class Loop:
             err("no loop server passed its preflight")
             return 1
         self.state = loop_state.LoopState(
-            str(self.logs / "loop" / "state.json"), [s.name for s in self.active()], poll_secs=self.poll
+            str(self.logs / "loop" / ("state.features.json" if self.lockless else "state.json")),
+            [s.name for s in self.active()],
+            poll_secs=self.poll,
         )
         names = " ".join(s.name for s in self.active())
         self.say(
@@ -870,7 +891,7 @@ class Loop:
             if it.queue in DEPLOY_KINDS and (it.server, it.issue) in verify_wait:
                 continue  # waits for a deploy
             if it.queue in ("lead:design", "lead:decompose"):
-                if not self.lead_design:
+                if not self.lead_design and not self.lockless:
                     continue  # LEAD_DESIGN_IN_LOOP=0: left to a hand run of run-features.sh
                 srv = self.srv.get(it.server) if it.server else None
                 if srv is not None and srv.frozen == "1":
@@ -1242,6 +1263,8 @@ class Loop:
 
     # -- deploys -----------------------------------------------------------------
     def deploy_check(self):
+        if self.lockless:
+            return
         """The deploy rule, each wake. A failed deploy keeps gpu:S held (its
         head is "unknown": what S runs can't be told) through the retry
         window and the retry; after the second failure (the park) until S
@@ -1526,6 +1549,8 @@ class Loop:
 
     # -- stopping ----------------------------------------------------------------
     def stop_flags(self):
+        if self.lockless:
+            return  # the live loop's flags, not this run's
         for srv in self.active():
             flag = self.logs / f"stop-after-cycle{srv.sfx}"
             if not srv.stopping and flag.exists():
@@ -1687,8 +1712,12 @@ class Loop:
         hb_stop = threading.Event()
         threading.Thread(target=self.heartbeat, args=(hb_stop,), daemon=True).start()
         # the first housekeeping runs beside the first dispatch; what needs it
-        # (closures, the standing task, the curator, the nightly) waits for it
-        self.start_hk()
+        # (closures, the standing task, the curator, the nightly) waits for it.
+        # A lockless run leaves housekeeping (board edits) to the live loop.
+        if self.lockless:
+            self.hk_ready = True
+        else:
+            self.start_hk()
         rc = 0
         crashed = False
         try:
@@ -1798,7 +1827,7 @@ class Loop:
             if self.snapshot_due(time.monotonic()):
                 self.snapshot()
                 polled = True
-            if self.hk_due(time.monotonic()):
+            if not self.lockless and self.hk_due(time.monotonic()):
                 self.start_hk()
                 hk = True
             self.deploy_check()

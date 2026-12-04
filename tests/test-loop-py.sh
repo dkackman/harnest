@@ -518,6 +518,31 @@ s_drain() {
 }
 scenario drain s_drain
 
+# --- M. run-features.sh beside a live loop (R17 1b): the thin wrapper over the
+# driver with only the design queues takes no server lock, leaves the loop's
+# stop flag and state.json alone, deploys nothing, and designs in a lead tree
+# of its own
+s_features() {
+  sleep 120 & live=$!
+  mkdir "$T/h/logs/.driver.lock"; echo "$live run-loop" > "$T/h/logs/.driver.lock/owner"
+  touch "$T/h/logs/stop-after-cycle"
+  mkdir -p "$T/h/logs/loop"; echo '{"live": true}' > "$T/h/logs/loop/state.json"
+  board "[$(issue 160 owner:lead idea), $(issue 161 owner:implementer), $(issue 162 owner:lead idea)]"
+  (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
+     SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" LEAD_TREE="$T/lead" SESSION_RETRY_PAUSE_SECS=0 \
+     LOOP_POLL_SECS=5 ONLY_ISSUES=160 FAKE_CLAUDE_DO="$plan_to_don" ./run-features.sh) > "$T/loop.out" 2>&1
+  eq  "run-features: exits cleanly" 0 $?
+  eq  "run-features: designs only the issue named" "design" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG")"
+  has "  for #160, which it handed to Don" "owner:don" "$(labels_of 160)"
+  eq  "  in a lead tree of its own" "$T/lead-hand" "$(awk '$1 == "start" { print $4 }' "$FAKE_CLAUDE_LOG")"
+  eq  "run-features: the live loop's lock is untouched" "$live run-loop" "$(cat "$T/h/logs/.driver.lock/owner" 2>/dev/null)"
+  ok  "  and so is its stop flag" test -e "$T/h/logs/stop-after-cycle"
+  eq  "  and its state.json" '{"live": true}' "$(cat "$T/h/logs/loop/state.json")"
+  eq  "run-features: nothing deployed" "" "$(cat "$T/deploys")"
+  kill "$live" 2>/dev/null
+}
+scenario features s_features
+
 wait
 for s in $scenarios; do
   cat "$T/$s.out"

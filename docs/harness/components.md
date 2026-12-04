@@ -177,11 +177,11 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `harness/results.py` after every session and never by an agent (format in its `README.md`).
   A chunk session is handed its cases' text in the prompt (`scripts/case-text.sh`: the
   Fixtures section and each case's block) rather than reading the suite for it.
-- `agents/lead/` / `run-features.sh` — the feature lead (roadmap R11). It owns `feature`
+- `agents/lead/` / `lib/features-pass.sh` (by hand: `run-features.sh`, the loop driver with only the design queues, lockless) — the feature lead (roadmap R11). It owns `feature`
   issues from design to delivery, and `idea` issues: a design session decides whether an
   idea is a feature, a single fix it hands to `owner:implementer`, or not worth doing
   (R12 folded the old researcher role in here).
-  - **Design and decompose** run in `run-features.sh`, which `run-loop.sh`'s
+  - **Design and decompose** run in `lib/features-pass.sh`, which `run-loop.sh`'s
     `features_pass` starts in any cycle where one waits, first in the cycle so a
     single fix design hands to `owner:implementer` is fixed that cycle
     (`LEAD_DESIGN_IN_LOOP=0` to leave them to a hand run). They are lock-free and read-only

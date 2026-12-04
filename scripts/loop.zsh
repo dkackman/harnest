@@ -41,7 +41,15 @@ here() {
   done
   return 0
 }
-driver_pid() { here $(pgrep -f '[Pp]ython.* -m harness\.drivers\.loop' || true) | head -n 1 }
+# A lockless hand run (run-features.sh: --only lead:design,lead:decompose)
+# holds no lock and runs beside the loop, so it is not the loop.
+driver_pid() {
+  local p
+  for p in $(here $(pgrep -f '[Pp]ython.* -m harness\.drivers\.loop' || true)); do
+    [[ "$(ps -o command= -p "$p" 2>/dev/null)" == *"--only lead:design,lead:decompose"* ]] || { print -r -- "$p"; return 0 }
+  done
+  return 0
+}
 bash_loops() {
   local p
   for p in $(here $(pgrep -f 'run-loop\.sh' || true)); do ps -o pid=,command= -p "$p"; done

@@ -18,7 +18,7 @@
 #   implementer      implementer:fix (a stranded issue's triage rides in it)
 #   triage           the same pass and queue
 #   lead             lead:build or lead:closeout
-#   features         lead:design or lead:decompose (run-features.sh)
+#   features         lead:design or lead:decompose (lib/features-pass.sh)
 #   tester           tester:spec, tester:verify, tester:handoff or tester:answer
 #   reviewer-arch    reviewer:arch
 #   reviewer-docs    reviewer:docs

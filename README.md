@@ -56,7 +56,7 @@ Other agents work alongside them, each through the same issues:
 
 - **Feature lead:** designs features and ideas with Don in issue comments, then builds
   approved ones in stages (see below). Its builds run inside the loop, and its design
-  sessions run from `run-features.sh`, which the loop starts whenever one is waiting.
+  sessions run from `lib/features-pass.sh`, which the loop starts whenever one is waiting.
 - **Docs reviewer:** closes a fix to text the tester can't see (the README, a `docs/` page
   that isn't a guide) by reading the merged tree. It is read-only.
 - **Curator:** rules on requests to change a regression case, filed on this repo.
@@ -110,7 +110,7 @@ never one per role.
    `lem` can only be on one commit, and a cycle hands off several fixes, which is why only
    `develop` is deployed. The session ends by handing the issue to the tester with a
    comment saying what changed.
-4. **The feature lead.** A waiting design or decompose starts `run-features.sh`. Then
+4. **The feature lead.** A waiting design or decompose starts `lib/features-pass.sh`. Then
    the lead builds at most `LEAD_STAGES_PER_CYCLE` approved stages (default 1), each
    handed to the tester like a fix, and closes out finished features.
 5. **Re-check `lem`.** The driver makes sure `lem` is on `origin/develop` and resets the
@@ -503,7 +503,7 @@ issue labeled `feature`, and you start one by swapping its `owner:don` for `owne
 An `idea` goes the same way: its first design session decides whether it is a feature, a
 single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
 
-1. **Design** (`run-features.sh`, which `run-loop.sh` runs each cycle when a design or
+1. **Design** (`lib/features-pass.sh`, which `run-loop.sh` runs each cycle when a design or
    decompose waits). The lead first checks the proposal against the code
    with one read-only sweep, and measures demand (`field-report` issues, real use in your
    own workspaces). It then posts a plan that opens with a verdict: **build**, **build
@@ -512,7 +512,7 @@ single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
    `status:plan-review`. You answer in comments and swap the owner back. The plan is one
    comment, edited in place.
 2. **Approve.** You add `status:plan-approved`. No agent can: the guard refuses it.
-3. **Decompose** (`run-features.sh`). Each stage becomes a sub-issue, ordered by "blocked
+3. **Decompose** (`lib/features-pass.sh`). Each stage becomes a sub-issue, ordered by "blocked
    by" links. A stage that needs another feature is blocked by that issue.
 4. **Spec** (`run-loop.sh`, tester). The tester writes each stage's acceptance cases from
    the plan, before any code, as `pending: #<stage>` suite cases. The regression agent
@@ -774,7 +774,7 @@ isn't found until you re-run the script.
 | `TRIAGE_MODEL` / `TRIAGE_PROVIDER` | the tester's | triage is strong by default: a wrong `wontfix`/`duplicate` never bounces back |
 | `REGRESSION_MODEL` | `claude-sonnet-5-5` | `run-regression.sh`; same `*_PROVIDER` pattern |
 | `LEAD_MODEL` / `LEAD_PROVIDER` | the tester's | the feature lead, in both drivers; `LEAD_WORKER_MODEL` (`claude-sonnet-5-5`) runs its code subagents |
-| `LEAD_STAGE_BUDGET_USD` / `LEAD_CLOSEOUT_BUDGET_USD` / `TESTER_SPEC_BUDGET_USD` | `15` / `3` / `8` | per-session caps in `run-loop.sh`; `run-features.sh` has `LEAD_DESIGN_BUDGET_USD` (6) and `LEAD_DECOMPOSE_BUDGET_USD` (2) |
+| `LEAD_STAGE_BUDGET_USD` / `LEAD_CLOSEOUT_BUDGET_USD` / `TESTER_SPEC_BUDGET_USD` | `15` / `3` / `8` | per-session caps in `run-loop.sh`; `lib/features-pass.sh` has `LEAD_DESIGN_BUDGET_USD` (6) and `LEAD_DECOMPOSE_BUDGET_USD` (2) |
 | `EFFORT` | `medium` | `--effort` for every role; override per role with `IMPLEMENTER_`/`TESTER_`/`TRIAGE_`/`REGRESSION_`/`LEAD_`/`CURATOR_EFFORT` and `REVIEWER_EFFORT` (triage and the docs reviewer follow the tester's) |
 | `IMPLEMENTER_BUDGET_USD` / `TESTER_BUDGET_USD` / `TRIAGE_BUDGET_USD` | `8` / `5` (`8` on a non-lem target) / `3` | `--max-budget-usd` per session; `0` = uncapped |
 | `REGRESSION_BUDGET_USD` | `6` | per regression chunk |
@@ -789,7 +789,7 @@ isn't found until you re-run the script.
 | `ONLY_ISSUES` | unset | restrict a cycle to these issue numbers |
 | `HARNEST_ITEM` | unset | `1`: `run-loop.sh` is sourced by `lib/run-item.sh <pass> <queue> <issue>` (or an issue-less pass) to run one pass for one issue as the R17 scheduler's child: no lock, no deploy, no suite commit (a `<last-session>.land` note instead), no cycle loop. Set by `run-item.sh`, not by hand |
 | `HARNEST_ITEM_QUEUE` | unset | item mode only: the item's queue (`tester:verify`, `lead:build`, ...), set by `run-item.sh` from its `<queue>` argument. `queue_issues` gives nothing for any other queue, and `only_issues_filter` matches the issue exactly (no parent widening), so an item runs that one branch for that one issue. Not set by hand |
-| `HARNEST_LAST_SESSION` | `logs/.last-session.loop` | item mode only (ignored otherwise; `run-item.sh` refuses to run without it): the session's last-session file (`logs/.last-session.item.<slot>`, relative to the checkout), emptied when the item starts. Its prompt files and session logs (`logs/<role><sfx>.item.<slot>.log`/`.jsonl`) take the same tag, and so does `run-features.sh` in a `features` item |
+| `HARNEST_LAST_SESSION` | `logs/.last-session.loop` | item mode only (ignored otherwise; `run-item.sh` refuses to run without it): the session's last-session file (`logs/.last-session.item.<slot>`, relative to the checkout), emptied when the item starts. Its prompt files and session logs (`logs/<role><sfx>.item.<slot>.log`/`.jsonl`) take the same tag, and so does `lib/features-pass.sh` in a `features` item |
 | `DEPLOYED_HEAD` / `HARNEST_DW_FROZEN` | asked of the server / of develop | item mode: what the server runs and whether dw's freeze is on (`0`/`1`), as the scheduler last read them |
 | `HARNEST_SESSION_TREE` / `HARNEST_SESSION_BASE` | unset | item mode, a tester or curator item only: the session's own suite worktree (`harness/suite_tree.py`, absolute) and the 40-hex `main` sha it was made at. The session runs there and the guard holds its suite files to that base; a code session is never told. Ignored outside item mode |
 | `TESTER_PART` | `all` | which part of `tester_pass` runs: `all` (the loop), `issues`, `task` (the standing task, now) or `closures`; `run-item.sh` sets it. Read in item mode only; the loop always runs `all` |
@@ -831,8 +831,8 @@ isn't found until you re-run the script.
 | `REVIEWER_MODEL` / `REVIEWER_PROVIDER` | the tester's | the docs reviewer: verifies `docs-review` fixes (README, non-guide docs) the tester can't observe |
 | `REVIEWER_BUDGET_USD` | `2` | per docs review session |
 | `LEAD_STAGES_PER_CYCLE` | `1` | stage builds per cycle; one feature in build at a time |
-| `LEAD_DESIGN_IN_LOOP` | `1` | `run-loop.sh`: run `run-features.sh` in a cycle when a design or decompose waits; `0` leaves them to a hand run. The R17 loop (`harness/drivers/loop.py`) honours it too: at `0` it offers no `lead:design` or `lead:decompose` item |
-| `LEAD_TREE` | `~/src/dkackman/dw-agent-lead` (`-<target>` on another target) | `run-features.sh`: the lead's detached worktree at `origin/develop` |
+| `LEAD_DESIGN_IN_LOOP` | `1` | `run-loop.sh`: run `lib/features-pass.sh` in a cycle when a design or decompose waits; `0` leaves them to a hand run. The R17 loop (`harness/drivers/loop.py`) honours it too: at `0` it offers no `lead:design` or `lead:decompose` item, which `run-features.sh` (lockless) still runs |
+| `LEAD_TREE` | `~/src/dkackman/dw-agent-lead` (`-<target>` on another target) | `lib/features-pass.sh`: the lead's detached worktree at `origin/develop`; a hand run (`run-features.sh`) uses `<LEAD_TREE>-hand`, so it never resets the live loop's |
 | `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` | `1800000` | how long a headless session waits for a background subagent before it is killed (Claude Code's default is 600 s) |
 
 The standalone drivers have their own knobs:
@@ -1028,7 +1028,8 @@ raw events.
 ```
 run-loop.sh                         the cycle: implementer, feature lead builds, tester, curator review
 run-regression.sh                   regression driver
-run-features.sh                     feature lead: design and decompose sessions (lock-free)
+run-features.sh                     feature lead: design and decompose by hand (the loop driver, lockless: beside a live loop)
+lib/features-pass.sh                the design/decompose pass the loop's features items run
 run-bench.sh                        replay benchmark of the implementer (offline)
 run-curate.sh                       suite curation audit: one proposal issue per level
 run-retro.sh                        retro: evidenced harness proposals, filed on this repo

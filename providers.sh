@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # MODEL_ENV / MODEL_LABEL / MODEL_CONTEXT_TOKENS / CO_AUTHOR* are read by the sourcing driver
 # providers.sh — model/provider resolution and the helpers the drivers
-# (run-loop.sh, run-regression.sh, run-features.sh, and the standalone ones)
+# (run-loop.sh, run-regression.sh, lib/features-pass.sh, and the standalone ones)
 # would otherwise duplicate. Sourced, never executed.
 #
 # Claude Code takes its model from --model, and *where that model lives* from
@@ -1036,7 +1036,7 @@ driver_traps() {
 }
 
 # run_child_driver <cmd...>
-# Runs a nested driver (run-loop.sh's run-features.sh and nightly
+# Runs a nested driver (run-loop.sh's lib/features-pass.sh and nightly
 # run-regression.sh) in the background and waits on it, so a TERM to this
 # driver runs its trap at once (bash defers a trap until a foreground child
 # returns) and kill_child_driver forwards it. Returns the child's status.
@@ -1659,7 +1659,7 @@ plan_text() {
 #
 # Cached for SNAPSHOT_TTL_SECS (0: never) in $LOGS/.snapshot<suffix>.json,
 # for the driver process tree that wrote it (HARNEST_SNAPSHOT_OWNER, the
-# top driver's pid, inherited by run-features.sh): an idle cycle listed the
+# top driver's pid, inherited by lib/features-pass.sh): an idle cycle listed the
 # board 16 times over, four calls each. What keeps a cached board from
 # being acted on after it changed: snapshot_invalidate after every session
 # (run_claude_session) and after every label edit a driver makes itself,

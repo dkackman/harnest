@@ -26,7 +26,7 @@ rather than in a separate log.
 | R14 | Releases: freeze, gates, whole-diff review, a private channel for security findings | built; 0.5.0 cut end to end with `run-release.sh` (2026-09-27); its five-item plan built; gate and waiver markers are HMAC-signed since 2026-10-25 (harnest#140); nightly regression cadence is Don's call | R12 |
 | R15 | Escalation lanes: ask Don only what Don decides | built 2026-11-01 (batch lane, `parked` state, pending cases follow the plan, curator dedupe); measure two weeks, then decide on silence-as-consent | R9, R11 |
 | R16 | Hardening round 2: the 2026-10-23 review (guard, drivers, fleet, regression cost, prompts) | done 2026-10-25: tasks 1–34 of `docs/superpowers/plans/2026-10-23-harness-hardening.md` landed; task 35 (measure) only partly done | R12, R8 |
-| R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built on branch `r17-loop-scheduler` (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); cutover on lem pending. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Phase 1b and 2 below | R8, R13, R16 |
+| R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; the bash-pass port and deploy enforcement open. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Phase 1b and 2 below | R8, R13, R16 |
 | R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | proposed (Don, 2026-11-19) | R17 |
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off); measure two weeks of overrides | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
@@ -1823,8 +1823,10 @@ guard refusing deploys from implementer and lead.
 **Phase 1b (next).**
 - Port the item passes from bash to Python behind `Runner.start` (the seam), then retire
   `run-loop.sh` and the `tests/test-drivers.sh` scenarios that cover it.
-- `run-features.sh` becomes a thin wrapper over the driver (`--only lead:design,lead:decompose`).
-  Today `--only` still takes each server's lock, so the wrapper cannot run beside the loop.
+- ~~`run-features.sh` becomes a thin wrapper over the driver (`--only lead:design,lead:decompose`).~~
+  Done 2026-12-04: `--only` naming only those queues is lockless (no server lock, deploy,
+  housekeeping or stop flag; its own state file and `<LEAD_TREE>-hand`), so it runs beside the
+  loop. The pass body is `lib/features-pass.sh`.
 - Guard deploy name-matching evasions (`>` adjacency, quote-split names, globs, alias tricks,
   piped exempt text): enforce at the deploy site instead (a driver-only key or forced command
   on lem), so the guard stays a mistake fence.
@@ -1834,7 +1836,8 @@ guard refusing deploys from implementer and lead.
   `/api/validate`, `/api/jobs` and cancel must add them to its `POST_ALLOWED` on purpose.
   Stubbed writes for any same-origin route are harnest#296; UI fixes with no visible
   surface (refactors) are R20.
-- Live `cost_so_far` for running sessions; the standing-task clock surviving a restart.
+- ~~Live `cost_so_far` for running sessions; the standing-task clock surviving a restart.~~ Done
+  2026-12-04 (`harness/live_cost.py`, `logs/task-last`).
 
 **Phase 2: two GPU slots on lem.** `loop_gpu_slots = 2`, a plugin tree per GPU slot, and
 regression as the lowest-priority `gpu:S` items in idle slots (a ready verify preempts at a

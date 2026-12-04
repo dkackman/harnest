@@ -133,7 +133,7 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongsi
   design, decompose or docs/architecture review of an issue a loop has claimed: that runs in
   the claiming loop (`claimed_here`), so the Mac's hand-offs don't sit behind a long lem lead
   session, and Don sends a design to the Mac by labeling the issue `target:mini-ai`.
-  `run-features.sh` re-checks before every session, not once per run: it skips an issue
+  `lib/features-pass.sh` re-checks before every session, not once per run: it skips an issue
   that is no longer ready, an unclaimed one once lem's loop has come up (`shared_here`), and
   one whose `logs/.lead-session.<n>` lock is held by a live run in either loop (`claim_session`).
 - **Prompts.** The Mac implementer, tester and regression agent each get
@@ -158,7 +158,10 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongsi
   makes the clones here. `scripts/sync-fixtures.sh` copies lem's `qa-cast` media, via a stage here.
 
 `run-release.sh` refuses any target but lem, and its regression gate counts every
-regression filed during it, `backend:mps` included. `run-features.sh`
+regression filed during it, `backend:mps` included. `run-features.sh` (the loop driver
+with `--only lead:design,lead:decompose`, R17 1b: no server lock, no deploy, housekeeping or
+stop flag, its own `logs/loop/state.features.json` and lead tree `<LEAD_TREE>-hand`, so it runs
+beside a live loop; `scripts/loop.zsh` doesn't count it as the loop)
 and `run-curate.sh` make only read-only MCP calls (or none) and take no lock. Each driver keeps its own
 `logs/.last-session.<driver>` for the rate-limit and died-session checks.
 

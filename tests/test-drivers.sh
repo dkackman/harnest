@@ -479,12 +479,12 @@ has   "arch range: a stranger's marker is no range" "There is no arch-review mar
 board '[{"number": 20, "state": "OPEN", "labels": [{"name": "idea"}, {"name": "owner:lead"}]},
         {"number": 21, "state": "OPEN", "labels": [{"name": "feature"}, {"name": "owner:don"}, {"name": "status:plan-review"}]}]'
 (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman SOURCE_DIR="$T/src" \
-   LEAD_TREE="$T/lead" SESSION_RETRY_PAUSE_SECS=0 ./run-features.sh) > "$T/features.out" 2>&1
+   LEAD_TREE="$T/lead" SESSION_RETRY_PAUSE_SECS=0 ./lib/features-pass.sh) > "$T/features.out" 2>&1
 eq  "features: exits cleanly" 0 $?
 eq  "features: one design session, for the idea" 1 "$(grep -c 'DESIGN session for issue #20' "$FAKE_CLAUDE_LOG")"
 eq  "features: none for the issue with Don" 0 "$(grep -c '#21' "$FAKE_CLAUDE_LOG")"
 features() { (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman SOURCE_DIR="$T/src" \
-   LEAD_TREE="$T/lead" SESSION_RETRY_PAUSE_SECS=0 "$@" ./run-features.sh) > "$T/features.out" 2>&1; }
+   LEAD_TREE="$T/lead" SESSION_RETRY_PAUSE_SECS=0 "$@" ./lib/features-pass.sh) > "$T/features.out" 2>&1; }
 # another loop's lead session in flight on #20 (2026-11-07, #1200): skipped;
 # once its driver is gone the lock is stale and taken over, and released after
 board '[{"number": 20, "state": "OPEN", "labels": [{"name": "idea"}, {"name": "owner:lead"}]}]'
@@ -821,7 +821,7 @@ eq  "design here: only the claimed idea" "75" "$(grep -o 'DESIGN session for iss
 # run-features on the Mac re-checks per session: lem's loop came up after the
 # run began (#1229, 2026-11-07), so it leaves the unclaimed idea; SHARED_PASSES=1 overrides
 features_mini() { (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman DW_TARGET=mini-ai \
-   SOURCE_DIR="$T/src" LEAD_TREE="$T/lead-mini" SESSION_RETRY_PAUSE_SECS=0 "$@" ./run-features.sh) > "$T/features-mini.out" 2>&1; }
+   SOURCE_DIR="$T/src" LEAD_TREE="$T/lead-mini" SESSION_RETRY_PAUSE_SECS=0 "$@" ./lib/features-pass.sh) > "$T/features-mini.out" 2>&1; }
 : > "$FAKE_CLAUDE_LOG"
 features_mini
 eq  "features mini-ai: only the claimed idea while lem's loop runs" "75" "$(grep -o 'DESIGN session for issue #[0-9]*' "$FAKE_CLAUDE_LOG" | tr -dc '0-9\n' | sort -n | tr '\n' ' ' | sed 's/ $//')"
