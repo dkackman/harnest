@@ -89,6 +89,15 @@ class LoopState:
         with self._lock:
             self._sessions.append((item, server, session))
 
+    def session_cost(self, item, server, cost):
+        """A running session's estimated cost so far (harness/live_cost.py);
+        its ended cost, not this, goes into the totals."""
+        with self._lock:
+            for it, sv, session in self._sessions:
+                if it == item and sv == server:
+                    session["cost_so_far"] = cost
+                    break
+
     def session_ended(self, item, server, cost):
         with self._lock:
             for i, (it, sv, _) in enumerate(self._sessions):

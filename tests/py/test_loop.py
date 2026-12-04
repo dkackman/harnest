@@ -829,3 +829,44 @@ class ClosedTotalTest(unittest.TestCase):
             return_value=mock.MagicMock(returncode=0, stdout='{"state": "OPEN", "stateReason": ""}'),
         ):
             self.assertIsNone(lp.close_reason_of(7, {}))  # not closed (past the board's window): not counted
+
+
+class LiveCostTest(unittest.TestCase):
+    def test_a_running_items_cost_so_far_reaches_state_json(self):
+        import json
+
+        lp = mk()
+        it = Item("tester:verify", 5, "lem")
+        last = lp.logs / ".last-session.item.s1"
+        rec = loop.Running(it, "lem", "s1", None, time.time(), last, lp.logs / "o")
+        rec.cost_from = {}
+        lp.running["s1"] = rec
+        lp.state.session_started(it, "lem", "tester:#5", "m", "loop.log")
+        msg = {
+            "type": "assistant",
+            "message": {"id": "m1", "model": "claude-opus-5-5", "usage": {"output_tokens": 100_000}},
+        }
+        (lp.logs / "tester.item.s1.jsonl").write_text(json.dumps(msg) + "\n")
+        lp.live_costs()
+        lp.state.write()
+        slots = {
+            s["resource"]: s["session"]
+            for s in json.loads((lp.logs / "state.json").read_text())["servers"]["lem"]["slots"]
+        }
+        self.assertEqual(slots["gpu:lem"]["cost_so_far"], 2.0)
+
+
+class TaskClockTest(unittest.TestCase):
+    def test_the_standing_task_clock_survives_a_restart(self):
+        d = tempfile.mkdtemp()
+        t = time.time() - 600
+        loop.task_dry.mark_run(d, t)
+        self.assertAlmostEqual(loop.task_dry.last_run(d, default=0), t, places=0)
+
+    def test_no_clock_file_or_a_future_one_reads_as_the_default(self):
+        d = tempfile.mkdtemp()
+        self.assertEqual(loop.task_dry.last_run(d, default=42.0), 42.0)
+        loop.task_dry.mark_run(d, time.time() + 3600)
+        self.assertEqual(loop.task_dry.last_run(d, default=42.0), 42.0)
+        Path(d, "task-last").write_text("junk")
+        self.assertEqual(loop.task_dry.last_run(d, default=42.0), 42.0)

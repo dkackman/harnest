@@ -10,6 +10,29 @@ off. factor() here must agree with task_dry_factor in run-loop.sh.
 import os
 
 NAME = "task-dry"
+# When the standing task last started (epoch seconds), so a driver restart
+# resumes its clock instead of waiting a whole gap again (R17 phase 1b).
+LAST = "task-last"
+
+
+def last_run(logs, default):
+    """When the standing task last started, or `default` when unknown (no
+    file, junk, or a time in the future)."""
+    try:
+        with open(os.path.join(logs, LAST), encoding="utf-8") as fh:
+            t = float(fh.read().strip())
+    except (OSError, ValueError):
+        return default
+    import time
+
+    return t if t <= time.time() else default
+
+
+def mark_run(logs, t):
+    tmp = os.path.join(logs, LAST + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(f"{t:.0f}\n")
+    os.replace(tmp, os.path.join(logs, LAST))
 
 
 def count(logs):

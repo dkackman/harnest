@@ -48,7 +48,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import REPO, board, deploy, lock, loop_state, outcome, session, spend, suite_tree, task_dry
+from .. import REPO, board, deploy, live_cost, lock, loop_state, outcome, session, spend, suite_tree, task_dry
 from ..deploy_policy import DeployGate, head_sha, runnable_now, server_paths_changed
 from ..gitops import git, refresh_plugin_tree
 from ..log import Log, err, ts
@@ -179,6 +179,13 @@ def label_of(item):
     return f"{role}:#{item.issue}"
 
 
+def stream_tag(last):
+    """An item's slot tag (`.item.s1`) from its last-session file: the tag
+    run-loop.sh (PROMPT_TAG) puts on the item's session logs."""
+    name = Path(last).name
+    return "." + name[len(".last-session.") :] if name.startswith(".last-session.") else ""
+
+
 def cost_of(path):
     """The session's cost from its usage: line, or None."""
     try:
@@ -256,6 +263,7 @@ class Running:
     done: bool = False  # ended() ran: the reader may finish its output file
     reader: object = None
     own_tree: object = None  # an item's own plugin tree (a reviewer's), removed when it ends
+    cost_from: dict = None  # its raw streams' sizes at its start (live_cost.offsets)
 
 
 class Runner:
@@ -419,7 +427,7 @@ class Loop:
         self.close_reasons = {}  # issue that left the open board -> its stateReason
         self.lead_design = (os.environ.get("LEAD_DESIGN_IN_LOOP") or "1") == "1"
         self.done_keys = set()  # --once: keys that ran
-        self.task_last = time.time()
+        self.task_last = task_dry.last_run(self.logs, default=time.time())
         self.paused_until = 0.0
         self.hk_busy = False
         self.hk_last = 0.0
@@ -1026,6 +1034,7 @@ class Loop:
         # still write to that one's (ended() renames it to .item.<slot>.out).
         self.out_seq += 1
         out = self.logs / f".item.{slot}.{os.getpid()}-{self.out_seq}.out"
+        cost_from = live_cost.offsets(self.logs, stream_tag(last), srv.sfx)
         try:
             proc = self.runner.start(item, server, slot, env)
         except OSError as e:
@@ -1039,12 +1048,15 @@ class Loop:
             return False
         rec = Running(item, server, slot, proc, time.time(), REPO / last, out, tree, label_of(item))
         rec.own_tree = own_tree
+        rec.cost_from = cost_from
         self.running[slot] = rec
         self.sessions += 1
         if self.once:
             self.done_keys.add(item.key)
         if item.queue == "tester:task":
             self.task_last = time.time()
+            with contextlib.suppress(OSError):
+                task_dry.mark_run(self.logs, self.task_last)
         lg.say(f"[loop] {ts()} start {rec.label} ({item.queue}) on {server}, slot {slot}")
         self.state.session_started(item, server, rec.label, role_model(item.queue.split(":")[0]), Path(lg.path).name)
         threading.Thread(target=self._wait, args=(rec,), daemon=True).start()
@@ -1603,8 +1615,19 @@ class Loop:
             with contextlib.suppress(Exception):
                 self.say(f"[loop] heartbeat: {e!r}")
 
+    def live_costs(self):
+        """Each running item's cost so far, from its raw streams."""
+        for rec in list(self.running.values()):
+            if rec.cost_from is None:
+                continue
+            srv = self.srv.get(rec.server)
+            sfx = srv.sfx if srv is not None else ""
+            cost = live_cost.cost_so_far(self.logs, stream_tag(rec.last), sfx, rec.cost_from)
+            self.state.session_cost(rec.item, rec.server, cost)
+
     def write_state(self):
         try:
+            self.live_costs()
             for srv in self.active():
                 qs = {}
                 for i in self.items:

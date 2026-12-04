@@ -137,6 +137,16 @@ class LoopStateTests(unittest.TestCase):
         t = self.read()["totals"]
         self.assertEqual((t["sessions"], t["cost"]), (1, 0))
 
+    def test_cost_so_far_shows_on_the_running_session(self):
+        a = Item("implementer:fix", 7, "lem")
+        self.st.session_started(a, "lem", "implementer:#7", "claude-x", "loop.log")
+        self.st.session_cost(a, "lem", 1.25)
+        slots = {s["resource"]: s["session"] for s in self.read()["servers"]["lem"]["slots"]}
+        self.assertEqual(slots["src:lem"]["cost_so_far"], 1.25)
+        self.st.session_cost(Item("implementer:fix", 8, "lem"), "lem", 9.0)  # not running: ignored
+        self.st.session_ended(a, "lem", 1.5)
+        self.assertEqual(self.read()["totals"]["cost"], 1.5)  # the ended cost counts, not the estimate
+
     def test_slots(self):
         a = Item("implementer:fix", 7, "lem")
         c = Item("curator", None, None)

@@ -47,7 +47,7 @@ nothing runs and every server's `drain_left` is `done`; `MAX_SESSIONS` stops dis
 both drivers: `DAY_BUDGET_USD` (no session starts once today's `logs/spend.tsv` total reaches
 it; the loop waits for midnight, or exits under `DRAIN=1`) and the dry-round rule
 (`TESTER_TASK_DRY_ROUNDS`: standing-task sessions that find nothing slow the task down). Dashboard: the loop card reads
-`logs/loop/state.json` (per server: deployed head, deploy state, GPU and card busy, running sessions;
+`logs/loop/state.json` (per server: deployed head, deploy state, GPU and card busy, running sessions, each with an estimated `cost_so_far` from its raw stream (`harness/live_cost.py`, list prices; the session's own `usage:` line is what the totals count);
 a heartbeat gone quiet shows stalled; a driver mid-stop shows stopping). Stop the bash loop first on a
 server; do not edit `run-loop.sh`/`providers.sh` while it runs. After a merge to a checkout run
 `cd tools/ui-check && npm install --no-audit --no-fund` once (the tester's web-UI runner).
