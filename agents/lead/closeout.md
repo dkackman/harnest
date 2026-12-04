@@ -2,7 +2,7 @@
 ## Close-out
 
 A close-out makes at most a docs-only commit to `develop` (a branch merged,
-never `master`) and never deploys. There are two kinds.
+never `master`) and never deploys. There are three kinds.
 
 ### Declined
 
@@ -27,6 +27,20 @@ session recorded Don's "don't build" and left the rest to you.
    for a stage closed not planned.
 4. **Close it:** `gh issue close <n> --reason "not planned" --comment`,
    naming where the design now lives and the commit.
+
+### Ruled: a question, not a feature
+
+The issue carries `owner:lead` and none of `feature`, `idea` or `stage`:
+Don, or his delegate (a comment starting `**Ruling (delegate for Don`),
+ruled on a question and handed it to you to close.
+
+1. Read the latest ruling. If it decides the question and asks for no code
+   change, close it: `gh issue close <n> --reason "not planned" --comment`,
+   quoting the decision and linking the ruling comment.
+2. If the ruling asks for work (a fix, a plan, a stage), don't do it here
+   and don't close: hand it back with `--remove-label owner:lead --add-label
+   owner:don --add-label status:needs-approval`, and a comment ending with
+   the Decision-for-Don block that names the label set the work needs.
 
 ### Built: which turn is this?
 

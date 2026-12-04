@@ -6329,5 +6329,613 @@
    "2": "wait",
    "3": "delegate:rule"
   }
+ },
+ {
+  "name": "harnest#396: an approved plan with no stages goes to close-out, not building forever",
+  "input": {
+   "owner": "dkackman",
+   "issues": [
+    {
+     "number": 200,
+     "title": "t200",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "status:plan-approved"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:plan v1 -->",
+      "<!-- harnest:decomposed v1 -->",
+      "<!-- harnest:specced v1 -->"
+     ]
+    },
+    {
+     "number": 201,
+     "title": "t201",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "status:plan-approved"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:plan v1 -->",
+      "<!-- harnest:decomposed v1 -->",
+      "<!-- harnest:specced v1 -->"
+     ]
+    },
+    {
+     "number": 202,
+     "title": "t202",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "stage"
+      },
+      {
+       "name": "owner:lead"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": {
+      "number": 201
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "200": "lead:closeout",
+   "201": "wait",
+   "202": "lead:build"
+  },
+  "expect_reason": {
+   "200": "no stages: the plan closes without a build"
+  }
+ },
+ {
+  "name": "harnest#400: a ruling-only issue handed to the lead goes to close-out",
+  "input": {
+   "owner": "dkackman",
+   "issues": [
+    {
+     "number": 210,
+     "title": "t210",
+     "labels": [
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "delegate:passed"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:delegate-ruling -->"
+     ]
+    },
+    {
+     "number": 211,
+     "title": "t211",
+     "labels": [
+      {
+       "name": "owner:lead"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:don-session 2026-11-28T01:49:00Z -->"
+     ]
+    },
+    {
+     "number": 212,
+     "title": "t212",
+     "labels": [
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "bug"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 213,
+     "title": "t213",
+     "labels": [
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "status:needs-approval"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:delegate-ruling -->"
+     ]
+    },
+    {
+     "number": 214,
+     "title": "t214",
+     "labels": [
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:delegate-ruling -->"
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "210": "lead:closeout",
+   "211": "lead:closeout",
+   "212": "stranded",
+   "213": "lead:closeout",
+   "214": "stranded"
+  },
+  "expect_reason": {
+   "210": "ruled, not a feature: close it as the ruling says"
+  }
+ },
+ {
+  "name": "harnest#397: an approved parent left with Don and no question is stranded, not a silent hold",
+  "input": {
+   "owner": "dkackman",
+   "issues": [
+    {
+     "number": 220,
+     "title": "t220",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:don"
+      },
+      {
+       "name": "status:plan-approved"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 1,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:plan v1 -->",
+      "<!-- harnest:decomposed v1 -->",
+      "<!-- harnest:specced v1 -->"
+     ]
+    },
+    {
+     "number": 221,
+     "title": "t221",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "stage"
+      },
+      {
+       "name": "owner:lead"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": {
+      "number": 220
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 222,
+     "title": "t222",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:don"
+      },
+      {
+       "name": "status:plan-approved"
+      },
+      {
+       "name": "status:needs-approval"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:plan v1 -->",
+      "<!-- harnest:decomposed v1 -->",
+      "<!-- harnest:specced v1 -->"
+     ]
+    },
+    {
+     "number": 223,
+     "title": "t223",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:don"
+      },
+      {
+       "name": "status:plan-approved"
+      },
+      {
+       "name": "parked"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:plan v1 -->",
+      "<!-- harnest:decomposed v1 -->",
+      "<!-- harnest:specced v1 -->"
+     ]
+    },
+    {
+     "number": 224,
+     "title": "t224",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:don"
+      },
+      {
+       "name": "status:plan-approved"
+      },
+      {
+       "name": "status:needs-info"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:plan v1 -->",
+      "<!-- harnest:decomposed v1 -->",
+      "<!-- harnest:specced v1 -->"
+     ]
+    }
+   ]
+  },
+  "expect": {
+   "220": "stranded",
+   "221": "wait",
+   "222": "don",
+   "223": "don",
+   "224": "don"
+  },
+  "expect_reason": {
+   "220": "an approved plan with owner:don and no question for him: hand it to owner:lead"
+  }
+ },
+ {
+  "name": "harnest#398: a hand-off to Don as verifier gets its architecture review first",
+  "input": {
+   "owner": "dkackman",
+   "issues": [
+    {
+     "number": 230,
+     "title": "t230",
+     "labels": [
+      {
+       "name": "owner:don"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "arch-review"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 231,
+     "title": "t231",
+     "labels": [
+      {
+       "name": "owner:don"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "230": "reviewer:arch",
+   "231": "don"
+  }
+ },
+ {
+  "name": "harnest#399: a stage blocked by one waiting on Don's verify says so",
+  "input": {
+   "owner": "dkackman",
+   "issues": [
+    {
+     "number": 240,
+     "title": "t240",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "status:plan-approved"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 2,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:plan v1 -->",
+      "<!-- harnest:decomposed v1 -->",
+      "<!-- harnest:specced v1 -->"
+     ]
+    },
+    {
+     "number": 241,
+     "title": "t241",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "stage"
+      },
+      {
+       "name": "owner:don"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": {
+      "number": 240
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 242,
+     "title": "t242",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "stage"
+      },
+      {
+       "name": "owner:lead"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": {
+      "number": 240
+     },
+     "blockedBy": {
+      "nodes": [
+       {
+        "number": 241,
+        "state": "OPEN"
+       }
+      ]
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "241": "don",
+   "242": "wait"
+  },
+  "expect_reason": {
+   "242": "blocked by #241, which waits on Don's verify: if that verify needs this stage deployed, the link is a cycle (remove it)"
+  }
  }
 ]

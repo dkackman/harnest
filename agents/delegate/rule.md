@@ -25,7 +25,9 @@ The driver gives you one issue that carries `owner:don` and a live ask
      verified fix, decline and close): you never close one; the guard refuses
      it. Hand it to the agent that closes it, with your ruling as its
      instruction: `owner:tester` for a fix or stage to verify or close as
-     verified, `owner:lead` for a feature or stage to close out or decline.
+     verified, `owner:lead` for a feature or stage to close out or decline,
+     or for a question your ruling decides with no code change (the lead's
+     close-out closes it as ruled).
      When you can't tell which, pass it through.
 
    Post one comment only: the ruling or the pass-through. If an action is

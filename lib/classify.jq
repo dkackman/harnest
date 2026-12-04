@@ -112,8 +112,12 @@ def delegable($d; $now; $idle; $me):
   and (any((.markers // [])[]; startswith("<!-- harnest:overrule")) | not)
   and (any(don_session_times[]; . > $now - ($d.quiet_secs // 7200)) | not);
 
-# What an owner:lead feature parent needs next, or why it waits.
-def parent_phase:
+# What an owner:lead feature parent needs next, or why it waits. $kids is
+# the numbers of the open issues some open issue names as its parent: a
+# specced plan with no stages at all (a "don't build" verdict decomposed to
+# nothing, harnest#396) closes out, but a stale subIssuesSummary of 0 while a
+# stage is open is still building.
+def parent_phase($kids):
   if has("wontfix") then {queue: "lead:closeout", reason: "declined"}
   elif (has("status:plan-approved") | not) then {queue: "lead:design", reason: "no approved plan"}
   elif plan_drafted and plan_version == 0 then {queue: "lead:design", reason: "the plan is still a draft"}
@@ -122,6 +126,8 @@ def parent_phase:
     (if (.subIssuesSummary.total // 0) > 0
         and .subIssuesSummary.completed == .subIssuesSummary.total
      then {queue: "lead:closeout", reason: "every stage closed"}
+     elif (.subIssuesSummary.total // 0) == 0 and (.number as $n | $kids | index($n) == null)
+     then {queue: "lead:closeout", reason: "no stages: the plan closes without a build"}
      else {queue: "wait", reason: "building", building: true} end)
   elif marked("spec-questions") then {queue: "lead:design", reason: "the tester's spec questions on plan v\(plan_version)"}
   else {queue: "lead:decompose", reason: "decomposed but never handed to the tester"} end;
@@ -131,6 +137,7 @@ def parent_phase:
 | (.delegate // {}) as $delegate
 | (.now // 0) as $now
 | (.issues | map({key: (.number | tostring), value: .}) | from_entries) as $open
+| ([.issues[] | .parent.number // empty] | unique) as $kids
 | ([.issues[] | select(any(.labels[]; .name == "release")) | .number] | min) as $release
 | .issues[]
 | . as $i
@@ -153,7 +160,18 @@ def parent_phase:
     # not a deferral: a lead's failed park recheck (harnest#266).
     # run-digest.sh lane_of applies the same rule.
     ((has("status:needs-approval") or has("status:needs-info")) | not) as $idle
-    | if delegable($delegate; $now; $idle; $me) then
+    # A hand-off to Don as the verifier (a stage the plan says isn't
+    # MCP-verifiable) that changed dw/ gets its architecture review before
+    # he verifies, as a tester's does (harnest#398).
+    | if has("status:fixed-pending-verify") and has("arch-review") then
+        {queue: "reviewer:arch", reason: "changed dw/ or dw_mcp/: architecture review before Don verifies"}
+      # An approved feature with no question for Don, not parked: a leftover
+      # owner:don from an earlier hold, which silently holds every stage
+      # (harnest#397). Stranded, so triage hands it to the lead or asks Don.
+      elif (has("feature") or has("idea")) and $st == ["status:plan-approved"]
+           and (has("parked") | not) and (has("stabilization") | not) then
+        {queue: "stranded", reason: "an approved plan with owner:don and no question for him: hand it to owner:lead"}
+      elif delegable($delegate; $now; $idle; $me) then
         {queue: "delegate:rule", reason: "for the delegate: \($st | join(","))"}
       else
       {queue: "don", reason: ((if has("parked") and $idle then "deferred (parked): "
@@ -193,13 +211,24 @@ def parent_phase:
       | if (($st - don_statuses - ["status:needs-info"]) | length) > 0 then {queue: "stranded", reason: "stage with owner:lead and \($st | join(","))"}
         elif .parent == null then {queue: "stranded", reason: "stage with no parent"}
         elif $p == null then {queue: "stranded", reason: "stage whose parent #\(.parent.number) is closed"}
-        elif ($blockers | length) > 0 then {queue: "wait", reason: "blocked by \($blockers | map("#\(.)") | join(","))"}
+        elif ($blockers | length) > 0 then
+          # A blocker waiting on Don's own verify may be waiting on this very
+          # stage's deploy, a cycle no queue breaks (harnest#399): say so.
+          [$blockers[] | select(($open[tostring] // {}) | (has("status:fixed-pending-verify") and has("owner:don")))] as $dv
+          | {queue: "wait", reason: ("blocked by \($blockers | map("#\(.)") | join(","))"
+              + (if ($dv | length) > 0 then ", which waits on Don's verify: if that verify needs this stage deployed, the link is a cycle (remove it)" else "" end))}
         elif ($p | [.labels[].name | select(startswith("owner:"))]) != ["owner:lead"] then
           {queue: "wait", reason: "parent #\($p.number) is with \($p | [.labels[].name | select(startswith("owner:"))] | join(","))"}
-        elif ($p | parent_phase | .building) == true then {queue: "lead:build", reason: "ready to build"}
-        else {queue: "wait", reason: "parent #\($p.number): \($p | parent_phase | .reason)"} end
+        elif ($p | parent_phase($kids) | .building) == true then {queue: "lead:build", reason: "ready to build"}
+        else {queue: "wait", reason: "parent #\($p.number): \($p | parent_phase($kids) | .reason)"} end
     elif has("feature") or has("idea") then
-      parent_phase | del(.building)
+      parent_phase($kids) | del(.building)
+    # A question issue Don (or the delegate for him) ruled on and handed to
+    # the lead to close (harnest#400): the close-out closes it as ruled. With
+    # no ruling on the thread it is a label slip, triage's to unstrand.
+    elif (($st - don_statuses - ["status:needs-info"]) | length) == 0
+         and any((.markers // [])[]; startswith("<!-- harnest:delegate-ruling") or startswith("<!-- harnest:don-session")) then
+      {queue: "lead:closeout", reason: "ruled, not a feature: close it as the ruling says"}
     else {queue: "stranded", reason: "owner:lead on an issue that is neither a feature nor an idea"} end
   elif $o[0] == "owner:researcher" then
     {queue: "stranded", reason: "owner:researcher is retired: hand it to owner:lead"}

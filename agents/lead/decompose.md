@@ -45,6 +45,14 @@ One `gh issue create` per stage, in plan order:
   stage whose blockers are all closed, so the links alone decide what's
   next. `--blocked-by` takes one word: `--blocked-by 385,376`, never two
   flags.
+- **No link a verify needs undone.** A blocker must *close* before its
+  stage builds. If an earlier stage's acceptance can only be checked once a
+  later stage deploys (its verifier is Don "once stage B is deployed"), a
+  `--blocked-by` from the later stage to it is a cycle: neither ever moves
+  (harnest#399). Prefer one stage for both. If the plan keeps them apart,
+  block the later stage on the earlier one's own blockers instead, and say
+  in its body that it builds on #<earlier>'s merged code and that its build
+  stops if that isn't on `develop` yet.
 - **The body** names its section of the plan and links the plan comment,
   which stays authoritative. It restates what the stage builds, what it
   owes (tests, docs), its deploy path, and that it passes when its own

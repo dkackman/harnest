@@ -58,7 +58,11 @@ What each queue needs (`lib/classify.jq` is the authority):
   someone asked it for.
 - `owner:lead` + `feature` or `idea` → design. `owner:lead` + `stage` with
   an open parent feature → a build.
-- `owner:don` → Don.
+- `owner:don` → Don. One you can't hand on: an approved `feature`/`idea`
+  with `owner:don` and only `status:plan-approved` holds every stage, but
+  removing `owner:don` is refused. Add `status:needs-approval` and comment
+  `unstrand: Don — approved, no question pending; hand it to owner:lead`
+  with the Decision-for-Don block, which the delegate can rule on.
 - Exactly one `owner:*`. An issue with a `target:` claim needs a backend
   that server serves: `backend:cuda` only on lem, `backend:mps` only off it.
 

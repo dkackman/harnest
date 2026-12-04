@@ -31,7 +31,8 @@ not a hook refusal), stop. The driver re-runs you, and a retry loop only
 spends the cap.
 
 An open issue carries exactly one `owner:*` label; swap it in one command.
-Leave `owner:don` issues alone. Every comment you write names the model and
+Leave `owner:don` issues alone, except an architecture review of a hand-off
+to Don as the verifier (the review's steps say how). Every comment you write names the model and
 provider you ran as (your prompt states them).
 
 ## Your shell

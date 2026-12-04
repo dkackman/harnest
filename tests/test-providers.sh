@@ -422,15 +422,23 @@ stub_gh 'echo x >> "'"$T"'/snap-calls"; case "$*" in *"--json number,title"*) ec
 snaps() { wc -l < "$T/snap-calls" | tr -d ' '; }
 : > "$T/snap-calls"; snapshot_invalidate
 issue_snapshot >/dev/null; issue_snapshot >/dev/null
-eq  "snapshot: a second read within the TTL is the cache" 5 "$(snaps)"
+eq  "snapshot: a second read within the TTL is the cache" 6 "$(snaps)"
 eq  "snapshot: the cached board is the board" 1 "$(issue_snapshot | jq '.issues | length')"
 eq  "snapshot: no cache field leaks to callers" null "$(issue_snapshot | jq -c '.cache')"
 snapshot_invalidate; issue_snapshot >/dev/null
-eq  "snapshot: invalidate forces a fresh read" 10 "$(snaps)"
+eq  "snapshot: invalidate forces a fresh read" 12 "$(snaps)"
 HARNEST_SNAPSHOT_OWNER=other issue_snapshot >/dev/null
-eq  "snapshot: another driver tree reads its own" 15 "$(snaps)"
+eq  "snapshot: another driver tree reads its own" 18 "$(snaps)"
 SNAPSHOT_TTL_SECS=0 issue_snapshot >/dev/null
-eq  "snapshot: TTL 0 never caches" 20 "$(snaps)"
+eq  "snapshot: TTL 0 never caches" 24 "$(snaps)"
 issue_snapshot >/dev/null; still_ready 1 implementer:fix
-eq  "snapshot: still_ready reads a fresh board" 30 "$(snaps)"
+eq  "snapshot: still_ready reads a fresh board" 36 "$(snaps)"
+
+# --- a ruling on an owner:lead question issue reaches classify.jq as a marker
+# (harnest#400): the delegate's ruling comment, and only the owner's
+stub_gh 'case "$*" in *"--json number,title"*) echo "[{\"number\": 7, \"labels\": [{\"name\": \"owner:lead\"}]}, {\"number\": 8, \"labels\": [{\"name\": \"owner:lead\"}]}]" ;;
+  *"--label owner:lead"*) echo "[{\"number\": 7, \"comments\": [{\"author\": {\"login\": \"me\"}, \"createdAt\": \"2026-11-28T01:49:00Z\", \"body\": \"**Ruling (delegate for Don, 2026-11-28): keep it.** The lead closes this issue.\"}]}, {\"number\": 8, \"comments\": [{\"author\": {\"login\": \"x\"}, \"createdAt\": \"2026-11-28T01:49:00Z\", \"body\": \"**Ruling (delegate for Don, 2026-11-28): keep it.**\"}]}]" ;;
+  *) echo "[]" ;; esac'
+eq  "snapshot: the delegate's ruling on an owner:lead issue is a marker" '["<!-- harnest:delegate-ruling -->"]' "$(SNAPSHOT_TTL_SECS=0 issue_snapshot | jq -c '.issues[] | select(.number == 7) | .markers')"
+eq  "snapshot: a ruling by another login is not" '[]' "$(SNAPSHOT_TTL_SECS=0 issue_snapshot | jq -c '.issues[] | select(.number == 8) | .markers')"
 finish

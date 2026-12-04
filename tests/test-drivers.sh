@@ -68,7 +68,9 @@ board '[{"number": 1, "state": "OPEN", "labels": [{"name": "owner:don"}, {"name"
 loop 1
 eq  "idle: no session" 0 "$(wc -l < "$FAKE_CLAUDE_LOG" | tr -d ' ')"
 cp "$FAKE_GH_LOG" "$T/gh-idle"
-eq  "snapshot: at most 12 list calls in an idle cycle" 1 "$(( $(grep -c 'issue list' "$T/gh-idle") <= 12 ))"
+# 13: the snapshot also lists owner:lead comments, for a ruled question
+# issue's close-out (harnest#400)
+eq  "snapshot: at most 13 list calls in an idle cycle" 1 "$(( $(grep -c 'issue list' "$T/gh-idle") <= 13 ))"
 
 # --- 2. a session that changes nothing, twice: the ledger parks it
 board '[{"number": 1, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'

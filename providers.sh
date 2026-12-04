@@ -1647,10 +1647,12 @@ plan_text() {
 # - on a feature or idea issue, the first line of each harnest marker
 #   comment by TICKET_OWNER (the plan and its decomposed/specced/
 #   spec-questions markers);
+# - on an owner:don or owner:lead issue, the derived ones below (a ruling,
+#   an overrule, a comment from Don's own session);
 # - on an issue filed by another login, `<!-- harnest:external-parked -->`
 #   when park_external_issues has parked it once. It is Don's to hand back
 #   after that, and a hand-back puts it in the ordinary queues.
-# Four gh calls. Returns 1 on any gh failure, and prints nothing then: a
+# Six gh calls. Returns 1 on any gh failure, and prints nothing then: a
 # caller must never read a failed snapshot as an empty board. (gh returns an
 # issue's first 100 comments; a feature thread longer than that would lose
 # its later markers.)
@@ -1685,9 +1687,11 @@ issue_snapshot() {
   printf '%s\n' "$snap"
 }
 # issue_snapshot_read: the open issues plus each one's harnest markers (the
-# owner's comment first lines that start <!-- harnest:, and three derived
-# ones: external-parked, overrule (an `overrule:` comment, R19) and
-# don-session <createdAt> (a comment from Don's own session, R19)), and
+# owner's comment first lines that start <!-- harnest:, and four derived
+# ones: external-parked, delegate-ruling (a delegate's ruling comment, which
+# sends a ruled owner:lead question to the close-out, harnest#400), overrule
+# (an `overrule:` comment, R19) and don-session <createdAt> (a comment from
+# Don's own session, R19)), and
 # `delegate` {on, quiet_secs} from DELEGATE_IN_LOOP (on unless 0) /
 # DELEGATE_QUIET_HOURS, which turns on classify.jq's delegate:rule queue.
 issue_snapshot_read() {
@@ -1702,12 +1706,14 @@ issue_snapshot_read() {
   raw="$( { gh issue list --repo "$TICKET_REPO" --state open --limit 200 --label feature --json number,comments \
              && gh issue list --repo "$TICKET_REPO" --state open --limit 200 --label idea --json number,comments \
              && gh issue list --repo "$TICKET_REPO" --state open --limit 200 --search "-author:$TICKET_OWNER" --json number,comments \
-             && gh issue list --repo "$TICKET_REPO" --state open --limit 200 --label owner:don --json number,comments; } 2>/dev/null)" \
+             && gh issue list --repo "$TICKET_REPO" --state open --limit 200 --label owner:don --json number,comments \
+             && gh issue list --repo "$TICKET_REPO" --state open --limit 200 --label owner:lead --json number,comments; } 2>/dev/null)" \
     || return 1
   markers="$(printf '%s\n' "$raw" | jq -s --arg me "$TICKET_OWNER" '[.[][] | {key: (.number | tostring), value:
         [.comments[] | select(.author.login == $me) | . as $c | .body
          | if startswith("Parked for human review: filed by @") then "<!-- harnest:external-parked -->"
            elif startswith("<!-- harnest:") then split("\n")[0]
+           elif startswith("**Ruling (delegate for Don") then "<!-- harnest:delegate-ruling -->"
            elif test("^overrule:"; "i") then "<!-- harnest:overrule -->"
            elif test("in Don.s session|from Don.s Claude Code session") then "<!-- harnest:don-session \($c.createdAt) -->"
            else empty end]}]
