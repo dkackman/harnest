@@ -823,6 +823,23 @@ s_code_mini() {
 }
 scenario code-mini s_code_mini
 
+# spec section 0: a review or a design placed on mini-ai's slot runs there
+# while lem's loop holds its lock (the bash passes' shared_passes_here would
+# skip it as "lem's loop runs it" and the driver would count it done)
+s_shared_off_lem() {
+  sleep 120 & live=$!
+  mkdir -p "$T/h/logs/.driver.lock"; echo "$live run-loop" > "$T/h/logs/.driver.lock/owner"
+  board "[$(issue 120 owner:tester status:fixed-pending-verify docs-review target:lem), $(issue 121 owner:lead idea)]"
+  run FAKE_CLAUDE_DO="$plan_to_don" -- --servers mini-ai --once
+  eq  "off lem: exits cleanly" 0 $?
+  eq  "off lem: lem's claimed review runs on mini-ai's slot" 1 "$(starts docs | wc -l | tr -d ' ')"
+  eq  "off lem: the unclaimed design runs there too" 1 "$(starts design | wc -l | tr -d ' ')"
+  fails "off lem: neither is skipped as lem's" grep -q "lem's loop runs it" "$T/h/logs/loop.mini-ai.log"
+  eq  "off lem: lem's lock is untouched" "$live run-loop" "$(cat "$T/h/logs/.driver.lock/owner" 2>/dev/null)"
+  kill "$live" 2>/dev/null
+}
+scenario shared-off-lem s_shared_off_lem
+
 wait
 for s in $scenarios; do
   cat "$T/$s.out"

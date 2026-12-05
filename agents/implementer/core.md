@@ -155,6 +155,10 @@ already has.
   all --search "<keywords>"`. Closed issues are still canonical for
   duplicate detection; a `verified`/`wontfix`/`duplicate` closure doesn't
   erase an issue's value as the reference.
+- **Verify server not driven?** When the prompt says the server is running
+  `unknown`, nobody drives that server now (or what it runs can't be told):
+  work from the code, the logs you can read and the tests, and say in the
+  hand-off that no repro ran on it.
 
 ## Sessions
 

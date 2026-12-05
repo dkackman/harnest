@@ -122,6 +122,11 @@ DEPLOY_KINDS = ("tester:verify", "tester:answer")
 # issue or reaches a server (a fix's repro): they run with their verify
 # server's DW_TARGET and DW_URL, whichever slot they run in (Loop.verify_env).
 VERIFY_ENV = frozenset({"implementer:fix", "lead:build", "lead:closeout", "tester:spec"})
+# The rest of the server-free queues read no server and claim nothing, but the bash
+# passes that run them (reviewer_pass, features_pass, features-pass.sh shared_here)
+# skip an unclaimed issue off lem while lem's loop holds its lock (shared_passes_here):
+# the driver placed it, so it runs them with SHARED_PASSES=1 in any slot.
+SHARED_ENV = frozenset({"lead:design", "lead:decompose", "reviewer:arch", "reviewer:docs"})
 # The tester loads the plugin tree (--plugin-dir); a reviewer reads a merged
 # tree as its cwd. Each family has its own tree per server (<PLUGIN_TREE> plus
 # the suffix). A GPU tester's tree is refreshed to origin/develop before every
@@ -583,6 +588,9 @@ class Loop:
             "HARNEST_ITEM",
             "HARNEST_BASE_COMMIT",
             "HARNEST_CODE_TREE",
+            # run-loop.sh's own (it exports 0 for the old classify rows); the driver's
+            # items are routed server-free, so its children classify the same way
+            "HARNEST_SERVER_FREE",
         ):
             e.pop(k, None)
         return e
@@ -1269,6 +1277,8 @@ class Loop:
             self.sched.finished(item, server, False)
             self.last_finish[item.key] = time.monotonic()
             return False
+        if item.queue in SHARED_ENV:
+            env["SHARED_PASSES"] = "1"
         lg = self.log_for(item, srv)
         if item.queue in DELEGATE_KINDS:
             env["HARNEST_LOOP_LOG"] = lg.path

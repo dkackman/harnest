@@ -233,6 +233,14 @@ class HelpersTest(unittest.TestCase):
         self.assertNotIn("HARNEST_BASE_COMMIT", e)
         self.assertNotIn("HARNEST_CODE_TREE", e)
 
+    def test_env_for_never_passes_the_bash_loops_server_free_switch(self):
+        # HARNEST_SERVER_FREE=0 is run-loop.sh's own (the old classify rows); the driver's
+        # items are routed server-free, so its children must classify the same way
+        lp = mk()
+        with mock.patch.dict(os.environ, {"HARNEST_SERVER_FREE": "0"}):
+            self.assertNotIn("HARNEST_SERVER_FREE", lp.env_for(lp.srv["lem"]))
+            self.assertNotIn("HARNEST_SERVER_FREE", lp.board_env(lp.srv["lem"]))
+
     def test_develop_remote_comes_from_the_profile_never_a_checkout(self):
         with mock.patch.dict(os.environ):
             os.environ.pop("HARNEST_DEVELOP_REMOTE", None)
@@ -685,6 +693,21 @@ class CodeTreeLaunchTest(unittest.TestCase):
         ok2, _ = self.launch(Item("implementer:fix", 6, "mini-ai", ("mini-ai", "lem")))
         self.assertEqual(ok + ok2, [True, True])
         self.assertEqual([(e["DW_TARGET"], e["DW_URL"]) for e in self.envs], [("mini-ai", "http://mini-url/mcp")] * 2)
+
+    def test_a_server_free_review_or_design_runs_its_shared_pass_on_any_slot(self):
+        # spec section 0: the bash passes skip an unclaimed review or design off lem while
+        # lem's loop runs (shared_passes_here); placed on mini-ai's slot it must still run
+        queues = ("lead:design", "lead:decompose", "reviewer:arch", "reviewer:docs", "implementer:fix")
+        with mock.patch.dict(os.environ, {"SHARED_PASSES": "0"}):
+            for i, q in enumerate(queues):
+                lp = self.lp = mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=2)
+                lp.runner = mock.MagicMock(
+                    start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock()
+                )
+                lp._wait = lambda rec: None
+                ok, _ = self.launch(Item(q, 10 + i, "lem", ("mini-ai",)))
+                self.assertEqual(ok, [True], q)
+        self.assertEqual([e.get("SHARED_PASSES") for e in self.envs], ["1"] * 4 + ["0"])
 
     def test_a_non_code_item_gets_none(self):
         os.environ["HARNEST_CODE_TREE"] = "/stale"
