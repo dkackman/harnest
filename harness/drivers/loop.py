@@ -54,7 +54,7 @@ from ..deploy_policy import DeployGate, head_sha, runnable_now, server_paths_cha
 from ..gitops import git, refresh_plugin_tree
 from ..log import Log, err, ts
 from ..profile import ProfileError, load, resolve_token, resolve_url
-from ..scheduler import PRIORITY, Item, Pool, Scheduler
+from ..scheduler import CODE_QUEUES, PRIORITY, Item, Pool, Scheduler
 
 RUN_ITEM = REPO / "lib" / "run-item.sh"
 LOCK_NAME = "run-loop"  # shared_passes_here (lem_loop_running) and HARNEST_HELD_LOCK read it
@@ -417,8 +417,9 @@ class Loop:
         if not loop_servers:
             raise ProfileError("no loop server to drive")
         self.servers_cfg = loop_servers
-        # Code sessions at once on this Mac: one pool for every server (R17 1b).
-        self.code_slots = max(1, knob("LOOP_CODE_SLOTS", 1))
+        # Code sessions at once on this Mac: one pool for every server (R17 1b),
+        # by default one per driven server, as each had its own before.
+        self.code_slots = max(1, knob("LOOP_CODE_SLOTS", len(loop_servers)))
         # Two server-free sessions per driven server (each has a leadtree
         # slot, and a flat 3 left the second server idle); with more than one
         # code slot, room for every code session plus two beside them.
@@ -998,17 +999,32 @@ class Loop:
             and time.time() - self.task_last >= self.task_gap * self.task_dry_factor()
         ):
             out.append(Item("tester:task", None, primary))
-        busy = self.busy_issues()
-        return [i for i in out if self.offerable(i) and (i.queue == "curator" or i.issue not in busy)]
+        busy = self.busy_set()
+        return [i for i in out if self.offerable(i) and not busy(i)]
 
-    def busy_issues(self):
+    def busy_set(self):
+        """A test for "may <item> not start now?" from busy_issues(), as the
+        running sessions stand at this call."""
+        busy, build_busy = self.busy_issues(), self.busy_issues(build=True)
+
+        def test(i):
+            if i.queue == "curator" or i.issue is None:
+                return False
+            return i.issue in (build_busy if i.queue == "lead:build" else busy)
+
+        return test
+
+    def busy_issues(self, build=False):
         """Issues no new session may start on. One session per issue: a
         hand-off flips the labels before the item that made it has ended (its
         audit, ledger and arch-review step still run), and the next queue's
         key differs, so the scheduler would start it beside that one. Widened
         for parallel code (R17 1b): a running fix's batch members (its triage
         comment's `batch with`), and every stage of a feature with a running
-        `lead:build`, so a feature's stages build in order. Curator issues are
+        `lead:build`, so a feature's stages build in order. With build=True,
+        the set a new `lead:build` is checked against: every stage of a
+        feature with any running code item (fix, build, close-out), so a
+        build never starts beside a fix on a sibling stage. Curator issues are
         the harness repo's numbers."""
         busy, features = set(), set()
         for r in self.running.values():
@@ -1016,7 +1032,7 @@ class Loop:
                 continue
             busy.add(r.item.issue)
             busy.update(r.batch)
-            if r.item.queue == "lead:build" and r.item.parent is not None:
+            if r.item.parent is not None and (r.item.queue == "lead:build" or (build and r.item.queue in CODE_QUEUES)):
                 features.add(r.item.parent)
         if features:
             busy.update(i.issue for i in self.items if i.parent in features and i.issue is not None)
@@ -1074,12 +1090,19 @@ class Loop:
             return 0
         self.sched.offer(self.offer())
         started = 0
+        busy = None
         for item, server in self.sched.next_dispatches():
             if self.max_sessions and self.sessions >= self.max_sessions:
                 self.sched.finished(item, server, False)
                 continue
+            if busy is not None and busy(item):
+                # an item started this round made it busy (a batch member, a
+                # sibling stage): back to the scheduler, offered next wake
+                self.sched.put_back(item, server)
+                continue
             if self.launch(item, server):
                 started += 1
+                busy = self.busy_set()
         return started
 
     def launch(self, item, server):
@@ -1137,6 +1160,9 @@ class Loop:
         self.out_seq += 1
         out = self.logs / f".item.{slot}.{os.getpid()}-{self.out_seq}.out"
         cost_from = live_cost.offsets(self.logs, stream_tag(last), srv.sfx)
+        # read before the child starts: a slow gh never leaves a started
+        # child with no pipe reader and no Running record
+        batch = self.batch_of(item)
         try:
             proc = self.runner.start(item, server, slot, env)
         except OSError as e:
@@ -1151,7 +1177,7 @@ class Loop:
         rec = Running(item, server, slot, proc, time.time(), REPO / last, out, tree, label_of(item))
         rec.own_tree = own_tree
         rec.cost_from = cost_from
-        rec.batch = self.batch_of(item)
+        rec.batch = batch
         self.running[slot] = rec
         self.sessions += 1
         if self.once:

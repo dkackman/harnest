@@ -43,6 +43,7 @@ _DELEGATE = frozenset({"delegate:rule", "delegate:suite"})
 # Code sessions run on this Mac whichever server verifies them: one "code" pool
 # of LOOP_CODE_SLOTS units for every server (R17 1b).
 _SRC = frozenset({"implementer:fix", "lead:build", "lead:closeout"})
+CODE_QUEUES = _SRC
 # Features in build at once (Don, 2026-12-04).
 MAX_BUILDS = 2
 _LEADTREE = frozenset({"lead:design", "lead:decompose"})
@@ -220,6 +221,13 @@ class Scheduler:
             held, recorded = self._running.pop(item.key)
             self.pool.release(held, recorded)
         self._spent.add(item.key)
+
+    def put_back(self, item: Item, server: str | None) -> None:
+        """Un-take a dispatch that was never started (the driver found its
+        issue busy): its units are freed and it is neither spent nor failed."""
+        if item.key in self._running:
+            held, recorded = self._running.pop(item.key)
+            self.pool.release(held, recorded)
 
     def hold(self, server: str, reason: str) -> None:
         self._held[server] = reason

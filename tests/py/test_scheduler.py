@@ -178,6 +178,15 @@ class SchedulerTest(unittest.TestCase):
         s.offer([v1, v2])
         self.assertEqual(s.next_dispatches(), [(v1, "lem"), (v2, "mini-ai")])
 
+    def test_put_back_frees_the_units_without_spending_the_item(self):
+        s, pool = mk()
+        f = it("implementer:fix", 1)
+        s.offer([f])
+        self.assertEqual(s.next_dispatches(), [(f, "lem")])
+        s.put_back(f, "lem")
+        self.assertEqual(pool.busy(), {})
+        self.assertEqual(s.next_dispatches(), [(f, "lem")])  # not spent: dispatched again
+
     def test_failed_item_waits_for_next_snapshot(self):
         s, _ = mk()
         v = it("tester:verify", 1)

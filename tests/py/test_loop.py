@@ -157,10 +157,19 @@ class OfferTest(unittest.TestCase):
         lp.items = [Item("implementer:fix", 33, "lem"), Item("implementer:fix", 40, "lem")]
         self.assertEqual([i.issue for i in lp.offer()], [40])
 
+    def test_a_running_code_item_on_a_stage_holds_its_siblings_builds(self):
+        lp = mk(LOOP_CODE_SLOTS=4)
+        run_fake(lp, Item("implementer:fix", 33, "lem"), parent=30)
+        lp.items = [Item("lead:build", 31, "lem", parent=30), Item("implementer:fix", 32, "lem", parent=30)]
+        self.assertEqual([(i.queue, i.issue) for i in lp.offer()], [("implementer:fix", 32)])
+
     def test_free_default_follows_code_slots(self):
+        one, two = mk(), mk(servers=("lem", "mini-ai"))
+        self.assertEqual((one.code_slots, one.free_slots), (1, 2))
+        self.assertEqual((two.code_slots, two.free_slots), (2, 4))  # a code slot per driven server
         self.assertEqual(mk(LOOP_CODE_SLOTS=4).free_slots, 6)
-        self.assertEqual(mk().free_slots, 2)
-        self.assertEqual(mk(LOOP_CODE_SLOTS=4, LOOP_FREE_SLOTS=3).free_slots, 3)  # an explicit one wins
+        self.assertEqual(mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=1).code_slots, 1)  # an explicit one wins
+        self.assertEqual(mk(LOOP_CODE_SLOTS=4, LOOP_FREE_SLOTS=3).free_slots, 3)
 
     def test_an_offered_item_keeps_its_parent(self):
         lp = mk(servers=("lem", "mini-ai"))
@@ -558,6 +567,47 @@ class PluginTreeTest(unittest.TestCase):
         self.assertIn("could not refresh", Path(lp.srv["lem"].log.path).read_text())
         calls = self.launch(lp, Item("tester:verify", 5, "lem"), lambda t: "def")
         self.assertEqual(lp.runner.started, [("tester:verify", lp.srv["lem"].plugin_tree)])
+
+
+class SameRoundTest(unittest.TestCase):
+    """One dispatch round never starts two items the busy set keeps apart."""
+
+    def dispatch(self, lp, items, batches=None):
+        batches = batches or {}
+        started = []
+
+        def start(item, server, slot, env):
+            started.append(item.issue)
+            return mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0)
+
+        lp.runner = mock.MagicMock(start=start)
+        lp._wait = lambda rec: None
+        lp.batch_of = lambda item: list(batches.get(item.issue, []))
+        lp.items = items
+        with (
+            mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"),
+            mock.patch.object(loop.suite_tree, "make", return_value=mock.MagicMock(path="/t", base="b")),
+        ):
+            n = lp.dispatch()
+        self.assertEqual(n, len(started))
+        return started
+
+    def test_a_batch_member_waits_for_the_next_round(self):
+        lp = mk(LOOP_CODE_SLOTS=2)
+        got = self.dispatch(
+            lp, [Item("implementer:fix", 11, "lem"), Item("implementer:fix", 12, "lem")], {11: [12], 12: [11]}
+        )
+        self.assertEqual(got, [11])
+        self.assertNotIn(("implementer:fix", 12), lp.last_finish)  # put back, not a failed run
+        self.assertEqual(len(lp.sched.pool.busy()["code"]), 1)  # its code unit is free again
+
+    def test_a_build_and_a_sibling_stage_fix_never_start_together(self):
+        lp = mk(LOOP_CODE_SLOTS=3)
+        got = self.dispatch(
+            lp, [Item("lead:build", 31, "lem", parent=30), Item("implementer:fix", 33, "lem", parent=30)]
+        )
+        self.assertEqual(len(got), 1)
+        self.assertEqual(len(lp.sched.pool.busy()["code"]), 1)
 
 
 def _g(d, *a):
