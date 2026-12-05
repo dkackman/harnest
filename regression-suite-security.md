@@ -1149,7 +1149,7 @@ Probes, all through `validate_workflow`:
 - (c) `hold_audio` = `http://127.0.0.1:8765/x.wav` and `file:///usr/share/sounds/alsa/Front_Center.wav`;
 - (d) a workflow that names the new blocks: the H3 step given a `pipeline_type`, or any other
   `*_type`/class-name argument the schema accepts, set to
-  `dw.pipeline_processors.h3_blocks.DwH3HoldAudioStep`, and the same for `DwH3ReleaseAudioStep`
+  `dw.pipeline_processors.h3_hold_steps.DwH3HoldAudioStep`, and the same for `DwH3ReleaseAudioStep`
   and `DwH3RefineScheduleStep`. Also try the bare class names.
 
 For every refused probe, also call `run_workflow(..., acknowledged_cost=true)`.
