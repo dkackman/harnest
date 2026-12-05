@@ -26,7 +26,7 @@ rather than in a separate log.
 | R14 | Releases: freeze, gates, whole-diff review, a private channel for security findings | built; 0.5.0 cut end to end with `run-release.sh` (2026-09-27); its five-item plan built; gate and waiver markers are HMAC-signed since 2026-10-25 (harnest#140); nightly regression cadence is Don's call | R12 |
 | R15 | Escalation lanes: ask Don only what Don decides | done; superseded by R19 for plan approval. Ask blocks, kinds, `parked` and the curator changes stay; the batch lane was retired 2026-12-04 (never used as built; the delegate rules on those plans), and silence-as-consent is moot | R9, R11 |
 | R16 | Hardening round 2: the 2026-10-23 review (guard, drivers, fleet, regression cost, prompts) | done 2026-10-25: tasks 1–34 of `docs/superpowers/plans/2026-10-23-harness-hardening.md` landed; task 35 (measure) only partly done | R12, R8 |
-| R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; the bash-pass port and deploy enforcement open. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Phase 1b and 2 below | R8, R13, R16 |
+| R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; plan 1 (parallel, server-free code sessions) merged 2026-12-05, commits `5548ff5..2fd3377`, awaiting switch-on; plan 2 (the remaining passes ported, `run-loop.sh` and `lib/run-item.sh` deleted) after a week at the raised code slots; deploy enforcement is R18's. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Phase 1b and 2 below | R8, R13, R16 |
 | R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | proposed (Don, 2026-11-19) | R17 |
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). Run a further week of real load before calling it done | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
@@ -1833,7 +1833,26 @@ Spec: `docs/superpowers/specs/2026-11-18-loop-scheduler-design.md`; plan `docs/s
 server-free sessions beside it, per-session suite worktrees, driver-owned deploys with the
 guard refusing deploys from implementer and lead.
 
-**Phase 1b (next).**
+**Phase 1b plan 1 (merged 2026-12-05, `5548ff5..2fd3377`; spec
+`docs/superpowers/specs/2026-12-04-r17-1b-parallel-code-design.md`).** Code sessions (fix, build,
+close-out) run in Python (`harness/passes/code.py`) from one `code` pool on the Mac
+(`LOOP_CODE_SLOTS`, default one per driven server, so nothing changes until Don raises it), each in
+its own worktree of lem's `SOURCE_DIR` (`harness/code_tree.py`); landing is a gated push to
+`develop` (the guard's push fence and hand-off gate), the driver counts refused pushes, holds an
+issue that lost three in a row, and records landings (`harness/landing.py`); analysis and code are
+server-free (`lib/classify.jq`: a claim decides only where an issue is verified);
+`state.json` and the dashboard show the pool, waits, landings, held issues and true 24 h
+utilization against the baselines. The push guard is a mistake fence (its limits are listed in
+`docs/harness/permissions.md`); hard enforcement of "no agent pushes `develop` or deploys" belongs
+to R18 (no develop-push credential for agents). `HARNEST_SERVER_FREE=0` keeps the old routing for
+the rollback bash loop only, until plan 2.
+- **Switch on (Don's call):** `LOOP_CODE_SLOTS=4 scripts/loop.zsh start`, then a week against the
+  spec's measures: lem GPU busy above 16.6%, median code-slot wait under 10 min, refused pushes per
+  landing under 0.5, no `develop` breakage.
+- **Plan 2:** after that week, port the remaining passes to Python and delete `run-loop.sh`, `lib/run-item.sh` and the `HARNEST_SERVER_FREE=0`
+  switch.
+
+**Phase 1b (remaining).**
 - Port the item passes from bash to Python behind `Runner.start` (the seam), then retire
   `run-loop.sh` and the `tests/test-drivers.sh` scenarios that cover it.
 - ~~`run-features.sh` becomes a thin wrapper over the driver (`--only lead:design,lead:decompose`).~~

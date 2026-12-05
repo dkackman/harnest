@@ -49,6 +49,7 @@ main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1500px; margin: 
 .chip b { font-weight: 600; }
 .chip.warn { border-color: var(--warn); color: var(--warn); }
 .muted { color: var(--muted); }
+.nw { white-space: nowrap; }
 .mono { font-family: var(--mono); font-size: 12.5px; }
 .now { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin-bottom: 12px; }
 .now dt { color: var(--muted); }
@@ -521,12 +522,14 @@ function spark(series, key, bins = 24) {
   }
   return out;
 }
+// the Mac's own sessions: the code pool's rows (lp.code) and the free and delegate ones (lp.shared)
+const sharedSlots = (lp) => [...((lp.code || {}).slots || []), ...((lp.shared || {}).slots || [])];
 const sessionKey = (x) => `${x.label}|${x.started}`;
 const slotSessions = (lp) => { // each running session once, however many resources it holds
   const seen = new Map();
   const add = (slot) => { if (slot.session && !seen.has(sessionKey(slot.session))) seen.set(sessionKey(slot.session), slot.session); };
   for (const v of Object.values(lp.servers)) (v.slots || []).forEach(add);
-  (lp.shared.slots || []).forEach(add);
+  sharedSlots(lp).forEach(add);
   return [...seen.values()];
 };
 
@@ -556,19 +559,71 @@ function slotRows(lp, st, srv, freeKeys) {
     if (!groups.has(k)) { groups.set(k, { res: [], s: sl.session }); rows.push(groups.get(k)); }
     groups.get(k).res.push(sl.resource.split(":")[0]);
   }
-  // an idle gpu/src row stays only when no session holds that resource
+  // an idle gpu row stays only when no session holds that resource
   const held = new Set(rows.filter((r) => !r.idle).flatMap((r) => r.res));
   return rows.filter((r) => !r.idle || !held.has(r.res[0])).map((r) => {
     if (r.idle) return `<div class="lslot"><span class="m">${esc(r.res[0])}</span> <span class="who muted">○ idle</span></div>`;
     return sessionRow(st, r.s, r.res.concat(freeKeys.has(sessionKey(r.s)) ? ["free"] : []));
   }).join("");
 }
-function sessionRow(st, x, res) {
+function sessionRow(st, x, res, extra = "") {
   const sub = x.kind && x.kind.includes(":") ? x.kind.split(":")[1] : "";
   const what = sub && !String(x.label).includes(sub) ? ` ${sub}` : "";
   return `<div class="lslot"><span class="m">${esc(res.join("+"))}</span>
     <span class="who"><span class="lbusy">●</span> ${esc(x.label)}${esc(what)} <span class="m">${esc((x.model || "").replace(/^claude-/, ""))}</span></span>
-    <span class="num">${ago(st.now - x.started)}</span>${x.cost_so_far != null ? `<span class="num">$${(+x.cost_so_far).toFixed(2)}</span>` : ""}</div>`;
+    <span class="num">${ago(st.now - x.started)}</span>${x.cost_so_far != null ? `<span class="num">$${(+x.cost_so_far).toFixed(2)}</span>` : ""}${extra}</div>`;
+}
+
+// ---- the code pool: one row per unit, what is waiting for one, landings, held issues ----
+const mean = (xs) => xs.length ? xs.reduce((a, v) => a + v, 0) / xs.length : null;
+const minutes = (s) => s < 60 ? Math.round(s) + " s" : Math.round(s / 60) + " min";
+function codeRows(st, code) { // each running session in its unit, then the idle units up to the pool's size
+  const run = (code.slots || []).filter((x) => x.session), n = Math.max(+code.cap || 0, run.length);
+  const rows = run.map((x, i) => {
+    const s = x.session;
+    return sessionRow(st, s, [`code ${i + 1}`], `<span class="m mono">${esc(s.branch || "")}</span>${s.verify_server ? `<span class="m">→ ${esc(s.verify_server)}</span>` : ""}`);
+  });
+  for (let i = run.length; i < n; i++) rows.push(`<div class="lslot"><span class="m">code ${i + 1}</span> <span class="who muted">○ idle</span></div>`);
+  return rows.join("");
+}
+const WAIT_TITLE = "counted from first offer, including items held back by the build cap or the busy rules";
+function codeWaiting(lp, st, code) { // what waits now, and the median wait of the code items started in the last 24 h
+  const w = code.waiting || [];
+  const med = code.wait_median_secs === undefined ? "" : ` <span class="m">· code-slot wait median (24h) ${code.wait_median_secs == null ? "–" : minutes(code.wait_median_secs)}</span>`;
+  if (!w.length) return `<span class="muted" title="${WAIT_TITLE}">nothing waiting for a code slot</span>${med}`;
+  const oldest = Math.max(...w.map((x) => st.now - x.since));
+  return `<span title="${WAIT_TITLE}">waiting for a code slot: <b>${w.length}</b> (oldest ${minutes(oldest)})</span>${med} <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
+}
+function landingsHTML(lp, st) {
+  const ls = (lp.landings || []).slice(-5).reverse();
+  return ls.map((l) => `<div class="lslot">${l.issue != null ? issueLink(lp, l.issue) : "–"}
+    <span class="who">${(l.commits || []).length ? "landed" : "<b class='lwarn'>ended, nothing landed</b>"}${l.refused ? ` after ${+l.refused} refused push${l.refused === 1 ? "" : "es"}` : ""}
+      <span class="m muted">${esc(l.label || "")} · ${esc(l.server || "")}${(l.commits || []).length ? ` · <span class="mono">${esc(shortSha(l.commits[l.commits.length - 1]))}</span>` : ""}</span></span>
+    <span class="num">${ago(st.now - l.at)} ago</span></div>`).join("");
+}
+const heldHTML = (lp) => (lp.held || []).map((h) => `${issueLink(lp, h.issue)} <span class="m muted">until develop moves from ${esc(shortSha(h.until_develop_moves_from))}</span>`).join("<br>");
+// the coarse 24 h series (5-minute buckets: [start, value...]); its label says the span it covers until it covers a day
+const BUCKET_SECS = 300, DAY_SECS = 86400;
+const coarseSpan = (pts) => !pts || !pts.length ? null : pts[pts.length - 1][0] - pts[0][0] + BUCKET_SECS;
+const spanLabel = (pts) => { const sp = coarseSpan(pts); return sp == null ? "" : sp >= DAY_SECS - 2 * BUCKET_SECS ? "24h" : ago(sp); };
+// the GPU-slot busy share before R17 1b, per server (spec "Why"): the live figure is read against it
+const SLOT_BASELINE = { lem: 16.6, "mini-ai": 8.4 };
+function poolUse(lp, key, cap) { // the mean of the pool's 24 h series: units in use, beside its size when known
+  const m = mean(((lp[key] || {}).series_24h || []).map((p) => p[1]).filter((v) => v != null));
+  return m == null ? "" : `${m.toFixed(1)}${cap ? ` of ${cap}` : ""}`;
+}
+// the GPU line's figures: the loop's slot and the card's busy share from the coarse series (labelled with the span it covers),
+// and what the server reports of verify wait and deploys (true 24 h)
+function gpu24(g, name) {
+  if (!g) return "";
+  const series = g.series_24h || [], pct = (v) => Math.round(100 * v) + "%";
+  const slot = mean(series.map((x) => x[1]).filter((v) => v != null)), card = mean(series.map((x) => x[2]).filter((v) => v != null));
+  const parts = [], base = SLOT_BASELINE[name];
+  if (slot != null) parts.push(`slot ${pct(slot)}${base != null ? ` (baseline ${base}%)` : ""}`);
+  if (card != null) parts.push(`card ${pct(card)}`);
+  parts.push(`verify wait median (24h) ${g.verify_wait_median_secs == null ? "–" : minutes(g.verify_wait_median_secs)}`);
+  if (g.deploy_secs_24h != null) parts.push(`<span class="nw">deploys ${Math.round(g.deploy_secs_24h)} s of GPU</span>`);
+  return `GPU ${spanLabel(series) ? spanLabel(series) + ":" : "(no samples):"} ${parts.join(", ")}`;
 }
 
 function deployLine(lp, st, srv) {
@@ -611,7 +666,8 @@ function serverCard(lp, st, name, srv, freeKeys) {
       <div class="k">slots</div><div class="v">${slotRows(lp, st, srv, freeKeys)}</div>
       <div class="k">deploy</div><div class="v">${deployLine(lp, st, srv)}</div>
       <div class="k">queues</div><div class="v">${queues}</div>
-      <div class="k">GPU busy</div><div class="v">${gpuLine((lp.gpu || {})[name])}</div>
+      <div class="k">GPU busy</div><div class="v">${gpuLine((lp.gpu || {})[name])}
+        ${(lp.gpu || {})[name] && (lp.gpu[name].series_24h || []).length ? `<br><span class="m" title="slot and card from the loop's own samples, in 5-minute buckets for up to a day; verify wait and deploys are true 24 h">${gpu24(lp.gpu[name], name)}</span>` : ""}</div>
       ${workers ? `<div class="k">cards</div><div class="v">${workers}</div>` : ""}
       ${probs.length ? `<div class="k lwarn">landing</div><div class="v">${probs.map(landing(lp, st)).join("<br>")}</div>` : ""}
     </div></div>`;
@@ -637,10 +693,21 @@ function renderLoop(st0) {
     stalled: `stalled since ${hhmm(lp.heartbeat)}`, gone: `stalled (driver gone) since ${hhmm(lp.heartbeat)}`, stopped: "stopped" }[lp.health];
   const cls = { live: failedDeploys.length ? "bad" : lp.status === "paused-rate-limit" || lp.status === "paused-day-budget" ? "warn" : "ok", stopping: "warn", stalled: "warn", gone: "bad", stopped: "" }[lp.health];
   el.className = "card" + (stalled ? " " + lp.health : "");
-  const freeKeys = new Set((lp.shared.slots || []).filter((x) => x.session).map((x) => sessionKey(x.session)));
+  const freeKeys = new Set(sharedSlots(lp).filter((x) => x.session).map((x) => sessionKey(x.session)));
   const shown = new Set(Object.values(lp.servers).flatMap((v) => (v.slots || []).filter((x) => x.session).map((x) => sessionKey(x.session))));
-  const sharedOnly = (lp.shared.slots || []).filter((x) => x.session && !shown.has(sessionKey(x.session)));
-  const alsoAbove = freeKeys.size - sharedOnly.length;
+  // each shared session once, with every Mac resource it holds (a code session: code+free)
+  const sharedBy = new Map();
+  for (const x of sharedSlots(lp)) {
+    if (!x.session || shown.has(sessionKey(x.session))) continue;
+    const k = sessionKey(x.session);
+    if (!sharedBy.has(k)) sharedBy.set(k, { s: x.session, res: [] });
+    sharedBy.get(k).res.push(x.resource);
+  }
+  const code = lp.code, codeKeys = new Set(((code || {}).slots || []).filter((x) => x.session).map((x) => sessionKey(x.session)));
+  const sharedOnly = [...sharedBy.values()].filter((x) => !codeKeys.has(sessionKey(x.s)));
+  const alsoAbove = [...freeKeys].filter((k) => shown.has(k)).length;
+  const codeUse = code ? poolUse(lp, "code", code.cap) : "", freeUse = poolUse(lp, "shared", 0);
+  const landed = landingsHTML(lp, st), held = heldHTML(lp);
   const t = lp.totals || {}, perClose = t.closed ? "$" + (t.cost / t.closed).toFixed(2) : "—";
   const history = (lp.board || {}).history || [];
   const strayProbs = ((lp.suite || {}).problems || []).filter((p) => !lp.servers[p.server]);
@@ -658,8 +725,13 @@ function renderLoop(st0) {
     ${lp.board_readable === false ? '<p class="lbanner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
     <div class="lservers">${Object.entries(lp.servers).map(([n, v]) => serverCard(lp, st, n, v, freeKeys)).join("")}</div>
     <div class="lshared"><h3>shared</h3><div class="lgrid">
-      <div class="k">free</div><div class="v">${sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.session, ["free"])).join("")
+      ${code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? `<div class="k">code</div><div class="v">${codeRows(st, code)}
+        <div class="m">${codeWaiting(lp, st, code)}</div></div>` : ""}
+      <div class="k">free</div><div class="v">${sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("")
         : '<span class="muted">○ no session of its own</span>'}${alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""}</div>
+      ${landed ? `<div class="k">landings</div><div class="v">${landed}</div>` : ""}
+      ${held ? `<div class="k lwarn">held</div><div class="v">${held}</div>` : ""}
+      ${codeUse || freeUse ? `<div class="k">pools ${esc(spanLabel(((code || {}).series_24h || []).length ? code.series_24h : (lp.shared || {}).series_24h))}</div><div class="v m">${codeUse ? `code in use ${codeUse}` : ""}${codeUse && freeUse ? " · " : ""}${freeUse ? `free in use ${freeUse}` : ""}</div>` : ""}
       ${strayProbs.length ? `<div class="k lwarn">landing</div><div class="v">${strayProbs.map(landing(lp, st)).join("<br>")}</div>` : ""}
     </div></div>
     <div class="ltotals"><span><b>${t.sessions || 0}</b> sessions</span><span><b>$${(t.cost || 0).toFixed(2)}</b> spent</span>

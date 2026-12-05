@@ -6,10 +6,13 @@
 #
 #   board.sh <target>           classify_issues for <target>, one line per
 #                               open issue: number, queue, parent (or -),
-#                               reason, holder, tab-separated. holder is the
-#                               server whose target:* claim (its own, else
-#                               its parent's) holds the issue, lem's when
-#                               both claim it (classify.jq's holder_of), or -
+#                               reason, holder, backend, tab-separated.
+#                               holder is the server whose target:* claim
+#                               (its own, else its parent's) holds the
+#                               issue, lem's when both claim it
+#                               (classify.jq's holder_of), or -; backend is
+#                               its backend:* label (its own, else its
+#                               parent's, as classify.jq reads it), or -
 #   board.sh status <target>    status_board: one line per open issue
 #   board.sh drain <target>     drain_left: work, away, don, done or unknown
 #   board.sh closures <target>  pending_closures, one number per line
@@ -57,11 +60,16 @@ if [ "$query" = rows ]; then
   holders="$(issue_snapshot | jq -r '
     (.issues | map({key: (.number | tostring), value: [.labels[].name | select(startswith("target:")) | ltrimstr("target:")]})
       | from_entries) as $c
+    | (.issues | map({key: (.number | tostring), value: ([.labels[].name | select(startswith("backend:")) | ltrimstr("backend:")][0] // "")})
+      | from_entries) as $b
     | .issues[] | . as $i
     | (($c[$i.number | tostring] // []) | if length > 0 then . else ($c[($i.parent.number // 0) | tostring] // []) end) as $t
-    | [(.number | tostring), (if $t == [] then "-" elif ($t | index("lem")) != null then "lem" else $t[0] end)] | @tsv')" || exit 1
+    | (($b[$i.number | tostring] // "") | if . != "" then . else ($b[($i.parent.number // 0) | tostring] // "") end) as $k
+    | [(.number | tostring), (if $t == [] then "-" elif ($t | index("lem")) != null then "lem" else $t[0] end),
+       (if $k == "" then "-" else $k end)] | @tsv')" || exit 1
   [ -n "$rows" ] || exit 0
-  awk -F'\t' -v OFS='\t' 'NR == FNR { hold[$1] = $2; next } { print $1, $2, $3, $4, (($1 in hold) ? hold[$1] : "-") }' \
+  awk -F'\t' -v OFS='\t' 'NR == FNR { hold[$1] = $2; be[$1] = $3; next }
+    { print $1, $2, $3, $4, (($1 in hold) ? hold[$1] : "-"), (($1 in be) ? be[$1] : "-") }' \
     <(printf '%s\n' "$holders") <(printf '%s\n' "$rows")
   exit 0
 fi

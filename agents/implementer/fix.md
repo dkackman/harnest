@@ -54,15 +54,16 @@ repro text if you can verify independently.
   - **The hand-off comment will match the diff.** Every claim you are about
     to make ("crops source pixels", "warns on mismatch") must be true of the
     code as committed; if something is only partly done, say so.
-- When the fix is committed and its tests pass, merge the branch into
-  `develop` (fast-forward or merge commit) and push `develop`. Do this
+- When the fix is committed and its tests pass, land it on `develop` (see
+  "Landing on develop"). Do this
   *before* handing off, not "once verified": your session ends before the
   tester runs, and `lem` can only be on one commit — a cycle hands off
   several fixes, and the driver deploys `develop`, so a fix left on its
   branch never reaches the tester. A verify that fails comes back as a fix-forward on
   `develop`. Never merge to `master`.
 - Fixes to the `dw` plugin (skills, metadata under `plugins/dw/`) ship the
-  same way — merge to `develop` and push — but need no server restart: the
+  same way — land on `develop` (see "Landing on develop" in your
+  core) — but need no server restart: the
   driver refreshes the tester's plugin copy from `origin/develop` before
   every tester pass, and a branch-only skill fix never reaches it.
 - If the fix is one of the decisions under "Park for Don", write a proposal

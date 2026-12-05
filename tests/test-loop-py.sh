@@ -6,7 +6,7 @@
 # deploy.sh, recorded), curl (/api/health) and claude (sleeps, and logs when
 # each session starts and ends). Every run is bounded: --once, MAX_SESSIONS or
 # a signal. Each scenario runs in its own world ($T/<name>, a subshell in the
-# background), so the file takes about as long as its longest scenario.
+# background, at most scenario_jobs at once).
 . "$(dirname "$0")/lib.sh"
 
 # --- the harness copy every world clones (main is its suite branch)
@@ -156,8 +156,13 @@ close_it="$n_of"'; gh issue close "$n" --repo o/r --reason completed'
 add_case="$n_of"'; echo "### S-F9$n — a case the verify of #$n added" >> regression-suite-smoke.md'
 plan_to_don="$n_of"'; gh issue edit "$n" --repo o/r --remove-label owner:lead --add-label owner:don --add-label status:needs-approval'
 
-# scenario <name> <function>: run it in its own world, in the background
+# scenario <name> <function>: run it in its own world, in the background, at
+# most scenario_jobs at once: the timing scenarios (trees, concurrent) measure
+# a session starting inside another's sleep, and on a loaded machine every
+# world's drivers, gh and git calls stretch that past the sleep
+scenario_jobs=8
 scenario() {
+  while [ "$(jobs -rp | wc -l)" -ge "$scenario_jobs" ]; do sleep 0.2; done
   ( T="$T/$1"; mkdir -p "$T"; t0=$SECONDS; world; "$2"; echo "  ($1: $((SECONDS - t0))s)" >&2
     [ "$_fail" = 0 ] || { echo "  --- $1: the last driver run's output"; tail -15 "$T/loop.out" 2>/dev/null | sed 's/^/  | /'; }
     echo "$_pass $_fail" > "$T/tally" ) > "$T/$1.out" 2>&1 &
@@ -167,7 +172,7 @@ scenario() {
 # --- lib/board.sh: classify rows with the claim holder, and the queries
 s_board() {
   board "[$(issue 1 owner:implementer), $(issue 2 owner:tester status:fixed-pending-verify target:mini-ai),
-          $(issue 3 owner:don status:needs-approval)]"
+          $(issue 3 owner:don status:needs-approval), $(issue 4 owner:implementer backend:cuda target:lem)]"
   bsh() { (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
             SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" LEAD_TREE="$T/lead" "$@"); }
   git -C "$T/src" worktree add -q --detach "$T/plugin" origin/develop 2>/dev/null
@@ -176,6 +181,9 @@ s_board() {
   has "board.sh: a fix, unclaimed" "$(printf '1\timplementer:fix\t-\tready\t-')" "$out"
   has "board.sh: mini-ai's claim holds it at wait on lem" "$(printf '2\twait\t-\ttarget:mini-ai holds it\tmini-ai')" "$out"
   has "board.sh: the mini-ai rows offer it" "$(printf '2\ttester:verify\t-\thanded off\tmini-ai')" "$(bsh lib/board.sh mini-ai)"
+  has "board.sh: no backend is -" "$(printf '1\timplementer:fix\t-\tready\t-\t-')" "$out"
+  # a fix is server-free (spec section 0): lem's claimed cuda fix is offered on mini-ai too
+  has "board.sh: the backend column; a claimed cuda fix on mini-ai" "$(printf '4\timplementer:fix\t-\tready\tlem\tcuda')" "$(bsh lib/board.sh mini-ai)"
   FAKE_GH_FAIL=1 bsh lib/board.sh lem >/dev/null 2>&1; rc=$?
   eq  "board.sh: an unreadable board is exit 1" 1 "$rc"
   eq  "board.sh drain: work left" work "$(bsh lib/board.sh drain lem 2>/dev/null)"
@@ -545,6 +553,307 @@ s_features() {
   kill "$live" 2>/dev/null
 }
 scenario features s_features
+
+# --- R17 1b: the code passes (implementer:fix, lead:build, lead:closeout) run
+# as `python3 -m harness.passes.code`, item by item. Ported from
+# tests/test-drivers.sh's run-loop.sh scenarios (the numbers are theirs).
+fpv='{"event": "labeled", "label": {"name": "status:fixed-pending-verify"}}'
+plan1='{"author": {"login": "dkackman"}, "body": "<!-- harnest:plan v1 -->\nplan"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:decomposed v1 -->"}'
+specced="\"comments\": [$plan1, {\"author\": {\"login\": \"dkackman\"}, \"body\": \"<!-- harnest:specced v1 -->\"}]"
+feat() { # feat <n> [extra label json] [total completed]: an approved, specced feature with owner:lead
+  printf '{"number": %s, "state": "OPEN", "title": "feature %s", "labels": [{"name": "feature"}, {"name": "owner:lead"}, {"name": "status:plan-approved"}%s], %s, "subIssuesSummary": {"total": %s, "completed": %s}}' \
+    "$1" "$1" "${2:+, $2}" "$specced" "${3:-1}" "${4:-0}"
+}
+stg() { # stg <n> <parent> [extra label json] [events json]
+  printf '{"number": %s, "state": "OPEN", "title": "stage %s", "labels": [{"name": "feature"}, {"name": "stage"}, {"name": "owner:lead"}%s], "parent": {"number": %s}, "events": [%s]}' \
+    "$1" "$1" "${3:+, $3}" "$2" "${4:-}"
+}
+with_events() { jq -c --argjson e "[$2]" '. + {events: $e}' <<<"$1"; }
+fgh() { FAKE_GH_BOARD="$T/board.json" gh "$@" 2>/dev/null; }
+
+# 2. a fix session that changes nothing, twice: the ledger parks it; and the
+# item is the Python pass, not run-item.sh
+s_code_ledger() {
+  board "[$(issue 1 owner:implementer)]"
+  parent='ps -o command= -p $PPID >> "$FAKE_CLAUDE_LOG.parent"'
+  run FAKE_CLAUDE_FIRST="$parent" -- --once --only implementer:fix
+  eq  "ledger: the first run exits cleanly" 0 $?
+  run FAKE_CLAUDE_FIRST="$parent" -- --once --only implementer:fix
+  eq  "ledger: one fix session per run" "fix fix" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | tr '\n' ' ' | sed 's/ $//')"
+  eq  "ledger: parked with Don after two (lem's claim stays)" "owner:don,status:needs-approval,target:lem" "$(labels_of 1)"
+  has "ledger: the park says why" "sessions in a row ended without changing" "$(jq -r '.["o/r"][0].comments[-1].body' "$T/board.json")"
+  has "code item: the session's parent is the Python pass" "harness.passes.code implementer:fix 1" "$(cat "$FAKE_CLAUDE_LOG.parent")"
+  ok  "code item: its session log is the item's (R2)" test -s "$(ls "$T"/h/logs/implementer.item.s*.jsonl | head -1)"
+}
+scenario code-ledger s_code_ledger
+
+# 3. a fix that hands off: the tester verifies it in the same run
+s_code_handoff() {
+  board "[$(issue 2 owner:implementer)]"
+  run FAKE_CLAUDE_DO='case "$*" in *"fix session"*) gh issue edit 2 --repo o/r --remove-label owner:implementer --add-label owner:tester --add-label status:fixed-pending-verify ;; *"VERIFY session"*) gh issue edit 2 --repo o/r --remove-label status:fixed-pending-verify --add-label status:verified; gh issue close 2 --repo o/r --reason completed ;; esac' -- --once
+  eq  "hand-off: exits cleanly" 0 $?
+  eq  "hand-off: fix then verify in one run" "fix verify" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | tr '\n' ' ' | sed 's/ $//')"
+  eq  "hand-off: closed as verified" "CLOSED" "$(jq -r '.["o/r"][0].state' "$T/board.json")"
+  eq  "hand-off: no audit warnings" "" "$(grep '\[audit\]' "$T/h/logs/loop.log")"
+  has "mcp config: handed to claude as a file in logs" "--mcp-config $T/h/logs/.mcp." "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  fails "mcp config: no token in argv" grep -q "$DW_TOKEN" "$FAKE_CLAUDE_LOG.argv"
+}
+scenario code-handoff s_code_handoff
+
+# 3a. a stranded issue: its item runs triage for it alone (no fix), and the
+# unstrand lets the tester verify it in the same run; a second one it can't
+# place goes to Don. (run-loop.sh triaged both in one session; an item is
+# one issue, so each gets a triage of its own.)
+s_code_unstrand() {
+  board "[$(issue 12 owner:implementer status:fixed-pending-verify), $(issue 13)]"
+  run FAKE_CLAUDE_DO='case "$*" in *"TRIAGE session"*"#12: owner"*) printf "%s" "$*" > "$FAKE_CLAUDE_LOG.t12"; gh issue edit 12 --repo o/r --remove-label owner:implementer --add-label owner:tester ;; *"TRIAGE session"*"#13: owner"*) printf "%s" "$*" > "$FAKE_CLAUDE_LOG.t13"; gh issue edit 13 --repo o/r --add-label owner:don --add-label status:needs-approval ;; *"VERIFY session"*) gh issue edit 12 --repo o/r --remove-label status:fixed-pending-verify --add-label status:verified; gh issue close 12 --repo o/r --reason completed ;; esac' -- --once
+  eq  "unstrand: exits cleanly" 0 $?
+  has "unstrand: triage names the stranded issue and why" "#12: owner:implementer with status:fixed-pending-verify" "$(cat "$FAKE_CLAUDE_LOG.t12")"
+  has "unstrand: and the ownerless one, in its own" "#13: owner labels: none" "$(cat "$FAKE_CLAUDE_LOG.t13")"
+  has "unstrand: with no fix to triage, says so" "only the stranded ones below" "$(cat "$FAKE_CLAUDE_LOG.t12")"
+  eq  "unstrand: two triages, then the tester's verify" "triage triage verify" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | sort | tr '\n' ' ' | sed 's/ $//')"
+  eq  "unstrand: no fix session" 0 "$(grep -c 'fix session' "$FAKE_CLAUDE_LOG.argv")"
+  eq  "unstrand: verified in the same run" "CLOSED" "$(jq -r '.["o/r"][] | select(.number == 12) | .state' "$T/board.json")"
+  eq  "unstrand: the other parked with Don" "owner:don,status:needs-approval" "$(labels_of 13)"
+  eq  "unstrand: no audit warnings" "" "$(grep '\[audit\]' "$T/h/logs/loop.log")"
+}
+scenario code-unstrand s_code_unstrand
+
+# 3a2 (its per-item part): an item's queue is one issue, so a ready fix never
+# gets the many-issue triage; each fix item runs its fix alone
+s_code_no_triage() {
+  board "[$(issue 14 owner:implementer), $(issue 15 owner:implementer)]"
+  run -- --once --only implementer:fix
+  eq  "no triage: one fix per issue, no triage" "fix fix" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | tr '\n' ' ' | sed 's/ $//')"
+  has "no triage: each fix is its own issue's" "working ONLY issue #14" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  has "  (and the other's)" "working ONLY issue #15" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+}
+scenario code-no-triage s_code_no_triage
+
+# 3b2. a hand-off whose session moved develop under dw/ is queued for the
+# architecture reviewer by the pass (arch_review_after), then verified; a
+# finding bounces it, and a hand-off that moved nothing under dw/ goes
+# straight to the tester
+s_code_arch() {
+  ship='n="$(printf "%s" "$*" | grep -oE "ONLY issue #[0-9]+" | grep -oE "[0-9]+")"; git pull -q origin develop 2>/dev/null; mkdir -p dw; echo "$RANDOM" >> dw/owner.py; git add -A; git -c user.name=t -c user.email=t@t commit -qm "fix: #$n"; git push -q origin HEAD:develop 2>/dev/null; gh issue edit $n --repo o/r --remove-label owner:implementer --add-label owner:tester --add-label status:fixed-pending-verify'
+  board "[$(issue 6 owner:implementer)]"
+  run FAKE_CLAUDE_DO='case "$*" in *"fix session"*) '"$ship"' ;; *"ARCHITECTURE REVIEW session"*) gh issue edit 6 --repo o/r --remove-label arch-review ;; *"VERIFY session"*) gh issue edit 6 --repo o/r --remove-label status:fixed-pending-verify --add-label status:verified; gh issue close 6 --repo o/r --reason completed ;; esac' -- --once
+  eq  "arch review: exits cleanly" 0 $?
+  eq  "arch review: fix, review, verify" "fix other verify" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | tr '\n' ' ' | sed 's/ $//')"
+  has "arch review: the pass queued it, naming the range" "<!-- harnest:arch-review " "$(jq -r '.["o/r"][0].comments[].body' "$T/board.json")"
+  has "  and the files" ": dw/owner.py). The reviewer checks it against" "$(jq -r '.["o/r"][0].comments[].body' "$T/board.json")"
+  has "  said in the log" "[reviewer:#6] hand-off changed dw/ or dw_mcp/" "$(cat "$T/h/logs/loop.log")"
+  eq  "arch review: then verified and closed" "CLOSED owner:tester,status:verified,target:lem" "$(jq -r '.["o/r"][0].state' "$T/board.json") $(labels_of 6)"
+  eq  "arch review: no audit warnings" "" "$(grep '\[audit\]' "$T/h/logs/loop.log")"
+  : > "$FAKE_CLAUDE_LOG"; : > "$FAKE_CLAUDE_LOG.argv"
+  board "[$(issue 7 owner:implementer)]"
+  run FAKE_CLAUDE_DO='case "$*" in *"fix session"*) '"$ship"' ;; *"ARCHITECTURE REVIEW session"*) gh issue edit 7 --repo o/r --remove-label arch-review --remove-label status:fixed-pending-verify --remove-label owner:tester --add-label owner:implementer ;; esac' -- --once
+  eq  "arch review bounce: no verify" 0 "$(grep -c 'VERIFY session' "$FAKE_CLAUDE_LOG.argv")"
+  eq  "arch review bounce: back with the implementer" "owner:implementer,target:lem" "$(labels_of 7)"
+  : > "$FAKE_CLAUDE_LOG"; : > "$FAKE_CLAUDE_LOG.argv"
+  board "[$(issue 8 owner:implementer)]"
+  run FAKE_CLAUDE_DO='case "$*" in *"fix session"*) git pull -q origin develop 2>/dev/null; echo y >> plugins/dw/README; git add -A; git -c user.name=t -c user.email=t@t commit -qm "fix: #8"; git push -q origin HEAD:develop 2>/dev/null; gh issue edit 8 --repo o/r --remove-label owner:implementer --add-label owner:tester --add-label status:fixed-pending-verify ;; esac' -- --once
+  eq  "no dw/ change: no review, verified directly" "0 1" "$(grep -c 'ARCHITECTURE REVIEW' "$FAKE_CLAUDE_LOG.argv") $(grep -c 'VERIFY session' "$FAKE_CLAUDE_LOG.argv")"
+  fails "  and no marker" grep -q 'harnest:arch-review' "$T/board.json"
+}
+scenario code-arch s_code_arch
+
+# R17 1b: three fixes at once, each in its own worktree of SOURCE_DIR
+# (<SOURCE_DIR>-code-<slot>), each landing on develop as the agents do (a
+# branch, merge origin/develop, push develop; a refused push merges again);
+# every tree is gone at the exit and SOURCE_DIR itself is never worked in
+s_parallel_code() {
+  land='n="$(printf "%s" "$*" | grep -oE "ONLY issue #[0-9]+" | grep -oE "[0-9]+")"; git checkout -q -b "fix-$n"; echo "$n" > "fix-$n.txt"; git add -A; git -c user.name=t -c user.email=t@t commit -qm "fix: #$n"; for i in 1 2 3 4 5 6 7 8; do git fetch -q origin develop; git -c user.name=t -c user.email=t@t merge -q --no-edit origin/develop; git push -q origin HEAD:develop && break; sleep 0.3; done'
+  board "[$(issue 21 owner:implementer), $(issue 22 owner:implementer), $(issue 23 owner:implementer)]"
+  run LOOP_CODE_SLOTS=3 FAKE_CLAUDE_SLEEP=3 FAKE_CLAUDE_DO='case "$*" in *"fix session"*) '"$land"' ;; esac' -- --once --only implementer:fix
+  eq  "parallel code: exits cleanly" 0 $?
+  eq  "parallel code: three fixes" 3 "$(starts fix | wc -l | tr -d ' ')"
+  ok  "parallel code: the three overlap" lt "$(starts fix | sort -n | sed -n 3p)" "$(ends fix | sort -n | head -1)"
+  rt="$(cd "$T" && pwd -P)"  # the fake claude's $PWD is the resolved path
+  eq  "parallel code: each in its own code tree" "$rt/src-code-s1 $rt/src-code-s2 $rt/src-code-s3" \
+      "$(awk '$1 == "start" && $3 == "fix" { print $4 }' "$FAKE_CLAUDE_LOG" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+  git -C "$T/seed" fetch -q origin develop
+  eq  "parallel code: all three landed on develop" "fix: #21 fix: #22 fix: #23" \
+      "$(git -C "$T/seed" log --no-merges --format=%s origin/develop | grep '^fix: #' | sort | tr '\n' ' ' | sed 's/ $//')"
+  eq  "parallel code: no code tree left at the exit" "" "$(ls -d "$T"/src-code-* 2>/dev/null)"
+  eq  "  nor registered as a worktree" 0 "$(git -C "$T/src" worktree list | grep -c -- '-code-')"
+  eq  "parallel code: SOURCE_DIR itself untouched" "" "$(git -C "$T/src" status --porcelain)"
+  fails "  and detached (it follows develop, on no branch)" git -C "$T/src" symbolic-ref -q HEAD
+  ok  "  at a develop commit" git -C "$T/src" merge-base --is-ancestor HEAD origin/develop
+  # the next start sweeps a tree a stopped item left; the next code launch moves SOURCE_DIR
+  # to the develop the three fixes made
+  git -C "$T/src" worktree add -q --detach "$T/src-code-s7" HEAD
+  mkdir -p "$T/src-code-notes"; echo mine > "$T/src-code-notes/keep"  # not a slot tree: never swept
+  board "[$(issue 24 owner:implementer)]"
+  run -- --once --only implementer:fix
+  eq  "parallel code: the next run exits cleanly" 0 $?
+  eq  "  the leftover code tree is gone" "" "$(ls -d "$T"/src-code-s* 2>/dev/null)"
+  has "  and logged" "removed the leftover code tree $T/src-code-s7" "$(cat "$T/h/logs/loop.log")"
+  eq  "  SOURCE_DIR is at the new develop" "$(git -C "$T/seed" rev-parse origin/develop)" "$(git -C "$T/src" rev-parse HEAD)"
+  ok  "  a directory that only starts like a code tree is kept" test -f "$T/src-code-notes/keep"
+  rm -rf "$T/src-code-notes"
+  # one source checkout (spec section 0): a fix verified on mini-ai works in a tree of the
+  # primary's SOURCE_DIR too, never in mini-ai's own clone; its claim and verify stay mini-ai's
+  : > "$FAKE_CLAUDE_LOG"
+  board "[$(issue 25 owner:implementer target:mini-ai)]"
+  run FAKE_CLAUDE_DO='echo "$SOURCE_DIR" >> "$FAKE_CLAUDE_LOG.srcdir"' -- --servers lem,mini-ai --once --only implementer:fix
+  eq  "one checkout: exits cleanly" 0 $?
+  eq  "one checkout: the mini-ai fix ran" 1 "$(starts fix | wc -l | tr -d ' ')"
+  eq  "  in a tree of lem's SOURCE_DIR" "$rt/src-code-s1" "$(awk '$1 == "start" && $3 == "fix" { print $4 }' "$FAKE_CLAUDE_LOG")"
+  eq  "  with SOURCE_DIR the primary's clone" "$T/src" "$(cat "$FAKE_CLAUDE_LOG.srcdir")"
+  eq  "  mini-ai's clone has no worktree" 0 "$(git -C "$T/src-mini-ai" worktree list | grep -c -- '-code-')"
+  eq  "  nor a code tree beside it" "" "$(ls -d "$T"/src-mini-ai-code-* 2>/dev/null)"
+  eq  "  the item stays mini-ai's to verify" "owner:implementer,target:mini-ai" "$(labels_of 25)"
+}
+scenario parallel-code s_parallel_code
+
+# bounces: from IMPLEMENTER_ESCALATE_AFTER the fix runs on the tester's model,
+# at IMPLEMENTER_PARK_AFTER it is parked with Don instead of a session
+s_code_bounces() {
+  board "[$(with_events "$(issue 80 owner:implementer)" "$fpv, $fpv"), $(with_events "$(issue 81 owner:implementer)" "$fpv, $fpv, $fpv, $fpv")]"
+  run IMPLEMENTER_MODEL=claude-sonnet-5-5 TESTER_MODEL=claude-opus-5-5 -- --once --only implementer:fix
+  eq  "bounces: exits cleanly" 0 $?
+  eq  "bounces: one session, #80's" 1 "$(grep -c '^start' "$FAKE_CLAUDE_LOG")"
+  has "escalation: on the tester's model" "--model claude-opus-5-5" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  has "escalation: the prompt says why" "sent back by the tester 2 times. You are running on a stronger model" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  has "escalation: logged" "[implementer:#80] bounced 2 times; escalating this session to anthropic/claude-opus-5-5" "$(cat "$T/h/logs/loop.log")"
+  eq  "park: #81 parked with Don" "owner:don,status:needs-approval,target:lem" "$(labels_of 81)"
+  has "park: logged" "[implementer:#81] bounced 4 times; parking with owner:don instead of another retry" "$(cat "$T/h/logs/loop.log")"
+  has "park: the comment says why" "(IMPLEMENTER_PARK_AFTER=4), the most recent on the tester's own model" "$(jq -r '.["o/r"][] | select(.number == 81) | .comments[-1].body' "$T/board.json")"
+}
+scenario code-bounces s_code_bounces
+
+# 5. a feature stage builds only once its plan is specced; 5b. the owner's plan
+# is what the build sees, never a stranger's later plan comment
+s_code_build() {
+  board "[{\"number\": 10, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"owner:lead\"}, {\"name\": \"status:plan-approved\"}], \"comments\": [$plan1], \"subIssuesSummary\": {\"total\": 1, \"completed\": 0}}, $(stg 11 10)]"
+  run -- --once --only lead:build
+  eq  "spec race: no build before specced" 0 "$(grep -c 'BUILD session' "$FAKE_CLAUDE_LOG.argv")"
+  fgh issue comment 10 --repo o/r --body '<!-- harnest:specced v1 -->' >/dev/null
+  FAKE_GH_AUTHOR=stranger fgh issue comment 10 --repo o/r --body '<!-- harnest:plan v9 -->
+evil plan' >/dev/null
+  run -- --once --only lead:build
+  eq  "spec race: builds once specced" 1 "$(grep -c 'BUILD session for stage #11 of feature #10 only' "$FAKE_CLAUDE_LOG.argv")"
+  has "plan text: the owner's plan is what the build sees" "<!-- harnest:plan v1 -->" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  fails "plan text: a stranger's marker never reaches a session" grep -q 'harnest:plan v9' "$FAKE_CLAUDE_LOG.argv"
+  eq  "build: the feature is claimed, then the stage" "feature,owner:lead,status:plan-approved,target:lem feature,owner:lead,stage,target:lem" "$(labels_of 10) $(labels_of 11)"
+  has "build: the lead's prompt names its workers' model" 'subagents on model "claude-sonnet-5-5"' "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  has "build: with the implementer's settings" "agent-settings/implementer.json --permission-mode auto" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+}
+scenario code-build s_code_build
+
+# 6c (the lead's part). dw's stabilization freeze: no build; the feature with
+# a ready stage parks with Don, and its stage waits
+s_code_freeze() {
+  git -C "$T/seed" pull -q origin develop 2>/dev/null; mkdir -p "$T/seed/docs/stabilization"; echo frozen > "$T/seed/docs/stabilization/FREEZE"
+  git -C "$T/seed" add -A; git -C "$T/seed" -c user.name=t -c user.email=t@t commit -qm freeze; git -C "$T/seed" push -q origin HEAD:develop 2>/dev/null
+  board "[$(feat 10), $(stg 11 10)]"
+  run -- --once --only lead:build
+  eq  "freeze: exits cleanly" 0 $?
+  eq  "freeze: no build session" 0 "$(grep -c '^start' "$FAKE_CLAUDE_LOG")"
+  has "freeze: lead_pass says why" "[lead] skipping builds: dw stabilization freeze" "$(cat "$T/h/logs/loop.log")"
+  eq  "freeze: the feature parks with Don" "feature,owner:don,stabilization,status:plan-approved" "$(labels_of 10)"
+  eq  "freeze: its stage waits" "feature,owner:lead,stage" "$(labels_of 11)"
+  has "freeze: the comment names the stage" "Stage #11 was next." "$(jq -r '.["o/r"][] | select(.number == 10) | .comments[-1].body' "$T/board.json")"
+}
+scenario code-freeze s_code_freeze
+
+# 6c (hand-back). a stage parked after four bounces that Don hands back gets a
+# build, not another park; without the hand-back four bounces park it
+s_code_handback() {
+  don_on='{"event": "labeled", "label": {"name": "owner:don"}}' don_off='{"event": "unlabeled", "label": {"name": "owner:don"}}'
+  board "[$(feat 10), $(stg 11 10 "" "$fpv, $fpv, $fpv, $fpv, $don_on, $don_off")]"
+  run -- --once --only lead:build
+  eq  "hand-back: the four-bounce stage is built" 1 "$(grep -c 'BUILD session for stage #11' "$FAKE_CLAUDE_LOG.argv")"
+  eq  "  and not re-parked" "" "$(grep 'stage bounced' "$T/h/logs/loop.log")"
+  fails "  nor told it was sent back (the count starts at the hand-back)" grep -q 'sent back' "$FAKE_CLAUDE_LOG.argv"
+  : > "$FAKE_CLAUDE_LOG"
+  board "[$(feat 10), $(stg 11 10 "" "$fpv, $fpv, $fpv, $fpv")]"
+  run -- --once --only lead:build
+  has "without a hand-back, four bounces still park" "[lead:#11] stage bounced 4 times; parking with owner:don" "$(cat "$T/h/logs/loop.log")"
+  eq  "  with no session" 0 "$(grep -c '^start' "$FAKE_CLAUDE_LOG")"
+  eq  "  parked with Don" "feature,owner:don,stage,status:needs-approval" "$(labels_of 11)"
+}
+scenario code-handback s_code_handback
+
+# close-out: a feature whose stages are all closed gets its close-out with the
+# plan; one that failed its final check IMPLEMENTER_PARK_AFTER times is parked
+s_code_closeout() {
+  board "[$(feat 90 "" 1 1), $(with_events "$(feat 91 "" 1 1)" "$fpv, $fpv, $fpv, $fpv")]"
+  run -- --once --only lead:closeout
+  eq  "close-out: exits cleanly" 0 $?
+  eq  "close-out: one session, #90's" 1 "$(grep -c 'CLOSE-OUT session for feature #90 only' "$FAKE_CLAUDE_LOG.argv")"
+  has "close-out: with the plan in full" "## The plan on #90, in full" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  eq  "close-out: claimed" "feature,owner:lead,status:plan-approved,target:lem" "$(labels_of 90)"
+  eq  "close-out park: #91 to Don" "feature,owner:don,status:needs-approval,status:plan-approved" "$(labels_of 91)"
+  has "close-out park: logged" "[lead:#91] feature failed its final check 4 times; parking with owner:don" "$(cat "$T/h/logs/loop.log")"
+}
+scenario code-closeout s_code_closeout
+
+# 10. the code passes on the mini-ai test bed: it claims what it works for the
+# server it will be verified on; code is server-free (spec section 0), so a
+# cuda issue and lem's claim are worked here too, with lem's DW_TARGET, prompt,
+# settings and guard (their verify waits for lem); a shared one gets the test
+# bed's; a feature is claimed whole; a claim tie yields; a stage Don sent here
+# is built and claimed here while its feature keeps lem's claim
+s_code_mini() {
+  board "[$(issue 30 owner:implementer backend:shared), $(issue 31 owner:implementer backend:cuda), $(issue 33 owner:implementer target:lem)]"
+  run FAKE_CLAUDE_DO='printf "%s\n" "$@" >> "$FAKE_CLAUDE_LOG.args"; echo "${HARNEST_TARGET:-unset}/${HARNEST_ROLE:-unset}/${HARNEST_TARGET_HOST:-unset}" >> "$FAKE_CLAUDE_LOG.env"' \
+    -- --servers mini-ai --once --only implementer:fix
+  eq  "mini-ai: exits cleanly" 0 $?
+  eq  "mini-ai: claims the shared issue" "backend:shared,owner:implementer,target:mini-ai" "$(labels_of 30)"
+  eq  "mini-ai: claims the cuda issue for lem, where it is verified" "backend:cuda,owner:implementer,target:lem" "$(labels_of 31)"
+  eq  "mini-ai: keeps lem's claim" "owner:implementer,target:lem" "$(labels_of 33)"
+  eq  "mini-ai: three sessions, every fix (server-free)" 3 "$(grep -c '^start' "$FAKE_CLAUDE_LOG")"
+  has "mini-ai: the shared fix's prompt names the test bed" "the mini-ai server (mps on mini-ai.lan) is running: " "$(cat "$FAKE_CLAUDE_LOG.args")"
+  has "mini-ai: the shared fix's settings are the test bed's" "agent-settings/implementer.mini-ai.json" "$(cat "$FAKE_CLAUDE_LOG.args")"
+  has "mini-ai: lem's fixes name lem, not driven here" "lem is running: unknown" "$(cat "$FAKE_CLAUDE_LOG.args")"
+  has "mini-ai: lem's fixes have lem's settings" "agent-settings/implementer.json" "$(cat "$FAKE_CLAUDE_LOG.args")"
+  has "mini-ai: lem's fixes tell the guard lem" "lem/implementer/lem" "$(cat "$FAKE_CLAUDE_LOG.env")"
+  has "mini-ai: deploy command in the system prompt" "ssh -o ConnectTimeout=8 -o BatchMode=yes mini-ai '~/diffusers-workflow/scripts/deploy.sh develop'" "$(cat "$T"/h/logs/.prompt.implementer.mini-ai.fix.item.s*.md)"
+  has "mini-ai: the guard is told the target and its host" "mini-ai/implementer/mini-ai" "$(cat "$FAKE_CLAUDE_LOG.env")"
+  ok  "mini-ai: its own implementer log" test -s "$(ls "$T"/h/logs/implementer.mini-ai.item.s*.log | head -1)"
+  ok  "mini-ai: its own loop log" test -s "$T/h/logs/loop.mini-ai.log"
+  : > "$FAKE_CLAUDE_LOG"; : > "$FAKE_CLAUDE_LOG.argv"
+  board "[$(feat 50), $(stg 51 50), $(feat 52 '{"name": "target:lem"}'), $(stg 53 52)]"
+  run -- --servers mini-ai --once --only lead:build
+  eq  "feature claim: the parent is claimed" "feature,owner:lead,status:plan-approved,target:mini-ai" "$(labels_of 50)"
+  eq  "feature claim: so is the stage" "feature,owner:lead,stage,target:mini-ai" "$(labels_of 51)"
+  eq  "feature claim: lem's feature's stage is built here, claimed for lem" "feature,owner:lead,stage,target:lem" "$(labels_of 53)"
+  eq  "feature claim: lem's feature keeps its claim" "feature,owner:lead,status:plan-approved,target:lem" "$(labels_of 52)"
+  eq  "feature claim: two build sessions (builds are server-free)" 2 "$(grep -c 'BUILD session' "$FAKE_CLAUDE_LOG.argv")"
+  : > "$FAKE_CLAUDE_LOG"; : > "$FAKE_CLAUDE_LOG.argv"
+  board "[$(feat 110 '{"name": "target:lem"}' 2 0), $(stg 111 110 '{"name": "target:mini-ai"}'), $(stg 112 110)]"
+  run -- --servers mini-ai --once --only lead:build
+  eq  "stage sent here: built here" 1 "$(grep -c 'BUILD session for stage #111' "$FAKE_CLAUDE_LOG.argv")"
+  eq  "stage sent here: so is the feature's other stage (server-free)" 1 "$(grep -c 'BUILD session for stage #112' "$FAKE_CLAUDE_LOG.argv")"
+  eq  "stage sent here: keeps its own claim" "feature,owner:lead,stage,target:mini-ai" "$(labels_of 111)"
+  eq  "stage sent here: the other stage is claimed for lem, its feature's" "feature,owner:lead,stage,target:lem" "$(labels_of 112)"
+  eq  "stage sent here: the parent keeps lem's claim alone" "feature,owner:lead,status:plan-approved,target:lem" "$(labels_of 110)"
+  : > "$FAKE_CLAUDE_LOG"
+  board "[$(issue 40 owner:implementer backend:shared)]"
+  run FAKE_GH_ON_EDIT_40=target:lem -- --servers mini-ai --once --only implementer:fix
+  eq  "tie: no session on the Mac" 0 "$(grep -c '^start' "$FAKE_CLAUDE_LOG")"
+  eq  "tie: lem keeps it" "backend:shared,owner:implementer,target:lem" "$(labels_of 40)"
+}
+scenario code-mini s_code_mini
+
+# spec section 0: a review or a design placed on mini-ai's slot runs there
+# while lem's loop holds its lock (the bash passes' shared_passes_here would
+# skip it as "lem's loop runs it" and the driver would count it done)
+s_shared_off_lem() {
+  sleep 120 & live=$!
+  mkdir -p "$T/h/logs/.driver.lock"; echo "$live run-loop" > "$T/h/logs/.driver.lock/owner"
+  board "[$(issue 120 owner:tester status:fixed-pending-verify docs-review target:lem), $(issue 121 owner:lead idea)]"
+  run FAKE_CLAUDE_DO="$plan_to_don" -- --servers mini-ai --once
+  eq  "off lem: exits cleanly" 0 $?
+  eq  "off lem: lem's claimed review runs on mini-ai's slot" 1 "$(starts docs | wc -l | tr -d ' ')"
+  eq  "off lem: the unclaimed design runs there too" 1 "$(starts design | wc -l | tr -d ' ')"
+  fails "off lem: neither is skipped as lem's" grep -q "lem's loop runs it" "$T/h/logs/loop.mini-ai.log"
+  eq  "off lem: lem's lock is untouched" "$live run-loop" "$(cat "$T/h/logs/.driver.lock/owner" 2>/dev/null)"
+  kill "$live" 2>/dev/null
+}
+scenario shared-off-lem s_shared_off_lem
 
 wait
 for s in $scenarios; do

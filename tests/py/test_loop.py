@@ -1,8 +1,12 @@
 """harness/drivers/loop.py: the loop driver's choices, without sessions (R17).
 The end-to-end runs are tests/test-loop-py.sh."""
 
+import dataclasses
+import json
 import os
+import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -39,12 +43,23 @@ def mk(servers=("lem",), **env):
             token="t",
             gate=DeployGate(1),
         )
+    lp.code_src = d  # start() sets it: the primary's clone
     lp.logs = Path(d)
     lp.state = loop_state.LoopState(os.path.join(d, "state.json"), list(lp.srv), poll_secs=lp.poll)
-    lp.sched = Scheduler(Pool({s: 1 for s in lp.srv}, lp.free_slots, lp.delegate_slots))
+    lp.sched = Scheduler(Pool({s: 1 for s in lp.srv}, lp.free_slots, lp.delegate_slots, lp.code_slots))
+    lp.batch_of = lambda item: []  # no gh call from a unit test
     lp.hk_ready = True
     lp.task_last = time.time() - 1  # a gap of 0 has passed, any other has not
     return lp
+
+
+def run_fake(lp, item, batch=(), parent=None):
+    """A running session for <item> (no process), as launch() records one."""
+    if parent is not None:
+        item = dataclasses.replace(item, parent=parent)
+    slot = lp.free_slot()
+    lp.running[slot] = loop.Running(item, item.server, slot, None, 0, Path("x"), Path("y"), batch=list(batch))
+    return lp.running[slot]
 
 
 class OfferTest(unittest.TestCase):
@@ -119,6 +134,25 @@ class OfferTest(unittest.TestCase):
         got = lp.offer()
         self.assertEqual(got, [Item("implementer:fix", 5, None, ("mini-ai",)), Item("tester:verify", 6, "mini-ai")])
 
+    def test_a_server_free_item_runs_while_its_verify_server_is_not_driven(self):
+        # spec section 0: a cuda fix is verified on lem, and written in mini-ai's slot meanwhile
+        lp = mk(servers=("mini-ai",))
+        lp.items = [Item("implementer:fix", 5, "lem", ("mini-ai",)), Item("lead:design", 6, "lem", ("mini-ai",))]
+        self.assertEqual([(i.queue, i.issue) for i in lp.offer()], [("implementer:fix", 5), ("lead:design", 6)])
+
+    def test_a_stopping_verify_server_does_not_hold_a_server_free_item(self):
+        lp = mk(servers=("lem", "mini-ai"))
+        lp.items = [Item("lead:build", 5, "lem", ("lem", "mini-ai"))]
+        lp.srv["lem"].stopping = True
+        self.assertEqual(lp.offer(), [Item("lead:build", 5, "lem", ("mini-ai",))])
+
+    def test_a_server_free_item_verified_elsewhere_does_not_hold_lems_task(self):
+        lp = mk(servers=("lem", "mini-ai"), TESTER_TASK_GAP_SECS=0)
+        lp.items = [Item("lead:design", 4, "mini-ai", ("mini-ai", "lem"))]
+        self.assertIn(("tester:task", None, "lem"), self.queues(lp))
+        lp.items = [Item("lead:design", 4, "lem", ("lem", "mini-ai"))]
+        self.assertNotIn("tester:task", [q for q, *_ in self.queues(lp)])
+
     def test_cooldown(self):
         lp = mk(LOOP_POLL_SECS=60)
         lp.items = [Item("implementer:fix", 5, "lem")]
@@ -130,6 +164,40 @@ class OfferTest(unittest.TestCase):
         lp.srv["lem"].closures = [7]
         lp.last_finish[("tester:closures", None, "lem")] = time.monotonic() - 61
         self.assertNotIn("tester:closures", [q for q, *_ in self.queues(lp)])
+
+    def test_a_batched_issue_or_a_sibling_stage_is_busy(self):
+        lp = mk(LOOP_CODE_SLOTS=3)
+        run_fake(lp, Item("implementer:fix", 11, "lem"), batch=[12])
+        run_fake(lp, Item("lead:build", 31, "lem"), parent=30)
+        lp.items = [Item("implementer:fix", 12, "lem"), Item("lead:build", 32, "lem", parent=30)]
+        self.assertEqual(lp.offer(), [])
+        self.assertEqual(lp.busy_issues(), {11, 12, 31, 32})
+
+    def test_a_sibling_stage_on_the_board_is_busy_in_any_queue(self):
+        lp = mk(LOOP_CODE_SLOTS=3)
+        run_fake(lp, Item("lead:build", 31, "lem"), parent=30)
+        lp.rows = {"lem": [loop.board.Row(33, "implementer:fix", 30, "ready")]}
+        lp.items = [Item("implementer:fix", 33, "lem"), Item("implementer:fix", 40, "lem")]
+        self.assertEqual([i.issue for i in lp.offer()], [40])
+
+    def test_a_running_code_item_on_a_stage_holds_its_siblings_builds(self):
+        lp = mk(LOOP_CODE_SLOTS=4)
+        run_fake(lp, Item("implementer:fix", 33, "lem"), parent=30)
+        lp.items = [Item("lead:build", 31, "lem", parent=30), Item("implementer:fix", 32, "lem", parent=30)]
+        self.assertEqual([(i.queue, i.issue) for i in lp.offer()], [("implementer:fix", 32)])
+
+    def test_free_default_follows_code_slots(self):
+        one, two = mk(), mk(servers=("lem", "mini-ai"))
+        self.assertEqual((one.code_slots, one.free_slots), (1, 2))
+        self.assertEqual((two.code_slots, two.free_slots), (2, 4))  # a code slot per driven server
+        self.assertEqual(mk(LOOP_CODE_SLOTS=4).free_slots, 6)
+        self.assertEqual(mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=1).code_slots, 1)  # an explicit one wins
+        self.assertEqual(mk(LOOP_CODE_SLOTS=4, LOOP_FREE_SLOTS=3).free_slots, 3)
+
+    def test_an_offered_item_keeps_its_parent(self):
+        lp = mk(servers=("lem", "mini-ai"))
+        lp.items = [Item("lead:build", 31, None, ("lem", "mini-ai"), parent=30)]
+        self.assertEqual([i.parent for i in lp.offer()], [30])
 
     def test_only(self):
         lp = loop.Loop(["--servers", "lem", "--only", "lead:design"])
@@ -159,6 +227,60 @@ class PauseTest(unittest.TestCase):
 
 
 class HelpersTest(unittest.TestCase):
+    def test_env_for_never_inherits_the_code_knobs(self):
+        lp = mk()
+        with mock.patch.dict(os.environ, {"HARNEST_BASE_COMMIT": "a" * 40, "HARNEST_CODE_TREE": "/stale"}):
+            e = lp.env_for(lp.srv["lem"])
+        self.assertNotIn("HARNEST_BASE_COMMIT", e)
+        self.assertNotIn("HARNEST_CODE_TREE", e)
+
+    def test_env_for_never_passes_the_bash_loops_server_free_switch(self):
+        # HARNEST_SERVER_FREE=0 is run-loop.sh's own (the old classify rows); the driver's
+        # items are routed server-free, so its children must classify the same way
+        lp = mk()
+        with mock.patch.dict(os.environ, {"HARNEST_SERVER_FREE": "0"}):
+            self.assertNotIn("HARNEST_SERVER_FREE", lp.env_for(lp.srv["lem"]))
+            self.assertNotIn("HARNEST_SERVER_FREE", lp.board_env(lp.srv["lem"]))
+
+    def test_develop_remote_comes_from_the_profile_never_a_checkout(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("HARNEST_DEVELOP_REMOTE", None)
+            lp = mk()
+        srv = lp.srv["lem"]
+        os.system(f"git -C {srv.source_dir} init -q && git -C {srv.source_dir} remote add origin /session-made.git")
+        want = "https://github.com/%s.git" % lp.profile.get("ticket_repo")
+        self.assertEqual(want, "https://github.com/dkackman/diffusers-workflow.git")
+        self.assertEqual(lp.env_for(srv)["HARNEST_DEVELOP_REMOTE"], want)  # not the checkout's origin
+        with mock.patch.dict(os.environ, {"HARNEST_DEVELOP_REMOTE": "/stale.git"}):
+            self.assertEqual(lp.env_for(srv)["HARNEST_DEVELOP_REMOTE"], want)  # read at start, not per session
+        self.assertFalse(hasattr(loop, "origin_url"))
+
+    def test_develop_remote_set_by_don_wins(self):
+        lp = mk(HARNEST_DEVELOP_REMOTE="https://example.invalid/fork.git")
+        self.assertEqual(lp.env_for(lp.srv["lem"])["HARNEST_DEVELOP_REMOTE"], "https://example.invalid/fork.git")
+
+    def test_develop_remote_honors_ticket_repo(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("HARNEST_DEVELOP_REMOTE", None)
+            lp = mk(TICKET_REPO="someone/fork")
+        self.assertEqual(lp.env_for(lp.srv["lem"])["HARNEST_DEVELOP_REMOTE"], "https://github.com/someone/fork.git")
+
+    def test_no_ticket_repo_sets_no_develop_remote(self):
+        real = loop.load
+
+        def load_without_ticket_repo(*a, **k):
+            prof = real(*a, **k)
+            get = prof.get
+            prof.get = lambda key, default=None: None if key == "ticket_repo" else get(key, default)
+            return prof
+
+        with mock.patch.dict(os.environ), mock.patch.object(loop, "load", load_without_ticket_repo):
+            os.environ.pop("HARNEST_DEVELOP_REMOTE", None)
+            os.environ.pop("TICKET_REPO", None)
+            lp = mk()
+        with mock.patch.dict(os.environ, {"HARNEST_DEVELOP_REMOTE": "/stale.git"}):
+            self.assertNotIn("HARNEST_DEVELOP_REMOTE", lp.env_for(lp.srv["lem"]))
+
     def test_label(self):
         self.assertEqual(loop.label_of(Item("tester:verify", 4, "lem")), "tester:#4")
         self.assertEqual(loop.label_of(Item("curator", 9, "lem")), "curator:harnest#9")
@@ -171,6 +293,8 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(r.argv(Item("reviewer:arch", 3, "lem"))[2:], ["reviewer-arch", "reviewer:arch", "3"])
         self.assertEqual(r.argv(Item("tester:spec", 40, "lem"))[2:], ["tester", "tester:spec", "40"])
         self.assertEqual(r.argv(Item("curator", 8, "lem"))[2:], ["curator", "curator", "8"])
+        for q in ("implementer:fix", "lead:build", "lead:closeout"):
+            self.assertEqual(r.argv(Item(q, 5, "lem")), ["python3", "-m", "harness.passes.code", q, "5"])
 
     def test_cost(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:
@@ -476,6 +600,500 @@ class PluginTreeTest(unittest.TestCase):
         self.assertEqual(lp.runner.started, [("tester:verify", lp.srv["lem"].plugin_tree)])
 
 
+def fake_code_tree(source_dir, slot, branch="develop", timeout=None, say=print):
+    return loop.code_tree.CodeTree(f"{source_dir}-code-{slot}", branch, "base-" + slot)
+
+
+class CodeTreeLaunchTest(unittest.TestCase):
+    """A code item works in its own worktree of SOURCE_DIR (R17 1b): made, with the
+    ratchet's tools, under the driver's git lock before it starts; removed when it ends."""
+
+    def setUp(self):
+        self.lp = mk(LOOP_CODE_SLOTS=2)
+        self.envs, self.held = [], []
+        self.start_error = None
+
+        def start(item, server, slot, env):
+            if self.start_error:
+                raise self.start_error
+            self.envs.append(env)
+            return mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0)
+
+        self.lp.runner = mock.MagicMock(start=start)
+        self.lp._wait = lambda rec: None
+        self.src = self.lp.srv["lem"].source_dir
+
+    def make(self, *a, **kw):
+        self.held.append(("make", self.lp.git_mx.locked()))
+        return fake_code_tree(*a, **kw)
+
+    def tools(self, co, log, **kw):
+        self.held.append(("tools", co, self.lp.git_mx.locked()))
+
+    def launch(self, item, make=None):
+        with (
+            mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"),
+            mock.patch.object(loop.code_tree, "make", side_effect=make or self.make),
+            mock.patch.object(loop.code_tree, "remove") as rm,
+            mock.patch.object(loop, "ensure_arch_tools", side_effect=self.tools),
+            mock.patch.object(self.lp, "follow_develop"),
+        ):
+            self.lp.sched.offer([item])
+            ok = [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+        return ok, rm
+
+    def test_a_fix_gets_its_tree_and_base(self):
+        ok, rm = self.launch(Item("implementer:fix", 5, "lem"))
+        self.assertEqual(ok, [True])
+        env = self.envs[0]
+        self.assertEqual(env["HARNEST_CODE_TREE"], f"{self.src}-code-s1")
+        self.assertEqual(env["HARNEST_BASE_COMMIT"], "base-s1")
+        self.assertEqual(self.held, [("make", True), ("tools", self.src, True)])
+        rec = self.lp.running["s1"]
+        self.assertEqual(rec.code_tree.path, f"{self.src}-code-s1")
+        rm.assert_not_called()
+        with mock.patch.object(loop.code_tree, "remove") as rm:
+            self.lp.ended(rec)
+        rm.assert_called_once_with(self.src, rec.code_tree)
+
+    def test_a_fix_reaches_its_verify_server_not_its_slot(self):
+        # spec section 0: DW_TARGET (the claim) and DW_URL (the repro) name the verify server
+        lp = self.lp = mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=2)
+        lp.runner = mock.MagicMock(start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock())
+        lp._wait = lambda rec: None
+        lp.srv["lem"].url, lp.srv["lem"].deployed, lp.srv["lem"].frozen = "http://lem-url/mcp", "abc123", "0"
+        ok, _ = self.launch(Item("implementer:fix", 5, "lem", ("mini-ai",)))
+        self.assertEqual(ok, [True])
+        env = self.envs[0]
+        self.assertEqual((env["DW_TARGET"], env["DW_URL"]), ("lem", "http://lem-url/mcp"))
+        self.assertEqual((env["DEPLOYED_HEAD"], env["HARNEST_DW_FROZEN"]), ("abc123", "0"))
+        rec = self.lp.running["s1"]
+        self.assertEqual((rec.server, rec.sfx), ("mini-ai", ""))  # mini-ai's slot; lem's stream names
+
+    def test_a_verify_server_not_driven_comes_from_the_profile(self):
+        lp = self.lp = mk(servers=("mini-ai",), LOOP_CODE_SLOTS=2)
+        lp.runner = mock.MagicMock(start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock())
+        lp._wait = lambda rec: None
+        os.environ["HARNEST_DW_FROZEN"] = "1"
+        try:
+            ok, _ = self.launch(Item("lead:build", 5, "lem", ("mini-ai",)))
+        finally:
+            os.environ.pop("HARNEST_DW_FROZEN")
+        self.assertEqual(ok, [True])
+        env = self.envs[0]
+        want = loop.resolve_url(lp.profile.server("lem"), "")
+        self.assertEqual((env["DW_TARGET"], env["DW_URL"], env["DEPLOYED_HEAD"]), ("lem", want, "unknown"))
+        self.assertNotIn("HARNEST_DW_FROZEN", env)
+
+    def test_design_and_a_fix_in_its_own_slot_keep_the_slots_env(self):
+        lp = self.lp = mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=2)
+        lp.runner = mock.MagicMock(start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock())
+        lp._wait = lambda rec: None
+        lp.srv["mini-ai"].url = "http://mini-url/mcp"
+        ok, _ = self.launch(Item("lead:design", 5, "lem", ("mini-ai",)))
+        ok2, _ = self.launch(Item("implementer:fix", 6, "mini-ai", ("mini-ai", "lem")))
+        self.assertEqual(ok + ok2, [True, True])
+        self.assertEqual([(e["DW_TARGET"], e["DW_URL"]) for e in self.envs], [("mini-ai", "http://mini-url/mcp")] * 2)
+
+    def test_a_server_free_review_or_design_runs_its_shared_pass_on_any_slot(self):
+        # spec section 0: the bash passes skip an unclaimed review or design off lem while
+        # lem's loop runs (shared_passes_here); placed on mini-ai's slot it must still run
+        queues = ("lead:design", "lead:decompose", "reviewer:arch", "reviewer:docs", "implementer:fix")
+        with mock.patch.dict(os.environ, {"SHARED_PASSES": "0"}):
+            for i, q in enumerate(queues):
+                lp = self.lp = mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=2)
+                lp.runner = mock.MagicMock(
+                    start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock()
+                )
+                lp._wait = lambda rec: None
+                ok, _ = self.launch(Item(q, 10 + i, "lem", ("mini-ai",)))
+                self.assertEqual(ok, [True], q)
+        self.assertEqual([e.get("SHARED_PASSES") for e in self.envs], ["1"] * 4 + ["0"])
+
+    def test_a_non_code_item_gets_none(self):
+        os.environ["HARNEST_CODE_TREE"] = "/stale"
+        try:
+            ok, _ = self.launch(Item("tester:spec", 5, "lem"))
+        finally:
+            os.environ.pop("HARNEST_CODE_TREE")
+        self.assertEqual(ok, [True])
+        self.assertNotIn("HARNEST_CODE_TREE", self.envs[0])
+        self.assertNotIn("HARNEST_BASE_COMMIT", self.envs[0])
+        self.assertIsNone(self.lp.running["s1"].code_tree)
+        self.assertEqual(self.held, [])
+
+    def test_no_tree_no_start(self):
+        def fail(*a, **kw):
+            raise RuntimeError("worktree add failed")
+
+        ok, _ = self.launch(Item("implementer:fix", 5, "lem"), make=fail)
+        self.assertEqual(ok, [False])
+        self.assertEqual(self.envs, [])
+        self.assertIn(("implementer:fix", 5), self.lp.last_finish)
+        self.assertFalse(self.lp.git_mx.locked())
+        self.assertIn("no code tree for implementer:#5", Path(self.lp.srv["lem"].log.path).read_text())
+
+    def test_a_failed_start_removes_the_tree(self):
+        self.start_error = OSError("no exec")
+        ok, rm = self.launch(Item("lead:closeout", 9, "lem"))
+        self.assertEqual(ok, [False])
+        rm.assert_called_once()
+        self.assertEqual(rm.call_args[0][1].path, f"{self.src}-code-s1")
+
+    def test_any_failure_before_the_start_removes_the_tree(self):
+        self.start_error = ValueError("not an OSError")
+        with self.assertRaises(ValueError):
+            self.launch(Item("implementer:fix", 5, "lem"))
+        self.assertFalse(self.lp.git_mx.locked())
+        with (
+            mock.patch.object(loop.code_tree, "make", side_effect=fake_code_tree),
+            mock.patch.object(loop.code_tree, "remove") as rm,
+            mock.patch.object(loop, "ensure_arch_tools"),
+            mock.patch.object(self.lp, "follow_develop"),
+        ):
+            self.lp.runner = mock.MagicMock(start=mock.MagicMock(side_effect=ValueError("boom")))
+            with self.assertRaises(ValueError):
+                self.lp.launch(Item("implementer:fix", 6, "lem"), "lem")
+        rm.assert_called_once()
+        self.assertEqual(rm.call_args[0][1].path, f"{self.src}-code-s1")
+
+
+GENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+
+
+def g(*args):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True, env=GENV).stdout.strip()
+
+
+class GitWorld(unittest.TestCase):
+    """A bare origin with develop, SOURCE_DIR cloned from it, and a seed clone that pushes."""
+
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        g("init", "-q", "--bare", "-b", "develop", str(self.t / "origin.git"))
+        g("clone", "-q", str(self.t / "origin.git"), str(self.t / "seed"))
+        g("-C", str(self.t / "seed"), "checkout", "-q", "-b", "develop")
+        (self.t / "seed" / "pyproject.toml").write_text("a\n")
+        g("-C", str(self.t / "seed"), "add", "-A")
+        g("-C", str(self.t / "seed"), "commit", "-qm", "seed")
+        g("-C", str(self.t / "seed"), "push", "-q", "origin", "develop")
+        self.src = str(self.t / "src")
+        g("clone", "-q", "-b", "develop", str(self.t / "origin.git"), self.src)
+        self.lp = mk(LOOP_CODE_SLOTS=2)
+        self.srv = self.lp.srv["lem"]
+        self.srv.source_dir = self.lp.code_src = self.src
+        self.lp.runner = mock.MagicMock(start=lambda *a: mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0))
+        self.lp._wait = lambda rec: None
+
+    def tearDown(self):
+        for p in self.t.glob("src-code-*"):
+            loop.code_tree.remove(self.src, str(p))
+
+    def push(self, text):
+        (self.t / "seed" / "pyproject.toml").write_text(text)
+        g("-C", str(self.t / "seed"), "commit", "-qam", text)
+        g("-C", str(self.t / "seed"), "push", "-q", "origin", "develop")
+        return g("-C", str(self.t / "seed"), "rev-parse", "HEAD")
+
+    def launch(self, n):
+        with mock.patch.object(loop, "ensure_arch_tools"):
+            self.lp.sched.offer([Item("implementer:fix", n, "lem")])
+            return [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+
+    def log(self):
+        return Path(self.srv.log.path).read_text()
+
+
+class SourceFollowsDevelopTest(GitWorld):
+    """SOURCE_DIR is nobody's work tree now (R17 1b): each code launch moves it, detached, to
+    the develop its code tree starts from, so the ratchet's tools install from develop's
+    pyproject.toml; a dirty SOURCE_DIR is left alone."""
+
+    def test_a_launch_moves_source_dir_to_the_new_develop(self):
+        new = self.push("b\n")
+        self.assertEqual(self.launch(5), [True])
+        self.assertEqual(g("-C", self.src, "rev-parse", "HEAD"), new)
+        self.assertEqual(subprocess.run(["git", "-C", self.src, "symbolic-ref", "-q", "HEAD"]).returncode, 1)
+
+    def test_a_dirty_source_dir_is_left_alone(self):
+        old = g("-C", self.src, "rev-parse", "HEAD")
+        Path(self.src, "pyproject.toml").write_text("mine\n")
+        self.push("b\n")
+        self.assertEqual(self.launch(5), [True])
+        self.assertEqual(g("-C", self.src, "rev-parse", "HEAD"), old)
+        self.assertEqual(Path(self.src, "pyproject.toml").read_text(), "mine\n")
+        self.assertIn("SOURCE_DIR " + self.src + " has local changes", self.log())
+
+    def test_a_dirty_source_dir_warns_once_per_change(self):
+        base = g("-C", self.src, "rev-parse", "HEAD")
+        warn = "has local changes"
+        Path(self.src, "pyproject.toml").write_text("mine\n")
+        for _ in range(3):
+            self.lp.follow_develop(self.srv, base)
+        self.assertEqual(self.log().count(warn), 1)
+        g("-C", self.src, "checkout", "-q", "--", "pyproject.toml")
+        self.lp.follow_develop(self.srv, base)  # clean again: moved, no warning
+        self.assertEqual(self.log().count(warn), 1)
+        Path(self.src, "pyproject.toml").write_text("mine again\n")
+        self.lp.follow_develop(self.srv, base)
+        self.assertEqual(self.log().count(warn), 2)
+
+
+def rejected_stream(n):
+    line = {
+        "type": "user",
+        "message": {
+            "content": [{"type": "tool_result", "content": " ! [rejected] HEAD -> develop (non-fast-forward)"}]
+        },
+    }
+    return "".join(json.dumps(line) + "\n" for _ in range(n))
+
+
+class LandingTest(GitWorld):
+    """A code session's refused pushes are counted from its raw stream; one that stopped after
+    three refusals without landing holds its issue until origin/develop moves; what landed
+    reaches state.json (R17 1b)."""
+
+    def end(self, issue, refused, commit=None, locked=False):
+        item = Item("implementer:fix", issue, "lem")
+        self.lp.sched.offer([item])
+        (disp,) = self.lp.sched.next_dispatches()
+        self.assertTrue(self.launch_item(disp[0]))
+        rec = next(iter(self.lp.running.values()))
+        stream = self.lp.logs / f"implementer.item.{rec.slot}.jsonl"
+        stream.write_text(rejected_stream(refused) + '{"type": "user", "mess')
+        if commit:
+            g("-C", self.src, "fetch", "-q", "origin", "develop")
+            self.push(commit)
+            g("-C", self.src, "fetch", "-q", "origin", "develop")
+        rec.proc = mock.MagicMock(returncode=0)
+        if locked:  # housekeeping holds git_mx: ended() must not need it
+            self.lp.git_mx = mock.MagicMock(__enter__=mock.Mock(side_effect=AssertionError("git_mx taken")))
+        self.lp.ended(rec)
+        return item
+
+    def launch_item(self, item):
+        with mock.patch.object(loop, "ensure_arch_tools"):
+            return self.lp.launch(item, "lem")
+
+    def state(self):
+        self.lp.state.write()
+        return json.loads((self.lp.logs / "state.json").read_text())
+
+    def hk(self, sha=None):
+        """What one housekeeping pass does for develop: read it (a spy on the git call) and apply it."""
+        res = {"servers": {"lem": {"develop": sha if sha is not None else self.lp.read_develop(self.lp.srv["lem"])}}}
+        self.lp.apply_develop(res)
+
+    def test_held_until_develop_moves(self):
+        item = self.end(5, 3)
+        self.assertEqual([h["issue"] for h in self.state()["held"]], [5])
+        self.lp.last_finish.clear()
+        with mock.patch.object(loop, "git", side_effect=AssertionError("git on the dispatch path")):
+            self.assertFalse(self.lp.offerable(item))
+        self.hk()  # the first read after the hold is its base
+        self.assertFalse(self.lp.offerable(item))
+        self.push("moved\n")
+        self.assertFalse(self.lp.offerable(item))  # nothing read yet: still held
+        self.hk()
+        self.assertTrue(self.lp.offerable(item))
+        self.assertEqual(self.state()["held"], [])
+
+    def test_is_held_never_runs_git(self):
+        item = self.end(5, 3)
+        self.lp.last_finish.clear()
+        with mock.patch.object(loop, "git", side_effect=AssertionError("git")) as m:
+            for _ in range(3):
+                self.assertTrue(self.lp.is_held(item))
+        m.assert_not_called()
+
+    def test_hold_survives_an_unreadable_sha(self):
+        item = self.end(5, 3)  # no sha was read at session end: the hold has no base yet
+        self.lp.last_finish.clear()
+        self.hk("")  # a failed fetch
+        self.assertTrue(self.lp.is_held(item))
+        self.hk()
+        self.assertTrue(self.lp.is_held(item))  # the first sha read is the base
+        self.hk()
+        self.assertTrue(self.lp.is_held(item))
+        self.push("moved\n")
+        self.hk()
+        self.assertFalse(self.lp.is_held(item))
+
+    def test_housekeeping_reads_develop_only_for_a_held_server(self):
+        self.assertEqual(self.lp.held_servers(), set())
+        self.end(5, 3)
+        self.assertEqual(self.lp.held_servers(), {"lem"})
+
+    def test_two_refusals_do_not_hold(self):
+        item = self.end(5, 2)
+        self.lp.last_finish.clear()
+        self.assertTrue(self.lp.offerable(item))
+
+    def test_landing_reaches_state_json(self):
+        self.end(5, 1, commit="fix #5 landed\n")
+        (rec,) = self.state()["landings"]
+        self.assertEqual((rec["issue"], rec["server"], rec["refused"]), (5, "lem", 1))
+        self.assertEqual(rec["commits"], ["fix #5 landed\n".strip()])
+        self.assertEqual(self.state()["held"], [])
+
+    def test_a_session_that_pushed_nothing_records_no_landing(self):
+        """Triage, a skip, a park, "held by another loop": no commit and no refusal, no landing."""
+        self.end(5, 0)
+        self.assertEqual(self.state()["landings"], [])
+
+    def test_a_refused_session_that_landed_nothing_is_recorded(self):
+        self.end(5, 1)
+        (rec,) = self.state()["landings"]
+        self.assertEqual((rec["refused"], rec["commits"]), (1, []))
+
+    def test_record_landing_takes_no_git_lock(self):
+        """Reading refs needs no lock: ended() on the main thread never waits on housekeeping's fetch."""
+        self.end(5, 0, commit="fix #5 landed\n", locked=True)
+        (rec,) = self.state()["landings"]
+        self.assertEqual(rec["commits"], ["fix #5 landed"])
+
+    def test_three_refusals_but_a_landed_commit_is_no_hold(self):
+        self.end(5, 3, commit="fix #5 landed\n")
+        self.assertEqual(self.state()["held"], [])
+
+
+class CodeTreeSweepTest(GitWorld):
+    """At startup a leftover code tree (a stopped item's, or a slot LOOP_CODE_SLOTS no longer
+    has) is removed, registered or not; other worktrees of SOURCE_DIR are not."""
+
+    def test_leftover_code_trees_go(self):
+        g("-C", self.src, "worktree", "add", "-q", "--detach", self.src + "-code-s7", "HEAD")
+        os.makedirs(self.src + "-code-notes")
+        open(self.src + "-code-notes/keep", "w").close()
+        os.makedirs(self.src + "-code-s9")  # unregistered: a tree deleted from git's view
+        g("-C", self.src, "worktree", "add", "-q", "--detach", self.src + "-plugin", "HEAD")
+        self.lp.sweep_code_trees(self.srv)
+        self.assertFalse(os.path.exists(self.src + "-code-s7"))
+        self.assertFalse(os.path.exists(self.src + "-code-s9"))
+        self.assertTrue(os.path.isdir(self.src + "-plugin"))
+        self.assertNotIn("-code-", g("-C", self.src, "worktree", "list"))
+        self.assertEqual(os.listdir(self.src + "-code-notes"), ["keep"])  # not a slot tree
+        self.assertIn("removed the leftover code tree " + self.src + "-code-s7", self.log())
+
+
+STUB_RATCHET = """import sys
+sys.exit({"ready": 1, "active": 0}.get(sys.argv[1], 1))
+"""
+
+
+class ToolInstallBoundTest(unittest.TestCase):
+    """The ratchet's tools install on the main thread before a code item starts: every step is
+    bounded, and a child the driver tracks, so a signal or kill_children reaches it."""
+
+    def setUp(self):
+        self.lp = mk(LOOP_CODE_SLOTS=2)
+        self.srv = self.lp.srv["lem"]
+        self.co = self.srv.source_dir
+        t = Path(tempfile.mkdtemp())
+        (t / "ratchet.py").write_text(STUB_RATCHET)
+        self.pidf = t / "pid"
+        venv = Path(self.co, "venv", "bin")
+        venv.mkdir(parents=True)
+        (venv / "python").write_text(f"#!/bin/sh\necho $$ > {self.pidf}\nexec sleep 30\n")
+        (venv / "python").chmod(0o755)
+        self.ratchet = t / "ratchet.py"
+        self.lp.runner = mock.MagicMock(start=lambda *a: mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0))
+        self.lp._wait = lambda rec: None
+
+    def launch(self, n):
+        with (
+            mock.patch.object(loop.arch_tools, "ARCH_RATCHET", self.ratchet),
+            mock.patch.object(loop.code_tree, "make", side_effect=fake_code_tree),
+            mock.patch.object(loop.code_tree, "remove"),
+            mock.patch.object(self.lp, "follow_develop"),
+        ):
+            self.lp.sched.offer([Item("implementer:fix", n, "lem")])
+            return [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+
+    def pid(self):
+        for _ in range(100):
+            if self.pidf.exists() and self.pidf.read_text().strip():
+                return int(self.pidf.read_text())
+            time.sleep(0.05)
+        self.fail("the install never started")
+
+    def dead(self, pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        return False
+
+    def test_a_hung_install_is_killed_and_the_item_starts(self):
+        self.lp.install_timeout = 1
+        t0 = time.monotonic()
+        self.assertEqual(self.launch(5), [True])
+        self.assertLess(time.monotonic() - t0, 10)
+        self.assertTrue(self.dead(self.pid()))
+        self.assertIn("timed out after 1s", Path(self.srv.log.path).read_text())
+        self.assertEqual(self.lp._children, set())
+
+    def test_a_signal_during_the_install_kills_it(self):
+        self.lp.install_timeout = 60
+        got = []
+        th = threading.Thread(target=lambda: got.append(self.launch(5)))
+        t0 = time.monotonic()
+        th.start()
+        pid = self.pid()
+        self.assertEqual(len(self.lp._children), 1)
+        self.lp.on_signal(15, None)
+        th.join(20)
+        self.assertFalse(th.is_alive())
+        self.assertLess(time.monotonic() - t0, 20)
+        self.assertTrue(self.dead(pid))
+        self.assertEqual(got, [[False]])  # a stopping driver starts nothing
+        self.assertEqual(self.lp._children, set())
+
+
+class SameRoundTest(unittest.TestCase):
+    """One dispatch round never starts two items the busy set keeps apart."""
+
+    def dispatch(self, lp, items, batches=None):
+        batches = batches or {}
+        started = []
+
+        def start(item, server, slot, env):
+            started.append(item.issue)
+            return mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0)
+
+        lp.runner = mock.MagicMock(start=start)
+        lp._wait = lambda rec: None
+        lp.batch_of = lambda item: list(batches.get(item.issue, []))
+        lp.items = items
+        with (
+            mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"),
+            mock.patch.object(loop.suite_tree, "make", return_value=mock.MagicMock(path="/t", base="b")),
+            mock.patch.object(loop.code_tree, "make", side_effect=fake_code_tree),
+            mock.patch.object(loop, "ensure_arch_tools"),
+        ):
+            n = lp.dispatch()
+        self.assertEqual(n, len(started))
+        return started
+
+    def test_a_batch_member_waits_for_the_next_round(self):
+        lp = mk(LOOP_CODE_SLOTS=2)
+        got = self.dispatch(
+            lp, [Item("implementer:fix", 11, "lem"), Item("implementer:fix", 12, "lem")], {11: [12], 12: [11]}
+        )
+        self.assertEqual(got, [11])
+        self.assertNotIn(("implementer:fix", 12), lp.last_finish)  # put back, not a failed run
+        self.assertEqual(len(lp.sched.pool.busy()["code"]), 1)  # its code unit is free again
+
+    def test_a_build_and_a_sibling_stage_fix_never_start_together(self):
+        lp = mk(LOOP_CODE_SLOTS=3)
+        got = self.dispatch(
+            lp, [Item("lead:build", 31, "lem", parent=30), Item("implementer:fix", 33, "lem", parent=30)]
+        )
+        self.assertEqual(len(got), 1)
+        self.assertEqual(len(lp.sched.pool.busy()["code"]), 1)
+
+
 def _g(d, *a):
     import subprocess
 
@@ -496,7 +1114,7 @@ class ReviewerTreeTest(unittest.TestCase):
         self.push("one")
         self.lp = mk(LOOP_FREE_SLOTS=3)  # two reviews at once on one server
         srv = self.lp.srv["lem"]
-        srv.source_dir = str(self.src)
+        srv.source_dir = self.lp.code_src = str(self.src)
         srv.plugin_tree = str(d / "plugin")
         self.lp.runner = FakeRunner()
         self.lp._wait = lambda rec: None
@@ -701,11 +1319,36 @@ class MinorTest(unittest.TestCase):
         self.assertEqual((s.get("released"), s["queues"], s["slots"]), (True, {}, []))
         self.assertNotIn("released", servers["lem"])
 
+    def test_a_server_free_item_is_queued_once_under_its_verify_server(self):
+        lp = mk(servers=("lem", "mini-ai"))
+        lp.items = [
+            Item("implementer:fix", 5, "mini-ai", ("lem", "mini-ai")),
+            Item("tester:verify", 6, "lem"),
+        ]
+        lp.write_state()
+        servers = json.loads(Path(lp.state.path).read_text())["servers"]
+        self.assertEqual(servers["lem"]["queues"], {"tester:verify": [6]})
+        self.assertEqual(servers["mini-ai"]["queues"], {"implementer:fix": [5]})
+
+    def test_dispatch_tells_state_what_was_offered(self):
+        lp = mk()
+        lp.items = [Item("implementer:fix", 5, "lem")]
+        lp.readable = True
+        lp.offerable = lambda it: True
+        lp.launch = lambda item, server: False  # nothing starts: it keeps waiting
+        lp.dispatch()
+        w = lp.state.snapshot()["code"]["waiting"]
+        self.assertEqual([(x["queue"], x["issue"]) for x in w], [("implementer:fix", 5)])
+
     def test_each_run_has_its_own_output_file(self):
         lp = mk()
         lp.runner = FakeRunner()
         lp._wait = lambda rec: None
-        with mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"):
+        with (
+            mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"),
+            mock.patch.object(loop.code_tree, "make", side_effect=fake_code_tree),
+            mock.patch.object(loop, "ensure_arch_tools"),
+        ):
             outs = []
             for n in (4, 5):
                 lp.sched.offer([Item("implementer:fix", n, "lem")])

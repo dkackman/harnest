@@ -140,10 +140,19 @@ with its own `--jq`.
 
 ## You never deploy
 
-No session deploys dw, on any server: merge to `develop`, push, and hand
-off. The driver deploys `develop` between GPU sessions, before the tester
+No session deploys dw, on any server: land on `develop` (see "Landing on
+develop") and hand off. The driver deploys `develop` between GPU sessions, before the tester
 runs. Never `ssh` a deploy, restart the server or commit in a server's
 checkout. `guard.py` refuses running `deploy.sh`; reading or editing it is fine.
+
+## Landing on develop
+
+Other code sessions run at the same time, each in its own worktree of one checkout, and all land on `develop`. The local `develop` branch is one ref shared by every tree and may be stale: never check it out (another session's tree may hold it) and never merge it; land from your own branch. Run the tests from your tree's root with `venv/bin/python -m pytest`, so `dw` resolves to your tree, not the shared checkout. To land:
+
+1. Merge `origin/develop` into your branch (`git fetch origin develop`, then `git merge origin/develop`) and run the tests on the merged tree.
+2. Push it with `git push origin HEAD:develop`, alone on its line (the push rules are under "Enforced by the harness"; the gate runs on the push).
+3. A push refused with `! [rejected] ... -> develop (non-fast-forward)` or `(fetch first)`, by git or by the guard, means another session landed first: fetch, merge `origin/develop` again, resolve any conflicts, run the tests, push again; the gate re-runs on the new tree.
+4. After 3 refused pushes, stop: push your branch, comment `landing: stopped after 3 refused pushes, branch <b>` (the branch name for `<b>`) on the issue, and end the session, leaving the issue's labels and owner as they are.
 
 ## Enforced by the harness
 
@@ -161,8 +170,10 @@ A hook refuses:
 - running `deploy.sh`, testbed deploys, or restarting `dw-serve` by any means; reading or editing `deploy.sh` is fine (the driver deploys; see "You never deploy").
 
 In a build session it also runs the implementer's hand-off gate (clean
-tree, `ruff`, no new test failures) on `status:fixed-pending-verify`, and
-refuses pushes to `master` and force pushes. A refusal is the rule working:
+tree, `ruff`, no new test failures) on `status:fixed-pending-verify` and on a
+push of `develop`, which must be the only command on its line and a plain
+`git push` (only `-C` and pager/pathspec options before it, no environment
+assignment on the line, no git alias, no push-redirecting git config), and refuses pushes to `master` and force pushes. A refusal is the rule working:
 fix what it names.
 
 The hook also refuses adding `release` or `release-blocker`: a release freeze, and what

@@ -27,9 +27,9 @@ class Clock:
         return self.t
 
 
-def build(name, servers=("lem", "mini-ai")):
+def build(name, servers=("lem", "mini-ai"), code_cap=None):
     clock = Clock()
-    st = ls.LoopState(str(HERE / (name + ".json")), list(servers), clock=clock, poll_secs=60)
+    st = ls.LoopState(str(HERE / (name + ".json")), list(servers), clock=clock, poll_secs=60, code_cap=code_cap)
     for s in servers:
         st.heads(s, "a1b2c3d", "a1b2c3d")
     # 6 h of samples every 30 s, busier in the middle
@@ -79,6 +79,44 @@ def running(st, clock, live=True):
     st.closed(6)
 
 
+def code_pool(st, clock):
+    """Four code units: three busy (one verified on mini-ai), one idle; two items waiting for one
+    (the oldest 840 s), three landings (one after 2 refused pushes, one that landed nothing after 3), a held issue and a day of series."""
+    for i in range(0, 721):  # the pools' own cadence: 30 s
+        clock.t = 1763520000.0 + i * 30
+        st.sample_pools((i // 7) % 4 + 1 if i % 11 else 0, (i // 5) % 5 + 1)
+    for i in range(3):  # tester verifies that waited 2, 4 and 9 minutes
+        clock.t = T0 - 3000 - i * 100
+        it = Item("tester:verify", 1500 + i, "lem")
+        st.offered([it])
+        clock.t += (2, 4, 9)[i] * 60
+        st.session_started(it, "lem", f"tester:#{1500 + i}", "claude-opus-5-5", "loop.log")
+        st.session_ended(it, "lem", 0.5)
+    for n, (q, srv, born, waited) in enumerate(
+        [("implementer:fix", "lem", 20, 2), ("lead:build", "mini-ai", 11, 6), ("implementer:fix", "lem", 5, 10)]
+    ):  # code items that waited 2, 6 and 10 minutes for a unit
+        item = Item(q, 1470 + n, srv)
+        clock.t = T0 - (born + waited) * 60
+        st.offered([item])
+        clock.t = T0 - born * 60
+        st.session_started(
+            item, "lem", f"{q.split(':')[0]}:#{1470 + n}", "claude-sonnet-5-5", "loop.log", branch=f"fix/{1470 + n}-x"
+        )
+        st.session_cost(item, "lem", 0.4 + n)
+    clock.t = T0 - 840
+    st.offered([Item("implementer:fix", 1480, "lem")])
+    clock.t = T0 - 300
+    st.offered([Item("implementer:fix", 1480, "lem"), Item("lead:build", 1481, "mini-ai")])
+    clock.t = T0
+    st.landing("lem", 1466, "implementer:#1466", 2, ["a1b2c3d", "b2c3d4e"], T0 - 1500)
+    st.landing("mini-ai", 1465, "lead:#1465 build", 0, ["c3d4e5f"], T0 - 900)
+    st.landing("lem", 1467, "implementer:#1467", 3, [], T0 - 600)  # stopped after three refusals: held
+    st.held({1467: "a1b2c3d4e5f6"})
+    st.deploy("lem", "idle", [], {"at": T0 - 3600, "head": "a1b2c3d", "ok": True, "secs": 95})
+    st.deploy("mini-ai", "idle", [], {"at": T0 - 7200, "head": "a1b2c3d", "ok": True, "secs": 140})
+    st.closed(6)
+
+
 def finish(st, clock, name):
     clock.t = T0
     st.path = str(HERE / (name + ".json"))
@@ -88,9 +126,21 @@ def finish(st, clock, name):
 def main():
     # the state file records the writer's pid; the tests substitute their own
     os.environ.setdefault("TZ", "UTC")
-    for name in ("idle", "running", "deploying", "failed", "stalled", "rate-limited", "stopping", "stopped"):
-        st, clock = build(name)
-        if name != "idle":
+    for name in (
+        "idle",
+        "running",
+        "deploying",
+        "failed",
+        "stalled",
+        "rate-limited",
+        "stopping",
+        "stopped",
+        "code-pool",
+    ):
+        st, clock = build(name, code_cap=4 if name == "code-pool" else 2)
+        if name == "code-pool":
+            code_pool(st, clock)
+        elif name != "idle":
             running(st, clock, live=name != "stopped")
         if name == "deploying":
             st.heads("lem", "a1b2c3d", "e4f5a6b7c8d9")

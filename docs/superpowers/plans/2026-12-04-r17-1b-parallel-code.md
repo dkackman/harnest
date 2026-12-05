@@ -59,16 +59,21 @@ def test_make_is_a_detached_tree_at_origin_develop(self):
     self.assertEqual(git_head(t.path), git_rev(self.src, "origin/develop"))
     self.assertEqual(t.base, git_rev(self.src, "origin/develop"))
 
+
 def test_venv_and_node_modules_are_linked_not_copied(self):
-    os.makedirs(os.path.join(self.src, "venv", "bin")); os.makedirs(os.path.join(self.src, "ui", "node_modules"))
+    os.makedirs(os.path.join(self.src, "venv", "bin"))
+    os.makedirs(os.path.join(self.src, "ui", "node_modules"))
     t = code_tree.make(self.src, "s1")
     self.assertEqual(os.path.realpath(os.path.join(t.path, "venv")), os.path.realpath(os.path.join(self.src, "venv")))
     self.assertTrue(os.path.islink(os.path.join(t.path, "ui", "node_modules")))
 
+
 def test_a_stale_tree_on_the_slot_is_reclaimed(self):  # Review Focus 1
-    t = code_tree.make(self.src, "s1"); open(os.path.join(t.path, "junk"), "w").close()
+    t = code_tree.make(self.src, "s1")
+    open(os.path.join(t.path, "junk"), "w").close()
     t2 = code_tree.make(self.src, "s1")
     self.assertFalse(os.path.exists(os.path.join(t2.path, "junk")))
+
 
 def test_remove_never_raises(self):
     code_tree.remove(self.src, self.src + "-code-nope")
@@ -103,7 +108,9 @@ def test_remove_never_raises(self):
 ```python
 def test_parity_with_bash(self):
     for fn, args in CASES:
-        self.assertEqual(py_result(fn, args), bash_result(fn, args), fn)  # bash_result: `bash -c '. providers.sh; <fn> <args>'`
+        self.assertEqual(
+            py_result(fn, args), bash_result(fn, args), fn
+        )  # bash_result: `bash -c '. providers.sh; <fn> <args>'`
 ```
 
 - [ ] **Step 2: Run** `python3 -m unittest tests.py.test_tickets -v` — Expected: FAIL (no module).
@@ -181,27 +188,30 @@ def test_parity_with_bash(self):
 - [ ] **Step 1: Write the failing tests:**
 
 ```python
-def test_code_items_share_one_pool_across_servers(self):   # test_scheduler.py
+def test_code_items_share_one_pool_across_servers(self):  # test_scheduler.py
     p = Pool({"lem": 1, "mini-ai": 1}, free_slots=6, code_slots=3)
     for i, s in ((1, "lem"), (2, "mini-ai"), (3, "lem")):
         self.assertTrue(p.take(Item("implementer:fix", i, s), s))
     self.assertFalse(p.can_take(Item("implementer:fix", 4, "mini-ai"), "mini-ai"))
 
+
 def test_at_most_two_features_build_and_never_the_last_code_unit(self):
     p = Pool({"lem": 1}, free_slots=8, code_slots=4)
     self.assertTrue(p.take(Item("lead:build", 10, "lem"), "lem"))
     self.assertTrue(p.take(Item("lead:build", 20, "lem"), "lem"))
-    self.assertFalse(p.can_take(Item("lead:build", 30, "lem"), "lem"))      # a third feature
+    self.assertFalse(p.can_take(Item("lead:build", 30, "lem"), "lem"))  # a third feature
     p = Pool({"lem": 1}, free_slots=8, code_slots=2)
     p.take(Item("implementer:fix", 1, "lem"), "lem")
-    self.assertFalse(p.can_take(Item("lead:build", 10, "lem"), "lem"))     # the last unit
+    self.assertFalse(p.can_take(Item("lead:build", 10, "lem"), "lem"))  # the last unit
 
-def test_a_batched_issue_or_a_sibling_stage_is_busy(self):               # test_loop.py, Review Focus 4
+
+def test_a_batched_issue_or_a_sibling_stage_is_busy(self):  # test_loop.py, Review Focus 4
     lp = mk(LOOP_CODE_SLOTS=3)
     run_fake(lp, Item("implementer:fix", 11, "lem"), batch=[12])
     run_fake(lp, Item("lead:build", 31, "lem"), parent=30)
     lp.items = [Item("implementer:fix", 12, "lem"), Item("lead:build", 32, "lem")]  # 32's parent is 30
     self.assertEqual(lp.offer(), [])
+
 
 def test_free_default_follows_code_slots(self):
     self.assertEqual(mk(LOOP_CODE_SLOTS=4).free_slots, 6)

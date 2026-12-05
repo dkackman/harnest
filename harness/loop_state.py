@@ -17,14 +17,48 @@ import time
 
 from harness.scheduler import needs
 
+# Resources of this Mac, not of one server: state.json lists their sessions
+# under "shared". The code pool is one for every server (R17 1b).
+SHARED = ("code", "free", "delegate")
+# Rendered under "code", not "shared" (the dashboard's code card reads them there)
+CODE_QUEUES = frozenset({"implementer:fix", "lead:build", "lead:closeout"})
+DAY = 24 * 3600
+
 SERIES_MAX = 720  # 6 h of samples at 30 s
+BUCKET = 300  # the coarse series: five-minute buckets...
+BUCKETS_MAX = DAY // BUCKET  # ...for a day (288, plus the one filling)
 SUITE_MAX = 50  # suite landings kept for Don
+LANDINGS_MAX = 20  # code sessions' landings kept
 # status_board's mark on a parked issue's title, after the "[<loop>] " claim mark when it has one
 PARKED = re.compile(r"(\[[\w.-]+\] )?\(parked\) ")
 AGENT_OWNERS = frozenset({"owner:implementer", "owner:tester", "owner:reviewer", "owner:lead"})
 # "stopped" is the last word of a driver that exited cleanly; the dashboard
 # tells it from a dead one (a stale heartbeat with another status).
 STATUSES = ("running", "draining", "stopping", "paused-rate-limit", "paused-day-budget", "stopped")
+
+
+class Coarse:
+    """A day of samples in five-minute buckets: [bucket start, mean of channel 1, ...], a channel's mean
+    None when it had no value. Memory is bounded by the day, whatever the sample cadence."""
+
+    def __init__(self, channels):
+        self.n = channels
+        self._b = []  # [start, [sum, count] per channel], oldest first
+
+    def add(self, now, *values):
+        start = int(now // BUCKET * BUCKET)
+        if not self._b or self._b[-1][0] < start:
+            self._b.append([start, [[0, 0] for _ in range(self.n)]])
+        cur = self._b[-1][1]
+        for acc, v in zip(cur, values, strict=True):
+            if v is not None:
+                acc[0] += v
+                acc[1] += 1
+        while self._b and self._b[0][0] <= now - DAY:
+            self._b.pop(0)
+
+    def points(self):
+        return [[start] + [a / c if c else None for a, c in accs] for start, accs in self._b]
 
 
 def workers_busy(health):
@@ -45,9 +79,18 @@ def workers_busy(health):
     return busy
 
 
+def _median(xs):
+    """The median of a sorted list; None for none. Whole seconds."""
+    if not xs:
+        return None
+    n = len(xs)
+    return round(xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2)
+
+
 class LoopState:
-    def __init__(self, path: str, servers: list[str], clock=time.time, poll_secs: int = 60):
+    def __init__(self, path: str, servers: list[str], clock=time.time, poll_secs: int = 60, code_cap=None):
         self.path = path
+        self.code_cap = code_cap  # the code pool's size, so the dashboard can draw its idle units
         self.clock = clock
         self.poll_secs = poll_secs
         self._lock = threading.RLock()
@@ -74,9 +117,20 @@ class LoopState:
         self._gpu = {}
         self._gpu_last = {}  # server -> (t, slot_busy, worker_busy)
         self._suite = []  # landings that left work on a branch for Don
+        self._landings = []  # code sessions ended: what reached develop
+        self._held = {}  # issue -> the develop sha it is held at
+        self._pools = {"code": [], "free": []}  # [t, units in use], capped like the gpu series
+        self._pools_24h = {"code": Coarse(1), "free": Coarse(1)}
+        self._gpu_24h = {}  # server -> Coarse(slot, worker)
+        self._first_offer = {}  # item key -> (item, t first offered and not yet started)
+        self._verify_waits = {}  # server -> [(started at, secs a ready verify waited)]
+        self._code_waits = []  # [(started at, secs a code item waited from first offer)]
+        self._deploys = {}  # server -> [(at, secs)], one per deploy
 
     # -- sessions ---------------------------------------------------------
-    def session_started(self, item, server, label, model, log):
+    def session_started(self, item, server, label, model, log, branch=None):
+        """branch: the code tree's branch, for a code session. The session's verify_server is the
+        item's own (a code item's slot server may differ from where it is verified)."""
         session = {
             "label": label,
             "kind": item.queue,
@@ -85,9 +139,32 @@ class LoopState:
             "started": self.clock(),
             "log": log,
             "cost_so_far": None,
+            "branch": branch,
+            "verify_server": item.server,
         }
         with self._lock:
+            now = session["started"]
+            first = self._first_offer.pop(item.key, None)
+            if first is not None and item.queue == "tester:verify" and item.server is not None:
+                waits = self._verify_waits.setdefault(item.server, [])
+                waits.append((now, max(0, now - first[1])))
+                del waits[:-SERIES_MAX]
+            elif first is not None and item.queue in CODE_QUEUES:
+                self._code_waits.append((now, max(0, now - first[1])))
+                del self._code_waits[:-SERIES_MAX]
             self._sessions.append((item, server, session))
+
+    def offered(self, items):
+        """The items the driver offered the scheduler this round: one first offered stays "waiting
+        since" that time until it starts (session_started) or is no longer offered."""
+        with self._lock:
+            now = self.clock()
+            keys = {i.key for i in items}
+            for i in items:
+                if i.key not in self._first_offer:
+                    self._first_offer[i.key] = (i, now)
+            for k in [k for k in self._first_offer if k not in keys]:
+                del self._first_offer[k]
 
     def session_cost(self, item, server, cost):
         """A running session's estimated cost so far (harness/live_cost.py);
@@ -116,6 +193,10 @@ class LoopState:
             d["waiting"] = list(waiting)
             if last is not None:
                 d["last"] = dict(last)
+                log = self._deploys.setdefault(server, [])
+                if last.get("at") is not None and (not log or log[-1][0] != last["at"]):
+                    log.append((last["at"], last.get("secs") or 0))
+                    del log[:-SERIES_MAX]
 
     def heads(self, server, deployed, develop):
         with self._lock:
@@ -151,6 +232,26 @@ class LoopState:
         with self._lock:
             self._suite.append(dict(p))
             del self._suite[:-SUITE_MAX]
+
+    def landing(self, server, issue, label, refused, commits, at):
+        """A code session ended: how many pushes to develop git refused and the commits it landed."""
+        with self._lock:
+            self._landings.append(
+                {
+                    "issue": issue,
+                    "label": label,
+                    "server": server,
+                    "refused": refused,
+                    "commits": list(commits),
+                    "at": at,
+                }
+            )
+            del self._landings[:-LANDINGS_MAX]
+
+    def held(self, held):
+        """{issue: sha}: issues kept from a new session until origin/develop moves from <sha>."""
+        with self._lock:
+            self._held = dict(held)
 
     def closed(self, n):
         with self._lock:
@@ -208,6 +309,18 @@ class LoopState:
                 }
             )
             del g["series"][:-SERIES_MAX]
+            self._gpu_24h.setdefault(server, Coarse(2)).add(
+                now, int(bool(slot_busy)), None if worker_busy is None else int(bool(worker_busy))
+            )
+
+    def sample_pools(self, code_in_use, free_in_use):
+        """Units of the shared code and free pools in use, on the gpu series' cadence."""
+        with self._lock:
+            now = self.clock()
+            for name, n in (("code", code_in_use), ("free", free_in_use)):
+                self._pools[name].append([now, n])
+                del self._pools[name][:-SERIES_MAX]
+                self._pools_24h[name].add(now, n)
 
     # -- output -----------------------------------------------------------
     def _slots(self, server):
@@ -218,11 +331,10 @@ class LoopState:
             except ValueError:
                 resources = []
             for res in resources:
-                if res not in ("free", "delegate") and sv == server:
+                if res not in SHARED and sv == server:
                     held.setdefault(res, []).append({"resource": res, "session": dict(session)})
-        slots = []
-        for res in ("gpu:" + server, "src:" + server):
-            slots.extend(held.pop(res, None) or [{"resource": res, "session": None}])
+        res = "gpu:" + server
+        slots = held.pop(res, None) or [{"resource": res, "session": None}]
         for res in sorted(held):
             slots.extend(held[res])
         return slots
@@ -234,16 +346,29 @@ class LoopState:
                 v = copy.deepcopy(s)
                 v["slots"] = [] if s.get("released") else self._slots(name)
                 servers[name] = v
-            shared = []
+            shared, code = [], []
             for item, sv, session in self._sessions:
                 try:
                     need = needs(item, sv)
-                    if "free" in need:
-                        shared.append({"resource": "free", "session": dict(session)})
-                    elif "delegate" in need:
-                        shared.append({"resource": "delegate", "session": dict(session)})
                 except ValueError:
-                    pass
+                    continue
+                # a code session holds a code unit and a free one: an entry each
+                for res in SHARED:
+                    if res in need:
+                        (code if res == "code" else shared).append({"resource": res, "session": dict(session)})
+            now = self.clock()
+            gpu = copy.deepcopy(self._gpu)
+            for name in self._servers:
+                g = gpu.setdefault(name, {"wall": 0, "slot_busy": 0, "worker_busy": 0, "series": []})
+                waits = sorted(w for t, w in self._verify_waits.get(name, ()) if now - t <= DAY)
+                g["series_24h"] = self._gpu_24h[name].points() if name in self._gpu_24h else []
+                g["verify_wait_median_secs"] = _median(waits)
+                g["deploy_secs_24h"] = sum(secs for at, secs in self._deploys.get(name, ()) if now - at <= DAY)
+            waiting = [
+                {"queue": i.queue, "issue": i.issue, "since": t}
+                for i, t in self._first_offer.values()
+                if i.queue in CODE_QUEUES
+            ]
             return {
                 "pid": os.getpid(),
                 "started": self._started,
@@ -252,11 +377,26 @@ class LoopState:
                 "status": self._status,
                 "board_readable": self._readable,
                 "servers": servers,
-                "shared": {"slots": shared},
+                "code": {
+                    "cap": self.code_cap,
+                    "slots": code,
+                    "series": [list(p) for p in self._pools["code"]],
+                    "series_24h": self._pools_24h["code"].points(),
+                    "waiting": waiting,
+                    # the spec's "median wait for a code slot": first offer to start, over 24 h
+                    "wait_median_secs": _median(sorted(w for t, w in self._code_waits if now - t <= DAY)),
+                },
+                "shared": {
+                    "slots": shared,
+                    "series": [list(p) for p in self._pools["free"]],
+                    "series_24h": self._pools_24h["free"].points(),
+                },
                 "board": {"rows": copy.deepcopy(self._rows), "history": copy.deepcopy(self._history)},
                 "totals": dict(self._totals),
-                "gpu": copy.deepcopy(self._gpu),
+                "gpu": gpu,
                 "suite": {"problems": copy.deepcopy(self._suite)},
+                "landings": copy.deepcopy(self._landings),
+                "held": [{"issue": n, "until_develop_moves_from": sha} for n, sha in sorted(self._held.items())],
             }
 
     def write(self):

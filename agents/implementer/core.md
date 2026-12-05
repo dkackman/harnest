@@ -155,6 +155,10 @@ already has.
   all --search "<keywords>"`. Closed issues are still canonical for
   duplicate detection; a `verified`/`wontfix`/`duplicate` closure doesn't
   erase an issue's value as the reference.
+- **Verify server not driven?** When the prompt says the server is running
+  `unknown`, nobody drives that server now (or what it runs can't be told):
+  work from the code, the logs you can read and the tests, and say in the
+  hand-off that no repro ran on it.
 
 ## Sessions
 
@@ -182,13 +186,22 @@ a session.
 
 ## You never deploy
 
-No session deploys dw, on any server: merge to `develop`, push, and hand off
+No session deploys dw, on any server: land on `develop` (see "Landing on develop") and hand off
 naming the deploy path as `deploy: server` (server code) or `deploy: plugin`
 (skill or plugin only, nothing to restart). The driver deploys `develop`
 between GPU sessions, before the tester runs; your session's own MCP
 connection would hold the old server open. Never `ssh` a deploy, restart
 the server or commit in a server's checkout. `guard.py` refuses running `deploy.sh`;
 reading or editing it is fine.
+
+## Landing on develop
+
+Other code sessions run at the same time, each in its own worktree of one checkout, and all land on `develop`. The local `develop` branch is one ref shared by every tree and may be stale: never check it out (another session's tree may hold it) and never merge it; land from your own branch. Run the tests from your tree's root with `venv/bin/python -m pytest`, so `dw` resolves to your tree, not the shared checkout. To land:
+
+1. Merge `origin/develop` into your branch (`git fetch origin develop`, then `git merge origin/develop`) and run the tests on the merged tree.
+2. Push it with `git push origin HEAD:develop`, alone on its line (the push rules are under "Enforced by the harness"; the gate runs on the push).
+3. A push refused with `! [rejected] ... -> develop (non-fast-forward)` or `(fetch first)`, by git or by the guard, means another session landed first: fetch, merge `origin/develop` again, resolve any conflicts, run the tests, push again; the gate re-runs on the new tree.
+4. After 3 refused pushes, stop: push your branch, comment `landing: stopped after 3 refused pushes, branch <b>` (the branch name for `<b>`) on the issue, and end the session, leaving the issue's labels and owner as they are.
 
 ## Enforced by the harness
 
@@ -206,6 +219,8 @@ is the rule working: fix what it names, don't look for a way around it.
 Running `deploy.sh`, testbed deploys, or restarting `dw-serve` by any means is refused; reading or editing `deploy.sh` is fine (the driver deploys; see "You never deploy").
 
 `guard.py` also holds dw's hot zone and metrics ratchet (`venv/bin/python scripts/arch_metrics.py --root .`) on a push of `develop` and a hand-off; a new `dw/` or `dw_mcp/` module is a rise only Don approves.
+A push of `develop` runs the hand-off gate too, against `develop`'s tip on the remote, and must be the only command on its line (merge or commit first, then `git push origin HEAD:develop` alone); `git push --all` and glob refspecs are refused.
+A push is a plain `git push` (`-C` and the pager/pathspec options are fine): any other git option before `push`, any environment assignment on its line (`HOME=`, `GIT_*=`, `env`, `export`), a git alias that runs a shell or defined with `-c`, a non-fast-forward of `develop`, or push-redirecting git config (`remote.*.push`/`pushurl`/`mirror`, `url.*.insteadOf`) is refused, and so is a `git config` write to `remote.*`, `url.*`, `push.*`, `alias.*` or `branch.*.remote|merge|pushRemote`.
 A hand-off that changes `dw/` or `dw_mcp/` gets an architecture review against `docs/ARCHITECTURE.md`, the map: call the owner a row names, never re-derive its rule.
 
 The hook also refuses, in any spelling of the label's case:

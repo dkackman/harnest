@@ -53,7 +53,9 @@ consumer, lead, curator and reviewer roles), inside `CONSUMER_PERMISSION_FLAGS`.
 call time what `audit_issue` otherwise only finds afterwards:
 - `completed` closes and `status:verified` from the implementer;
 - lifting a `owner:don`/`needs-approval` park;
-- pushes to `master`, and force pushes;
+- pushes to `master`, and force pushes, whatever git options precede `push` (`--no-pager`,
+  `--git-dir=…`, `-c k=v`, …: every global option is skipped to find the subcommand), and through
+  a git alias (resolved in the checkout; `-c alias.*` is refused outright);
 - stacking `owner:*` labels;
 - a consumer verifying in a session with no `mcp__dw__*` call. A tester handoff session may
   close as `completed` without one, since it applies a harness-side edit with nothing to verify
@@ -85,7 +87,81 @@ build and about 5 minutes of e2e. A base that can't run e2e at all (no Chromium,
 skips it; a HEAD that can't where the base could is refused. The implementer's hook timeout
 is 1800 s for it, so the gate does not time out mid-run. The fixture server's fixed port (8971) means two hand-offs on one box
 take turns on `/tmp/harnest-dw-e2e.lock`, and one that waits over 300 s is refused, to be
-retried. The result is stamped per tree in the checkout's `.git`.
+retried. The result is stamped per tree in the worktree's git dir, and a stamp counts for any base
+the stamped one descends from. The base's pytest and e2e failures are kept per base commit in the
+checkout's common git dir (`git rev-parse --git-common-dir`), so its worktrees share one base run.
+The same gate runs on a push to `develop` (R17 1b). What is gated: `git push <remote> <src>:develop`
+in any spelling of the destination (`develop`, `refs/heads/develop`, `git -C <dir>`); a bare
+`git push [<remote>]` or `git push <remote> HEAD` from a checkout on `develop`; and any push with
+no `:dst` whose real destination is `develop`: the guard resolves `@{push}` (`git push`,
+`git push <remote>`, `git push <remote> HEAD`) or `<branch>@{push}` (`git push <remote> <branch>`)
+in the push's checkout, so a branch whose upstream or pushRemote is `develop` under
+`push.default=upstream`/`tracking` is gated whatever its name. A git alias is resolved first
+(`git config --get alias.<sub>` in the checkout, for a subcommand that isn't built in, chains
+too), and its expansion is judged as the push it is. Git global options before `push` never hide
+it: every one is skipped to find the subcommand, for every role. It gates the commit being pushed (in a temporary worktree when it
+isn't HEAD) against `develop`'s tip on the remote, read with `git ls-remote` of
+`HARNEST_DEVELOP_REMOTE`, run from `/` with no global or system git config
+(`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), so no `url.*.insteadOf` can point it at
+another repository. The driver sets that URL from the ticket repo (`TICKET_REPO`, else the target
+profile's `ticket_repo`: `https://github.com/<repo>.git`, public), or from Don's own
+`HARNEST_DEVELOP_REMOTE`, never from a checkout's config, and never from the checkout's
+`origin/develop`, which the session could move; with no ticket repo it sets none. A failure
+already on `develop` is not this session's. A denial says nothing landed. A push
+that already passed makes the later hand-off label free; a stamp counts for a newer base only when
+the commit contains that base. A push that does not contain the base (not a fast-forward) is
+refused ("fetch, merge origin/develop, and push again"; the message says "develop's tip", or "the
+gate's base" under the fallback below) and stamps nothing: config can force a non-fast-forward, so
+it is never left to git. When `HARNEST_DEVELOP_REMOTE` is unset or `ls-remote` fails the push gate
+falls back to `HARNEST_BASE_COMMIT` and says so on stderr.
+
+Every role: no `-c alias.*` or `--config-env alias.*` on any git command line, and no shell alias
+(`!…`) whose text runs `git … push`.
+
+What the implementer's push refuses outright, before the gate (a push reached through an alias
+included):
+- a push to `develop` (or a bare/`HEAD` one that follows the current branch) with anything else on
+  its line, since the hook sees the line before any of it runs and a `git merge`, `commit`,
+  `reset`, `checkout` or `cd` before it would change what is pushed ("run the push as its own
+  command");
+- `git push --all`/`--branches` and glob refspecs;
+- any git global option before `push` except `-C <dir>`, `--no-pager`, `-P`/`-p`/`--paginate`,
+  `--literal-pathspecs`, `--no-literal-pathspecs`, `--glob-pathspecs`, `--noglob-pathspecs`,
+  `--icase-pathspecs`, `--no-optional-locks` and `--no-replace-objects` (an allowlist: `-c`,
+  `--config-env`, `--git-dir`, `--work-tree`, `--namespace`, `--exec-path`, `--bare`, … are refused);
+- any environment change on the push's line: an assignment in command position (`HOME=… git
+  push`, `XDG_CONFIG_HOME=…`, `GIT_DIR=…`, a line of only `X=y;`), `env` with an assignment or
+  option (`env -i`, `env -u HOME`), or `export`/`declare`/`typeset`/`readonly`/`local`/`unset`.
+  These change which repository, config or transport git uses while the gate reads the hook's.
+  A quoted argument (`git commit -m "HOME=x"`) is not an assignment;
+- a git shell alias (`!…`) of any kind ("run the command directly"), and an environment change
+  on a line running a git subcommand that isn't built in (an alias can come from `GIT_CONFIG_*`);
+- a push from a checkout whose effective config (every level, `git config --get-regexp`) has a
+  `remote.*.push`, `remote.*.pushurl`, `remote.*.mirror`, `url.*.pushInsteadOf` or
+  `url.*.insteadOf`, naming the key. A host whose `~/.gitconfig` carries such a rewrite refuses
+  every implementer push until Don removes it.
+And the implementer may not write (`git config k v`, `--add`, `--replace-all`, `set`,
+`--rename-section`, any scope) `remote.*`, `url.*`, `push.*`, `alias.*` or
+`branch.*.pushRemote|remote|merge`; reads, `--unset` and `--remove-section` pass.
+
+The fence's limits. The guard is a pre-tool hook that parses a line before it runs: a fence
+against mistakes and ordinary git habits, not a security boundary. A session that sets out to
+push past it still can, by:
+- editing `.git/config` or a file it includes directly (Edit, or a shell write): nothing protects
+  the file, and only the push-time config check catches the redirect keys it lists, not
+  `push.default` or `branch.*.merge` (though the `@{push}` resolution above now follows those to the
+  real destination; an alias written there is still resolved at its use);
+- a script it writes and then runs, which the hook sees as the script's name;
+- `git config --edit`, or `core.editor`/`sequence.editor` running a program of its choosing;
+- `~/.ssh/config` host aliasing, which can point `github.com` at another server for an SSH remote
+  (ls-remote reads https, the push follows SSH);
+- a `cd` earlier on the line to an unrelated clone whose config redirects a push of another branch
+  (the config check reads the checkout the hook sees; worktrees share `SOURCE_DIR`'s config, so
+  they are covered);
+- and under the rollback bash loop (`run-loop.sh`), which never sets `HARNEST_DEVELOP_REMOTE`, the
+  push gate falls back to `HARNEST_BASE_COMMIT`.
+Hard enforcement, agents holding no credentials that can push `develop`, is roadmap R18's
+(`HARNESS-ROADMAP.md`).
 `HARNEST_HOOKS` (exported by `providers.sh`) is how the settings files find the script.
 The role prompts' cores carry each guard rule as one line under "Enforced by the harness".
 `arch_gate` also refuses a hand-off or a push of `develop` whose own commits touch dw's hot zone or worsen a

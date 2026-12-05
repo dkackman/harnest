@@ -11,8 +11,8 @@ class Clock:
         return self.t
 
 
-def mk(free=3, servers=None, clock=None):
-    pool = Pool(servers or {"lem": 1, "mini-ai": 1}, free)
+def mk(free=3, servers=None, clock=None, code=1):
+    pool = Pool(servers or {"lem": 1, "mini-ai": 1}, free, code_slots=code)
     return Scheduler(pool, clock=clock or Clock()), pool
 
 
@@ -25,8 +25,8 @@ class NeedsTest(unittest.TestCase):
         self.assertEqual(needs(it("tester:verify"), "lem"), {"gpu:lem"})
         self.assertEqual(needs(it("tester:task", None), "lem"), {"gpu:lem"})
         self.assertEqual(needs(it("tester:spec"), "lem"), {"free"})
-        self.assertEqual(needs(it("implementer:fix"), "lem"), {"src:lem", "free"})
-        self.assertEqual(needs(it("lead:closeout"), "lem"), {"src:lem", "free"})
+        self.assertEqual(needs(it("implementer:fix"), "lem"), {"code", "free"})
+        self.assertEqual(needs(it("lead:closeout"), "mini-ai"), {"code", "free"})
         self.assertEqual(needs(it("lead:design"), "lem"), {"leadtree:lem", "free"})
         self.assertEqual(needs(it("reviewer:arch", server=None), "lem"), {"free"})
         self.assertEqual(needs(it("curator", None, None), "lem"), {"free"})
@@ -34,7 +34,7 @@ class NeedsTest(unittest.TestCase):
         self.assertEqual(needs(it("delegate:suite", 290, "lem"), "lem"), {"delegate"})
 
     def test_the_delegate_neither_waits_for_nor_holds_free_slots(self):
-        pool = Pool({"lem": 1, "mini-ai": 1}, 2, delegate_slots=2)
+        pool = Pool({"lem": 1, "mini-ai": 1}, 2, delegate_slots=2, code_slots=2)
         fix, design = it("implementer:fix", 1), it("lead:design", 2)
         pool.take(fix, "lem")
         self.assertFalse(pool.can_take(design, "lem"))  # the free reserve is down to its last unit
@@ -108,7 +108,7 @@ class SchedulerTest(unittest.TestCase):
         self.assertTrue(s.gpu_idle("lem"))
 
     def test_reserve_under_feeder_load(self):
-        s, _ = mk(free=3)
+        s, _ = mk(free=3, code=2)
         f1, f2 = it("implementer:fix", 1, "lem"), it("implementer:fix", 2, "mini-ai")
         d = it("lead:design", 3, "lem")
         s.offer([f1, f2, d])
@@ -128,7 +128,7 @@ class SchedulerTest(unittest.TestCase):
         s.offer([f])
         self.assertEqual(s.next_dispatches(), [(f, "lem")])
 
-    def test_src_serializes_fix_and_build(self):
+    def test_one_code_slot_serializes_fix_and_build(self):
         s, _ = mk()
         f, b = it("implementer:fix", 1), it("lead:build", 2)
         s.offer([f, b])
@@ -178,6 +178,23 @@ class SchedulerTest(unittest.TestCase):
         s.offer([v1, v2])
         self.assertEqual(s.next_dispatches(), [(v1, "lem"), (v2, "mini-ai")])
 
+    def test_a_server_free_item_is_placed_on_a_candidate_not_its_verify_server(self):
+        # verified on lem, which isn't driven: mini-ai's lead tree takes the design
+        s, _ = mk(servers={"mini-ai": 1})
+        d = it("lead:design", 1, "lem", candidates=("mini-ai",))
+        f = it("implementer:fix", 2, "lem", candidates=("mini-ai",))
+        s.offer([d, f])
+        self.assertEqual(s.next_dispatches(), [(f, "mini-ai"), (d, "mini-ai")])
+
+    def test_put_back_frees_the_units_without_spending_the_item(self):
+        s, pool = mk()
+        f = it("implementer:fix", 1)
+        s.offer([f])
+        self.assertEqual(s.next_dispatches(), [(f, "lem")])
+        s.put_back(f, "lem")
+        self.assertEqual(pool.busy(), {})
+        self.assertEqual(s.next_dispatches(), [(f, "lem")])  # not spent: dispatched again
+
     def test_failed_item_waits_for_next_snapshot(self):
         s, _ = mk()
         v = it("tester:verify", 1)
@@ -212,6 +229,61 @@ class SchedulerTest(unittest.TestCase):
         s.next_dispatches()
         s.offer([r])
         self.assertEqual(s.next_dispatches(), [])
+
+    def test_code_items_share_one_pool_across_servers(self):
+        p = Pool({"lem": 1, "mini-ai": 1}, free_slots=6, code_slots=3)
+        for i, s in ((1, "lem"), (2, "mini-ai"), (3, "lem")):
+            self.assertTrue(p.take(Item("implementer:fix", i, s), s))
+        self.assertFalse(p.can_take(Item("implementer:fix", 4, "mini-ai"), "mini-ai"))
+
+    def test_one_code_slot_is_shared_by_every_server(self):
+        p = Pool({"lem": 1, "mini-ai": 1}, free_slots=4)
+        p.take(it("implementer:fix", 1, "lem"), "lem")
+        self.assertFalse(p.can_take(it("implementer:fix", 2, "mini-ai"), "mini-ai"))
+
+    def test_at_most_two_features_build_and_never_the_last_code_unit(self):
+        p = Pool({"lem": 1}, free_slots=8, code_slots=4)
+        self.assertTrue(p.take(Item("lead:build", 10, "lem"), "lem"))
+        self.assertTrue(p.take(Item("lead:build", 20, "lem"), "lem"))
+        self.assertFalse(p.can_take(Item("lead:build", 30, "lem"), "lem"))  # a third feature
+        p = Pool({"lem": 1}, free_slots=8, code_slots=4)
+        p.take(Item("implementer:fix", 1, "lem"), "lem")
+        p.take(Item("implementer:fix", 2, "lem"), "lem")
+        p.take(Item("lead:build", 10, "lem"), "lem")
+        self.assertFalse(p.can_take(Item("lead:build", 20, "lem"), "lem"))  # the last unit
+
+    def test_at_two_code_units_a_build_starts_beside_a_running_fix(self):
+        """At the default of two units the last-unit rule is off: a build may take the second unit
+        while a fix runs, as lem's build ran beside a mini-ai fix before R17 1b."""
+        s, _ = mk(code=2, free=4)
+        f, b = it("implementer:fix", 1), it("lead:build", 2)
+        s.offer([f])
+        self.assertEqual(s.next_dispatches(), [(f, "lem")])
+        s.offer([b])
+        self.assertEqual(s.next_dispatches(), [(b, "lem")])
+
+    def test_at_two_code_units_one_build_leaves_a_unit_for_a_fix(self):
+        """Two builds at two units would hold both and starve every fix (R19): one build at a time."""
+        s, _ = mk(code=2, free=6)
+        b1, b2, f = it("lead:build", 10), it("lead:build", 20), it("implementer:fix", 1)
+        s.offer([b1, b2])
+        self.assertEqual(s.next_dispatches(), [(b1, "lem")])
+        s.offer([f])
+        self.assertEqual(s.next_dispatches(), [(f, "lem")])
+
+    def test_the_build_cap_counts_features_by_parent(self):
+        p = Pool({"lem": 1}, free_slots=8, code_slots=4)
+        self.assertTrue(p.take(Item("lead:build", 11, "lem", parent=10), "lem"))
+        self.assertTrue(p.take(Item("lead:build", 21, "lem", parent=20), "lem"))
+        self.assertFalse(p.can_take(Item("lead:build", 31, "lem", parent=30), "lem"))
+        # a feature's stages never build at once
+        self.assertFalse(p.can_take(Item("lead:build", 12, "lem", parent=10), "lem"))
+        p.release(Item("lead:build", 21, "lem", parent=20), "lem")
+        self.assertTrue(p.can_take(Item("lead:build", 31, "lem", parent=30), "lem"))
+
+    def test_one_code_slot_still_builds(self):
+        p = Pool({"lem": 1}, free_slots=2)
+        self.assertTrue(p.take(it("lead:build", 10), "lem"))
 
     def test_pool_release_and_busy(self):
         pool = Pool({"lem": 1}, 3)

@@ -146,6 +146,95 @@ row 2 implementer "" $none 'git push origin +develop'
 row 2 implementer "" $none 'git push origin :old-branch'
 row 0 implementer "" $none 'git push origin develop'
 row 2 lead "" $none 'git push origin master'  # fix round 5: no role pushes to master or forces a push
+# git's global options before push never hide it from the master/force rule (review round 2, G2)
+for r in implementer lead; do
+  row 2 $r "" $none 'git --git-dir=.git push --force origin master'
+  row 2 $r "" $none 'git --no-pager push --force origin master'
+  row 2 $r "" $none 'git --git-dir .git push origin master'
+  row 2 $r "" $none 'git -P --bare --literal-pathspecs push origin +x'
+  row 2 $r "" $none 'git --namespace=n --work-tree /w --attr-source HEAD push origin :old'
+done
+# the implementer's push: no option that changes what is pushed or where (G2), no GIT_* env (G4)
+row 2 implementer "" $none 'git -c remote.origin.push=HEAD:refs/heads/develop push origin'
+row 2 implementer "" $none 'git --config-env=remote.origin.push=X push origin'
+row 2 implementer "" $none 'git --git-dir=/other/.git push origin feature'
+row 2 implementer "" $none 'git --work-tree=/w push origin feature'
+row 2 implementer "" $none 'GIT_DIR=/other/.git git push origin feature:develop'
+row 2 implementer "" $none 'env GIT_DIR=/other/.git git push origin feature'
+row 2 implementer "" $none 'GIT_SSH_COMMAND=x git push origin feature'
+row 2 implementer "" $none 'GIT_CONFIG_GLOBAL=/tmp/c git push origin feature'
+row 0 implementer "" $none 'git --no-pager push origin feature'
+row 0 implementer "" $none 'git -C . push origin feature'
+row 0 implementer "" $none 'git -c core.pager=cat log -1'
+row 0 implementer "" $none 'GIT_DIR=/x git log -1'
+# other roles keep what they had: the gate and these refusals are the implementer's
+row 0 lead "" $none 'git -c core.pager=cat push origin feature'
+row 0 lead "" $none 'GIT_TRACE=1 git push origin feature'
+row 0 lead "" $none 'git push origin HEAD:develop'
+# G3: no config write that could redirect a push (the push itself also reads the config)
+row 2 implementer "" $none 'git config remote.origin.push HEAD:refs/heads/develop'
+row 2 implementer "" $none 'git config --add remote.origin.pushurl /x'
+row 2 implementer "" $none 'git config --global url./x.insteadOf https://github.com/'
+row 2 implementer "" $none 'git config --replace-all push.default upstream'
+row 2 implementer "" $none 'git config set branch.feature.merge refs/heads/develop'
+row 2 implementer "" $none 'git config branch.feature.pushRemote other'
+row 2 implementer "" $none 'git config branch.feature.remote other'
+row 2 implementer "" $none 'git config --file .git/config Remote.Origin.Mirror true'
+row 2 implementer "" $none 'git -C /w config remote.origin.url /x'
+row 2 implementer "" $none 'git config --rename-section remote.x remote.origin'
+row 0 implementer "" $none 'git config --get remote.origin.url'
+row 0 implementer "" $none 'git config get remote.origin.url'
+row 0 implementer "" $none 'git config --get-regexp ^remote'
+row 0 implementer "" $none 'git config user.email t@t'
+row 0 implementer "" $none 'git config --list'
+row 0 implementer "" $none 'git config branch.feature.description x'
+# review round 3. H1: an alias hides a push from every rule: no -c/--config-env alias.* for any
+# role, no implementer write of alias.*
+for r in implementer lead; do
+  row 2 $r "" $none 'git -c alias.p=push p --force origin master'
+  row 2 $r "" $none 'git -c alias.p=push p origin feature:develop'
+  row 2 $r "" $none 'git --config-env=alias.p=E p origin feature'
+  row 2 $r "" $none 'git --config-env alias.p=E p origin feature'
+  row 2 $r "" $none 'git -c Alias.P=push status'
+done
+row 2 implementer "" $none 'git config alias.p push'
+row 2 implementer "" $none "git config --global alias.s '!git push origin x:develop'"
+row 2 implementer "" $none 'git config set Alias.p push'
+row 2 implementer "" $none 'git config --rename-section alias.x alias.p'
+row 0 implementer "" $none 'git config --get alias.p'
+row 0 implementer "" $none 'git config --unset alias.p'
+# H2: only harmless global options before an implementer push; every role's push is still found
+row 2 implementer "" $none 'git --exec-path=/x push origin feature'
+row 2 implementer "" $none 'git --super-prefix=x/ push origin feature'
+row 2 implementer "" $none 'git --bare push origin feature'
+row 2 implementer "" $none 'git --list-cmds=main push origin feature'
+row 2 implementer "" $none 'git --attr-source HEAD push origin feature'
+row 0 implementer "" $none 'git --paginate --no-optional-locks --literal-pathspecs push origin feature'
+row 0 implementer "" $none 'git -P --no-replace-objects --icase-pathspecs push origin feature'
+row 2 lead "" $none 'git --exec-path=/x push --force origin master'
+row 2 lead "" $none 'git --super-prefix=x/ push origin master'
+# H3: no environment change of any kind on an implementer push line (HOME, XDG_CONFIG_HOME swap
+# the global config the push reads); only real assignments count, never a quoted argument
+row 2 implementer "" $none 'HOME=/tmp/h git push origin feature'
+row 2 implementer "" $none 'XDG_CONFIG_HOME=/tmp/x git push origin feature'
+row 2 implementer "" $none 'env -i git push origin feature'
+row 2 implementer "" $none 'env PATH=/x git push origin feature'
+row 2 implementer "" $none 'env -u HOME git push origin feature'
+row 2 implementer "" $none 'export HOME=/tmp/h; git push origin feature'
+row 2 implementer "" $none 'HOME=/tmp/h; git push origin feature'
+row 2 implementer "" $none 'unset HOME; git push origin feature'
+row 0 implementer "" $none 'git commit -m "GIT_FOO=bar" && git push origin feature'
+row 0 implementer "" $none 'git commit -m "HOME=/x" && git push origin feature'
+row 0 implementer "" $none 'HOME=/x git log -1'
+row 0 implementer "" $none 'GIT_PAGER=cat git log -1'
+# the normal flow still passes
+row 0 implementer "" $none 'git fetch origin develop'
+row 0 implementer "" $none 'git merge origin/develop'
+row 0 implementer "" $none 'git push origin feature'
+row 0 implementer "" $none 'git push -u origin feature'
+row 0 implementer "" $none 'git -C /tmp push origin feature'
+row 0 implementer "" $none 'git --no-pager log'
+row 0 implementer "" $none 'git status'
 # consumer: verifying needs an MCP call; a handoff may close but not verify
 row 2 consumer verify $none 'gh issue close 5 --reason completed'
 row 0 consumer verify "$mcp_transcript" 'gh issue close 5 --reason completed'
@@ -454,6 +543,9 @@ echo a > "$T/seed/dw/realize.py"; echo a > "$T/seed/dw/runner.py"; echo a > "$T/
 g "$T/seed" add -A; g "$T/seed" commit -m base; g "$T/seed" remote add origin "$T/origin.git"; g "$T/seed" push origin develop
 git clone -q -b develop "$T/origin.git" "$T/work"
 w="$T/work"
+# a push of develop runs the hand-off gate too (test-handoff-gate.sh): a venv whose pytest passes
+mkdir -p "$w/venv/bin"; printf '#!/bin/bash\nexit 0\n' > "$w/venv/bin/python"; chmod +x "$w/venv/bin/python"
+echo venv/ >> "$w/.git/info/exclude"
 # branch <name> <file> <content>: a branch off origin/develop with one commit
 branch() { g "$w" checkout -q -B "$1" origin/develop; mkdir -p "$w/$(dirname "$2")"; echo "$3" > "$w/$2"; g "$w" add -A; g "$w" commit -m "$1"; }
 # hrow <expect> <issue> <label>: the hand-off, from the checkout's HEAD
@@ -949,7 +1041,7 @@ for r in implementer lead consumer; do
   row 0 $r "" $none "gh issue comment 5 --body 'see <code> and \$(not run) and \$HOME'"
   row 2 $r "" $none "gh issue comment 5 --body 'see \`<code>\` and \$(not run) and \$HOME'"
   row 0 $r "" $none "gh issue comment 5 --body \"see \\\`code\\\` and \\\$(x)\""
-  row 0 $r "" $none "git merge --no-ff fix/432-shot-source-index -m \"\$(cat <<'EOF'${nl}Merge it${nl}EOF${nl})\" && git push origin develop"
+  row 0 $r "" $none "git merge --no-ff fix/432-shot-source-index -m \"\$(cat <<'EOF'${nl}Merge it${nl}EOF${nl})\" && git push origin feature"
   row 2 $r "" $none "SIG=\"by \\\`opus\\\` via anthropic\"; B='it'\"'\"'s x'; gh issue comment 5 --body \"\$B \$SIG\""
   row 2 $r "" $none 'for n in 5 6; do gh issue comment $n --body "duplicate of #$n"; done'
   row 2 $r "" $none 'for n in $(cat list); do gh issue comment 5 --body "x $n"; done'
@@ -1089,9 +1181,9 @@ for r in implementer consumer; do
   row 2 $r "" $none "cd /x && git commit -m \"\$(cat <<'EOF'${nl}x${nl}EOF${nl})\""
   row 2 $r "" $none "PATH=/tmp/evil git commit -m \"\$(cat <<'EOF'${nl}x${nl}EOF${nl})\""
 done
-row 0 implementer "" $none "git commit -m \"\$(cat <<'EOF'${nl}it's (done)${nl}EOF${nl})\" && git push origin develop"
+row 0 implementer "" $none "git commit -m \"\$(cat <<'EOF'${nl}it's (done)${nl}EOF${nl})\" && git push origin feature"
 row 0 implementer "" $none "git add -A && git commit -m \"\$(cat <<'EOF'${nl}fix(mcp): #5 - x${nl}EOF${nl})\" && git push origin feature && gh issue comment 5 --body $hi"
-row 0 implementer "" $none "git merge --no-ff feature -m \"\$(cat <<'EOF'${nl}merge${nl}EOF${nl})\" && git push origin develop"
+row 0 implementer "" $none "git merge --no-ff feature -m \"\$(cat <<'EOF'${nl}merge${nl}EOF${nl})\" && git push origin feature"
 # fix round 4: a bare assignment, or a prefixed gh call, is a sibling that keeps a heredoc live
 for r in implementer consumer; do
   row 2 $r "" $none "PATH=/tmp/evil; gh issue comment 5 --body $hi"
@@ -1125,7 +1217,8 @@ for r in implementer consumer; do
   row 0 $r "" $none "gh issue comment 5 --body \"\$(cat <<'EOF'${nl}uses \`code\` spans${nl}EOF${nl})\""
   row 0 $r "" $none "gh issue edit 5 --remove-label owner:implementer --add-label owner:tester && gh issue comment 5 --body \"\$(cat <<'EOF'${nl}Fixed in \`abc123\` on develop; \`validate_workflow()\` now warns.${nl}EOF${nl})\""
 done
-row 0 implementer "" $none "git commit -m \"\$(cat <<'EOF'${nl}fix: \`x\` -> \`y\`${nl}EOF${nl})\" && git push origin develop"
+row 0 implementer "" $none "git commit -m \"\$(cat <<'EOF'${nl}fix: \`x\` -> \`y\`${nl}EOF${nl})\" && git push origin feature"
+row 2 implementer "" $none "git commit -am x && git push origin develop"  # a develop push is alone on its line (the push gate)
 # fix round 5: a ride-along sibling is fully literal too; a comment ends at its newline, backslash or not
 for r in implementer consumer; do
   row 2 $r "" $none "gh issue comment 5 --body $hi && gh issue view \${PATH::=/tmp/evil}"

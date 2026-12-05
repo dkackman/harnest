@@ -206,7 +206,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   cycle. It reads each server's board through `lib/board.sh` (classify rows plus the claim
   holder; `hk`, `drain` and the other queries source `run-loop.sh` in item mode), makes
   work items (`harness/board.py`), and starts what `harness/scheduler.py` allows as
-  `lib/run-item.sh` children (`Runner`, the phase-1b seam), GPU sessions beside server-free
+  `lib/run-item.sh` children (`Runner`, the phase-1b seam; `implementer:fix`, `lead:build` and
+  `lead:closeout` run as `python3 -m harness.passes.code` instead), GPU sessions beside server-free
   ones. It holds each server's `.driver.lock<sfx>` as `run-loop`, owns every deploy
   (`harness/deploy_policy.py`; a failed deploy keeps `gpu:S` held until a deploy succeeds or,
   after the park, S passes its preflight), runs the nightly regression under its lock, lands
@@ -219,8 +220,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   waits a wake) and removed when it ends, so overlapping reviews never share one. Every git
   call it makes is bounded (120 s); a SIGTERM during a deploy waits for the deploy, lock held.
 - The loop driver's modules (R17, all in `harness/`, stdlib only; the driver is `drivers/loop.py`):
-  `scheduler.py` (pure: resources `gpu:S`, `free`, `suite`, `leadtree:S`, `src:S`, priority, the
-  reserved free slot for `reviewer:arch`, the gpu hold; no I/O, tested on a fake clock),
+  `scheduler.py` (pure: resources `gpu:S`, `free`, `suite`, `leadtree:S`, and one `code` pool of
+  `LOOP_CODE_SLOTS` for every server, with at most 2 features in build and never a build into the
+  last code unit; priority, the reserved free slot for `reviewer:arch`, the gpu hold; no I/O,
+  tested on a fake clock),
   `board.py` (board rows from `lib/board.sh` to work items, claim routing),
   `deploy_policy.py` (is a verify runnable on the deployed head; when to deploy, one deploy per burst),
   `deploy.py` (`run_deploy`, `preflight`, `/api/health`), `loop_state.py` (`logs/loop/state.json`,
@@ -233,6 +236,45 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `lock.py` (the per-server driver lock, shared protocol with `providers.sh`), `gitops.py` (git with
   a timeout, in its own process group). The guard reads the session tree and base from
   `HARNEST_SESSION_TREE` / `HARNEST_SESSION_BASE` (driver-set; add-only is checked against that sha).
+- `harness/passes/code.py` (R17 1b) — `python3 -m harness.passes.code implementer:fix|lead:build|lead:closeout
+  <issue>`: the code passes in Python, one item each, at parity with `run-item.sh`'s
+  `implementer_pass` and `lead_pass` (same prompts, flags, park and escalation branches, audit,
+  progress ledger and `arch_review_after`; `tests/py/test_passes_code.py` diffs both against a stub
+  `claude`). A stranded issue's item runs the triage session that unstrands it, and nothing else; a
+  ready one, its fix alone (an item's queue is one issue, so the many-issue triage never runs). The
+  session's cwd is `HARNEST_CODE_TREE` when set, else `SOURCE_DIR`; `HARNEST_BASE_COMMIT` from the
+  driver stands for `set_base_commit`. `run-loop.sh`'s passes stay as the rollback.
+  The loop driver gives every code item its own worktree, `<SOURCE_DIR>-code-<slot>` at
+  `origin/develop` (`harness/code_tree.py`, `venv` and `ui/node_modules` linked in), and removes it
+  when the item ends (a stopped item's is kept until its slot's next code item, and the next startup
+  removes any `<SOURCE_DIR>-code-s<N>` left). `SOURCE_DIR` here is always lem's, the primary's, for an item verified on any server. It makes the tree, moves `SOURCE_DIR` (nobody's work tree
+  now) detached to the same `origin/develop` unless it has local changes, and runs
+  `ensure_arch_tools` (`harness/arch_tools.py`, the ratchet's tools in `SOURCE_DIR`'s venv) under its
+  git lock, which every fetch the driver makes into a source checkout also holds (all on the main
+  thread today, so the lock is ready for an off-thread make rather than serializing threads). Each
+  step is bounded (`RATCHET_TIMEOUT`, `INSTALL_TIMEOUT` in `arch_tools.py`; a timed-out install is
+  killed, logged, and the item starts) and a child the driver tracks, so a signal stops it. It then
+  passes the tree and its base; the pass neither fetches into the shared `refs/remotes` nor installs
+  anything, and `arch_review_after` reads develop's head into the tree's own `FETCH_HEAD` (no check
+  when that fetch fails).
+- `harness/landing.py` (R17 1b) — what a code session did to `develop`: `refused_pushes` counts the
+  `! [rejected] ... develop` results (non-fast-forward, fetch first) in the session's raw streams
+  from where it started, and `landed` reads from git the commits that reached `origin/develop`.
+  A session lands by a gated push to `develop` (guard and hand-off gate, `permissions.md`) and stops
+  after `STOP_AFTER` (3) refusals; the driver records each ended code session in `state.json`
+  (`landings`: issue, server, refused, commits) and, for a session that stopped at 3 refusals with
+  nothing landed, holds that issue (`held`) until `origin/develop` moves, so it does not restart
+  into the same race. The refusal count and landings are the spec's "refused pushes per landing".
+- `harness/tickets.py` (R17 1b) — the ticket reads the Python code passes need (issue context,
+  fingerprint, hand-off count, triaged, plan text, batch members), ported from `providers.sh`.
+- Dashboard loop card (R17 1b): the code pool (units in use of `LOOP_CODE_SLOTS`, the sessions,
+  each issue's wait), landings and held issues, and per server GPU slot busy over a true 24 h from
+  a coarse series in `loop_state` (288 five-minute buckets of gpu slot, card, code units and free
+  pool use; labelled by the span actually covered while under 24 h) beside the spec's baseline
+  (lem 16.6%, mini-ai 8.4%), plus the median wait of a ready verify (`gpu.<server>.verify_wait_median_secs`); `code.waiting` lists
+  each code item and since when it has waited for a code unit, `code.wait_median_secs` is the
+  median wait (first offer to start) of the code items started in the last 24 h, and `code.cap` is
+  `LOOP_CODE_SLOTS`. A landing is recorded only for a session that landed commits or was refused.
 - `lib/run-item.sh <pass> <queue> <issue>` (R17; issue-less passes take `<pass>` alone, `park`
   `<issue> <reason>`) — one pass of `run-loop.sh` for one issue, as a child of the Python
   scheduler. The queue is part of the item: the pass runs only that queue's branch, for exactly

@@ -29,7 +29,8 @@ implementer:
     ruff clean on the changed files, the UI's check/lint/test passing when
     ui/ changed, no Playwright e2e failure that isn't also failing on the
     base when ui/ changed (harnest#298), and no pytest failure that isn't also failing on
-    HARNEST_BASE_COMMIT (see handoff_gate)
+    HARNEST_BASE_COMMIT (see handoff_gate); the same gate on any push that
+    updates develop, on the pushed commit, against the origin/develop it lands on
   - dw's architecture, at a hand-off and at any push of develop, on the
     work's own commits (three dots from origin/develop). See arch_gate.
     Each switch is a file on origin/develop, read by lib/:
@@ -1067,19 +1068,33 @@ def issue_has_label(words, label):
     return label_lookup(words, label) is True
 
 
-def git_push_args(words):
-    """(dir from -C or None, the push's arguments), or None if not a git push."""
+def git_split(words):
+    """(git's global options, the subcommand, its arguments, the dir from -C or None) of a git
+    command, or None. Every global option is skipped (--no-pager, -P, --bare, --git-dir=x,
+    --git-dir x, -c k=v, ...), so no option before it hides the subcommand; -C dirs compose."""
     if len(words) < 2 or os.path.basename(words[0]) != "git":
         return None
-    # skip git's own global options (-C dir, -c k=v)
-    i, at = 1, None
-    while i < len(words) and words[i] in ("-C", "-c"):
-        if words[i] == "-C" and i + 1 < len(words):
-            at = words[i + 1]
-        i += 2
-    if i >= len(words) or words[i] != "push":
+    i, at, opts = 1, None, []
+    while i < len(words) and words[i].startswith("-"):
+        if words[i] in GIT_VALUE_OPTS and i + 1 < len(words):
+            if words[i] == "-C":
+                at = os.path.join(at, words[i + 1]) if at else words[i + 1]
+            opts += words[i : i + 2]
+            i += 2
+        else:
+            opts.append(words[i])
+            i += 1
+    if i >= len(words):
         return None
-    return at, words[i + 1 :]
+    return opts, words[i], words[i + 1 :], at
+
+
+def git_push_args(words):
+    """(dir from -C or None, the push's arguments), or None if not a git push."""
+    sp = git_split(words)
+    if not sp or sp[1] != "push":
+        return None
+    return sp[3], sp[2]
 
 
 def pushed_develop(words, cwd):
@@ -1100,8 +1115,242 @@ def pushed_develop(words, cwd):
         head = subprocess.run(
             ["git", "-C", top, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True
         ).stdout.strip()
-        if head == "develop":
+        if head == "develop" or push_lands_on_develop(top, "@{push}"):
             return top, "HEAD"
+    for a in specs:  # `git push <remote> <branch>`: where that branch's push goes (its upstream...)
+        if ":" not in a and a.lstrip("+") not in ("HEAD", "@") and push_lands_on_develop(top, a + "@{push}"):
+            return top, a
+    return None
+
+
+def push_lands_on_develop(top, rev):
+    """Whether rev (`@{push}`, `<branch>@{push}`) resolves to <remote>/develop in
+    checkout top: where a push with no `:dst` really goes, which push.default
+    (upstream, tracking) and the branch's upstream or pushRemote decide, not
+    the branch's name. A rev git can't resolve goes nowhere git would push."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", rev],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
+        if not out.endswith("/develop"):
+            return False
+        remotes = subprocess.run(["git", "-C", top, "remote"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(out == r + "/develop" for r in remotes.split())
+
+
+def push_rides_line(words, cwd):
+    """Whether this push may update develop as of when it runs, not as the hook
+    sees the checkout now: a push to develop, or one whose target is the
+    checkout's current branch (a bare `git push`, `git push <remote> HEAD`),
+    which an earlier `git checkout develop` or `cd` on the line can change.
+    Such a push must be alone on its line: the gate checks the commit the
+    line starts from, and a merge, commit or reset before it pushes another."""
+    pa = git_push_args(words)
+    if not pa:
+        return False
+    if pushed_develop(words, cwd):
+        return True
+    specs = [a for a in pa[1] if not a.startswith("-")][1:]
+    return not specs or any(a.lstrip("+") in ("HEAD", "@") for a in specs)
+
+
+# the only git global options an implementer push may carry (plus -C <dir>): none of them
+# changes what is pushed, from which repository, or where
+GIT_PUSH_OPTS_OK = (
+    "--no-pager",
+    "-P",
+    "-p",
+    "--paginate",
+    "--literal-pathspecs",
+    "--no-literal-pathspecs",
+    "--glob-pathspecs",
+    "--noglob-pathspecs",
+    "--icase-pathspecs",
+    "--no-optional-locks",
+    "--no-replace-objects",
+)
+ASSIGNMENT = r"[A-Za-z_][A-Za-z0-9_]*=.*"
+ENV_COMMANDS = ("export", "declare", "typeset", "readonly", "local", "unset")
+_GIT_BUILTINS = []
+
+
+def git_builtins():
+    """git's built-in subcommands, which no alias can shadow (read once per hook call)."""
+    if not _GIT_BUILTINS:
+        try:
+            out = subprocess.run(["git", "--list-cmds=builtins"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        _GIT_BUILTINS.append(set(out.split()))
+    return _GIT_BUILTINS[0]
+
+
+def git_alias_opts(words):
+    """The alias.* keys a git command line defines (-c alias.x=..., --config-env alias.x=...)."""
+    sp = git_split(words)
+    if not sp:
+        return []
+    opts, keys = sp[0], []
+    for i, o in enumerate(opts):
+        v = opts[i + 1] if o in ("-c", "--config-env") and i + 1 < len(opts) else ""
+        if o.startswith("--config-env="):
+            v = o[len("--config-env=") :]
+        if v.lower().startswith("alias."):
+            keys.append(v.split("=")[0])
+    return keys
+
+
+def git_alias(words, cwd):
+    """(words with a git alias expanded, the alias's shell text when it is a `!` alias,
+    else None). A subcommand that isn't built in is looked up with `git config --get
+    alias.<sub>` in the command's checkout, as git would, and expanded (chains too),
+    so the push rules see the push an alias hides."""
+    seen = set()
+    for _ in range(10):
+        sp = git_split(words)
+        if not sp:
+            return words, None
+        opts, sub, args, at = sp
+        if sub in seen or sub in git_builtins():
+            return words, None
+        seen.add(sub)
+        top = os.path.join(cwd, at) if at else cwd
+        try:
+            r = subprocess.run(
+                ["git", "-C", top, "config", "--get", "alias." + sub], capture_output=True, text=True, timeout=30
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return words, None
+        val = r.stdout.strip() if r.returncode == 0 else ""
+        if not val:
+            return words, None
+        if val.startswith("!"):
+            return words, val[1:]
+        try:
+            exp = shlex.split(val)
+        except ValueError:
+            exp = val.split()
+        words = [words[0]] + opts + exp + args
+    return words, None
+
+
+def env_changes(segs):
+    """What changes the environment on a line: NAME=value words in command position
+    (before the command, or a line of only assignments), env's assignments and
+    options (-i, -u NAME, ...), and export/declare/readonly/local/unset. Never a
+    quoted argument (`git commit -m "HOME=/x"`)."""
+    out = []
+    for g in segs:
+        i = 0
+        while i < len(g):
+            w, name = g[i], os.path.basename(g[i]).lower()
+            if re.fullmatch(ASSIGNMENT, w):
+                out.append(w.split("=")[0])
+                i += 1
+            elif w in SHELL_KEYWORDS:
+                i += 1
+            elif name in PREFIX_COMMANDS:
+                i += 1
+                while i < len(g) and g[i].startswith("-") and len(g[i]) > 1:
+                    if name == "env":
+                        out.append("env " + g[i])
+                    i += 2 if g[i] in PREFIX_COMMANDS[name] else 1
+            else:
+                break
+        if i < len(g) and os.path.basename(g[i]) in ENV_COMMANDS:
+            out += [a.split("=")[0] for a in g[i + 1 :] if not a.startswith("-")] or [g[i]]
+    return sorted(set(out))
+
+
+# config a push reads that sends it somewhere other than what the command names
+PUSH_CONFIG = r"^(remote\..*\.(push|pushurl|mirror)|url\..*\.(pushinsteadof|insteadof))$"
+PUSH_CONFIG_KEY = re.compile(r"(remote|url|push|alias)\..+|branch\..+\.(pushremote|remote|merge)", re.I)
+
+
+def implementer_push_problem(words, segs, cwd):
+    """A push the develop gate can't see through: every branch (--all,
+    --branches) or a glob refspec, either of which may carry develop; any git
+    option before push but -C and the harmless ones (GIT_PUSH_OPTS_OK), or any
+    environment change on the line (GIT_DIR, GIT_CONFIG_*, HOME,
+    XDG_CONFIG_HOME, env -i, export, ...), which change what is pushed, which
+    config is read or where while the gate reads the checkout and config the
+    hook sees; or config in that checkout (any level) that redirects a push:
+    a push refspec, push URL, mirror or URL rewrite."""
+    pa = git_push_args(words)
+    if not pa:
+        return None
+    opts, i = git_split(words)[0], 0
+    while i < len(opts):
+        if opts[i] == "-C":
+            i += 2
+        elif opts[i] in GIT_PUSH_OPTS_OK:
+            i += 1
+        else:
+            return (
+                "no %s on a git push: only -C <dir> and %s may come before push, since any other git "
+                "option can change what is pushed or where, past the push gate. Run a plain `git push ...` "
+                "from the checkout (`git -C <dir> push ...` for another)."
+                % (opts[i].split("=")[0], ", ".join(GIT_PUSH_OPTS_OK))
+            )
+    env = env_changes(segs)
+    if env:
+        return (
+            "no environment change (%s) on a line with a git push: it can change which repository, "
+            "config (HOME, XDG_CONFIG_HOME, GIT_*) or transport the push uses, past the push gate. Run "
+            "a plain `git push ...` as its own command." % ", ".join(env)
+        )
+    if any(a in ("--all", "--branches") for a in pa[1]):
+        return "no `git push --all`: push the branch you mean (`git push origin develop`), so the push gate sees it."
+    if any("*" in a for a in pa[1] if not a.startswith("-")):
+        return "no glob refspec in a push: name the branch (`git push origin develop`), so the push gate sees it."
+    top = os.path.join(cwd, pa[0]) if pa[0] else cwd
+    try:
+        r = subprocess.run(
+            ["git", "-C", top, "config", "--get-regexp", PUSH_CONFIG], capture_output=True, text=True, timeout=30
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "the push's git config in %s could not be read, so the push gate can't vouch for it." % top
+    keys = sorted({l.split()[0] for l in r.stdout.splitlines() if l.strip()})
+    if keys:
+        return (
+            "the git config of %s has %s: a push refspec, push URL, mirror or URL rewrite sends a push "
+            "somewhere other than what the command names, past the push gate. Nothing was pushed. "
+            "Remove it (`git config --unset <key>`, or ask Don if it is in ~/.gitconfig) and push "
+            "again." % (top, ", ".join(keys))
+        )
+    return None
+
+
+def config_write_problem(words):
+    """A `git config` write (any scope, any form) to a key that decides where a
+    push goes: remote.*, url.*, push.*, branch.*.pushremote/remote/merge; or an
+    alias.*, which can hide a push behind another name.
+    Reads, --unset and --remove-section (back to git's defaults) pass."""
+    sp = git_split(words)
+    if not sp or sp[1] != "config":
+        return None
+    args = sp[2]
+    pos = [a for a in args if not a.startswith("-")]
+    sub = pos[0] if pos else ""
+    if any(a.startswith("--get") or a in ("-l", "--list") for a in args) or sub in ("get", "list"):
+        return None
+    if any(a in ("--unset", "--unset-all", "--remove-section") for a in args) or sub in ("unset", "remove-section"):
+        return None
+    rename = sub == "rename-section" or any(a.startswith("--rename") for a in args)
+    keys = [
+        a for a in pos if PUSH_CONFIG_KEY.fullmatch(a) or (rename and a.lower() in ("remote", "url", "push", "alias"))
+    ]
+    if keys:
+        return (
+            "no git config write to %s: remote.*, url.*, push.* and branch.*.(push)remote/merge decide "
+            "where a push goes, and an alias.* can hide a push, which the push gate must see on the "
+            "command line." % keys[0]
+        )
     return None
 
 
@@ -1189,150 +1438,247 @@ def e2e_lock():
     )
 
 
-def handoff_gate(cwd):
-    """No new pytest failures and no new ruff findings on HEAD, relative to
-    HARNEST_BASE_COMMIT (origin/develop when the driver started the session).
+def develop_tip(checkout):
+    """The push gate's base: develop's tip on the remote (`git ls-remote` of
+    HARNEST_DEVELOP_REMOTE, the ticket repo's URL from the target profile),
+    which a fast-forward has as an ancestor, so failures already
+    there (Don's pushes, PR merges) are not this session's. Never the
+    checkout's origin/develop: the session can move that ref (update-ref, a
+    crafted fetch refspec) onto a commit holding its own failure. Run outside
+    the checkout with no global or system config, so no url.*.insteadOf
+    redirects it. None,
+    said on stderr, when the knob is unset or ls-remote fails: handoff_gate
+    then falls back to HARNEST_BASE_COMMIT, the session's start."""
+    url = os.environ.get("HARNEST_DEVELOP_REMOTE", "")
+    tip, why = "", "HARNEST_DEVELOP_REMOTE is unset"
+    if url:
+        try:
+            r = subprocess.run(
+                ["git", "ls-remote", "--", url, "refs/heads/develop"],
+                cwd="/",
+                capture_output=True,
+                text=True,
+                timeout=60,
+                # no config but the URL as given: no global or system url.*.insteadOf redirects it
+                env=dict(
+                    {k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+                    GIT_CONFIG_GLOBAL="/dev/null",
+                    GIT_CONFIG_NOSYSTEM="1",
+                    GIT_TERMINAL_PROMPT="0",
+                ),
+            )
+            out = r.stdout.split()
+            if r.returncode == 0 and len(out) >= 2 and re.fullmatch(r"[0-9a-f]{40,64}", out[0]):
+                tip = out[0]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        why = "`git ls-remote %s refs/heads/develop` failed" % url
+    if not tip:
+        print(
+            "harness guard: %s, so the push gate for %s compares against HARNEST_BASE_COMMIT "
+            "(the session's start)." % (why, checkout),
+            file=sys.stderr,
+        )
+    return tip or None
+
+
+def write_atomic(path, text):
+    """A cache file another hand-off may read at the same moment: never half-written."""
+    tmp = "%s.%d" % (path, os.getpid())
+    with open(tmp, "w") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
+def handoff_gate(cwd, base=None, ref="HEAD", push=False):
+    """No new pytest failures and no new ruff findings on ref, relative to
+    base: HARNEST_BASE_COMMIT (origin/develop when the driver started the
+    session) at the hand-off label; the origin/develop it lands on at a push
+    of develop (push=True: a denial says nothing landed).
 
     Relative, not absolute, because develop is not always green: on
     2026-09-22 it failed two tests and ruff after a run of hand-offs each
     added a little, and an absolute gate would block every later hand-off
-    for failures that issue didn't cause. Results are stamped per tree
-    (HEAD's) and per base commit in the checkout's .git, so a repeated
-    hand-off or a batch costs one run.
+    for failures that issue didn't cause. ref is gated as committed: HEAD in
+    the working tree (which must be clean), any other commit in a temporary
+    worktree of it. The base's results are kept per base commit in the
+    checkout's common git dir, shared by its worktrees (one base run per
+    develop head); a pass is stamped per tree in this worktree's git dir, and
+    counts for any base the stamped one descends from, so a hand-off after
+    the push that landed the same tree costs nothing.
     """
 
     def git(*a, at=cwd):
         return subprocess.run(["git", "-C", at, *a], capture_output=True, text=True).stdout.strip()
 
     top = git("rev-parse", "--show-toplevel")
-    base = os.environ.get("HARNEST_BASE_COMMIT", "")
+    tip_name = "develop's tip" if base else "the gate's base"  # else HARNEST_BASE_COMMIT, the session's start
+    base = base or os.environ.get("HARNEST_BASE_COMMIT", "")
     if not top or not base or not git("rev-parse", "--verify", "-q", base + "^{commit}"):
         return  # no baseline to compare against: don't block on a guess
-    if git("status", "--porcelain", "--untracked-files=no"):
-        deny(
-            "hand-off with uncommitted changes to tracked files. Commit (and merge/push develop) "
-            "first, so what the tester verifies is what was tested."
+    commit = git("rev-parse", "--verify", "-q", ref + "^{commit}")
+    if not commit:
+        return  # git refuses to push what doesn't resolve
+    what, landed = ("this push", " Nothing landed.") if push else ("this hand-off", "")
+
+    def contains(old, new):
+        return (
+            subprocess.run(["git", "-C", top, "merge-base", "--is-ancestor", old, new], capture_output=True).returncode
+            == 0
         )
-    tree = git("rev-parse", "HEAD^{tree}")
+
+    if push and not contains(base, commit):
+        # not a fast-forward of develop: never left to git, since config (remote.*.push=+...) can
+        # force it; and a pass against a base this commit lacks proves nothing, so nothing is stamped.
+        # git never runs, so its refusal line is never printed: the denial carries it, so the agent's
+        # "Landing on develop" and the driver's refused-push count (harness/landing.py) see one text.
+        deny(
+            "%s is not a fast-forward of develop (%s lacks %s %s).%s Fetch, merge "
+            "origin/develop, and push again.\n ! [rejected] %s -> develop (non-fast-forward)"
+            % (what, ref, tip_name, base[:10], landed, ref)
+        )
+    on_head = commit == git("rev-parse", "HEAD")
+    if on_head and git("status", "--porcelain", "--untracked-files=no"):
+        deny(
+            "%s has uncommitted changes to tracked files.%s Commit (and merge/push develop) "
+            "first, so what the tester verifies is what was tested." % (what, landed)
+        )
+    tree = git("rev-parse", commit + "^{tree}")
     gitdir = git("rev-parse", "--absolute-git-dir")
+    common = os.path.join(top, git("rev-parse", "--git-common-dir", at=top))
     stamp = os.path.join(gitdir, "harnest-handoff-ok")
-    if os.path.exists(stamp) and open(stamp).read().split() == [tree, base]:
-        return
+    if os.path.exists(stamp):
+        done = open(stamp).read().split()
+        if (
+            len(done) == 2
+            and done[0] == tree
+            and (done[1] == base or (contains(base, done[1]) and contains(done[1], commit)))
+        ):
+            return
     py = os.path.join(top, "venv", "bin", "python")
+    if not os.access(py, os.X_OK):  # fails closed, as a crash here would
+        deny("%s can't be gated: %s has no venv/bin/python to run pytest.%s" % (what, top, landed))
 
-    # ruff, on the .py files this work changed only.
-    changed = [
-        f
-        for f in git("diff", "--name-only", "--diff-filter=d", base, "HEAD", "--", "*.py").splitlines()
-        if f.startswith(("dw/", "dw_mcp/", "tests/"))
-    ]
-    if changed:
-        for args in (["check"], ["format", "--check"]):
-            r = subprocess.run([py, "-m", "ruff", *args, *changed], cwd=top, capture_output=True, text=True)
-            if r.returncode != 0 and "No module named ruff" not in r.stderr:
-                deny(
-                    "`ruff %s` fails on files this work changed, as CI would:\n%s"
-                    % (" ".join(args), (r.stdout + r.stderr)[-2000:])
-                )
-
-    # The UI's own checks, when this work touched ui/: CI runs them, and
-    # before R14 nothing did between a hand-off and the release PR. Type
-    # check, lint and unit tests - about 15 s. The build and e2e run after pytest, below.
-    # Absolute rather than relative to the base, unlike pytest: they are
-    # green on develop by CI's standard, and there is no per-test list to
-    # compare. Skipped, not refused, where the checkout can't run them.
-    ui_changed = git("diff", "--name-only", "--diff-filter=d", base, "HEAD", "--", "ui/")
-    ui_dir = os.path.join(top, "ui")
-    ui_ready = os.path.isdir(os.path.join(ui_dir, "node_modules")) and bool(shutil.which("npm"))
-    if ui_changed and ui_ready:
-        for script in ("check", "lint", "test"):
-            r = subprocess.run(["npm", "run", "--silent", script], cwd=ui_dir, capture_output=True, text=True)
-            if r.returncode != 0:
-                deny(
-                    "`npm run %s` fails in ui/ on files this work changed, as CI would:\n%s"
-                    % (script, (r.stdout + r.stderr)[-2000:])
-                )
-
-    def failures(root):
-        r = subprocess.run(
-            [py, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            env=dict(os.environ, PYTHONPATH=root),
-        )
-        return set(re.findall(r"^(?:FAILED|ERROR) (\S+)", r.stdout, re.M)), r
-
-    base_file = os.path.join(gitdir, "harnest-base-failures-" + base)
-    if not os.path.exists(base_file):
-        wt = os.path.join(gitdir, "harnest-base-tree")
+    def worktree(wt, at):
+        """A detached worktree of at, with the checkout's venv and ui/node_modules linked in."""
         subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
-        subprocess.run(["git", "-C", top, "worktree", "add", "--detach", wt, base], capture_output=True, check=True)
-        try:
-            os.symlink(os.path.join(top, "venv"), os.path.join(wt, "venv"))
-            base_failed, _ = failures(wt)
-        finally:
-            subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
-        with open(base_file, "w") as fh:
-            fh.write("\n".join(sorted(base_failed)) + "\n")
-    base_failed = {l.strip() for l in open(base_file) if l.strip()}
-    head_failed, r = failures(top)
-    if r.returncode not in (0, 1):  # 2+ = interrupted, usage or collection error
-        deny("pytest did not complete on HEAD (exit %d):\n%s" % (r.returncode, r.stdout[-2000:]))
-    new = sorted(head_failed - base_failed)
-    if new:
-        deny(
-            "tests that pass on %s fail on HEAD, so this hand-off would cost the tester a cycle. "
-            "Fix them first (a flaky one can be retried: rerun the hand-off command):\n%s"
-            % (base[:10], "\n".join(new[:30]))
-        )
+        subprocess.run(["git", "-C", top, "worktree", "add", "--detach", wt, at], capture_output=True, check=True)
+        os.symlink(os.path.join(top, "venv"), os.path.join(wt, "venv"))
+        modules = os.path.join(top, "ui", "node_modules")
+        if os.path.isdir(os.path.join(wt, "ui")) and os.path.isdir(modules):
+            os.symlink(modules, os.path.join(wt, "ui", "node_modules"))
 
-    # The UI's Playwright e2e (harnest#298), when this work touched ui/: until now only the
-    # release PR's CI ran it, so a hand-off that broke a browser journey surfaced weeks and
-    # many tickets later. Relative to the base, like pytest (one fixture server, real
-    # browser; develop need not be green), the base run only when HEAD fails something,
-    # then kept per base commit. A base
-    # that cannot run it at all (no Chromium, an old tree with no e2e) skips it, as the
-    # checks above skip a checkout that can't run them; a HEAD that can't is refused.
-    if ui_changed and ui_ready and os.path.isfile(os.path.join(ui_dir, "playwright.config.ts")):
-        report = os.path.join(gitdir, "harnest-e2e-report.json")
-        e2e_base = os.path.join(gitdir, "harnest-base-e2e-" + base)
-        lock = e2e_lock()
-        try:
-            # HEAD first: on a green base (the usual case) one run is the whole cost, and the
-            # base, about 5 minutes more, runs only when HEAD has a failure to compare.
-            head_e2e, why = e2e_failures(top, report)
-            if head_e2e is None or head_e2e:
-                if not os.path.exists(e2e_base):
-                    wt = os.path.join(gitdir, "harnest-base-tree")
-                    subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
-                    subprocess.run(
-                        ["git", "-C", top, "worktree", "add", "--detach", wt, base], capture_output=True, check=True
+    def unworktree(wt):
+        subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
+
+    root = top if on_head else os.path.join(gitdir, "harnest-ref-tree")
+    if not on_head:
+        worktree(root, commit)
+    try:
+        # ruff, on the .py files this work changed only.
+        changed = [
+            f
+            for f in git("diff", "--name-only", "--diff-filter=d", base, commit, "--", "*.py").splitlines()
+            if f.startswith(("dw/", "dw_mcp/", "tests/"))
+        ]
+        if changed:
+            for args in (["check"], ["format", "--check"]):
+                r = subprocess.run([py, "-m", "ruff", *args, *changed], cwd=root, capture_output=True, text=True)
+                if r.returncode != 0 and "No module named ruff" not in r.stderr:
+                    deny(
+                        "`ruff %s` fails on files this work changed, as CI would.%s\n%s"
+                        % (" ".join(args), landed, (r.stdout + r.stderr)[-2000:])
                     )
-                    try:
-                        os.symlink(os.path.join(top, "venv"), os.path.join(wt, "venv"))
-                        if os.path.isdir(os.path.join(wt, "ui")):
-                            os.symlink(os.path.join(ui_dir, "node_modules"), os.path.join(wt, "ui", "node_modules"))
-                            failed, _ = e2e_failures(wt, report)
-                        else:
-                            failed = None
-                    finally:
-                        subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
-                    with open(e2e_base, "w") as fh:
-                        fh.write("UNRUNNABLE\n" if failed is None else "\n".join(sorted(failed)) + "\n")
-                base_lines = {l.strip() for l in open(e2e_base) if l.strip()}
-                if "UNRUNNABLE" not in base_lines:
-                    if head_e2e is None:
-                        deny("the UI's e2e ran on %s but not on HEAD: %s" % (base[:10], why))
-                    new_e2e = sorted(head_e2e - base_lines)
-                    if new_e2e:
-                        deny(
-                            "Playwright e2e tests that pass on %s fail on HEAD (`npm run e2e` in ui/ shows "
-                            "each; a flaky one can be retried: rerun the hand-off command):\n%s"
-                            % (base[:10], "\n".join(new_e2e[:30]))
-                        )
-        finally:
-            lock.close()
+
+        # The UI's own checks, when this work touched ui/: CI runs them, and
+        # before R14 nothing did between a hand-off and the release PR. Type
+        # check, lint and unit tests - about 15 s. The build and e2e run after pytest, below.
+        # Absolute rather than relative to the base, unlike pytest: they are
+        # green on develop by CI's standard, and there is no per-test list to
+        # compare. Skipped, not refused, where the checkout can't run them.
+        ui_changed = git("diff", "--name-only", "--diff-filter=d", base, commit, "--", "ui/")
+        ui_dir = os.path.join(root, "ui")
+        ui_ready = os.path.isdir(os.path.join(ui_dir, "node_modules")) and bool(shutil.which("npm"))
+        if ui_changed and ui_ready:
+            for script in ("check", "lint", "test"):
+                r = subprocess.run(["npm", "run", "--silent", script], cwd=ui_dir, capture_output=True, text=True)
+                if r.returncode != 0:
+                    deny(
+                        "`npm run %s` fails in ui/ on files this work changed, as CI would.%s\n%s"
+                        % (script, landed, (r.stdout + r.stderr)[-2000:])
+                    )
+
+        def failures(at):
+            r = subprocess.run(
+                [py, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider"],
+                cwd=at,
+                capture_output=True,
+                text=True,
+                env=dict(os.environ, PYTHONPATH=at),
+            )
+            return set(re.findall(r"^(?:FAILED|ERROR) (\S+)", r.stdout, re.M)), r
+
+        base_file = os.path.join(common, "harnest-base-failures-" + base)
+        if not os.path.exists(base_file):
+            wt = os.path.join(gitdir, "harnest-base-tree")
+            worktree(wt, base)
+            try:
+                base_failed, _ = failures(wt)
+            finally:
+                unworktree(wt)
+            write_atomic(base_file, "\n".join(sorted(base_failed)) + "\n")
+        base_failed = {l.strip() for l in open(base_file) if l.strip()}
+        head_failed, r = failures(root)
+        if r.returncode not in (0, 1):  # 2+ = interrupted, usage or collection error
+            deny("pytest did not complete on %s (exit %d).%s\n%s" % (ref, r.returncode, landed, r.stdout[-2000:]))
+        new = sorted(head_failed - base_failed)
+        if new:
+            deny(
+                "tests that pass on %s fail on %s, so %s would cost the tester a cycle.%s "
+                "Fix them first (a flaky one can be retried: rerun the command):\n%s"
+                % (base[:10], ref, what, landed, "\n".join(new[:30]))
+            )
+
+        # The UI's Playwright e2e (harnest#298), when this work touched ui/: until now only the
+        # release PR's CI ran it, so a hand-off that broke a browser journey surfaced weeks and
+        # many tickets later. Relative to the base, like pytest (one fixture server, real
+        # browser; develop need not be green), the base run only when HEAD fails something,
+        # then kept per base commit. A base
+        # that cannot run it at all (no Chromium, an old tree with no e2e) skips it, as the
+        # checks above skip a checkout that can't run them; a HEAD that can't is refused.
+        if ui_changed and ui_ready and os.path.isfile(os.path.join(ui_dir, "playwright.config.ts")):
+            report = os.path.join(gitdir, "harnest-e2e-report.json")
+            e2e_base = os.path.join(common, "harnest-base-e2e-" + base)
+            lock = e2e_lock()
+            try:
+                # HEAD first: on a green base (the usual case) one run is the whole cost, and the
+                # base, about 5 minutes more, runs only when HEAD has a failure to compare.
+                head_e2e, why = e2e_failures(root, report)
+                if head_e2e is None or head_e2e:
+                    if not os.path.exists(e2e_base):
+                        wt = os.path.join(gitdir, "harnest-base-tree")
+                        worktree(wt, base)
+                        try:
+                            failed = e2e_failures(wt, report)[0] if os.path.isdir(os.path.join(wt, "ui")) else None
+                        finally:
+                            unworktree(wt)
+                        write_atomic(e2e_base, "UNRUNNABLE\n" if failed is None else "\n".join(sorted(failed)) + "\n")
+                    base_lines = {l.strip() for l in open(e2e_base) if l.strip()}
+                    if "UNRUNNABLE" not in base_lines:
+                        if head_e2e is None:
+                            deny("the UI's e2e ran on %s but not on %s.%s %s" % (base[:10], ref, landed, why))
+                        new_e2e = sorted(head_e2e - base_lines)
+                        if new_e2e:
+                            deny(
+                                "Playwright e2e tests that pass on %s fail on %s.%s (`npm run e2e` in ui/ shows "
+                                "each; a flaky one can be retried: rerun the command):\n%s"
+                                % (base[:10], ref, landed, "\n".join(new_e2e[:30]))
+                            )
+            finally:
+                lock.close()
+    finally:
+        if not on_head:
+            unworktree(root)
     with open(stamp, "w") as fh:
         fh.write(tree + " " + base + "\n")
 
@@ -3067,7 +3413,7 @@ WRAPPER_VALUE_OPTS = {
     "doas": ("-u", "-C"),
 }
 SSH_VALUE_OPTS = tuple("-" + c for c in "BbcDEeFIiJLlmOoPpQRSWw")
-GIT_VALUE_OPTS = ("-c", "-C", "--git-dir", "--work-tree", "--namespace", "--config-env")
+GIT_VALUE_OPTS = ("-c", "-C", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source")
 DEPLOY_PATH = re.compile(r"[\w./~@+:,-]+")
 
 
@@ -3534,7 +3880,19 @@ def main():
                 )
             if role != "reviewer" and adds_verified(words):
                 deny("status:verified is the tester's to add, from a real MCP call.")
-        problem = git_push_problem(words)  # a push to master, or a force push, is no role's to make
+        aliases = git_alias_opts(words)
+        if aliases:
+            deny(
+                "no %s on a git command line: an alias defined there can hide a push from the push "
+                "rules. Run the command it stands for directly." % aliases[0]
+            )
+        gw, shell_alias = git_alias(words, cwd) if os.path.basename(words[0]) == "git" else (words, None)
+        if shell_alias is not None and (role == "implementer" or re.search(GIT_PUSH_IN_WORD, shell_alias, re.S)):
+            deny(
+                "`git %s` is a shell alias (!%s), which runs where the guard cannot read it: run the "
+                "command it stands for directly." % (git_split(words)[1], shell_alias)
+            )
+        problem = git_push_problem(gw)  # a push to master, or a force push, is no role's to make
         if problem:
             deny(problem)
         if role == "implementer":
@@ -3548,8 +3906,26 @@ def main():
                     "and the freeze can't see what it adds. Merge it locally and push develop, which they "
                     "check." % ("" if base else " (or its base couldn't be read)")
                 )
+            problem = config_write_problem(words) or implementer_push_problem(gw, segs, cwd)
+            if problem:
+                deny(problem)
+            sp = git_split(words)
+            if sp and sp[1] not in git_builtins() and env_changes(segs):
+                deny(
+                    "no environment change (%s) on a line running `git %s`, which isn't built in: "
+                    "an alias can come from the environment (GIT_CONFIG_*) and hide a push. Run it "
+                    "without them." % (", ".join(env_changes(segs)), sp[1])
+                )
+            if len(segs) > 1 and push_rides_line(gw, cwd):
+                deny(
+                    "a push of develop (or of the current branch) runs as its own command, with nothing "
+                    "before or after it on the line (no &&, ;, | or cd): the push gate checks the commit "
+                    "as the line starts, and anything run first can change what is pushed. Run the merge "
+                    "or commit first, then run the push as its own command (`git -C <dir> push ...` for "
+                    "another checkout)."
+                )
             issue = os.environ.get("HARNEST_ISSUE", "")
-            push = pushed_develop(words, cwd)
+            push = pushed_develop(gw, cwd)
             if push:  # the hot zone and ratchet need no issue; the waiver and new surface do
                 arch_gate(
                     push[0],
@@ -3562,6 +3938,7 @@ def main():
                     if issue
                     else None,
                 )
+                handoff_gate(push[0], base=develop_tip(push[0]), ref=push[1], push=True)
         elif role == "consumer":
             # A tester HANDOFF session applies a harness-side edit the
             # implementer asked for and closes the issue as done: nothing

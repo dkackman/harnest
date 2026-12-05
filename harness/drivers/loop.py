@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import json
 import os
 import queue
@@ -48,17 +49,35 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import REPO, board, deploy, live_cost, lock, loop_state, outcome, session, spend, suite_tree, task_dry
+from .. import (
+    REPO,
+    arch_tools,
+    board,
+    code_tree,
+    deploy,
+    landing,
+    live_cost,
+    lock,
+    loop_state,
+    outcome,
+    session,
+    spend,
+    suite_tree,
+    task_dry,
+    tickets,
+)
+from ..arch_tools import ensure_arch_tools
 from ..deploy_policy import DeployGate, head_sha, runnable_now, server_paths_changed
 from ..gitops import git, refresh_plugin_tree
 from ..log import Log, err, ts
 from ..profile import ProfileError, load, resolve_token, resolve_url
-from ..scheduler import PRIORITY, Item, Pool, Scheduler
+from ..scheduler import CODE_QUEUES, PRIORITY, Item, Pool, Scheduler
 
 RUN_ITEM = REPO / "lib" / "run-item.sh"
 LOCK_NAME = "run-loop"  # shared_passes_here (lem_loop_running) and HARNEST_HELD_LOCK read it
 
-# queue -> lib/run-item.sh pass
+# queue -> lib/run-item.sh pass (every queue's, for --only and the tree
+# families; a queue in PY_PASS runs that Python module instead)
 PASS = {
     "implementer:fix": "implementer",
     "lead:build": "lead",
@@ -77,6 +96,13 @@ PASS = {
     "tester:closures": "tester-closures",
     "tester:task": "tester-task",
 }
+# R17 1b: the passes ported to Python, queue -> module, run as
+# `python3 -m <module> <queue> <issue>` (run-loop.sh stays as the rollback).
+PY_PASS = {
+    "implementer:fix": "harness.passes.code",
+    "lead:build": "harness.passes.code",
+    "lead:closeout": "harness.passes.code",
+}
 # The sessions that may edit a suite file run in a tree of their own.
 SUITE_WRITERS = frozenset(q for q in PASS if q.startswith("tester:") or q == "curator")
 # R19's escalation delegate: server-free and loop-independent, so its sessions
@@ -92,6 +118,15 @@ LOCKLESS_KINDS = frozenset({"lead:design", "lead:decompose"})
 GPU_KINDS = frozenset({"tester:verify", "tester:answer", "tester:task", "tester:closures"})
 # What waits for (and so triggers) a deploy: the spec's "verify (or answer)".
 DEPLOY_KINDS = ("tester:verify", "tester:answer")
+# Server-free queues (harness/board.py SERVER_FREE) whose session claims its
+# issue or reaches a server (a fix's repro): they run with their verify
+# server's DW_TARGET and DW_URL, whichever slot they run in (Loop.verify_env).
+VERIFY_ENV = frozenset({"implementer:fix", "lead:build", "lead:closeout", "tester:spec"})
+# The rest of the server-free queues read no server and claim nothing, but the bash
+# passes that run them (reviewer_pass, features_pass, features-pass.sh shared_here)
+# skip an unclaimed issue off lem while lem's loop holds its lock (shared_passes_here):
+# the driver placed it, so it runs them with SHARED_PASSES=1 in any slot.
+SHARED_ENV = frozenset({"lead:design", "lead:decompose", "reviewer:arch", "reviewer:docs"})
 # The tester loads the plugin tree (--plugin-dir); a reviewer reads a merged
 # tree as its cwd. Each family has its own tree per server (<PLUGIN_TREE> plus
 # the suffix). A GPU tester's tree is refreshed to origin/develop before every
@@ -268,17 +303,23 @@ class Running:
     done: bool = False  # ended() ran: the reader may finish its output file
     reader: object = None
     own_tree: object = None  # an item's own plugin tree (a reviewer's), removed when it ends
+    batch: list = field(default_factory=list)  # a fix's `triage: batch with` members, read at its start
+    code_tree: object = None  # a code item's own worktree of SOURCE_DIR (a CodeTree), removed when it ends
     cost_from: dict = None  # its raw streams' sizes at its start (live_cost.offsets)
+    sfx: str | None = None  # its DW_TARGET's suffix, which its streams carry (Loop.verify_env), when not its server's
 
 
 class Runner:
     """Starts one work item as `lib/run-item.sh <pass> <queue> <issue>` (an
-    issue-less one as `<pass>`), in its own process group, stdout and stderr
+    issue-less one as `<pass>`), or a ported pass as `python3 -m <module>
+    <queue> <issue>` (PY_PASS), in its own process group, stdout and stderr
     on a pipe. The queue is part of the item: the pass runs that queue's
     branch alone, for exactly that issue. The seam phase 1b replaces pass by
     pass with Python sessions."""
 
     def argv(self, item):
+        if item.queue in PY_PASS and item.issue is not None:
+            return ["python3", "-m", PY_PASS[item.queue], item.queue, str(item.issue)]
         args = ["bash", str(RUN_ITEM), PASS[item.queue]]
         if item.issue is not None:
             args += [item.queue, str(item.issue)]
@@ -384,6 +425,15 @@ class Loop:
         # in a lead tree of its own (LEAD_TREE plus -hand).
         self.lockless = bool(self.only) and self.only <= LOCKLESS_KINDS
         self.profile = load()
+        # the guard's push gate reads develop's tip from this URL: Don's HARNEST_DEVELOP_REMOTE, else
+        # the ticket repo on GitHub (public: ls-remote needs no credentials). Never a checkout's
+        # remote.origin.url, which a session can rewrite (its worktree shares SOURCE_DIR's config).
+        # (TICKET_REPO overrides the profile's, as elsewhere); no ticket repo, no URL: the guard
+        # then falls back to HARNEST_BASE_COMMIT and says so
+        repo = os.environ.get("TICKET_REPO") or self.profile.get("ticket_repo")
+        self.develop_remote = os.environ.get("HARNEST_DEVELOP_REMOTE") or (
+            "https://github.com/%s.git" % repo if repo else ""
+        )
         loop_servers = [s for s in self.profile.servers if s.loop]
         if a.servers:
             names = [n for n in a.servers.split(",") if n]
@@ -395,9 +445,13 @@ class Loop:
         if not loop_servers:
             raise ProfileError("no loop server to drive")
         self.servers_cfg = loop_servers
-        # Two server-free sessions per driven server: each has a src and a
-        # leadtree slot, and a flat 3 left the second server idle.
-        self.free_slots = knob("LOOP_FREE_SLOTS", 2 * len(loop_servers))
+        # Code sessions at once on this Mac: one pool for every server (R17 1b),
+        # by default one per driven server, as each had its own before.
+        self.code_slots = max(1, knob("LOOP_CODE_SLOTS", len(loop_servers)))
+        # Two server-free sessions per driven server (each has a leadtree
+        # slot, and a flat 3 left the second server idle); with more than one
+        # code slot, room for every code session plus two beside them.
+        self.free_slots = knob("LOOP_FREE_SLOTS", self.code_slots + 2 if self.code_slots > 1 else 2 * len(loop_servers))
         # R19: the delegate's own sessions, beside the free slots, never in them
         self.delegate_slots = knob("DELEGATE_SLOTS", 3)
         self.poll = max(1, knob("LOOP_POLL_SECS", 60))
@@ -434,6 +488,10 @@ class Loop:
         self.stop_signal = None
         self.last_finish = {}  # key -> time it ended
         self.backoff = {}  # key -> (time it ended, secs): it ran no session
+        # issue -> (server, develop sha or ""): its session stopped after 3 refused pushes; "" until
+        # housekeeping has read develop, and that first read is the base. held_mx guards it.
+        self.held = {}
+        self.held_mx = threading.Lock()
         self.close_reasons = {}  # issue that left the open board -> its stateReason
         self.lead_design = (os.environ.get("LEAD_DESIGN_IN_LOOP") or "1") == "1"
         self.done_keys = set()  # --once: keys that ran
@@ -459,7 +517,16 @@ class Loop:
         self._children = set()  # housekeeping and board processes running now
         self._children_mx = threading.Lock()
         self._closing = False  # kill_children has begun: sync starts nothing
+        # Held by every git fetch the driver makes into a source checkout (its refs/remotes are
+        # shared by the code trees and plugin trees made from it) and across a code tree's
+        # make + ensure_arch_tools (a pip install into the shared venv). Today all of those run
+        # on the main thread, so it serializes nothing yet; it is there for the day a make (or
+        # a fetch) moves off the main thread
+        self.git_mx = threading.Lock()
+        self.src_dirty = False  # follow_develop warned of SOURCE_DIR's local changes; again only after it is clean
         self.git_timeout = GIT_TIMEOUT
+        self.ratchet_timeout = arch_tools.RATCHET_TIMEOUT
+        self.install_timeout = arch_tools.INSTALL_TIMEOUT
         self.localtime = time.localtime
         self.last_wake = time.monotonic()
         self.wake_interval = self.poll
@@ -507,9 +574,50 @@ class Loop:
             e.pop("HARNEST_DW_FROZEN", None)
         if last:
             e["HARNEST_LAST_SESSION"] = last
-        for k in ("HARNEST_SESSION_TREE", "HARNEST_SESSION_BASE", "HARNEST_HELD_LOCK", "HARNEST_ITEM"):
+        # the guard's push gate reads develop's tip from this URL, never from the session's own
+        # checkout, whose origin/develop ref and config the session can change
+        if self.develop_remote:
+            e["HARNEST_DEVELOP_REMOTE"] = self.develop_remote
+        else:
+            e.pop("HARNEST_DEVELOP_REMOTE", None)
+        # HARNEST_BASE_COMMIT and HARNEST_CODE_TREE are the code passes' knobs: a stale
+        # inherited one would skip the fetch or aim every session at one tree
+        for k in (
+            "HARNEST_SESSION_TREE",
+            "HARNEST_SESSION_BASE",
+            "HARNEST_HELD_LOCK",
+            "HARNEST_ITEM",
+            "HARNEST_BASE_COMMIT",
+            "HARNEST_CODE_TREE",
+            # run-loop.sh's own (it exports 0 for the old classify rows); the driver's
+            # items are routed server-free, so its children classify the same way
+            "HARNEST_SERVER_FREE",
+        ):
             e.pop(k, None)
         return e
+
+    def verify_env(self, env, item, server):
+        """A server-free item placed on another server's slot (spec section 0): its
+        DW_TARGET, DW_URL, deployed head and freeze are its verify server's (item.server),
+        so a fix's repro reaches the server its claim or backend names and its claim
+        (claim_issue takes DW_TARGET) gives the verify a home. Only for the queues that
+        claim or repro (VERIFY_ENV); design, decompose and the reviews read no server.
+        Returns the suffix of the server env names: the session's streams carry it."""
+        home = item.server
+        if item.queue not in VERIFY_ENV or not item.candidates or not home or home == server:
+            return self.srv[server].sfx
+        hs = self.srv.get(home)
+        if hs is not None:
+            url, deployed, frozen, sfx = hs.url, hs.deployed, hs.frozen, hs.sfx
+        else:  # not driven by this loop: the session works from the code, logs and tests
+            prof = self.profile.server(home)
+            url, deployed, frozen, sfx = resolve_url(prof, ""), "unknown", None, prof.suffix
+        env.update(DW_TARGET=home, DW_URL=url, DEPLOYED_HEAD=deployed)
+        if frozen in ("0", "1"):
+            env["HARNEST_DW_FROZEN"] = frozen
+        else:
+            env.pop("HARNEST_DW_FROZEN", None)
+        return sfx
 
     def sync(self, argv, env, timeout=600):
         """A short child (a housekeeping pass, a park): run to its end, in its
@@ -546,6 +654,20 @@ class Loop:
                 self._children.discard(p)
         return p.returncode, out
 
+    def start_child(self, start):
+        """start() (a Popen in its own group) registered as a child under the children lock,
+        so a signal or kill_children stops it; None, not started, once the driver is stopping."""
+        with self._children_mx:
+            if self._closing or self.stop_signal:
+                return None
+            p = start()
+            self._children.add(p)
+            return p
+
+    def child_done(self, p):
+        with self._children_mx:
+            self._children.discard(p)
+
     def item_pass(self, srv, *args, slot="hk", timeout=600):
         """A run-item.sh pass that runs no session (housekeeping, park,
         labels), to its end: (rc, output)."""
@@ -567,6 +689,13 @@ class Loop:
         self.logs.mkdir(exist_ok=True)
         (self.logs / "loop").mkdir(exist_ok=True)
         dw_url = os.environ.get("DW_URL") or ""
+        # one source checkout for every code session (R17 1b): the primary's clone, whichever
+        # servers are driven. A code item's worktree, SOURCE_DIR and landing reads are all here;
+        # a server's own clone stays for its plugin tree, deploy heads and develop reads.
+        self.code_src = self._tree("SOURCE_DIR", self.profile.get("clones.source"), self.profile.servers[0])
+        if not self.lockless and not os.path.isdir(self.code_src):
+            err(f"SOURCE_DIR not found: {self.code_src}")
+            return 1
         for s in self.servers_cfg:
             src = self._tree("SOURCE_DIR", self.profile.get("clones.source"), s)
             plug = self._tree("PLUGIN_TREE", self.profile.get("clones.plugin"), s)
@@ -604,6 +733,8 @@ class Loop:
                 self.preflight(srv)  # a warning at most: a lockless run never deploys
                 continue
             lock.acquire(srv.lock, LOCK_NAME, srv.log.say, held="")
+        if not self.lockless:
+            self.sweep_code_trees(self.primary_srv())
         for srv in self.srv.values():
             if self.lockless:
                 break
@@ -627,15 +758,21 @@ class Loop:
             str(self.logs / "loop" / ("state.features.json" if self.lockless else "state.json")),
             [s.name for s in self.active()],
             poll_secs=self.poll,
+            code_cap=self.code_slots,
         )
         names = " ".join(s.name for s in self.active())
         self.say(
             f"[loop] {ts()} the R17 loop driver (pid {os.getpid()}) drives: {names}; "
-            f"free slots {self.free_slots}, delegate slots {self.delegate_slots}, poll {self.poll}s{' --once' if self.once else ''}"
+            f"code slots {self.code_slots}, free slots {self.free_slots}, delegate slots {self.delegate_slots}, poll {self.poll}s{' --once' if self.once else ''}"
             + (f", only {','.join(sorted(self.only))}" if self.only else "")
         )
         self.sched = Scheduler(
-            Pool({s.name: s.server.loop_gpu_slots for s in self.active()}, self.free_slots, self.delegate_slots),
+            Pool(
+                {s.name: s.server.loop_gpu_slots for s in self.active()},
+                self.free_slots,
+                self.delegate_slots,
+                self.code_slots,
+            ),
             clock=time.monotonic,
         )
         return 0
@@ -696,7 +833,7 @@ class Loop:
             self.say(f"[loop] could not read the issue board ({bad}); nothing new starts until it reads")
         elif self.readable and not was:
             self.say("[loop] the issue board reads again")
-        items = board.items(rows)
+        items = board.items(rows, [s.name for s in self.profile.servers])
         if self.only_issues:
             parents = {r.number: r.parent for rs in rows.values() for r in rs or ()}
             items = [
@@ -723,6 +860,7 @@ class Loop:
         if rc != 0:
             lead.log.say(f"[loop] WARNING: housekeeping exited {rc}: {' | '.join(out.strip().splitlines()[-3:])}")
         res = {"servers": {}, "curator": None, "status": None}
+        held_on = self.held_servers()
         for srv in srvs:
             gen = srv.deploy_gen
             r = {"frozen": None, "freeze": None, "closures": None, "gen": gen}
@@ -745,6 +883,8 @@ class Loop:
                         open_now = {row[0] for row in board.status_rows(res["status"])}
                         res["closed_reasons"] = self.read_close_reasons(set(self.seen), open_now, self.board_env(srv))
             r["deployed"] = None if srv.deploying else deploy.deployed_head(srv.server)
+            if srv.name in held_on:
+                r["develop"] = self.read_develop(srv)
             if srv.gate.parked and not srv.deploying:
                 # a deploy failed twice: gpu:S stays held until S passes a preflight
                 try:
@@ -800,6 +940,7 @@ class Loop:
     def apply_hk(self, res):
         self.hk_busy = False
         self.hk_ready = True
+        self.apply_develop(res)
         for name, r in res["servers"].items():
             srv = self.srv.get(name)
             if srv is None or not srv.active:
@@ -901,25 +1042,28 @@ class Loop:
             if it.queue in ("lead:design", "lead:decompose"):
                 if not self.lead_design and not self.lockless:
                     continue  # LEAD_DESIGN_IN_LOOP=0: left to a hand run of run-features.sh
-                srv = self.srv.get(it.server) if it.server else None
+                srv = self.srv.get(it.server) if it.server and not it.candidates else None
                 if srv is not None and srv.frozen == "1":
                     continue  # features_pass holds them in a stabilization freeze
-                if it.server is None:
+                if it.candidates:
                     cands = tuple(c for c in it.candidates if not (c in self.srv and self.srv[c].frozen == "1"))
                     if not cands:
                         continue
-                    it = Item(it.queue, it.issue, None, cands)
-            if it.server in stopping:
+                    it = dataclasses.replace(it, candidates=cands)
+            # a server-free item (it has candidates) runs on any of them, whether or not
+            # its verify server (it.server) is driven now: its verify waits for that one
+            if it.server in stopping and not it.candidates:
                 continue
-            if it.server is None:
+            if it.candidates:
                 cands = tuple(c for c in it.candidates if c not in stopping)
                 if not cands:
                     continue
-                it = Item(it.queue, it.issue, None, cands)
+                it = dataclasses.replace(it, candidates=cands)
             out.append(it)
         primary = self.profile.servers[0].name
         for it in self.items:  # waiting for a deploy counts: it is queued
-            if it.server == primary or primary in it.candidates:
+            # a server-free item counts for the server it will be verified on, not every slot
+            if it.server == primary or (it.server is None and primary in it.candidates):
                 lem_queued = True
         for srv in self.active():
             if srv.stopping or not self.hk_ready:
@@ -953,12 +1097,55 @@ class Loop:
             and time.time() - self.task_last >= self.task_gap * self.task_dry_factor()
         ):
             out.append(Item("tester:task", None, primary))
-        # One session per issue: a hand-off flips the labels before the item
-        # that made it has ended (its audit, ledger and arch-review step still
-        # run), and the next queue's key differs, so the scheduler would start
-        # it beside that one. Curator issues are the harness repo's numbers.
-        busy = {r.item.issue for r in self.running.values() if r.item.issue is not None and r.item.queue != "curator"}
-        return [i for i in out if self.offerable(i) and (i.queue == "curator" or i.issue not in busy)]
+        busy = self.busy_set()
+        return [i for i in out if self.offerable(i) and not busy(i)]
+
+    def busy_set(self):
+        """A test for "may <item> not start now?" from busy_issues(), as the
+        running sessions stand at this call."""
+        busy, build_busy = self.busy_issues(), self.busy_issues(build=True)
+
+        def test(i):
+            if i.queue == "curator" or i.issue is None:
+                return False
+            return i.issue in (build_busy if i.queue == "lead:build" else busy)
+
+        return test
+
+    def busy_issues(self, build=False):
+        """Issues no new session may start on. One session per issue: a
+        hand-off flips the labels before the item that made it has ended (its
+        audit, ledger and arch-review step still run), and the next queue's
+        key differs, so the scheduler would start it beside that one. Widened
+        for parallel code (R17 1b): a running fix's batch members (its triage
+        comment's `batch with`), and every stage of a feature with a running
+        `lead:build`, so a feature's stages build in order. With build=True,
+        the set a new `lead:build` is checked against: every stage of a
+        feature with any running code item (fix, build, close-out), so a
+        build never starts beside a fix on a sibling stage. Curator issues are
+        the harness repo's numbers."""
+        busy, features = set(), set()
+        for r in self.running.values():
+            if r.item.issue is None or r.item.queue == "curator":
+                continue
+            busy.add(r.item.issue)
+            busy.update(r.batch)
+            if r.item.parent is not None and (r.item.queue == "lead:build" or (build and r.item.queue in CODE_QUEUES)):
+                features.add(r.item.parent)
+        if features:
+            busy.update(i.issue for i in self.items if i.parent in features and i.issue is not None)
+            for rows in self.rows.values():
+                busy.update(row.number for row in rows or () if row.parent in features)
+        return busy
+
+    def batch_of(self, item):
+        """The issues an `implementer:fix` item also works: those its latest
+        `triage: batch with #a, #b` comment names (one gh call), else []."""
+        if item.queue != "implementer:fix" or item.issue is None:
+            return []
+        repo = os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow"
+        owner = os.environ.get("TICKET_OWNER") or "dkackman"
+        return tickets.batch_members(repo, item.issue, owner)
 
     def task_dry_factor(self):
         """The dry-round rule: how many times TESTER_TASK_GAP_SECS the
@@ -983,7 +1170,80 @@ class Loop:
         return True
 
     def offerable(self, it):
-        return (not self.only or it.queue in self.only) and not self.cooling(it.key) and it.key not in self.done_keys
+        return (
+            (not self.only or it.queue in self.only)
+            and not self.cooling(it.key)
+            and it.key not in self.done_keys
+            and not self.is_held(it)
+        )
+
+    def held_servers(self):
+        with self.held_mx:
+            return {server for server, _ in self.held.values()}
+
+    def read_develop(self, srv):
+        """origin/<branch> in the server's source checkout, fetched under the git lock, every step
+        bounded; "" when it cannot be read. Housekeeping's thread only, never the dispatch path."""
+        t = self.git_timeout
+        with self.git_mx:
+            git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
+            r = git("-C", srv.source_dir, "rev-parse", "--short", f"refs/remotes/origin/{self.branch()}", timeout=t)
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    def apply_develop(self, res):
+        """Housekeeping's develop reads, on the main thread: the first sha read for a hold is its
+        base; a later, different one releases it. An unreadable sha ("") changes nothing."""
+        for name, r in res["servers"].items():
+            sha = r.get("develop")
+            if not sha:
+                continue
+            with self.held_mx:
+                for issue, (server, base) in list(self.held.items()):
+                    if server != name:
+                        continue
+                    if not base:
+                        self.held[issue] = (server, sha)
+                    elif sha != base:
+                        del self.held[issue]
+                        self.srv[name].log.say(f"[loop] develop moved to {sha}: #{issue} is offered again")
+                held = {n: v[1] for n, v in self.held.items()}
+            self.state.held(held)
+
+    def is_held(self, it):
+        """An issue whose session stopped after three refused pushes waits until origin/develop
+        has moved from where it was then: another session's landing is what it merges with.
+        Reads only; housekeeping refreshes develop, so this never touches git."""
+        with self.held_mx:
+            return it.issue is not None and it.issue in self.held
+
+    def record_landing(self, rec, srv):
+        """A code session ended: count its refused pushes from its raw streams (from where its
+        item started), read what it landed on origin/develop since its tree's base, write both to
+        state.json when there is either, and hold its issue when it stopped after three refusals
+        with nothing landed."""
+        issue = rec.item.issue
+        refused, commits = 0, []
+        if rec.cost_from is not None:
+            tag = stream_tag(rec.last)
+            sfx = rec.sfx if rec.sfx is not None else srv.sfx
+            paths = {p: rec.cost_from.get(p, 0) for p in live_cost.streams(self.logs, tag, sfx)}
+            refused = landing.refused_pushes(paths)
+        if issue is not None:  # reads refs only: no git_mx, so this never waits on housekeeping's fetch
+            commits = landing.landed(self.code_src, rec.code_tree.base, f"#{issue}", self.branch())
+        if commits or refused:  # a triage, skip, park or "held by another loop" pushed nothing: no landing
+            self.state.landing(rec.server, issue, rec.label, refused, commits, time.time())
+        if issue is None:
+            return
+        if refused >= landing.STOP_AFTER and not commits:
+            with self.held_mx:
+                self.held[issue] = (rec.server, "")
+            srv.log.say(f"[loop] {rec.label} stopped after {refused} refused pushes: held until develop moves")
+        else:
+            with self.held_mx:
+                self.held.pop(issue, None)
+        with self.held_mx:
+            held = {n: v[1] for n, v in self.held.items()}
+        self.state.held(held)
 
     # -- dispatch ----------------------------------------------------------------
     def free_slot(self):
@@ -999,14 +1259,23 @@ class Loop:
             return 0
         if self.over_budget():
             return 0
-        self.sched.offer(self.offer())
+        offered = self.offer()
+        self.state.offered(offered)
+        self.sched.offer(offered)
         started = 0
+        busy = None
         for item, server in self.sched.next_dispatches():
             if self.max_sessions and self.sessions >= self.max_sessions:
                 self.sched.finished(item, server, False)
                 continue
+            if busy is not None and busy(item):
+                # an item started this round made it busy (a batch member, a
+                # sibling stage): back to the scheduler, offered next wake
+                self.sched.put_back(item, server)
+                continue
             if self.launch(item, server):
                 started += 1
+                busy = self.busy_set()
         return started
 
     def launch(self, item, server):
@@ -1014,6 +1283,15 @@ class Loop:
         slot = self.free_slot()
         last = f"logs/.last-session.item.{slot}"
         env = self.env_for(srv, last)
+        try:
+            tsfx = self.verify_env(env, item, server)
+        except ProfileError as e:
+            srv.log.say(f"[loop] WARNING: no verify server for {label_of(item)} ({e}); not started")
+            self.sched.finished(item, server, False)
+            self.last_finish[item.key] = time.monotonic()
+            return False
+        if item.queue in SHARED_ENV:
+            env["SHARED_PASSES"] = "1"
         lg = self.log_for(item, srv)
         if item.queue in DELEGATE_KINDS:
             env["HARNEST_LOOP_LOG"] = lg.path
@@ -1029,7 +1307,8 @@ class Loop:
             others = [r for r in self.running.values() if r.server == server and TREE_FAMILY.get(r.item.queue) == fam]
             must = fam == "tester-gpu" or own_tree is not None
             if must or not others:
-                at = refresh_plugin_tree(srv.source_dir, tree_dir, self.branch(), timeout=self.git_timeout)
+                with self.git_mx:
+                    at = refresh_plugin_tree(srv.source_dir, tree_dir, self.branch(), timeout=self.git_timeout)
                 if at:
                     srv.log.say(
                         f"[loop] {fam} tree: origin/{self.branch()} @ {at}" + (f" ({tree_dir})" if own_tree else "")
@@ -1048,36 +1327,79 @@ class Loop:
                     srv.log.say(
                         f"[loop] WARNING: could not refresh the {fam} tree {tree_dir}; the session reads the previous one"
                     )
-        tree = None
-        if item.queue in SUITE_WRITERS:
+        ctree = None
+        started = False
+        try:
+            if item.queue in CODE_QUEUES:
+                # its own worktree of SOURCE_DIR at origin/develop (R17 1b): code items run side by
+                # side, and none works in SOURCE_DIR itself. The fetch, SOURCE_DIR following develop
+                # and the ratchet's tools happen here, under the git lock, each bounded; the pass,
+                # handed HARNEST_BASE_COMMIT, does none of them
+                try:
+                    with self.git_mx:
+                        ctree = code_tree.make(
+                            self.code_src, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say
+                        )
+                        self.follow_develop(srv, ctree.base)
+                        ensure_arch_tools(
+                            self.code_src,
+                            srv.log,
+                            track=self,
+                            ratchet_timeout=self.ratchet_timeout,
+                            install_timeout=self.install_timeout,
+                        )
+                except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
+                    srv.log.say(f"[loop] WARNING: no code tree for {label_of(item)} ({e}); not started")
+                    self.sched.finished(item, server, False)
+                    self.last_finish[item.key] = time.monotonic()
+                    return False
+                if self.stop_signal:  # a signal came during the install: the driver is stopping
+                    self.sched.finished(item, server, False)
+                    return False
+                env["SOURCE_DIR"] = self.code_src  # not the verify server's own clone
+                env["HARNEST_CODE_TREE"] = ctree.path
+                env["HARNEST_BASE_COMMIT"] = ctree.base
+            tree = None
+            if item.queue in SUITE_WRITERS:
+                try:
+                    tree = suite_tree.make(REPO, f"item-{slot}", say=srv.log.say)
+                except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
+                    srv.log.say(f"[loop] WARNING: no suite tree for {label_of(item)} ({e}); not started")
+                    self.sched.finished(item, server, False)
+                    self.last_finish[item.key] = time.monotonic()
+                    return False
+                env["HARNEST_SESSION_TREE"] = tree.path
+                env["HARNEST_SESSION_BASE"] = tree.base
+            # Its own file per run: a straggler of the slot's previous item may
+            # still write to that one's (ended() renames it to .item.<slot>.out).
+            self.out_seq += 1
+            out = self.logs / f".item.{slot}.{os.getpid()}-{self.out_seq}.out"
+            cost_from = live_cost.offsets(self.logs, stream_tag(last), tsfx)
+            # read before the child starts: a slow gh never leaves a started
+            # child with no pipe reader and no Running record
+            batch = self.batch_of(item)
             try:
-                tree = suite_tree.make(REPO, f"item-{slot}", say=srv.log.say)
-            except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
-                srv.log.say(f"[loop] WARNING: no suite tree for {label_of(item)} ({e}); not started")
+                proc = self.runner.start(item, server, slot, env)
+            except OSError as e:
+                srv.log.say(f"[loop] WARNING: could not start {label_of(item)}: {e}")
+                if tree is not None:
+                    suite_tree.remove(REPO, tree.path)
+                if own_tree:
+                    self.drop_own_tree(srv, own_tree)
                 self.sched.finished(item, server, False)
                 self.last_finish[item.key] = time.monotonic()
                 return False
-            env["HARNEST_SESSION_TREE"] = tree.path
-            env["HARNEST_SESSION_BASE"] = tree.base
-        # Its own file per run: a straggler of the slot's previous item may
-        # still write to that one's (ended() renames it to .item.<slot>.out).
-        self.out_seq += 1
-        out = self.logs / f".item.{slot}.{os.getpid()}-{self.out_seq}.out"
-        cost_from = live_cost.offsets(self.logs, stream_tag(last), srv.sfx)
-        try:
-            proc = self.runner.start(item, server, slot, env)
-        except OSError as e:
-            srv.log.say(f"[loop] WARNING: could not start {label_of(item)}: {e}")
-            if tree is not None:
-                suite_tree.remove(REPO, tree.path)
-            if own_tree:
-                self.drop_own_tree(srv, own_tree)
-            self.sched.finished(item, server, False)
-            self.last_finish[item.key] = time.monotonic()
-            return False
+            started = True
+        finally:
+            if ctree is not None and not started:
+                # whatever stopped it between the make and the start (a non-OSError too)
+                code_tree.remove(self.code_src, ctree)
         rec = Running(item, server, slot, proc, time.time(), REPO / last, out, tree, label_of(item))
         rec.own_tree = own_tree
         rec.cost_from = cost_from
+        rec.sfx = tsfx
+        rec.batch = batch
+        rec.code_tree = ctree
         self.running[slot] = rec
         self.sessions += 1
         if self.once:
@@ -1087,7 +1409,14 @@ class Loop:
             with contextlib.suppress(OSError):
                 task_dry.mark_run(self.logs, self.task_last)
         lg.say(f"[loop] {ts()} start {rec.label} ({item.queue}) on {server}, slot {slot}")
-        self.state.session_started(item, server, rec.label, role_model(item.queue.split(":")[0]), Path(lg.path).name)
+        self.state.session_started(
+            item,
+            server,
+            rec.label,
+            role_model(item.queue.split(":")[0]),
+            Path(lg.path).name,
+            branch=ctree.branch if ctree is not None else None,
+        )
         threading.Thread(target=self._wait, args=(rec,), daemon=True).start()
         self._gpu_flags()
         return True
@@ -1140,6 +1469,13 @@ class Loop:
             self.land(rec, srv)
         if rec.own_tree:
             self.drop_own_tree(srv, rec.own_tree)
+        if rec.code_tree is not None:
+            try:
+                self.record_landing(rec, srv)
+            except Exception as e:  # noqa: BLE001 - bookkeeping must not keep the slot from ending
+                lg.say(f"[loop] WARNING: could not record {rec.label}'s landing: {e}")
+            # its work is on develop or on its pushed branch by now; what it left uncommitted goes
+            code_tree.remove(self.code_src, rec.code_tree)
         self.sched.finished(rec.item, rec.server, rc == 0)
         self.last_finish[rec.item.key] = time.monotonic()
         try:
@@ -1173,6 +1509,42 @@ class Loop:
         p = git("-C", srv.source_dir, "worktree", "remove", "--force", tree, timeout=self.git_timeout)
         if p.returncode != 0 and os.path.exists(tree):
             srv.log.say(f"[loop] WARNING: could not remove the item tree {tree}: {p.stderr.strip()[:200]}")
+
+    def follow_develop(self, srv, base):
+        """SOURCE_DIR to <base> (origin/develop, just fetched), detached: no session works in
+        it now (R17 1b), and ensure_arch_tools installs from its pyproject.toml. Its code and
+        plugin trees are detached too, so nothing needs it on a branch. Local changes there
+        are Don's: left alone, with a warning (once, until it is clean again)."""
+        d, t = self.code_src, self.git_timeout
+        st = git("-C", d, "status", "--porcelain", "--untracked-files=no", timeout=t)
+        if st.returncode != 0 or st.stdout.strip():
+            if not self.src_dirty:
+                srv.log.say(
+                    f"[loop] WARNING: SOURCE_DIR {d} has local changes (or git status failed); not moved to "
+                    f"origin/{self.branch()} {base[:9]}, so the ratchet's tools install from its own pyproject.toml"
+                    " (said once, until it is clean)"
+                )
+            self.src_dirty = True
+            return
+        self.src_dirty = False
+        co = git("-C", d, "checkout", "-q", "--detach", base, timeout=t)
+        if co.returncode != 0:
+            srv.log.say(f"[loop] WARNING: could not move SOURCE_DIR {d} to {base[:9]}: {co.stderr.strip()[:200]}")
+
+    def sweep_code_trees(self, srv):
+        """At startup, with nothing running: a code tree left by a stopped item, or on a slot
+        LOOP_CODE_SLOTS no longer has, is removed (registered or not). Only <SOURCE_DIR>-code-s<N>:
+        a directory of Don's that merely starts the same is never touched."""
+        src = self.code_src
+        prefix = code_tree.tree_path(src, "")
+        listed = git("-C", src, "worktree", "list", "--porcelain", timeout=self.git_timeout).stdout
+        paths = {ln[len("worktree ") :] for ln in listed.splitlines() if ln.startswith("worktree ")}
+        parent = os.path.dirname(prefix) or "."
+        with contextlib.suppress(OSError):
+            paths |= {os.path.join(parent, n) for n in os.listdir(parent)}
+        for p in sorted(x for x in paths if code_tree.is_slot_tree(src, x)):
+            code_tree.remove(src, p)
+            srv.log.say(f"[loop] removed the leftover code tree {p}")
 
     def suite_paths(self, srv):
         if srv.server.primary:
@@ -1294,7 +1666,8 @@ class Loop:
             changed = False
             if ready or srv.gate.state in ("draining", "deploying") or srv.gate.parked:
                 t = self.git_timeout
-                fetch = git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
+                with self.git_mx:
+                    fetch = git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
                 if fetch.returncode == 124:
                     srv.log.say(f"[loop:deploy] WARNING: {fetch.stderr.strip().splitlines()[-1]}")
                 dev = git("-C", srv.source_dir, "rev-parse", "--short", f"origin/{self.branch()}", timeout=t)
@@ -1630,6 +2003,9 @@ class Loop:
                                 )
                     self.state.workers(srv.name, workers)
                     self.state.gpu_sample(srv.name, self.gpu_busy.get(srv.name, False), loop_state.workers_busy(h))
+                with contextlib.suppress(RuntimeError):  # the pool changed under this thread: next sample
+                    busy = self.sched.pool.busy()
+                    self.state.sample_pools(len(busy.get("code", ())), len(busy.get("free", ())))
             if now - self.hb_last_write >= self.poll:
                 if self.stalled():
                     # state.json goes stale, so the dashboard says stalled, not running
@@ -1655,9 +2031,20 @@ class Loop:
             if rec.cost_from is None:
                 continue
             srv = self.srv.get(rec.server)
-            sfx = srv.sfx if srv is not None else ""
+            sfx = rec.sfx if rec.sfx is not None else (srv.sfx if srv is not None else "")
             cost = live_cost.cost_so_far(self.logs, stream_tag(rec.last), sfx, rec.cost_from)
             self.state.session_cost(rec.item, rec.server, cost)
+
+    def queued_on(self, item):
+        """The one server whose queue lists <item>: a server-free item (it has candidates) is shared
+        work, shown once under its verify server (its waiting for a code slot is state.json's
+        code.waiting), or under its first driven candidate when that server is not driven."""
+        if not item.candidates:
+            return item.server
+        active = {s.name for s in self.active()}
+        if item.server in active:
+            return item.server
+        return next((c for c in item.candidates if c in active), item.server)
 
     def write_state(self):
         try:
@@ -1665,7 +2052,7 @@ class Loop:
             for srv in self.active():
                 qs = {}
                 for i in self.items:
-                    if i.server == srv.name or (i.server is None and srv.name in i.candidates):
+                    if self.queued_on(i) == srv.name:
                         qs.setdefault(i.queue, []).append(i.issue)
                 self.state.queues(srv.name, qs)
             if not self.readable:
@@ -1755,6 +2142,11 @@ class Loop:
                     if rec.tree is not None:
                         self.say(
                             f"[loop] {rec.label} was stopped: its suite tree {rec.tree.path} is kept (the next make() strands it)"
+                        )
+                    if rec.code_tree is not None:
+                        self.say(
+                            f"[loop] {rec.label} was stopped: its code tree {rec.code_tree.path} is kept "
+                            "(the next code item on its slot replaces it)"
                         )
                 rc = 1 if crashed else 143
             else:

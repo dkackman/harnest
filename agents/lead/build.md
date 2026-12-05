@@ -28,7 +28,9 @@ the cases will test what the plan says.
 ### 1. Build, fanning out code-only work
 
 Work on a branch, `feat/<parent>-<stage letter>-<slug>`. Commit as you go
-with `feat(<area>): #<stage> - …`, and push the branch early. A spend cap
+with `feat(<area>): #<stage> - …`, and push the branch early. Every commit
+subject names `#<stage>`, as the implementer's do: the loop finds a landing by it.
+A spend cap
 you can't see can end the session. Once there's real progress that isn't
 yet a hand-off, comment the branch and where you got to on the stage issue,
 keeping `owner:lead` and no status. The next session resumes from that.
@@ -73,7 +75,7 @@ each is visible in `git diff`:
 
 ### 3. Merge and hand off
 
-- Merge the branch into `develop` and push `develop`. Never `master`.
+- Land the branch on `develop` (see "Landing on develop"). Never `master`.
 - **Hand off.** `gh issue edit <stage> --remove-label owner:lead
   --add-label owner:tester --add-label status:fixed-pending-verify`. A
   stage the plan says isn't verifiable over MCP goes to its named verifier

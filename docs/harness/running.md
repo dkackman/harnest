@@ -48,16 +48,48 @@ both drivers: `DAY_BUDGET_USD` (no session starts once today's `logs/spend.tsv` 
 it; the loop waits for midnight, or exits under `DRAIN=1`) and the dry-round rule
 (`TESTER_TASK_DRY_ROUNDS`: standing-task sessions that find nothing slow the task down). Dashboard: the loop card reads
 `logs/loop/state.json` (per server: deployed head, deploy state, GPU and card busy, running sessions, each with an estimated `cost_so_far` from its raw stream (`harness/live_cost.py`, list prices; the session's own `usage:` line is what the totals count);
-a heartbeat gone quiet shows stalled; a driver mid-stop shows stopping). Stop the bash loop first on a
+a heartbeat gone quiet shows stalled; a driver mid-stop shows stopping). R17 1b adds the code pool
+(`LOOP_CODE_SLOTS`: its units in use, each waiting item and since when, the sessions), `landings` (per
+code session: issue, refused pushes to `develop`, commits landed), `held` (an issue whose session stopped
+after three refused pushes, kept from a new session until `origin/develop` moves), and, per server,
+GPU-slot busy over a true 24 h from a coarse series (labelled by the span covered while under 24 h)
+beside the spec's baseline (lem 16.6%, mini-ai 8.4%).
+
+Raising the code pool: `LOOP_CODE_SLOTS=4 scripts/loop.zsh start`. It is Don's call, and a week at the
+raised slots is judged against the spec's measures: lem GPU slot busy above 16.6%, median code-slot wait
+under 10 min, refused pushes per landing under 0.5, no breakage on `develop`. The push guard is a
+mistake fence, not a boundary (`docs/harness/permissions.md`; hard enforcement is R18). The rollback
+bash loop sets `HARNEST_SERVER_FREE=0` itself (the old claim-and-backend rule in `lib/classify.jq`) and
+is retired with `run-loop.sh` in plan 2. Stop the bash loop first on a
 server; do not edit `run-loop.sh`/`providers.sh` while it runs. After a merge to a checkout run
 `cd tools/ui-check && npm install --no-audit --no-fund` once (the tester's web-UI runner).
+
+The measures are in `state.json`: `gpu.<server>.series_24h` (slot busy), `code.wait_median_secs`
+(first offer to start of the code items started in the last 24 h; "waiting for a code slot" on the
+card counts from first offer too, including items held back by the build cap or the busy rules),
+and `landings` (refused pushes and commits per code session that pushed or was refused; a no-op
+session such as a triage or a park records none). A refused push is counted from the session's
+stream whether git refused it or the guard did (its non-fast-forward denial ends with git's
+`! [rejected] ... -> develop (non-fast-forward)` line).
+
+What else changed with parallel code sessions:
+- **Rolling back to `run-loop.sh` is not quite the old loop.** The bash implementer's pushes of
+  `develop` are now gated by the guard too; `run-loop.sh` sets no `HARNEST_DEVELOP_REMOTE`, so the
+  gate falls back to `HARNEST_BASE_COMMIT`, and pytest moves from the hand-off label to the push.
+  And the Python driver leaves `SOURCE_DIR` (`dw-agent`) on a detached HEAD at `origin/develop`
+  (R13): `git checkout develop` there before a bash run that expects the branch.
+- **A killed or stopped code session loses its uncommitted edits.** Its tree is force-removed
+  when it ends; local commits (on its branch, in the shared repository) and pushed branches survive.
+- **A `pip install` after a `pyproject.toml` change can briefly disturb running sessions.** Every
+  code tree uses `SOURCE_DIR`'s venv; the driver's install into it (before a code launch) may
+  break a test run that imports mid-install. Rerun the tests.
 
 Stopping it: `kill -TERM`, `SIGINT` and `SIGHUP` are handled alike (items TERMed, then KILLed past
 `CHILD_DRIVER_KILL_SECS`; a deploy in flight is waited for, lock held). Every item and every
 deploy runs in a session of its own, so a Ctrl-C (or a closed terminal) reaches only the driver:
 since the final-review fix wave that is as safe as `kill -TERM`, even mid-deploy. Never `kill -9`
 the driver if you can help it: its items, which run in their own sessions, outlive it. After one,
-run `pgrep -fl lib/run-item.sh` (and `pgrep -fl 'claude -p'`) and `kill -TERM` what is left before
+run `pgrep -fl 'lib/run-item.sh|harness.passes'` (and `pgrep -fl 'claude -p'`) and `kill -TERM` what is left before
 restarting, or the new driver's items run beside the orphans. Each server's last deploy output
 is `logs/.deploy<sfx>.out` (`.deploy.out` for lem, `.deploy.mini-ai.out`).
 
@@ -112,6 +144,10 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongsi
 - **Per-target state.** Logs and state files carry a `.mini-ai` suffix (`loop.mini-ai.log`,
   `progress.mini-ai.tsv`, …), and the clones here a `-mini-ai` one (`dw-agent-mini-ai`,
   `dw-agent-plugin-mini-ai`, `dw-agent-lead-mini-ai`), so two loops never share a tree.
+  `dw-agent-mini-ai` is no longer a code base: every code item, whichever server verifies it,
+  gets a worktree of lem's `SOURCE_DIR` (`<SOURCE_DIR>-code-<slot>`), and the driver follows
+  develop and maintains the ratchet's venv there alone. mini-ai's clone is what its plugin
+  tree and its develop and deploy-change reads are made from.
 - **Which loop works which issue:** two label families, read by `lib/classify.jq` with
   the snapshot's `target`.
   - `backend:shared|cuda|mps` says what the bug is about.

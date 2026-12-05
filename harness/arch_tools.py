@@ -1,0 +1,139 @@
+"""The architecture ratchet's tools in a dw checkout (ensure_arch_tools), shared by the code
+pass (harness/passes/code.py, when it runs alone) and the loop driver, which runs it once before
+each code item under its git lock (R17 1b), on its main thread: so every step is bounded (the
+ratchet's `ready`/`active`, which fetch origin/develop, and the pip and npm installs) and, in the
+driver, a child it tracks, which a signal or kill_children stops like any other."""
+
+import contextlib
+import os
+import signal
+import subprocess
+from pathlib import Path
+
+from . import REPO
+from .gitops import SSH_COMMAND
+
+ARCH_RATCHET = REPO / "lib" / "arch_ratchet.py"
+# One `arch_ratchet.py ready|active|active-ui` call (each may fetch origin/develop)
+RATCHET_TIMEOUT = 120
+# One `pip install -e .[dev]` or `npm ci --prefix ui`
+INSTALL_TIMEOUT = 300
+
+
+def _git_out(*args):
+    p = subprocess.run(["git", *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
+def run_bounded(argv, cwd=None, timeout=None, out=None, track=None):
+    """<argv> in its own process group, ssh told never to prompt (a fetch inside fails rather
+    than waits), its group killed past <timeout>: its exit code, 124 when it timed out, 127 when
+    it could not start. <out> takes stdout and stderr (else discarded). <track>, the driver,
+    starts it under its children lock (`track.start_child(start)`, None when it is stopping:
+    143) and forgets it after (`track.child_done(p)`), so a signal or kill_children reaches it."""
+    env = os.environ.copy()
+    env.setdefault("GIT_SSH_COMMAND", SSH_COMMAND)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    sink = out if out is not None else subprocess.DEVNULL
+
+    def start():
+        return subprocess.Popen(
+            argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=sink, stderr=sink, start_new_session=True
+        )
+
+    try:
+        p = track.start_child(start) if track is not None else start()
+    except OSError:
+        return 127
+    if p is None:
+        return 143
+    try:
+        return p.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+        return 124
+    finally:
+        if track is not None:
+            track.child_done(p)
+
+
+def _ratchet(cmd, co, track=None, timeout=RATCHET_TIMEOUT):
+    return run_bounded(["python3", str(ARCH_RATCHET), cmd, co], timeout=timeout, track=track) == 0
+
+
+def _logged(argv, cwd, log, track=None, timeout=INSTALL_TIMEOUT):
+    """<argv> in <cwd>, its output appended to the loop log; True on exit 0. A timeout is logged."""
+    try:
+        with open(log.path, "a", encoding="utf-8") as out:
+            rc = run_bounded(argv, cwd=cwd, timeout=timeout, out=out, track=track)
+    except OSError:
+        return False
+    if rc == 124:
+        what = " ".join(argv[2:] if argv[1:2] == ["-m"] else argv)
+        log.say(f"[loop] WARNING: {what} timed out after {timeout}s in {cwd}; killed")
+    return rc == 0
+
+
+def _stamp(path):
+    try:
+        return Path(path).read_text().rstrip("\n")
+    except OSError:
+        return ""
+
+
+def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, install_timeout=INSTALL_TIMEOUT):
+    """ensure_arch_tools: the architecture ratchet's tools in <co>'s venv
+    (dw's dev extras, again whenever origin/develop's pyproject.toml moves)
+    and the UI ratchet's (ui/node_modules). Warns, never blocks: a failed or
+    timed-out install leaves the ratchet to refuse hand-offs (it fails closed
+    on a missing tool). <track> and the timeouts: run_bounded."""
+
+    def ratchet(cmd):
+        return _ratchet(cmd, co, track, ratchet_timeout)
+
+    def logged(argv):
+        return _logged(argv, co, log, track, install_timeout)
+
+    gitdir = _git_out("-C", co, "rev-parse", "--absolute-git-dir")
+
+    def deps_current():  # ratchet_deps_current, read after `ready` has fetched
+        return bool(gitdir) and _stamp(os.path.join(gitdir, "harnest-arch-deps")) == _git_out(
+            "-C", co, "rev-parse", "-q", "--verify", "origin/develop:pyproject.toml"
+        )
+
+    if not (ratchet("ready") and deps_current()) and ratchet("active"):
+        py = os.path.join(co, "venv", "bin", "python")
+        py = py if os.access(py, os.X_OK) else "python3"
+        log.say(f"[loop] installing dw's dev extras for the architecture ratchet ({co})")
+        if not logged([py, "-m", "pip", "install", "-q", "-e", ".[dev]"]):
+            log.say(
+                f"[loop] WARNING: pip install -e '.[dev]' failed in {co}; the ratchet will refuse hand-offs until it works"
+            )
+        want = _git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:pyproject.toml")
+        have = _git_out("-C", co, "hash-object", os.path.join(co, "pyproject.toml"))
+        if want and want == have and ratchet("ready"):
+            Path(gitdir, "harnest-arch-deps").write_text(want + "\n")
+        else:
+            log.say(
+                f"[loop] WARNING: the architecture ratchet's tools are still not ready in {co} "
+                "(checkout behind origin/develop, or install failed)"
+            )
+    if not ratchet("active-ui"):
+        return
+    want = _git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:ui/package-lock.json")
+    if not gitdir:
+        return
+    if (
+        os.path.isfile(os.path.join(co, "ui", "node_modules", "eslint", "package.json"))
+        and _stamp(os.path.join(gitdir, "harnest-ui-deps")) == want
+    ):
+        return
+    log.say(f"[loop] installing the UI's tools for the UI architecture ratchet ({co})")
+    if logged(["npm", "ci", "--prefix", "ui"]):
+        Path(gitdir, "harnest-ui-deps").write_text(want + "\n")
+    else:
+        log.say(
+            f"[loop] WARNING: npm ci --prefix ui failed in {co}; the UI ratchet will refuse hand-offs until it works"
+        )

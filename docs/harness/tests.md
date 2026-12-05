@@ -3,7 +3,7 @@
 Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling files: Running → `running.md`, Tests → `tests.md`, Permissions → `permissions.md`, Ticket protocol → `ticket-protocol.md`, the component list → `components.md`.
 
 `tests/run.sh [name]` runs every `tests/test-*.sh` (plain bash on `tests/lib.sh`, no bats).
-Seventeen files:
+Twenty files:
 - `test-delegate.sh`: R19's escalation delegate outside the guard and the classifier:
   `delegate_record` (run-loop.sh) logging a ruling, an amendment or a pass-through to
   `logs/delegate.jsonl` from the comment the session posted, and the digest's Delegate rulings
@@ -23,7 +23,10 @@ Seventeen files:
   the curator's audited removals, the spec race, `DRAIN=1` with the idle backoff (and waiting out a claimed feature's stage at another loop), and item mode (`lib/run-item.sh`: one session for one issue, no lock, no deploy, no suite commit, the suite tree as the tester's cwd, the task and closures split, `park`, the queue as part of the item: a feature parent's spec item runs no stage verify).
 - `test-fleet.sh`: a whole regression fleet run (`harness/drivers/fleet.py`) against three
   `tests/fake-mcp.py` servers, and `REGRESSION_CASES` narrowing its plan and a run.
-- `test-guard.sh`: `guard.py` as a table (role, session kind, command, allowed or refused).
+- `test-guard.sh`: `guard.py` as a table (role, session kind, command, allowed or refused),
+  including the implementer's `develop` pushes (what is refused outright before the gate, the
+  fence's limits are in `permissions.md`) and the classify cases for server-free routing
+  (`HARNEST_SERVER_FREE`) in `classify-cases.json`.
 - `test-lint.sh`: `bash -n` under `/bin/bash` 3.2, `shellcheck -S error`, Python parses,
   `ruff check` and `ruff format --check` clean under `ruff.toml` (a missing ruff fails; fix with
   `ruff check --fix . && ruff format .`), and every knob read (`${KNOB:-}` in the drivers and
@@ -36,7 +39,13 @@ Seventeen files:
 - `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`: contract,
   dashboard, fleet, parity, perf check, rank, results, suite; R17: scheduler, board,
   loop, loop state, deploy policy, lock, gpu-busy; spend, with the day budget and the dry-round
-  rule in the loop driver).
+  rule in the loop driver; R17 1b: `code_tree.py` (`test_code_tree`), `tickets.py`, `landing.py`
+  (refused-push counting, landed commits), the code pool in the scheduler and `loop_state`
+  (waits, landings, held issues, the 24 h series), the loop driver's refused-push count, held
+  issue and `SOURCE_DIR` following develop (`test_loop`), `test_dashboard` (the loop
+  card's code-pool, landings and utilization rows, rendered by `tests/fixtures/render-loop.js`
+  from `tests/fixtures/loop-state/*.json`), and the code passes (`test_passes_code`), whose
+  prompts, flags and session environment are diffed against `lib/run-item.sh`'s).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh`; a design beside a verify; one gpu
   slot; deploys batched, after the running gpu session, retried then parked, the gpu slot held
@@ -44,7 +53,16 @@ Seventeen files:
   spec gets a fresh plugin tree; plugin-only and
   deployed fixes with no deploy; a GitHub outage; a stale lock; stop-after-cycle for one
   server; SIGTERM; a rate-limit pause; the standing task's gate; suite trees landing, a
-  suite conflict kept on a branch; the curator; the nightly regression; `DRAIN=1`; `--only`.
+  suite conflict kept on a branch; the curator; the nightly regression; `DRAIN=1`; `--only`; and
+  the code passes in Python (`harness/passes/code.py`), ported from `test-drivers.sh`: the
+  no-progress park, fix then verify, a stranded issue's triage, no triage for a ready fix, the
+  architecture review a `dw/` hand-off queues, escalation and the park after bounces, the spec
+  race and the owner's plan in a build, the freeze park, Don's hand-back, close-out and its park,
+  and mini-ai's claims (whole features, a claim tie, a stage sent there); and the code pool: a
+  worktree per code item (three fixes at once, each landing on develop; every tree gone at the
+  exit, `SOURCE_DIR` never worked in) and a review or design on mini-ai's slot while lem holds its
+  lock. At most
+  `scenario_jobs` worlds run at once.
 - `test-ratchet.sh`: the architecture ratchet (`lib/arch_ratchet.py`, the guard's
   `arch_gate`) on fixture repos with a stand-in `arch_metrics.py`.
 - `test-regression-py.sh`: the Python regression driver against `run-regression.sh`, same
@@ -61,7 +79,20 @@ Seventeen files:
   and the venv's python stubbed: the UI's Playwright e2e on a `ui/` change (HEAD built and run
   once, the base only when HEAD fails and then kept per base commit, the stamp skipping a rerun), a new failure
   refused by name, a red base's own failure let through, no e2e without a `ui/` change, a HEAD
-  that can't run or build refused, an unrunnable base skipped, and the port lock waited on.
+  that can't run or build refused, an unrunnable base skipped, and the port lock waited on. The
+  same gate on a push to `develop`: each refspec spelling refused on a red commit, the pushed ref
+  gated rather than the working tree, the `origin/develop` tip as the base (its own failure let
+  through, the later label free), one base run shared by two worktrees, a develop push refused
+  unless alone on its line (merge/commit/reset/cd/checkout before it, a pipe, a newline),
+  `--all` and glob refspecs refused, `-c`/`--git-dir` before `push`, a `GIT_DIR`, `HOME` or
+  `XDG_CONFIG_HOME` prefix and a push refspec, push URL, mirror or URL rewrite in the checkout's
+  config refused, an alias to push resolved and gated (one carrying `-c`, and a shell alias,
+  refused), a bare push whose `@{push}` is develop under `push.default=upstream`/`tracking` gated
+  while one tracking its own branch passes, a green
+  fast-forward gated and let through, a non-fast-forward push refused and unstamped (the
+  label gate still refuses its failure; the message names the gate's base under the fallback), `develop_tip` ignoring a global `url.*.insteadOf`, the tip read with `ls-remote` even when the local
+  `origin/develop` was moved onto the failure, and the fallback to `HARNEST_BASE_COMMIT` when
+  `HARNEST_DEVELOP_REMOTE` is unset or unreachable.
 - `test-ui-check.sh`: `tools/ui-check/ui-check.mjs` against a fixture page on 127.0.0.1:
   steps, mocks built from the real answer (and a status), stubs (POST on write routes only, GET
   anywhere on the origin), abort, the rerun route allowed and restart-batch blocked, inspect's

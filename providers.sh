@@ -1693,10 +1693,14 @@ issue_snapshot() {
 # (an `overrule:` comment, R19) and don-session <createdAt> (a comment from
 # Don's own session, R19)), and
 # `delegate` {on, quiet_secs} from DELEGATE_IN_LOOP (on unless 0) /
-# DELEGATE_QUIET_HOURS, which turns on classify.jq's delegate:rule queue.
+# DELEGATE_QUIET_HOURS, which turns on classify.jq's delegate:rule queue, and
+# `server_free`, false when HARNEST_SERVER_FREE is 0 (run-loop.sh's loop mode
+# sets it: its sessions claim for its own server, so the server-free queues
+# keep the old claim and backend rule there).
 issue_snapshot_read() {
-  local issues raw markers dg=false quiet=7200 qh="${DELEGATE_QUIET_HOURS:-2}"
+  local issues raw markers dg=false sf=true quiet=7200 qh="${DELEGATE_QUIET_HOURS:-2}"
   [ "${DELEGATE_IN_LOOP:-1}" = 1 ] && dg=true
+  [ "${HARNEST_SERVER_FREE:-1}" = 0 ] && sf=false
   case "$qh" in ''|*[!0-9]*) ;; *) quiet=$((qh * 3600)) ;; esac
   issues="$(gh issue list --repo "$TICKET_REPO" --state open --limit 500 \
     --json number,title,labels,author,parent,blockedBy,subIssuesSummary 2>/dev/null)" || return 1
@@ -1720,8 +1724,8 @@ issue_snapshot_read() {
         | group_by(.key) | map({key: .[0].key, value: (map(.value) | add | unique)}) | from_entries')" || return 1
   printf '%s\n%s\n' "$issues" "$markers" \
     | jq -s --arg me "$TICKET_OWNER" --arg target "${DW_TARGET:-lem}" \
-        --argjson dg "$dg" --argjson quiet "$quiet" \
-        '.[1] as $m | {owner: $me, target: $target, now: (now | floor), delegate: {on: $dg, quiet_secs: $quiet},
+        --argjson dg "$dg" --argjson quiet "$quiet" --argjson sf "$sf" \
+        '.[1] as $m | {owner: $me, target: $target, now: (now | floor), delegate: {on: $dg, quiet_secs: $quiet}, server_free: $sf,
           issues: [.[0][] | . + {markers: ($m[(.number | tostring)] // [])}]}'
 }
 

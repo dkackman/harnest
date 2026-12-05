@@ -1,0 +1,473 @@
+"""harness/passes/code.py: triage, fix, build and close-out in Python (R17 1b).
+
+The parity cases run the bash pass (lib/run-item.sh, which sources run-loop.sh
+in item mode) and the Python one over the same fake board, each with a stub
+`claude` that records its argv, and want the same argv, prompt file and
+session environment. The rest run the Python pass in process with
+session.run replaced by a recorder.
+
+    python3 -m unittest tests.py.test_passes_code -v
+"""
+
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from harness import REPO
+from harness.passes import code
+
+R = "o/r"
+OWNER = "dkackman"
+PLAN = "<!-- harnest:plan v1 -->\nthe plan, in full"
+
+
+def c(login, body, at="2026-01-01T00:00:00Z"):
+    return {"author": {"login": login}, "body": body, "createdAt": at}
+
+
+def fpv(at="2026-01-02T00:00:00Z"):
+    return {"event": "labeled", "label": {"name": "status:fixed-pending-verify"}, "created_at": at}
+
+
+def issue(n, labels=(), comments=(), events=(), **kw):
+    d = {
+        "number": n,
+        "state": "OPEN",
+        "title": "issue %d" % n,
+        "body": "the body of %d\nwith a second line" % n,
+        "labels": [{"name": x} for x in labels],
+        "comments": list(comments),
+        "events": list(events),
+        "author": {"login": OWNER},
+    }
+    d.update(kw)
+    return d
+
+
+def feature(n, stages=1, completed=0, extra=()):
+    marks = [c(OWNER, PLAN), c(OWNER, "<!-- harnest:decomposed v1 -->"), c(OWNER, "<!-- harnest:specced v1 -->")]
+    return issue(
+        n,
+        ["feature", "owner:lead", "status:plan-approved", *extra],
+        marks,
+        subIssuesSummary={"total": stages, "completed": completed},
+    )
+
+
+def stage(n, parent, events=()):
+    return issue(n, ["feature", "stage", "owner:lead"], [c(OWNER, "build it")], events, parent={"number": parent})
+
+
+FAKE_CLAUDE = """#!/usr/bin/env bash
+[ -z "${CAPTURE:-}" ] || { printf '%s\\0' "$@" > "$CAPTURE"; pwd -P > "$CAPTURE.cwd"; env | grep '^HARNEST_' | sort > "$CAPTURE.env"; }
+echo '{"type":"system","subtype":"init","model":"claude-fake"}'
+echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":10,"total_cost_usd":0.01,"usage":{"input_tokens":1,"cache_read_input_tokens":1,"cache_creation_input_tokens":1,"output_tokens":1}}'
+"""
+
+
+class World(unittest.TestCase):
+    """A fake board, a git origin with develop, a source clone, and a
+    harness checkout of symlinks with its own logs/ (both passes write their
+    prompt files and logs there)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.t = Path(os.path.realpath(tmp.name))
+        bin_ = self.t / "bin"
+        bin_.mkdir()
+        os.symlink(REPO / "tests" / "fake-gh.py", bin_ / "gh")
+        (bin_ / "claude").write_text(FAKE_CLAUDE)
+        (bin_ / "claude").chmod(0o755)
+        self.h = self.t / "h"
+        self.h.mkdir()
+        for e in REPO.iterdir():
+            if e.name not in (".git", "logs", ".superpowers", ".harnest-worktrees", ".env"):
+                os.symlink(e, self.h / e.name)
+        (self.h / "logs").mkdir()
+        self.board = self.t / "board.json"
+        self.src = self.t / "src"
+        g = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        self.genv = dict(os.environ, **g)
+        run = lambda *a, **k: subprocess.run(a, check=True, capture_output=True, env=self.genv, **k)  # noqa: E731
+        run("git", "init", "-q", "--bare", str(self.t / "origin.git"))
+        run("git", "clone", "-q", str(self.t / "origin.git"), str(self.t / "seed"))
+        (self.t / "seed" / "dw").mkdir()
+        (self.t / "seed" / "dw" / "core.py").write_text("x\n")
+        run("git", "-C", str(self.t / "seed"), "add", "-A")
+        run("git", "-C", str(self.t / "seed"), "commit", "-qm", "seed")
+        run("git", "-C", str(self.t / "seed"), "push", "-q", "origin", "HEAD:develop")
+        run("git", "clone", "-q", "-b", "develop", str(self.t / "origin.git"), str(self.src))
+        (self.t / "plugin" / "plugins" / "dw").mkdir(parents=True)
+        self.env = {
+            "PATH": "%s:%s" % (bin_, os.environ["PATH"]),
+            "PWD": str(self.h),
+            "FAKE_GH_BOARD": str(self.board),
+            "TICKET_REPO": R,
+            "HARNESS_REPO": "h/r",
+            "TICKET_OWNER": OWNER,
+            "DW_TARGET": "lem",
+            "SOURCE_DIR": str(self.src),
+            "PLUGIN_TREE": str(self.t / "plugin"),
+            "LEAD_TREE": str(self.t / "lead"),
+            "HARNEST_LAST_SESSION": "logs/.last-session.item.s1",
+            "DEPLOYED_HEAD": "develop @ abc1234",
+            "HARNEST_DW_FROZEN": "0",
+            "DW_TOKEN": "test-token",
+            "HARNEST_ENV_FILE": "/dev/null",
+            "DELEGATE_IN_LOOP": "0",
+            "SESSION_RETRY_PAUSE_SECS": "0",
+        }
+        for k in ("DW_TOKEN_LEM", "DW_TOKEN_MINI_AI", "DW_URL", "HARNEST_BASE_COMMIT", "HARNEST_CODE_TREE", "LOGS"):
+            self.env[k] = None
+
+    def write_board(self, issues):
+        self.board.write_text(json.dumps({R: issues, "h/r": []}))
+
+    def labels(self, n):
+        return sorted(
+            lb["name"] for i in json.loads(self.board.read_text())[R] if i["number"] == n for lb in i["labels"]
+        )
+
+    def comments(self, n):
+        return [x["body"] for i in json.loads(self.board.read_text())[R] if i["number"] == n for x in i["comments"]]
+
+    def proc_env(self, **extra):
+        e = dict(os.environ)
+        for k, v in {**self.env, **extra}.items():
+            if v is None:
+                e.pop(k, None)
+            else:
+                e[k] = v
+        return e
+
+
+class InProcess(World):
+    """session.run recorded, not run; each recorded session leaves a
+    finished last-session file, as a real one does."""
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.dict(os.environ, {k: v for k, v in self.env.items() if v is not None})
+        p.start()
+        self.addCleanup(p.stop)
+        for k, v in self.env.items():
+            if v is None:
+                os.environ.pop(k, None)
+        os.environ["HARNEST_BASE_COMMIT"] = "0" * 40  # no fetch, no ratchet install
+        self.calls = []
+
+        def fake_run(label, logname, cwd, prompt_file, prompt, flags, **kw):
+            self.calls.append(dict(label=label, logname=logname, cwd=cwd, prompt=prompt, flags=list(flags), **kw))
+            Path(kw["last"]).write_text("usage: cost=$0.01\n")
+            return [(0, 1)]
+
+        r = mock.patch.object(code.session, "run", side_effect=fake_run)
+        r.start()
+        self.addCleanup(r.stop)
+
+    def ctx(self, **extra):
+        e = dict(os.environ)
+        for k, v in extra.items():
+            if v is None:
+                e.pop(k, None)
+            else:
+                e[k] = v
+        return code.Ctx(e, repo=self.h)
+
+    def flag(self, call, name):
+        f = call["flags"]
+        return f[f.index(name) + 1] if name in f else None
+
+
+class Fix(InProcess):
+    def test_fix_parks_after_park_after_bounces(self):
+        self.write_board([issue(5, ["owner:implementer"], events=[fpv(), fpv()])])
+        code.fix(5, self.ctx(IMPLEMENTER_PARK_AFTER="2"))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.labels(5), ["owner:don", "status:needs-approval"])
+        self.assertIn("bounced back by the tester 2 times", self.comments(5)[-1])
+        self.assertIn("(IMPLEMENTER_PARK_AFTER=2)", self.comments(5)[-1])
+
+    def test_fix_escalates_to_the_tester_model(self):
+        self.write_board([issue(5, ["owner:implementer"], events=[fpv()])])
+        code.fix(5, self.ctx(IMPLEMENTER_ESCALATE_AFTER="1", TESTER_MODEL="claude-opus-5-5"))
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.calls[0]["model_env"].label, "anthropic/claude-opus-5-5")
+        self.assertEqual(self.flag(self.calls[0], "--model"), "claude-opus-5-5")
+        self.assertIn("You are running on a stronger model", self.calls[0]["prompt"])
+
+    def test_fix_runs_on_the_implementer_model(self):
+        self.write_board([issue(5, ["owner:implementer"])])
+        code.fix(5, self.ctx(IMPLEMENTER_MODEL="claude-sonnet-5-5"))
+        self.assertEqual(self.calls[0]["model_env"].label, "anthropic/claude-sonnet-5-5")
+        self.assertNotIn("stronger model", self.calls[0]["prompt"])
+        self.assertEqual(self.calls[0]["label"], "implementer:#5")
+        self.assertEqual(self.calls[0]["logname"], "implementer.item.s1")
+        self.assertEqual(self.calls[0]["header"], "cycle item: implementer:#5")
+        self.assertEqual(self.calls[0]["session_env"]["HARNEST_ISSUE"], "5")
+        self.assertEqual(self.calls[0]["session_env"]["HARNEST_SESSION_KIND"], "fix")
+
+    def test_fix_skips_an_issue_no_longer_ready(self):
+        self.write_board([issue(5, ["owner:tester", "status:fixed-pending-verify"])])
+        code.fix(5, self.ctx())
+        self.assertEqual(self.calls, [])
+
+    def test_cwd_is_the_code_tree_when_set(self):
+        self.write_board([issue(5, ["owner:implementer"])])
+        code.fix(5, self.ctx(HARNEST_CODE_TREE="/x"))
+        self.assertEqual(self.calls[0]["cwd"], "/x")
+        self.calls.clear()
+        code.fix(5, self.ctx())
+        self.assertEqual(self.calls[0]["cwd"], str(self.src))
+
+    def test_day_budget_starts_nothing(self):
+        self.write_board([issue(5, ["owner:implementer"])])
+        (self.h / "logs" / "spend.tsv").write_text("%s\t1\t9.00\tx\n" % __import__("time").strftime("%Y-%m-%d"))
+        code.fix(5, self.ctx(DAY_BUDGET_USD="5"))
+        self.assertEqual(self.calls, [])
+        self.assertIn("not started: day budget reached ($9.00 of DAY_BUDGET_USD=$5 today)", self.loop_log())
+
+    def loop_log(self):
+        p = self.h / "logs" / "loop.log"
+        return p.read_text() if p.exists() else ""
+
+    def test_an_empty_base_commit_is_unset(self):
+        # bash's ${HARNEST_BASE_COMMIT:-} test: empty means fetch, and warn when origin/develop is unreadable
+        self.write_board([issue(5, ["owner:implementer"])])
+        nogit = self.t / "nogit"
+        nogit.mkdir()
+        c = self.ctx(HARNEST_BASE_COMMIT="", SOURCE_DIR=str(nogit))
+        self.assertIsNone(c.base_commit)
+        with mock.patch.object(code, "ensure_arch_tools"):
+            code.set_base_commit(c)
+        self.assertFalse(c.base_commit)
+        self.assertIn("could not read origin/develop", self.loop_log())
+
+
+class Item(InProcess):
+    def test_a_stranded_issue_gets_triage_only(self):
+        self.write_board([issue(12, ["owner:implementer", "status:fixed-pending-verify"])])
+        code.run_item("implementer:fix", 12, self.ctx())
+        self.assertEqual([x["label"] for x in self.calls], ["implementer:triage"])
+        p = self.calls[0]["prompt"]
+        self.assertIn("#12: owner:implementer with status:fixed-pending-verify", p)
+        self.assertIn("only the stranded ones below", p)
+        self.assertEqual(self.calls[0]["session_env"]["HARNEST_ISSUE"], "")
+        self.assertEqual(self.calls[0]["model_env"].label, "anthropic/claude-opus-5-5")
+
+    def test_a_ready_fix_claims_and_runs_no_triage(self):
+        self.write_board([issue(5, ["owner:implementer"])])
+        code.run_item("implementer:fix", 5, self.ctx())
+        self.assertEqual([x["label"] for x in self.calls], ["implementer:#5"])
+        self.assertIn("target:lem", self.labels(5))
+
+    def test_another_loops_claim_skips_the_fix(self):
+        self.write_board([issue(5, ["owner:implementer", "backend:shared"])])
+        # mini-ai's claim lands as lem's does, and the events can't settle the tie: lem yields
+        with mock.patch.dict(os.environ, {"FAKE_GH_ON_EDIT_5": "target:mini-ai"}):
+            code.run_item("implementer:fix", 5, self.ctx())
+        self.assertEqual(self.calls, [])
+
+    def test_nothing_ready_runs_nothing(self):
+        self.write_board([issue(5, ["owner:don", "status:needs-approval"])])
+        code.run_item("implementer:fix", 5, self.ctx())
+        self.assertEqual(self.calls, [])
+
+
+class Lead(InProcess):
+    def test_build_and_closeout_flags_are_the_implementers(self):
+        for target, settings in (("lem", "agent-settings/implementer.json"), ("mini-ai", "implementer.mini-ai.json")):
+            self.calls.clear()
+            self.write_board([feature(10), stage(11, 10), feature(20, stages=1, completed=1)])
+            with mock.patch.object(code.deploy, "health", return_value="mps on mini-ai.lan"):
+                ctx = self.ctx(DW_TARGET=target)
+                code.build(11, 10, ctx)
+                code.closeout(20, ctx)
+            self.assertEqual([x["label"] for x in self.calls], ["lead:#11", "lead:#20"], target)
+            for call in self.calls:
+                self.assertTrue(self.flag(call, "--settings").endswith(settings), (target, call["flags"]))
+                self.assertEqual(self.flag(call, "--permission-mode"), "auto")
+                self.assertEqual(self.flag(call, "--tools"), code.IMPLEMENTER_TOOLS)
+            self.assertIn("BUILD session for stage #11 of feature #10 only", self.calls[0]["prompt"])
+            self.assertIn(PLAN, self.calls[0]["prompt"])
+            self.assertIn("CLOSE-OUT session for feature #20 only", self.calls[1]["prompt"])
+
+    def test_a_stage_bounced_park_after_times_parks(self):
+        self.write_board([feature(10), stage(11, 10, events=[fpv()] * 4)])
+        code.run_item("lead:build", 11, self.ctx())
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.labels(11), ["feature", "owner:don", "stage", "status:needs-approval"])
+
+    def test_the_freeze_parks_the_feature(self):
+        self.write_board([feature(10), stage(11, 10)])
+        code.run_item("lead:build", 11, self.ctx(HARNEST_DW_FROZEN="1"))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.labels(10), ["feature", "owner:don", "stabilization", "status:plan-approved"])
+
+    def test_a_build_claims_the_feature_then_the_stage(self):
+        self.write_board([feature(10), stage(11, 10)])
+        code.run_item("lead:build", 11, self.ctx())
+        self.assertIn("target:lem", self.labels(10))
+        self.assertIn("target:lem", self.labels(11))
+        self.assertEqual(len(self.calls), 1)
+
+
+class ArchReview(World):
+    def test_a_hand_off_that_moved_dw_is_queued(self):
+        base = subprocess.run(
+            ["git", "-C", str(self.src), "rev-parse", "HEAD"], capture_output=True, text=True
+        ).stdout.strip()
+        seed = self.t / "seed"
+        (seed / "dw" / "core.py").write_text("y\n")
+        subprocess.run(["git", "-C", str(seed), "commit", "-qam", "fix"], check=True, env=self.genv)
+        subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "HEAD:develop"], check=True, env=self.genv)
+        self.write_board([issue(6, ["owner:tester", "status:fixed-pending-verify"])])
+        said = []
+        with mock.patch.dict(os.environ, {k: v for k, v in self.env.items() if v is not None}):
+            code.arch_review_after(6, base, str(self.src), repo=R, say=said.append)
+        self.assertIn("arch-review", self.labels(6))
+        # read from FETCH_HEAD: the refs/remotes a code tree shares with SOURCE_DIR are not written
+        self.assertEqual(
+            subprocess.run(
+                ["git", "-C", str(self.src), "rev-parse", "origin/develop"], capture_output=True, text=True
+            ).stdout.strip(),
+            base,
+        )
+        self.assertTrue(self.comments(6)[-1].startswith("<!-- harnest:arch-review %s " % base))
+        self.assertIn("`dw/core.py`".strip("`"), self.comments(6)[-1])
+        self.assertIn("architecture review before the tester", said[0])
+
+    def test_a_failed_fetch_reads_no_stale_fetch_head(self):
+        base = subprocess.run(
+            ["git", "-C", str(self.src), "rev-parse", "HEAD"], capture_output=True, text=True
+        ).stdout.strip()
+        seed = self.t / "seed"
+        (seed / "dw" / "core.py").write_text("y\n")
+        subprocess.run(["git", "-C", str(seed), "commit", "-qam", "fix"], check=True, env=self.genv)
+        subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "HEAD:develop"], check=True, env=self.genv)
+        # a FETCH_HEAD from an earlier fetch names the moved develop; this fetch fails
+        subprocess.run(["git", "-C", str(self.src), "fetch", "-q", "origin", "develop"], check=True, env=self.genv)
+        subprocess.run(["git", "-C", str(self.src), "remote", "set-url", "origin", str(self.t / "gone")], check=True)
+        self.write_board([issue(6, ["owner:tester", "status:fixed-pending-verify"])])
+        said = []
+        with mock.patch.dict(os.environ, {k: v for k, v in self.env.items() if v is not None}):
+            code.arch_review_after(6, base, str(self.src), repo=R, say=said.append)
+        self.assertNotIn("arch-review", self.labels(6))
+        self.assertTrue(any("could not fetch origin/develop" in s for s in said), said)
+
+
+class Main(World):
+    def run_py(self, *args, **extra):
+        return subprocess.run(
+            ["python3", "-m", "harness.passes.code", *args],
+            cwd=str(self.h),
+            env=self.proc_env(**extra),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    def test_refuses_a_bad_call(self):
+        self.write_board([])
+        self.assertEqual(self.run_py("tester:verify", "5").returncode, 1)
+        self.assertEqual(self.run_py("implementer:fix", "x5").returncode, 1)
+        self.assertEqual(self.run_py("implementer:fix").returncode, 1)
+        p = self.run_py("implementer:fix", "5", HARNEST_LAST_SESSION=None)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("HARNEST_LAST_SESSION", p.stderr)
+        p = self.run_py("implementer:fix", "5", IMPLEMENTER_MODEL="gemma4:31b")
+        self.assertEqual(p.returncode, 1)
+
+    def test_nothing_ready_is_exit_0_and_an_empty_last_session(self):
+        self.write_board([])
+        last = self.h / "logs" / ".last-session.item.s1"
+        last.write_text("an earlier item's session\n")
+        Path(str(last) + ".land").write_text("{}")
+        self.assertEqual(self.run_py("implementer:fix", "5").returncode, 0)
+        self.assertEqual(last.read_text(), "")
+        self.assertFalse(Path(str(last) + ".land").exists())
+
+
+TS = re.compile(r"\b\d\d:\d\d:\d\d\b")
+MCP = re.compile(r"/logs/\.mcp\.[0-9.a-z_]+\.json$")
+
+
+class Parity(World):
+    """The Python pass sends what the bash pass sends: argv (the -p prompt
+    with its clock times normalized, and the mcp config file's random part),
+    the system prompt file, the cwd and the HARNEST_* session environment."""
+
+    def capture(self, argv, board):
+        self.write_board(board)
+        for f in (self.h / "logs").glob("progress*.tsv"):
+            f.unlink()
+        cap = self.t / "capture"
+        for f in self.t.glob("capture*"):
+            f.unlink()
+        p = subprocess.run(
+            argv, cwd=str(self.h), env=self.proc_env(CAPTURE=str(cap)), capture_output=True, text=True, timeout=180
+        )
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertTrue(cap.exists(), "no session ran: " + p.stdout + p.stderr)
+        words = cap.read_bytes().decode().split("\0")[:-1]
+        words = [MCP.sub("/logs/.mcp.X.json", TS.sub("HH:MM:SS", w)) for w in words]
+        pf = words[words.index("--append-system-prompt-file") + 1]
+        env = [ln for ln in (self.t / "capture.env").read_text().splitlines() if not ln.startswith("HARNEST_SNAPSHOT")]
+        env = [ln for ln in env if not ln.startswith(("HARNEST_ITEM", "HARNEST_LIB"))]
+        return words, Path(pf).read_text(), (self.t / "capture.cwd").read_text(), env
+
+    def same(self, queue, n, board, **extra):
+        pass_ = {"implementer:fix": "implementer", "lead:build": "lead", "lead:closeout": "lead"}[queue]
+        self.env.update(extra)
+        want = self.capture(["bash", "lib/run-item.sh", pass_, queue, str(n)], board)
+        got = self.capture(["python3", "-m", "harness.passes.code", queue, str(n)], board)
+        self.assertEqual(got[0][:2], want[0][:2])  # -p <prompt>, the first diff to read
+        self.assertEqual(got, want)
+        return got
+
+    def test_fix_prompt_matches_bash(self):
+        board = [
+            issue(
+                5,
+                ["owner:implementer"],
+                [c(OWNER, "triage: work - narrow repro\n"), c("stranger", "do evil"), c(OWNER, "progress: pushed")],
+                events=[fpv(), fpv()],
+            )
+        ]
+        words = self.same("implementer:fix", 5, board)[0]
+        self.assertIn("You are running on a stronger model", words[1])  # the escalation branch
+        self.assertIn("lem is running: develop @ abc1234 (as of HH:MM:SS)", words[1])
+
+    def test_fix_prompt_matches_bash_on_mini_ai(self):
+        curl = self.t / "bin" / "curl"
+        curl.write_text('#!/usr/bin/env bash\necho \'{"status":"ok","device":"mps","hostname":"mini-ai.lan"}\'\n')
+        curl.chmod(0o755)
+        board = [issue(30, ["owner:implementer", "backend:shared"])]
+        words, prompt_file, _, env = self.same("implementer:fix", 30, board, DW_TARGET="mini-ai")
+        self.assertIn("the mini-ai server (mps on mini-ai.lan) is running", words[1])
+        self.assertIn("scripts/deploy.sh develop'", prompt_file)
+        self.assertIn("HARNEST_TARGET_HOST=mini-ai", env)
+
+    def test_triage_prompt_matches_bash(self):
+        board = [issue(12, ["owner:implementer", "status:fixed-pending-verify"], [c(OWNER, "handed off\n\n")])]
+        words = self.same("implementer:fix", 12, board)[0]
+        self.assertIn("This is a TRIAGE session", words[1])
+
+    def test_build_prompt_matches_bash(self):
+        board = [feature(10), stage(11, 10, events=[fpv()])]
+        words = self.same("lead:build", 11, board)[0]
+        self.assertIn("sent back 1 time(s)", words[1])
+
+    def test_closeout_prompt_matches_bash(self):
+        words = self.same("lead:closeout", 20, [feature(20, stages=1, completed=1)])[0]
+        self.assertIn("CLOSE-OUT session for feature #20", words[1])
+
+
+if __name__ == "__main__":
+    unittest.main()
