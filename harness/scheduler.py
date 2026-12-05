@@ -51,6 +51,11 @@ MAX_BUILDS = 2
 # per unit (harness/drivers/loop.py lead_slot).
 _LEADTREE = frozenset({"lead:design", "lead:decompose"})
 LEAD_QUEUES = _LEADTREE
+# The only queues that hold a server's GPU; every other queue runs on this Mac
+# from a shared pool (the dashboard's server cards list these alone).
+GPU_QUEUES = _GPU
+FREE_QUEUES = _FREE
+DELEGATE_QUEUES = _DELEGATE
 
 
 @dataclass(frozen=True)

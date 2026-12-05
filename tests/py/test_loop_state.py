@@ -337,17 +337,45 @@ class LoopStateTests(unittest.TestCase):
         self.assertEqual(len(d["shared"]["series"]), ls.SERIES_MAX)
         self.assertEqual(d["shared"]["series"][0][1], 1)
 
-    def test_a_delegate_session_is_shared_not_the_servers(self):
+    def test_a_delegate_session_is_in_its_own_pool_not_the_servers(self):
         d_item = Item("delegate:rule", 1617, "lem")
         self.st.session_started(d_item, "lem", "delegate:#1617", "claude-opus-5-5", "delegate.log")
         d = self.read()
         self.assertTrue(all(s["resource"] != "delegate" for s in d["servers"]["lem"]["slots"]))
         self.assertTrue(all(s["session"] is None for s in d["servers"]["lem"]["slots"]))
-        shared = d["shared"]["slots"]
+        self.assertEqual(d["shared"]["slots"], [])
         self.assertEqual(
-            [(s["resource"], s["session"]["label"], s["session"]["log"]) for s in shared],
+            [(s["resource"], s["session"]["label"], s["session"]["log"]) for s in d["delegate"]["slots"]],
             [("delegate", "delegate:#1617", "delegate.log")],
         )
+
+    def test_a_servers_queues_are_its_gpu_queues_only(self):
+        """A code, lead, review or delegate item targeted at a server runs on this Mac: the
+        server's card lists only what waits for its GPU (Don, 2026-12-05)."""
+        self.st.queues(
+            "lem",
+            {
+                "tester:verify": [1],
+                "tester:answer": [2],
+                "regression": [None],
+                "implementer:fix": [3],
+                "lead:decompose": [4],
+                "reviewer:arch": [5],
+                "delegate:rule": [6],
+            },
+        )
+        self.assertEqual(
+            self.read()["servers"]["lem"]["queues"],
+            {"tester:verify": [1], "tester:answer": [2], "regression": [None]},
+        )
+
+    def test_the_free_and_delegate_pools_list_what_waits_for_them(self):
+        self.st.offered(
+            [Item("reviewer:arch", 5, None, ("lem",)), Item("delegate:rule", 6, "lem"), Item("tester:verify", 7, "lem")]
+        )
+        d = self.read()
+        self.assertEqual([(w["queue"], w["issue"]) for w in d["shared"]["waiting"]], [("reviewer:arch", 5)])
+        self.assertEqual([(w["queue"], w["issue"]) for w in d["delegate"]["waiting"]], [("delegate:rule", 6)])
 
     def test_deploy_heads_queues_status(self):
         self.st.deploy("lem", "waiting", [3, 4], {"at": 1, "head": "abc", "ok": True, "secs": 9})

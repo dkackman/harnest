@@ -772,6 +772,7 @@ class Loop:
             poll_secs=self.poll,
             code_cap=self.code_slots,
             lead_cap=self.lead_slots,
+            delegate_cap=self.delegate_slots,
         )
         names = " ".join(s.name for s in self.active())
         self.say(

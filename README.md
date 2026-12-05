@@ -741,7 +741,7 @@ server-free: a claim says only where an issue is deployed and verified.
 `LOOP_CODE_SLOTS=4 scripts/loop.zsh start` raises the pool; unset it is one per driven server,
 as before. Design and decompose sessions share a lead pool of `LOOP_LEAD_SLOTS` (default 2)
 for every server, each reading its slot's own `<LEAD_TREE>-s<N>`, reset to `origin/develop`
-before it starts. `state.json` and the dashboard's loop card show the code and lead pools, how long each item
+before it starts. `state.json` and the dashboard's loop card show each server's GPU work alone, and on this Mac the code, lead, review and delegate pools (the lanes run in parallel; none waits on a GPU), how long each item
 waited, landings with their refused pushes, held issues, and 24 h GPU-slot and pool use
 beside the baseline.
 

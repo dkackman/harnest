@@ -465,6 +465,49 @@ class LoopCardRender(unittest.TestCase):
         # each lead session once, in the lead pool, not again under free
         self.assertEqual(1, t.count("lead:#1446"))
 
+    def test_a_server_card_lists_only_what_waits_for_its_gpu(self):
+        """Code, lead and review work targeted at lem runs on this Mac (Don, 2026-12-05)."""
+
+        def older(d):  # a state file from before the driver filtered them
+            d["servers"]["lem"]["queues"] = {"tester:verify": [1450], "implementer:fix": [1449], "lead:design": [1452]}
+
+        for mutate in (None, older):
+            html = self.render("running", mutate)
+            lem = html[html.index('class="lsrv"') : html.index('class="lshared"')]
+            t = self.text(lem)
+            self.assertIn("lem GPU", t)
+            self.assertIn("verify 1", t)
+            self.assertNotIn("fix", t)
+            self.assertNotIn("design", t)
+            self.assertNotIn("decompose", t)
+        self.assertIn("nothing waiting for this GPU", self.text(html[html.index("mini-ai") :]))
+
+    def test_the_mac_card_says_its_lanes_run_in_parallel(self):
+        t = self.text(self.render("running"))
+        self.assertIn(
+            "this Mac · every lane runs in parallel with the others and with the GPUs; none waits on a GPU", t
+        )
+
+    def test_the_delegate_and_review_lanes(self):
+        html = self.render("running")
+        shared = html[html.index('class="lshared"') :]
+        rows = [self.text(r) for r in re.findall(r'<div class="lslot">.*?</div>', shared, re.S)]
+        dl = [r for r in rows if re.match(r"delegate \d ", r)]
+        self.assertEqual(3, len(dl), rows)
+        self.assertIn("delegate:#1453", dl[0])
+        self.assertIn("→ lem", dl[0])
+        self.assertIn("idle", dl[2])
+        t = self.text(shared)
+        self.assertIn("nothing waiting for a delegate slot", t)
+        self.assertIn("waiting for a review slot: 1", t)
+        self.assertEqual(1, t.count("delegate:#1453"))  # once, in its own lane, not again under review
+
+    def test_a_lead_row_names_the_server_it_feeds(self):
+        html = self.render("running")
+        shared = html[html.index('class="lshared"') :]
+        rows = [self.text(r) for r in re.findall(r'<div class="lslot">.*?</div>', shared, re.S)]
+        self.assertTrue(any(r.startswith("lead ") and "#1448" in r for r in rows), rows)
+
     def test_a_pool_with_no_cap_lists_its_running_units(self):
         def nocap(d):
             d["code"]["cap"] = None

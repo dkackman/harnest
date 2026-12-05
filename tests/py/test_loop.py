@@ -1420,7 +1420,8 @@ class MinorTest(unittest.TestCase):
         self.assertEqual((s.get("released"), s["queues"], s["slots"]), (True, {}, []))
         self.assertNotIn("released", servers["lem"])
 
-    def test_a_server_free_item_is_queued_once_under_its_verify_server(self):
+    def test_a_code_item_is_not_queued_under_a_server(self):
+        """It runs on this Mac from the code pool (its own "waiting" list), never on the server's GPU."""
         lp = mk(servers=("lem", "mini-ai"))
         lp.items = [
             Item("implementer:fix", 5, "mini-ai", ("lem", "mini-ai")),
@@ -1429,7 +1430,7 @@ class MinorTest(unittest.TestCase):
         lp.write_state()
         servers = json.loads(Path(lp.state.path).read_text())["servers"]
         self.assertEqual(servers["lem"]["queues"], {"tester:verify": [6]})
-        self.assertEqual(servers["mini-ai"]["queues"], {"implementer:fix": [5]})
+        self.assertEqual(servers["mini-ai"]["queues"], {})
 
     def test_dispatch_tells_state_what_was_offered(self):
         lp = mk()

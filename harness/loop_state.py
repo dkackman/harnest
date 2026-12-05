@@ -15,13 +15,13 @@ import re
 import threading
 import time
 
-from harness.scheduler import CODE_QUEUES, LEAD_QUEUES, needs
+from harness.scheduler import CODE_QUEUES, DELEGATE_QUEUES, FREE_QUEUES, GPU_QUEUES, LEAD_QUEUES, needs
 
 # Resources of this Mac, not of one server: state.json lists their sessions
 # under "shared". The code and lead pools are one for every server (R17 1b).
 SHARED = ("code", "leadtree", "free", "delegate")
-# Rendered under "code" and "lead", not "shared" (the dashboard's cards read them there)
-POOLS = {"code": "code", "leadtree": "lead"}
+# Rendered under "code", "lead" and "delegate", not "shared" (the dashboard's cards read them there)
+POOLS = {"code": "code", "leadtree": "lead", "delegate": "delegate"}
 DAY = 24 * 3600
 
 SERIES_MAX = 720  # 6 h of samples at 30 s
@@ -89,11 +89,19 @@ def _median(xs):
 
 class LoopState:
     def __init__(
-        self, path: str, servers: list[str], clock=time.time, poll_secs: int = 60, code_cap=None, lead_cap=None
+        self,
+        path: str,
+        servers: list[str],
+        clock=time.time,
+        poll_secs: int = 60,
+        code_cap=None,
+        lead_cap=None,
+        delegate_cap=None,
     ):
         self.path = path
         self.code_cap = code_cap  # the code pool's size, so the dashboard can draw its idle units
         self.lead_cap = lead_cap  # the lead pool's (design and decompose)
+        self.delegate_cap = delegate_cap  # R19's escalation delegate's
         self.clock = clock
         self.poll_secs = poll_secs
         self._lock = threading.RLock()
@@ -215,8 +223,11 @@ class LoopState:
                 self._servers[server]["queues"] = {}
 
     def queues(self, server, queues):
+        """What waits for <server>'s GPU. Only GPU queues are kept: a code, lead,
+        review or delegate item targeted at the server runs on this Mac from a
+        shared pool and never holds the GPU, so it is listed under its pool."""
         with self._lock:
-            self._servers[server]["queues"] = {k: list(v) for k, v in queues.items()}
+            self._servers[server]["queues"] = {k: list(v) for k, v in queues.items() if k in GPU_QUEUES}
 
     def workers(self, server, workers):
         """The server's per-card list: [{"device", "busy", "job"}]."""
@@ -349,7 +360,7 @@ class LoopState:
                 v = copy.deepcopy(s)
                 v["slots"] = [] if s.get("released") else self._slots(name)
                 servers[name] = v
-            shared, pools = [], {"code": [], "lead": []}
+            shared, pools = [], {"code": [], "lead": [], "delegate": []}
             for item, sv, session in self._sessions:
                 try:
                     need = needs(item, sv)
@@ -394,8 +405,12 @@ class LoopState:
                 },
                 # design and decompose: a lead tree per unit, read-only, so no landings
                 "lead": {"cap": self.lead_cap, "slots": pools["lead"], "waiting": waiting(LEAD_QUEUES)},
+                # R19's delegate: its own pool, read-only on GitHub and a merged tree
+                "delegate": {"cap": self.delegate_cap, "slots": pools["delegate"], "waiting": waiting(DELEGATE_QUEUES)},
                 "shared": {
                     "slots": shared,
+                    # reviews, spec and handoff checks, the curator: the free pool's own queues
+                    "waiting": waiting(FREE_QUEUES),
                     "series": [list(p) for p in self._pools["free"]],
                     "series_24h": self._pools_24h["free"].points(),
                 },

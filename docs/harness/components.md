@@ -274,7 +274,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   into the same race. The refusal count and landings are the spec's "refused pushes per landing".
 - `harness/tickets.py` (R17 1b) — the ticket reads the Python code passes need (issue context,
   fingerprint, hand-off count, triaged, plan text, batch members), ported from `providers.sh`.
-- Dashboard loop card (R17 1b): the code pool (units in use of `LOOP_CODE_SLOTS`, the sessions,
+- Dashboard loop card (R17 1b): one card per server holds only that server's GPU (its slot, deploy,
+  card busy, and `servers.<s>.queues`, which `LoopState.queues` keeps to `GPU_QUEUES`: verify, answer,
+  task, closures, regression); everything else runs on this Mac and sits in the "this Mac" card, a lane
+  per pool, each lane in parallel with the others and the GPUs (Don, 2026-12-05): the code pool (units in use of `LOOP_CODE_SLOTS`, the sessions,
   each issue's wait), the lead pool (`lead`: `cap` is `LOOP_LEAD_SLOTS`, its sessions and the design
   and decompose items waiting for a unit), landings and held issues, and per server GPU slot busy over a true 24 h from
   a coarse series in `loop_state` (288 five-minute buckets of gpu slot, card, code units and free
