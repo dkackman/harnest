@@ -188,7 +188,15 @@ After the verdict:
     Any other stage with no MCP surface names who verifies it instead,
     and that line is one more thing Don approves.
 - **Order and dependencies.**
-  - Stages build in order.
+  - Stages build in order, and each one waits for every stage it depends
+    on to be built, verified and closed. A dependency costs the later
+    stage that whole wait. So for each stage, name the earlier stages it
+    actually needs: one whose code it calls, extends or changes, or whose
+    behaviour its acceptance relies on. A stage that needs none of them
+    (a separate surface, its own docs or UI page over an API that is
+    already on `develop`) says "needs: none" and doesn't wait for them.
+    When unsure, name the dependency: an extra wait costs hours, but a
+    missing one builds on code that isn't there.
   - A stage that needs another feature first is blocked *by that issue*,
     stage by stage, not the whole feature. Stages that don't need it go
     ahead.
