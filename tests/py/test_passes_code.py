@@ -343,6 +343,24 @@ class ArchReview(World):
         self.assertIn("`dw/core.py`".strip("`"), self.comments(6)[-1])
         self.assertIn("architecture review before the tester", said[0])
 
+    def test_a_failed_fetch_reads_no_stale_fetch_head(self):
+        base = subprocess.run(
+            ["git", "-C", str(self.src), "rev-parse", "HEAD"], capture_output=True, text=True
+        ).stdout.strip()
+        seed = self.t / "seed"
+        (seed / "dw" / "core.py").write_text("y\n")
+        subprocess.run(["git", "-C", str(seed), "commit", "-qam", "fix"], check=True, env=self.genv)
+        subprocess.run(["git", "-C", str(seed), "push", "-q", "origin", "HEAD:develop"], check=True, env=self.genv)
+        # a FETCH_HEAD from an earlier fetch names the moved develop; this fetch fails
+        subprocess.run(["git", "-C", str(self.src), "fetch", "-q", "origin", "develop"], check=True, env=self.genv)
+        subprocess.run(["git", "-C", str(self.src), "remote", "set-url", "origin", str(self.t / "gone")], check=True)
+        self.write_board([issue(6, ["owner:tester", "status:fixed-pending-verify"])])
+        said = []
+        with mock.patch.dict(os.environ, {k: v for k, v in self.env.items() if v is not None}):
+            code.arch_review_after(6, base, str(self.src), repo=R, say=said.append)
+        self.assertNotIn("arch-review", self.labels(6))
+        self.assertTrue(any("could not fetch origin/develop" in s for s in said), said)
+
 
 class Main(World):
     def run_py(self, *args, **extra):

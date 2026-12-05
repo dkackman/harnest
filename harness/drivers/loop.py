@@ -51,6 +51,7 @@ from pathlib import Path
 
 from .. import (
     REPO,
+    arch_tools,
     board,
     code_tree,
     deploy,
@@ -503,9 +504,13 @@ class Loop:
         self._closing = False  # kill_children has begun: sync starts nothing
         # Held by every git fetch the driver makes into a source checkout (its refs/remotes are
         # shared by the code trees and plugin trees made from it) and across a code tree's
-        # make + ensure_arch_tools (a pip install into the shared venv): never two at once
+        # make + ensure_arch_tools (a pip install into the shared venv). Today all of those run
+        # on the main thread, so it serializes nothing yet; it is there for the day a make (or
+        # a fetch) moves off the main thread
         self.git_mx = threading.Lock()
         self.git_timeout = GIT_TIMEOUT
+        self.ratchet_timeout = arch_tools.RATCHET_TIMEOUT
+        self.install_timeout = arch_tools.INSTALL_TIMEOUT
         self.localtime = time.localtime
         self.last_wake = time.monotonic()
         self.wake_interval = self.poll
@@ -607,6 +612,20 @@ class Loop:
                 self._children.discard(p)
         return p.returncode, out
 
+    def start_child(self, start):
+        """start() (a Popen in its own group) registered as a child under the children lock,
+        so a signal or kill_children stops it; None, not started, once the driver is stopping."""
+        with self._children_mx:
+            if self._closing or self.stop_signal:
+                return None
+            p = start()
+            self._children.add(p)
+            return p
+
+    def child_done(self, p):
+        with self._children_mx:
+            self._children.discard(p)
+
     def item_pass(self, srv, *args, slot="hk", timeout=600):
         """A run-item.sh pass that runs no session (housekeeping, park,
         labels), to its end: (rc, output)."""
@@ -668,6 +687,7 @@ class Loop:
         for srv in self.srv.values():
             if self.lockless:
                 break
+            self.sweep_code_trees(srv)
             at = refresh_plugin_tree(srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout)
             if at is None and not os.path.isdir(os.path.join(srv.plugin_tree, ".git")):
                 err(f"could not create/refresh the plugin worktree {srv.plugin_tree} from {srv.source_dir}")
@@ -1166,59 +1186,71 @@ class Loop:
                         f"[loop] WARNING: could not refresh the {fam} tree {tree_dir}; the session reads the previous one"
                     )
         ctree = None
-        if item.queue in CODE_QUEUES:
-            # its own worktree of SOURCE_DIR at origin/develop (R17 1b): code items run side by
-            # side, and none works in SOURCE_DIR itself. The fetch and the ratchet's tools happen
-            # here, under the git lock; the pass, handed HARNEST_BASE_COMMIT, does neither
-            try:
-                with self.git_mx:
-                    ctree = code_tree.make(
-                        srv.source_dir, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say
-                    )
-                    ensure_arch_tools(srv.source_dir, srv.log)
-            except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
-                if ctree is not None:
-                    code_tree.remove(srv.source_dir, ctree)
-                srv.log.say(f"[loop] WARNING: no code tree for {label_of(item)} ({e}); not started")
-                self.sched.finished(item, server, False)
-                self.last_finish[item.key] = time.monotonic()
-                return False
-            env["HARNEST_CODE_TREE"] = ctree.path
-            env["HARNEST_BASE_COMMIT"] = ctree.base
-        tree = None
-        if item.queue in SUITE_WRITERS:
-            try:
-                tree = suite_tree.make(REPO, f"item-{slot}", say=srv.log.say)
-            except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
-                if ctree is not None:
-                    code_tree.remove(srv.source_dir, ctree)
-                srv.log.say(f"[loop] WARNING: no suite tree for {label_of(item)} ({e}); not started")
-                self.sched.finished(item, server, False)
-                self.last_finish[item.key] = time.monotonic()
-                return False
-            env["HARNEST_SESSION_TREE"] = tree.path
-            env["HARNEST_SESSION_BASE"] = tree.base
-        # Its own file per run: a straggler of the slot's previous item may
-        # still write to that one's (ended() renames it to .item.<slot>.out).
-        self.out_seq += 1
-        out = self.logs / f".item.{slot}.{os.getpid()}-{self.out_seq}.out"
-        cost_from = live_cost.offsets(self.logs, stream_tag(last), srv.sfx)
-        # read before the child starts: a slow gh never leaves a started
-        # child with no pipe reader and no Running record
-        batch = self.batch_of(item)
+        started = False
         try:
-            proc = self.runner.start(item, server, slot, env)
-        except OSError as e:
-            srv.log.say(f"[loop] WARNING: could not start {label_of(item)}: {e}")
-            if tree is not None:
-                suite_tree.remove(REPO, tree.path)
-            if own_tree:
-                self.drop_own_tree(srv, own_tree)
-            if ctree is not None:
+            if item.queue in CODE_QUEUES:
+                # its own worktree of SOURCE_DIR at origin/develop (R17 1b): code items run side by
+                # side, and none works in SOURCE_DIR itself. The fetch, SOURCE_DIR following develop
+                # and the ratchet's tools happen here, under the git lock, each bounded; the pass,
+                # handed HARNEST_BASE_COMMIT, does none of them
+                try:
+                    with self.git_mx:
+                        ctree = code_tree.make(
+                            srv.source_dir, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say
+                        )
+                        self.follow_develop(srv, ctree.base)
+                        ensure_arch_tools(
+                            srv.source_dir,
+                            srv.log,
+                            track=self,
+                            ratchet_timeout=self.ratchet_timeout,
+                            install_timeout=self.install_timeout,
+                        )
+                except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
+                    srv.log.say(f"[loop] WARNING: no code tree for {label_of(item)} ({e}); not started")
+                    self.sched.finished(item, server, False)
+                    self.last_finish[item.key] = time.monotonic()
+                    return False
+                if self.stop_signal:  # a signal came during the install: the driver is stopping
+                    self.sched.finished(item, server, False)
+                    return False
+                env["HARNEST_CODE_TREE"] = ctree.path
+                env["HARNEST_BASE_COMMIT"] = ctree.base
+            tree = None
+            if item.queue in SUITE_WRITERS:
+                try:
+                    tree = suite_tree.make(REPO, f"item-{slot}", say=srv.log.say)
+                except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
+                    srv.log.say(f"[loop] WARNING: no suite tree for {label_of(item)} ({e}); not started")
+                    self.sched.finished(item, server, False)
+                    self.last_finish[item.key] = time.monotonic()
+                    return False
+                env["HARNEST_SESSION_TREE"] = tree.path
+                env["HARNEST_SESSION_BASE"] = tree.base
+            # Its own file per run: a straggler of the slot's previous item may
+            # still write to that one's (ended() renames it to .item.<slot>.out).
+            self.out_seq += 1
+            out = self.logs / f".item.{slot}.{os.getpid()}-{self.out_seq}.out"
+            cost_from = live_cost.offsets(self.logs, stream_tag(last), srv.sfx)
+            # read before the child starts: a slow gh never leaves a started
+            # child with no pipe reader and no Running record
+            batch = self.batch_of(item)
+            try:
+                proc = self.runner.start(item, server, slot, env)
+            except OSError as e:
+                srv.log.say(f"[loop] WARNING: could not start {label_of(item)}: {e}")
+                if tree is not None:
+                    suite_tree.remove(REPO, tree.path)
+                if own_tree:
+                    self.drop_own_tree(srv, own_tree)
+                self.sched.finished(item, server, False)
+                self.last_finish[item.key] = time.monotonic()
+                return False
+            started = True
+        finally:
+            if ctree is not None and not started:
+                # whatever stopped it between the make and the start (a non-OSError too)
                 code_tree.remove(srv.source_dir, ctree)
-            self.sched.finished(item, server, False)
-            self.last_finish[item.key] = time.monotonic()
-            return False
         rec = Running(item, server, slot, proc, time.time(), REPO / last, out, tree, label_of(item))
         rec.own_tree = own_tree
         rec.cost_from = cost_from
@@ -1322,6 +1354,36 @@ class Loop:
         p = git("-C", srv.source_dir, "worktree", "remove", "--force", tree, timeout=self.git_timeout)
         if p.returncode != 0 and os.path.exists(tree):
             srv.log.say(f"[loop] WARNING: could not remove the item tree {tree}: {p.stderr.strip()[:200]}")
+
+    def follow_develop(self, srv, base):
+        """SOURCE_DIR to <base> (origin/develop, just fetched), detached: no session works in
+        it now (R17 1b), and ensure_arch_tools installs from its pyproject.toml. Its code and
+        plugin trees are detached too, so nothing needs it on a branch. Local changes there
+        are Don's: left alone, with a warning."""
+        d, t = srv.source_dir, self.git_timeout
+        st = git("-C", d, "status", "--porcelain", "--untracked-files=no", timeout=t)
+        if st.returncode != 0 or st.stdout.strip():
+            srv.log.say(
+                f"[loop] WARNING: SOURCE_DIR {d} has local changes (or git status failed); not moved to "
+                f"origin/{self.branch()} {base[:9]}, so the ratchet's tools install from its own pyproject.toml"
+            )
+            return
+        co = git("-C", d, "checkout", "-q", "--detach", base, timeout=t)
+        if co.returncode != 0:
+            srv.log.say(f"[loop] WARNING: could not move SOURCE_DIR {d} to {base[:9]}: {co.stderr.strip()[:200]}")
+
+    def sweep_code_trees(self, srv):
+        """At startup, with nothing running: a code tree left by a stopped item, or on a slot
+        LOOP_CODE_SLOTS no longer has, is removed (registered or not)."""
+        prefix = code_tree.tree_path(srv.source_dir, "")
+        listed = git("-C", srv.source_dir, "worktree", "list", "--porcelain", timeout=self.git_timeout).stdout
+        paths = {ln[len("worktree ") :] for ln in listed.splitlines() if ln.startswith("worktree ")}
+        parent = os.path.dirname(prefix) or "."
+        with contextlib.suppress(OSError):
+            paths |= {os.path.join(parent, n) for n in os.listdir(parent)}
+        for p in sorted(x for x in paths if x.startswith(prefix)):
+            code_tree.remove(srv.source_dir, p)
+            srv.log.say(f"[loop] removed the leftover code tree {p}")
 
     def suite_paths(self, srv):
         if srv.server.primary:

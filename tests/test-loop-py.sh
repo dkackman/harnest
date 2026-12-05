@@ -675,7 +675,17 @@ s_parallel_code() {
   eq  "parallel code: no code tree left at the exit" "" "$(ls -d "$T"/src-code-* 2>/dev/null)"
   eq  "  nor registered as a worktree" 0 "$(git -C "$T/src" worktree list | grep -c -- '-code-')"
   eq  "parallel code: SOURCE_DIR itself untouched" "" "$(git -C "$T/src" status --porcelain)"
-  eq  "  and still on develop's seed" "$(cat "$T/lem-head")" "$(git -C "$T/src" rev-parse --short HEAD)"
+  fails "  and detached (it follows develop, on no branch)" git -C "$T/src" symbolic-ref -q HEAD
+  ok  "  at a develop commit" git -C "$T/src" merge-base --is-ancestor HEAD origin/develop
+  # the next start sweeps a tree a stopped item left; the next code launch moves SOURCE_DIR
+  # to the develop the three fixes made
+  git -C "$T/src" worktree add -q --detach "$T/src-code-s7" HEAD
+  board "[$(issue 24 owner:implementer)]"
+  run -- --once --only implementer:fix
+  eq  "parallel code: the next run exits cleanly" 0 $?
+  eq  "  the leftover code tree is gone" "" "$(ls -d "$T"/src-code-* 2>/dev/null)"
+  has "  and logged" "removed the leftover code tree $T/src-code-s7" "$(cat "$T/h/logs/loop.log")"
+  eq  "  SOURCE_DIR is at the new develop" "$(git -C "$T/seed" rev-parse origin/develop)" "$(git -C "$T/src" rev-parse HEAD)"
 }
 scenario parallel-code s_parallel_code
 

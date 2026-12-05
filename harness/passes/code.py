@@ -428,11 +428,18 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
     # develop's head into this checkout's own FETCH_HEAD (per worktree), never into the
     # refs/remotes the code trees share with SOURCE_DIR: the driver serializes every fetch
     # that writes those, and this runs beside other code items (R17 1b)
-    subprocess.run(
+    f = subprocess.run(
         ["git", "-C", source_dir, "fetch", "-q", "--no-auto-gc", "--refmap=", "origin", "develop"],
         capture_output=True,
+        text=True,
         stdin=subprocess.DEVNULL,
     )
+    if f.returncode != 0:  # FETCH_HEAD would be an earlier fetch's: no guess
+        say(
+            f"[reviewer:#{n}] WARNING: could not fetch origin/develop in {source_dir} "
+            f"({f.stderr.strip()[-200:]}); no architecture review check for this hand-off"
+        )
+        return
     head = _git_out("-C", source_dir, "rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}")
     if not head or head == base:
         return

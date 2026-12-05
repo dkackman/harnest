@@ -3,7 +3,9 @@ The end-to-end runs are tests/test-loop-py.sh."""
 
 import dataclasses
 import os
+import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -596,7 +598,7 @@ class CodeTreeLaunchTest(unittest.TestCase):
         self.held.append(("make", self.lp.git_mx.locked()))
         return fake_code_tree(*a, **kw)
 
-    def tools(self, co, log):
+    def tools(self, co, log, **kw):
         self.held.append(("tools", co, self.lp.git_mx.locked()))
 
     def launch(self, item, make=None):
@@ -605,6 +607,7 @@ class CodeTreeLaunchTest(unittest.TestCase):
             mock.patch.object(loop.code_tree, "make", side_effect=make or self.make),
             mock.patch.object(loop.code_tree, "remove") as rm,
             mock.patch.object(loop, "ensure_arch_tools", side_effect=self.tools),
+            mock.patch.object(self.lp, "follow_develop"),
         ):
             self.lp.sched.offer([item])
             ok = [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
@@ -653,6 +656,180 @@ class CodeTreeLaunchTest(unittest.TestCase):
         self.assertEqual(ok, [False])
         rm.assert_called_once()
         self.assertEqual(rm.call_args[0][1].path, f"{self.src}-code-s1")
+
+    def test_any_failure_before_the_start_removes_the_tree(self):
+        self.start_error = ValueError("not an OSError")
+        with self.assertRaises(ValueError):
+            self.launch(Item("implementer:fix", 5, "lem"))
+        self.assertFalse(self.lp.git_mx.locked())
+        with (
+            mock.patch.object(loop.code_tree, "make", side_effect=fake_code_tree),
+            mock.patch.object(loop.code_tree, "remove") as rm,
+            mock.patch.object(loop, "ensure_arch_tools"),
+            mock.patch.object(self.lp, "follow_develop"),
+        ):
+            self.lp.runner = mock.MagicMock(start=mock.MagicMock(side_effect=ValueError("boom")))
+            with self.assertRaises(ValueError):
+                self.lp.launch(Item("implementer:fix", 6, "lem"), "lem")
+        rm.assert_called_once()
+        self.assertEqual(rm.call_args[0][1].path, f"{self.src}-code-s1")
+
+
+GENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+
+
+def g(*args):
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True, env=GENV).stdout.strip()
+
+
+class GitWorld(unittest.TestCase):
+    """A bare origin with develop, SOURCE_DIR cloned from it, and a seed clone that pushes."""
+
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        g("init", "-q", "--bare", "-b", "develop", str(self.t / "origin.git"))
+        g("clone", "-q", str(self.t / "origin.git"), str(self.t / "seed"))
+        g("-C", str(self.t / "seed"), "checkout", "-q", "-b", "develop")
+        (self.t / "seed" / "pyproject.toml").write_text("a\n")
+        g("-C", str(self.t / "seed"), "add", "-A")
+        g("-C", str(self.t / "seed"), "commit", "-qm", "seed")
+        g("-C", str(self.t / "seed"), "push", "-q", "origin", "develop")
+        self.src = str(self.t / "src")
+        g("clone", "-q", "-b", "develop", str(self.t / "origin.git"), self.src)
+        self.lp = mk(LOOP_CODE_SLOTS=2)
+        self.srv = self.lp.srv["lem"]
+        self.srv.source_dir = self.src
+        self.lp.runner = mock.MagicMock(start=lambda *a: mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0))
+        self.lp._wait = lambda rec: None
+
+    def tearDown(self):
+        for p in self.t.glob("src-code-*"):
+            loop.code_tree.remove(self.src, str(p))
+
+    def push(self, text):
+        (self.t / "seed" / "pyproject.toml").write_text(text)
+        g("-C", str(self.t / "seed"), "commit", "-qam", text)
+        g("-C", str(self.t / "seed"), "push", "-q", "origin", "develop")
+        return g("-C", str(self.t / "seed"), "rev-parse", "HEAD")
+
+    def launch(self, n):
+        with mock.patch.object(loop, "ensure_arch_tools"):
+            self.lp.sched.offer([Item("implementer:fix", n, "lem")])
+            return [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+
+    def log(self):
+        return Path(self.srv.log.path).read_text()
+
+
+class SourceFollowsDevelopTest(GitWorld):
+    """SOURCE_DIR is nobody's work tree now (R17 1b): each code launch moves it, detached, to
+    the develop its code tree starts from, so the ratchet's tools install from develop's
+    pyproject.toml; a dirty SOURCE_DIR is left alone."""
+
+    def test_a_launch_moves_source_dir_to_the_new_develop(self):
+        new = self.push("b\n")
+        self.assertEqual(self.launch(5), [True])
+        self.assertEqual(g("-C", self.src, "rev-parse", "HEAD"), new)
+        self.assertEqual(subprocess.run(["git", "-C", self.src, "symbolic-ref", "-q", "HEAD"]).returncode, 1)
+
+    def test_a_dirty_source_dir_is_left_alone(self):
+        old = g("-C", self.src, "rev-parse", "HEAD")
+        Path(self.src, "pyproject.toml").write_text("mine\n")
+        self.push("b\n")
+        self.assertEqual(self.launch(5), [True])
+        self.assertEqual(g("-C", self.src, "rev-parse", "HEAD"), old)
+        self.assertEqual(Path(self.src, "pyproject.toml").read_text(), "mine\n")
+        self.assertIn("SOURCE_DIR " + self.src + " has local changes", self.log())
+
+
+class CodeTreeSweepTest(GitWorld):
+    """At startup a leftover code tree (a stopped item's, or a slot LOOP_CODE_SLOTS no longer
+    has) is removed, registered or not; other worktrees of SOURCE_DIR are not."""
+
+    def test_leftover_code_trees_go(self):
+        g("-C", self.src, "worktree", "add", "-q", "--detach", self.src + "-code-s7", "HEAD")
+        os.makedirs(self.src + "-code-s9")  # unregistered: a tree deleted from git's view
+        g("-C", self.src, "worktree", "add", "-q", "--detach", self.src + "-plugin", "HEAD")
+        self.lp.sweep_code_trees(self.srv)
+        self.assertFalse(os.path.exists(self.src + "-code-s7"))
+        self.assertFalse(os.path.exists(self.src + "-code-s9"))
+        self.assertTrue(os.path.isdir(self.src + "-plugin"))
+        self.assertNotIn("-code-", g("-C", self.src, "worktree", "list"))
+        self.assertIn("removed the leftover code tree " + self.src + "-code-s7", self.log())
+
+
+STUB_RATCHET = """import sys
+sys.exit({"ready": 1, "active": 0}.get(sys.argv[1], 1))
+"""
+
+
+class ToolInstallBoundTest(unittest.TestCase):
+    """The ratchet's tools install on the main thread before a code item starts: every step is
+    bounded, and a child the driver tracks, so a signal or kill_children reaches it."""
+
+    def setUp(self):
+        self.lp = mk(LOOP_CODE_SLOTS=2)
+        self.srv = self.lp.srv["lem"]
+        self.co = self.srv.source_dir
+        t = Path(tempfile.mkdtemp())
+        (t / "ratchet.py").write_text(STUB_RATCHET)
+        self.pidf = t / "pid"
+        venv = Path(self.co, "venv", "bin")
+        venv.mkdir(parents=True)
+        (venv / "python").write_text(f"#!/bin/sh\necho $$ > {self.pidf}\nexec sleep 30\n")
+        (venv / "python").chmod(0o755)
+        self.ratchet = t / "ratchet.py"
+        self.lp.runner = mock.MagicMock(start=lambda *a: mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0))
+        self.lp._wait = lambda rec: None
+
+    def launch(self, n):
+        with (
+            mock.patch.object(loop.arch_tools, "ARCH_RATCHET", self.ratchet),
+            mock.patch.object(loop.code_tree, "make", side_effect=fake_code_tree),
+            mock.patch.object(loop.code_tree, "remove"),
+            mock.patch.object(self.lp, "follow_develop"),
+        ):
+            self.lp.sched.offer([Item("implementer:fix", n, "lem")])
+            return [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+
+    def pid(self):
+        for _ in range(100):
+            if self.pidf.exists() and self.pidf.read_text().strip():
+                return int(self.pidf.read_text())
+            time.sleep(0.05)
+        self.fail("the install never started")
+
+    def dead(self, pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        return False
+
+    def test_a_hung_install_is_killed_and_the_item_starts(self):
+        self.lp.install_timeout = 1
+        t0 = time.monotonic()
+        self.assertEqual(self.launch(5), [True])
+        self.assertLess(time.monotonic() - t0, 10)
+        self.assertTrue(self.dead(self.pid()))
+        self.assertIn("timed out after 1s", Path(self.srv.log.path).read_text())
+        self.assertEqual(self.lp._children, set())
+
+    def test_a_signal_during_the_install_kills_it(self):
+        self.lp.install_timeout = 60
+        got = []
+        th = threading.Thread(target=lambda: got.append(self.launch(5)))
+        t0 = time.monotonic()
+        th.start()
+        pid = self.pid()
+        self.assertEqual(len(self.lp._children), 1)
+        self.lp.on_signal(15, None)
+        th.join(20)
+        self.assertFalse(th.is_alive())
+        self.assertLess(time.monotonic() - t0, 20)
+        self.assertTrue(self.dead(pid))
+        self.assertEqual(got, [[False]])  # a stopping driver starts nothing
+        self.assertEqual(self.lp._children, set())
 
 
 class SameRoundTest(unittest.TestCase):
