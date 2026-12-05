@@ -410,6 +410,33 @@ $("attn-refresh").addEventListener("click", async () => {
   setTimeout(pollState, 2500);
 });
 
+// this Mac's sessions (st.mac_sessions, newest first, from every server's log): what the code, lead and
+// review lanes are working on and have done. Running = the loop's state lists its label as a running session.
+function macCard(st) {
+  const xs = st.mac_sessions || [];
+  if (!xs.length) return "";
+  const lp = st.loop, live = new Set(lp && lp.health === "live" ? slotSessions(lp).map((x) => x.label) : []);
+  const running = xs.filter((x) => live.has(x.tag) && !x.usage);
+  const total = xs.reduce((a, x) => a + (x.usage ? x.usage.cost : 0), 0);
+  return `<section class="card" id="mac-sessions">
+    <h2><span class="dot ${running.length ? "ok" : ""}"></span>this Mac <span class="muted mono">code · lead · review</span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="muted" style="text-transform:none;letter-spacing:0">${running.length ? `${running.length} running in parallel` : "nothing running"} · none waits on a GPU</span></h2>
+    <div class="scroll"><table class="sess">
+      <tr><th>start</th><th>session</th><th>model</th><th class="num">turns</th><th class="num">time</th><th class="num">ctx peak</th><th class="num">cost</th></tr>
+      ${xs.map((x) => { const on = running.includes(x); return `<tr class="${on ? "live" : ""}">
+        <td class="mono" title="${esc(x.time)}">${esc(String(x.time || "").replace(/:\d\d$/, ""))}</td>
+        <td><a data-file="${esc(x.file)}" data-tag="${esc(x.tag)}">${esc(x.tag)}</a>${on ? ' <span class="lbusy" title="running now">●</span>' : ""}</td>
+        <td class="muted">${esc((x.model || "").replace(/^claude-/, ""))}</td>
+        <td class="num">${x.usage ? x.usage.turns : x.turns}</td>
+        <td class="num">${x.usage ? dur(x.usage.duration) : on ? ago(st.now - x.at) : "–"}</td>
+        <td class="num">${esc(x.usage ? x.usage.ctx_peak : x.ctx || "–")}</td>
+        <td class="num">${x.usage ? "$" + x.usage.cost.toFixed(2) : "–"}</td></tr>`; }).join("")}
+      <tr><td></td><td class="muted">last ${xs.length} sessions</td><td></td><td></td><td></td><td></td>
+        <td class="num"><b>$${total.toFixed(2)}</b></td></tr>
+    </table></div></section>`;
+}
+
 function render(st) {
   events(st);
   renderAttention(st.attention);
@@ -429,10 +456,11 @@ function render(st) {
   let anyLive = false, summary = [];
   // a target shows only while a driver holds its lock: a loop, or a regression run
   const active = Object.entries(st.streams).filter(([, s]) => s.lock && s.lock.alive);
-  keepScroll($("targets"), () => $("targets").innerHTML = active.length ? active.map(([name, s]) => {
+  keepScroll($("targets"), () => $("targets").innerHTML = macCard(st) + (active.length ? active.map(([name, s]) => {
     const quiet = s.mtime ? st.now - s.mtime : null;
     const held = s.lock && s.lock.alive;
-    const sessions = s.sessions.filter((x) => x.turns || x.usage || x.model);
+    // this Mac's sessions (code, lead, review) write to a server's log too: they are listed on the Mac's card, not here
+    const sessions = s.sessions.filter((x) => (x.turns || x.usage || x.model) && x.where !== "mac");
     const cur = sessions[sessions.length - 1];
     // a session that began before this lock was taken belongs to the driver before it (one stopped mid-session): not running
     const stale = held && cur && s.lock.since && sinceClock(cur.time, st.now) > st.now - s.lock.since + 5;
@@ -458,7 +486,7 @@ function render(st) {
     const rows = sessions.slice(-25).reverse();
     const total = rows.reduce((a, x) => a + (x.usage ? x.usage.cost : 0), 0);
     return `<section class="card">
-      <h2><span class="dot ${cls}"></span>${esc(name)} <span class="muted mono">${esc(s.file)}</span>
+      <h2><span class="dot ${cls}"></span>${esc(name === "mac" ? "mini-ai" : name)} <span class="muted mono">${esc(s.file)}</span>
         <span class="spacer" style="flex:1"></span>
         <span class="muted" style="text-transform:none;letter-spacing:0">lock ${lockTxt}${s.r17 && st.loop
           ? ` · loop heartbeat ${st.loop.age == null ? "never" : ago(st.loop.age) + " ago"} · log written ${quiet == null ? "never" : ago(quiet) + " ago"}${running ? "" : " (idle)"}`
@@ -479,7 +507,7 @@ function render(st) {
           <td class="num"><b>$${total.toFixed(2)}</b></td></tr>
       </table></div>
     </section>`;
-  }).join("") : st.loop ? "" : '<section class="card"><p class="empty">no loop or regression run holds a target</p></section>');
+  }).join("") : st.loop ? "" : '<section class="card"><p class="empty">no loop or regression run holds a target</p></section>'));
   const lh = renderLoop(st);
   document.querySelectorAll(".burn").forEach(drawBurn);
   const runs = Object.values(st.streams).filter((s) => s.loop_run);

@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:  # run as a script, from anywhere
     sys.path.insert(0, str(ROOT))
 from harness.outcome import RESULT_RE, SKIP_RE  # noqa: E402 - the one copy of the agent's lines
+from harness.scheduler import GPU_QUEUES  # noqa: E402 - the queues that hold a server's GPU
 
 LOGS = ROOT / "logs"
 PAGE = Path(__file__).resolve().parent / "index.html"
@@ -53,6 +54,11 @@ RUN_FIELDS_RE = re.compile(r"level=([^,]+),.*?target=([^,]+), head=([^,)]+)(?:, 
 REQ_RUN_RE = re.compile(r"requirements run \(([^,]+), ([^,]+), (\d+) cases in (\d+) sessions")
 RECORDED_RE = re.compile(r"^(\d+) of (\d+) case\(s\) recorded")
 TAG_RE = re.compile(r"^\[([^\]]+)\] (.*)$")
+# the R17 driver's start line: what queue a session's label runs from, so it is
+# filed as the server's GPU work or this Mac's
+START_RE = re.compile(r"^\[loop\] \d\d:\d\d:\d\d start (\S+) \(([\w:-]+)\) on ")
+# roles whose sessions always run on this Mac (a tester's run on the GPU unless its start says otherwise)
+MAC_ROLES = {"implementer", "lead", "reviewer", "curator", "delegate"}
 USAGE_RE = re.compile(r"turns=(\d+) duration=(\d+)s cost=\$([\d.]+) ctx_peak=([\d.]+k?)")
 CTX_RE = re.compile(r"· ctx=([\d.]+k?)")
 # The board run-loop.sh prints after each cycle (status_board): the loop's progress
@@ -95,6 +101,15 @@ ATTN_LIMITED_SECS = 900  # after a rate-limit answer, leave GitHub alone this lo
 ISSUE_FIELDS = "number,title,labels,updatedAt,url,blockedBy"
 
 
+def where(tag, queue=None):
+    """ "gpu" for a session that holds a server's GPU, "mac" for one that runs on
+    this Mac from a shared pool (code, lead, review, delegate, curator): by its
+    queue when the driver's start line named it, else by its role."""
+    if queue:
+        return "gpu" if queue in GPU_QUEUES else "mac"
+    return "mac" if tag.split(":")[0] in MAC_ROLES else "gpu"
+
+
 class StreamIndex:
     """What a combined log says, read incrementally: only the bytes added
     since the last poll are parsed, so a 13 MB loop.log costs one full read
@@ -111,6 +126,7 @@ class StreamIndex:
         self.partial = b""
         self.sessions = []  # dicts, oldest first; the last is the latest
         self.by_tag = {}  # tag -> its latest session dict
+        self.queue_of = {}  # label -> the queue its latest start line named
         self.run_header = None
         self.regression_runs = []  # one-server regression runs, oldest first (the fleet has its own state)
         self.requirements_runs = []
@@ -129,6 +145,7 @@ class StreamIndex:
             "last_line": None,
             "model": None,
             "usage": None,
+            "where": where(tag, self.queue_of.get(tag)),
         }
         self.sessions.append(s)
         del self.sessions[:-300]
@@ -337,6 +354,10 @@ class StreamIndex:
         if not m:
             return
         tag, rest = m.groups()
+        st = START_RE.match(line)
+        if st:
+            self.queue_of[st.group(1)] = st.group(2)
+            return
         s = self.by_tag.get(tag)
         if s is None:
             # a session with no header of its own (implementer:#N in a cycle)
@@ -787,6 +808,9 @@ def lock(name):
     return {"owner": text, "alive": alive, "since": since}
 
 
+HMS_RE = re.compile(r"^\d\d:\d\d:\d\d$")
+
+
 def _clock_epoch(hms, now):
     """The most recent past instant a log's HH:MM:SS names (it carries no date)."""
     h, m, sec = map(int, hms.split(":"))
@@ -928,6 +952,17 @@ def state():
         loop = None
     flags = sorted(p.name for p in LOGS.glob("stop-after-cycle*"))
     ATTENTION.poke(_loop_key())
+    # this Mac's sessions, from every server's log (a code session writes to the log of
+    # the server it was started for); the delegate keeps its own card
+    now = time.time()
+    mac = [
+        dict(x, file=v["file"], at=_clock_epoch(x["time"], now))
+        for n, v in streams.items()
+        if n != "delegate"
+        for x in v["sessions"]
+        if x.get("where") == "mac" and (x["turns"] or x["usage"] or x["model"]) and HMS_RE.match(str(x["time"]))
+    ]
+    mac.sort(key=lambda x: x["at"], reverse=True)
     return {
         "now": time.time(),
         "drivers": procs,
@@ -935,6 +970,7 @@ def state():
         "streams": streams,
         "loop": loop,
         "stop_flags": flags,
+        "mac_sessions": mac[:25],
         "release": release(),
         "attention": ATTENTION.snapshot(),
     }
