@@ -757,6 +757,7 @@ class Loop:
             str(self.logs / "loop" / ("state.features.json" if self.lockless else "state.json")),
             [s.name for s in self.active()],
             poll_secs=self.poll,
+            code_cap=self.code_slots,
         )
         names = " ".join(s.name for s in self.active())
         self.say(

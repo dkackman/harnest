@@ -565,12 +565,55 @@ function slotRows(lp, st, srv, freeKeys) {
     return sessionRow(st, r.s, r.res.concat(freeKeys.has(sessionKey(r.s)) ? ["free"] : []));
   }).join("");
 }
-function sessionRow(st, x, res) {
+function sessionRow(st, x, res, extra = "") {
   const sub = x.kind && x.kind.includes(":") ? x.kind.split(":")[1] : "";
   const what = sub && !String(x.label).includes(sub) ? ` ${sub}` : "";
   return `<div class="lslot"><span class="m">${esc(res.join("+"))}</span>
     <span class="who"><span class="lbusy">●</span> ${esc(x.label)}${esc(what)} <span class="m">${esc((x.model || "").replace(/^claude-/, ""))}</span></span>
-    <span class="num">${ago(st.now - x.started)}</span>${x.cost_so_far != null ? `<span class="num">$${(+x.cost_so_far).toFixed(2)}</span>` : ""}</div>`;
+    <span class="num">${ago(st.now - x.started)}</span>${x.cost_so_far != null ? `<span class="num">$${(+x.cost_so_far).toFixed(2)}</span>` : ""}${extra}</div>`;
+}
+
+// ---- the code pool: one row per unit, what is waiting for one, landings, held issues ----
+const mean = (xs) => xs.length ? xs.reduce((a, v) => a + v, 0) / xs.length : null;
+const minutes = (s) => s < 60 ? Math.round(s) + " s" : Math.round(s / 60) + " min";
+function codeRows(st, code) { // each running session in its unit, then the idle units up to the pool's size
+  const run = (code.slots || []).filter((x) => x.session), n = Math.max(+code.cap || 0, run.length);
+  const rows = run.map((x, i) => {
+    const s = x.session;
+    return sessionRow(st, s, [`code ${i + 1}`], `<span class="m mono">${esc(s.branch || "")}</span>${s.verify_server ? `<span class="m">→ ${esc(s.verify_server)}</span>` : ""}`);
+  });
+  for (let i = run.length; i < n; i++) rows.push(`<div class="lslot"><span class="m">code ${i + 1}</span> <span class="who muted">○ idle</span></div>`);
+  return rows.join("");
+}
+function codeWaiting(lp, st, code) {
+  const w = code.waiting || [];
+  if (!w.length) return '<span class="muted">nothing waiting for a code slot</span>';
+  const oldest = Math.max(...w.map((x) => st.now - x.since));
+  return `waiting for a code slot: <b>${w.length}</b> (oldest ${minutes(oldest)}) <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
+}
+function landingsHTML(lp, st) {
+  const ls = (lp.landings || []).slice(-5).reverse();
+  return ls.map((l) => `<div class="lslot">${l.issue != null ? issueLink(lp, l.issue) : "–"}
+    <span class="who">${(l.commits || []).length || !l.refused ? "landed" : "<b class='lwarn'>not landed</b>"}${l.refused ? ` after ${+l.refused} refused push${l.refused === 1 ? "" : "es"}` : ""}
+      <span class="m muted">${esc(l.label || "")} · ${esc(l.server || "")}${(l.commits || []).length ? ` · <span class="mono">${esc(shortSha(l.commits[l.commits.length - 1]))}</span>` : ""}</span></span>
+    <span class="num">${ago(st.now - l.at)} ago</span></div>`).join("");
+}
+const heldHTML = (lp) => (lp.held || []).map((h) => `${issueLink(lp, h.issue)} <span class="m muted">until develop moves from ${esc(shortSha(h.until_develop_moves_from))}</span>`).join("<br>");
+function poolUse(lp, key, cap) { // the mean of the pool's series: units in use, beside its size when known
+  const m = mean(((lp[key] || {}).series || []).map((p) => p[1]));
+  return m == null ? "" : `${m.toFixed(1)}${cap ? ` of ${cap}` : ""}`;
+}
+// the GPU line's 24 h figures: the loop's slot and the card's busy share from its samples, and what the server reports of verify wait and deploys
+function gpu24(g) {
+  if (!g) return "";
+  const series = g.series || [], pct = (v) => Math.round(100 * v) + "%";
+  const slot = mean(series.map((x) => x.slot)), card = mean(series.map((x) => x.worker).filter((v) => v != null));
+  const parts = [];
+  if (slot != null) parts.push(`slot ${pct(slot)}`);
+  if (card != null) parts.push(`card ${pct(card)}`);
+  parts.push(`verify wait median ${g.verify_wait_median_secs == null ? "–" : minutes(g.verify_wait_median_secs)}`);
+  if (g.deploy_secs_24h != null) parts.push(`deploys ${Math.round(g.deploy_secs_24h)} s`);
+  return `GPU 24h: ${parts.join(", ")}`;
 }
 
 function deployLine(lp, st, srv) {
@@ -613,7 +656,8 @@ function serverCard(lp, st, name, srv, freeKeys) {
       <div class="k">slots</div><div class="v">${slotRows(lp, st, srv, freeKeys)}</div>
       <div class="k">deploy</div><div class="v">${deployLine(lp, st, srv)}</div>
       <div class="k">queues</div><div class="v">${queues}</div>
-      <div class="k">GPU busy</div><div class="v">${gpuLine((lp.gpu || {})[name])}</div>
+      <div class="k">GPU busy</div><div class="v">${gpuLine((lp.gpu || {})[name])}
+        ${(lp.gpu || {})[name] && (lp.gpu[name].series || []).length ? `<br><span class="m" title="from the loop's own samples; it keeps the last 6 h">${gpu24(lp.gpu[name])}</span>` : ""}</div>
       ${workers ? `<div class="k">cards</div><div class="v">${workers}</div>` : ""}
       ${probs.length ? `<div class="k lwarn">landing</div><div class="v">${probs.map(landing(lp, st)).join("<br>")}</div>` : ""}
     </div></div>`;
@@ -649,8 +693,11 @@ function renderLoop(st0) {
     if (!sharedBy.has(k)) sharedBy.set(k, { s: x.session, res: [] });
     sharedBy.get(k).res.push(x.resource);
   }
-  const sharedOnly = [...sharedBy.values()];
-  const alsoAbove = freeKeys.size - sharedOnly.length;
+  const code = lp.code, codeKeys = new Set(((code || {}).slots || []).filter((x) => x.session).map((x) => sessionKey(x.session)));
+  const sharedOnly = [...sharedBy.values()].filter((x) => !codeKeys.has(sessionKey(x.s)));
+  const alsoAbove = [...freeKeys].filter((k) => shown.has(k)).length;
+  const codeUse = code ? poolUse(lp, "code", code.cap) : "", freeUse = poolUse(lp, "shared", 0);
+  const landed = landingsHTML(lp, st), held = heldHTML(lp);
   const t = lp.totals || {}, perClose = t.closed ? "$" + (t.cost / t.closed).toFixed(2) : "—";
   const history = (lp.board || {}).history || [];
   const strayProbs = ((lp.suite || {}).problems || []).filter((p) => !lp.servers[p.server]);
@@ -668,8 +715,13 @@ function renderLoop(st0) {
     ${lp.board_readable === false ? '<p class="lbanner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
     <div class="lservers">${Object.entries(lp.servers).map(([n, v]) => serverCard(lp, st, n, v, freeKeys)).join("")}</div>
     <div class="lshared"><h3>shared</h3><div class="lgrid">
+      ${code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? `<div class="k">code</div><div class="v">${codeRows(st, code)}
+        <div class="m">${codeWaiting(lp, st, code)}</div></div>` : ""}
       <div class="k">free</div><div class="v">${sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("")
         : '<span class="muted">○ no session of its own</span>'}${alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""}</div>
+      ${landed ? `<div class="k">landings</div><div class="v">${landed}</div>` : ""}
+      ${held ? `<div class="k lwarn">held</div><div class="v">${held}</div>` : ""}
+      ${codeUse || freeUse ? `<div class="k">pools 24h</div><div class="v m">${codeUse ? `code in use ${codeUse}` : ""}${codeUse && freeUse ? " · " : ""}${freeUse ? `free in use ${freeUse}` : ""}</div>` : ""}
       ${strayProbs.length ? `<div class="k lwarn">landing</div><div class="v">${strayProbs.map(landing(lp, st)).join("<br>")}</div>` : ""}
     </div></div>
     <div class="ltotals"><span><b>${t.sessions || 0}</b> sessions</span><span><b>$${(t.cost || 0).toFixed(2)}</b> spent</span>

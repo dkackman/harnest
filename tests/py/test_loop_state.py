@@ -35,6 +35,13 @@ class LoopStateTests(unittest.TestCase):
         with open(self.path) as f:
             return json.load(f)
 
+    def test_the_code_pool_says_its_size(self):
+        self.assertIsNone(self.read()["code"]["cap"])
+        st = ls.LoopState(self.path, ["lem"], clock=self.clock, code_cap=3)
+        st.write()
+        with open(self.path) as f:
+            self.assertEqual(3, json.load(f)["code"]["cap"])
+
     def test_write_is_atomic(self):
         self.st.board([row(i) for i in range(300)], True)
         self.st.write()

@@ -4,6 +4,9 @@ run-regression.sh and harness.drivers.regression write it."""
 import importlib.util
 import json
 import os
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -315,6 +318,99 @@ class LoopCard(unittest.TestCase):
             for name, srv in d["servers"].items():
                 want = set(fresh["servers"][name]) | ({"released"} if srv.get("released") else set())
                 self.assertEqual(want, set(srv), f"{f.name} {name}")
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class LoopCardRender(unittest.TestCase):
+    """The loop card as the page draws it: tests/fixtures/render-loop.js runs the page's own
+    script over a fixture (tests/fixtures/loop-state, written by LoopState itself)."""
+
+    def render(self, name, mutate=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp, "state.json")
+            d = json.loads((FIXTURES / f"{name}.json").read_text())
+            d["pid"] = os.getpid()
+            if mutate:
+                mutate(d)
+            src.write_text(json.dumps(d))
+            lp = serve.loop_state(src, d["heartbeat"] + 5)
+            out = Path(tmp, "loop.json")
+            out.write_text(json.dumps(lp))
+            r = subprocess.run(
+                [
+                    "node",
+                    str(HERE / "tests" / "fixtures" / "render-loop.js"),
+                    str(HERE / "dashboard" / "index.html"),
+                    str(out),
+                ],
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(0, r.returncode, r.stderr)
+        return r.stdout
+
+    @staticmethod
+    def text(html):
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
+
+    def test_the_code_pool_has_a_row_per_unit(self):
+        html = self.render("code-pool")
+        shared = html[html.index('class="lshared"') :]
+        rows = re.findall(r'<div class="lslot">.*?</div>', shared, re.S)
+        code = [self.text(r) for r in rows if re.search(r"\bcode \d\b", r)]
+        self.assertEqual(4, len(code), code)
+        for n, r in enumerate(code, 1):
+            self.assertTrue(r.startswith(f"code {n} "), r)
+        self.assertIn("fix/1470-x", code[0])
+        self.assertIn("→ lem", code[0])
+        self.assertIn("fix/1471-x", code[1])
+        self.assertIn("→ mini-ai", code[1])
+        self.assertIn("→ lem", code[2])
+        self.assertIn("idle", code[3])
+        self.assertNotIn("fix/", code[3])
+
+    def test_the_wait_for_a_code_slot(self):
+        t = self.text(self.render("code-pool"))
+        self.assertIn("waiting for a code slot: 2 (oldest 14 min)", t)
+
+    def test_landings_and_held(self):
+        t = self.text(self.render("code-pool"))
+        self.assertIn("#1466 landed after 2 refused pushes", t)
+        self.assertRegex(t, r"#1465 landed(?! after)")
+        self.assertIn("#1467", t[t.index("held") :])
+
+    def test_gpu_24h_line_per_server(self):
+        t = self.text(self.render("code-pool"))
+        self.assertRegex(t, r"GPU 24h: slot \d+%, card \d+%, verify wait median 4 min, deploys 95 s")  # lem
+        self.assertRegex(t, r"GPU 24h: slot \d+%, verify wait median –, deploys 140 s")  # mini-ai: no card
+
+    def test_pool_use_averages_from_the_series(self):
+        t = self.text(self.render("code-pool"))
+        self.assertRegex(t, r"code in use \d+\.\d of 4")
+        self.assertRegex(t, r"free in use \d+\.\d")
+
+    def test_an_older_state_still_renders(self):
+        def old(d):
+            for k in ("code", "landings", "held"):
+                d.pop(k)
+            d["shared"] = {"slots": d["shared"]["slots"]}
+            for g in d["gpu"].values():
+                g.pop("verify_wait_median_secs", None)
+                g.pop("deploy_secs_24h", None)
+
+        html = self.render("running", old)
+        self.assertIn("lshared", html)
+        self.assertNotIn("code 1", html)
+        self.assertNotIn("undefined", html)
+        self.assertNotIn("NaN", html)
+
+    def test_a_pool_with_no_cap_lists_its_running_units(self):
+        def nocap(d):
+            d["code"]["cap"] = None
+
+        html = self.render("code-pool", nocap)
+        self.assertIn("code 3", html)
+        self.assertNotIn("code 4", html)
 
 
 class LoopPage(unittest.TestCase):

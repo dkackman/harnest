@@ -62,8 +62,9 @@ def _median(xs):
 
 
 class LoopState:
-    def __init__(self, path: str, servers: list[str], clock=time.time, poll_secs: int = 60):
+    def __init__(self, path: str, servers: list[str], clock=time.time, poll_secs: int = 60, code_cap=None):
         self.path = path
+        self.code_cap = code_cap  # the code pool's size, so the dashboard can draw its idle units
         self.clock = clock
         self.poll_secs = poll_secs
         self._lock = threading.RLock()
@@ -339,7 +340,12 @@ class LoopState:
                 "status": self._status,
                 "board_readable": self._readable,
                 "servers": servers,
-                "code": {"slots": code, "series": [list(p) for p in self._pools["code"]], "waiting": waiting},
+                "code": {
+                    "cap": self.code_cap,
+                    "slots": code,
+                    "series": [list(p) for p in self._pools["code"]],
+                    "waiting": waiting,
+                },
                 "shared": {"slots": shared, "series": [list(p) for p in self._pools["free"]]},
                 "board": {"rows": copy.deepcopy(self._rows), "history": copy.deepcopy(self._history)},
                 "totals": dict(self._totals),
