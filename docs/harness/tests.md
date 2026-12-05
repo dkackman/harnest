@@ -4,9 +4,6 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
 
 `tests/run.sh [name]` runs every `tests/test-*.sh` (plain bash on `tests/lib.sh`, no bats).
 Seventeen files:
-- `test-approve-batch.sh`: `scripts/approve-batch.sh` on a fake-gh board. It approves only
-  issues still in the batch lane, skips the rest untouched, asks once, and logs each
-  approval.
 - `test-delegate.sh`: R19's escalation delegate outside the guard and the classifier:
   `delegate_record` (run-loop.sh) logging a ruling, an amendment or a pass-through to
   `logs/delegate.jsonl` from the comment the session posted, and the digest's Delegate rulings

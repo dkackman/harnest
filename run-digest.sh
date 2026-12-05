@@ -177,10 +177,10 @@ harness="$(harness_section)"
 issues=()
 while read -r n; do [ -n "$n" ] && issues+=("$n"); done < <(printf '%s\n' "$board" | awk -F'\t' '$2 == "don" { print $1 }')
 
-# The two lanes (R15). A plan in the batch lane (lane:batch: no question of a
-# kind Don decides) and a parked issue (waiting on a trigger) each get a
-# section of their own, built here without the model; only the rest go to
-# the model for the table. view_of caches each issue once.
+# A parked issue (waiting on a trigger, R15) gets a section of its own, built
+# here without the model; the rest go to the model for the table. (The batch
+# lane is retired: R19's delegate rules on the plans it held.) view_of caches
+# each issue once.
 views="$(mktemp -d)"; trap 'rm -rf "$views"' EXIT
 view_of() {
   [ -s "$views/$1" ] || gh issue view "$1" --repo "$TICKET_REPO" --json number,title,labels,body,comments,author > "$views/$1"
@@ -188,37 +188,16 @@ view_of() {
 }
 lane_of() {
   view_of "$1" | jq -r '[.labels[].name] as $l
-    | if ($l | index("lane:batch")) and ($l | index("status:plan-review")) then "batch"
-      elif ($l | index("parked")) and ($l | index("status:needs-approval") | not)
+    | if ($l | index("parked")) and ($l | index("status:needs-approval") | not)
            and ($l | index("status:needs-info") | not) then "parked" else "table" end' 2>/dev/null || echo table
 }
-batch=() parked=() table_issues=()
+parked=() table_issues=()
 for n in ${issues[@]+"${issues[@]}"}; do
   case "$(lane_of "$n")" in
-    batch) batch+=("$n") ;;
     parked) parked+=("$n") ;;
     *) table_issues+=("$n") ;;
   esac
 done
-
-# batch_section: per plan, its version, verdict line and every question with
-# its kind and default, then the one command that approves them all.
-batch_section() {
-  [ "${#batch[@]}" -gt 0 ] || return 0
-  local n rows=""
-  for n in "${batch[@]}"; do
-    rows+="$(view_of "$n" | jq -r --arg me "$TICKET_OWNER" '
-      def cut: if length > 160 then .[:160] + " [...]" else . end;
-      ([.comments[] | select(.author.login == $me and (.body | startswith("<!-- harnest:plan v")))] | last | .body // "") as $p
-      | ($p | capture("^<!-- harnest:plan v(?<v>[0-9]+)").v // "?") as $v
-      | ([$p | splits("\n") | select(test("Verdict"; "i"))] | first // "" | cut) as $verdict
-      | "- #\(.number) plan v\($v): \(.title)\(if $verdict == "" then "" else " — " + $verdict end)",
-        ($p | splits("\n") | select(test("\\*\\*Q[0-9]+\\*\\*")) | ltrimstr(" ") | "  " + cut)')
-"
-  done
-  printf '\n## Batch: plans with no question for you\n\nThe lead put these in the batch lane: every question is internal shape, with no new MCP/REST/syntax surface, dependency or download. Approve them all with the command below, or leave one out and rule on it as usual.\n\n%s\n`scripts/approve-batch.sh %s`\n' \
-    "$rows" "${batch[*]}"
-}
 
 # deferred_section: parked with Don, waiting on a trigger rather than on a
 # decision. `parked` with a live ask (needs-approval / needs-info) is a
@@ -292,7 +271,7 @@ out="# owner:don digest — $(date '+%F %H:%M')
 ${#issues[@]} parked; median $median days parked.
 
 $table
-$(batch_section)$(deferred_section)
+$(deferred_section)
 $delegate$advisories$stranded$harness$curator$requirements"
 printf '%s\n' "$out" | tee "$LOGS/digest.md"
 if [ -n "$DIGEST_ISSUE" ]; then

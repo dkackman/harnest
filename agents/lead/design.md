@@ -22,8 +22,7 @@ Read the thread and decide what Don's hand-back asks for:
   naming each question where he picked other than your default, with its
   kind: `Don changed: Q3 [default], Q5 [spend]`, or `Don changed: nothing`
   (`Delegate changed: ...` when the delegate ruled).
-  That line is how the lanes get measured. A batch approval ("Approved with
-  the batch: plan vN, its defaults") is an approval like any other.
+  That line is how Don's (and his delegate's) departures get measured.
 - **Don declined it** ("don't build", "not doing this"): record it and
   stop. Comment the record: the verdict, the evidence, and what would
   reopen it. Then `gh issue edit <n> --add-label wontfix`, removing any
@@ -217,6 +216,4 @@ when that is the decision (`scope` for "don't build" or "defer").
   `owner:lead`. Approve by adding `status:plan-approved` yourself. No agent
   may set it."
 - **Hand off:** `gh issue edit <n> --remove-label owner:lead --add-label
-  owner:don --add-label status:plan-review`, plus `--add-label lane:batch`
-  when the plan meets the batch-lane test (core, "Asking Don"). A plan that
-  doesn't meet it goes without the label.
+  owner:don --add-label status:plan-review`.

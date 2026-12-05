@@ -7,7 +7,8 @@ never `master`) and never deploys. There are three kinds.
 ### Declined
 
 The parent is open with `feature` + `owner:lead` + `wontfix`: a design
-session recorded Don's "don't build" and left the rest to you.
+session recorded Don's "don't build", or his delegate ruled it (a comment
+starting `**Ruling (delegate for Don`), and left the rest to you.
 
 1. **Keep the analysis for a revival.** `git mv` the design doc to
    `docs/proposals/declined/<slug>.md`. Head it with a status line
@@ -26,7 +27,9 @@ session recorded Don's "don't build" and left the rest to you.
    listing the stage numbers. The curator removes cases marked `pending:`
    for a stage closed not planned.
 4. **Close it:** `gh issue close <n> --reason "not planned" --comment`,
-   naming where the design now lives and the commit.
+   naming where the design now lives and the commit, and copying the
+   plan's reopen triggers, if it names any, so a later reader knows what
+   would bring it back.
 
 ### Ruled: a question, not a feature
 

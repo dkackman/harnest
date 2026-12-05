@@ -21,6 +21,11 @@ The driver gives you one issue that carries `owner:don` and a live ask
        pass-through kind is listed).
    - **A pass-through:** add `delegate:passed`. Leave `owner:don` and the
      status as they are.
+   - **A ruling that declines a feature or idea** ("don't build"; the only
+     way you rule on a trust question, core, "Trust"): never add
+     `status:plan-approved`. Hand it to the lead's close-out as declined:
+     remove `owner:don` and the ask's status, add `owner:lead` and `wontfix`.
+     The lead closes it `not planned` with the plan's reopen triggers.
    - **A ruling that closes the issue** (accept a stage as done, close a
      verified fix, decline and close): you never close one; the guard refuses
      it. Hand it to the agent that closes it, with your ruling as its

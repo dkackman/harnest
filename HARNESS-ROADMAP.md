@@ -24,11 +24,11 @@ rather than in a separate log.
 | R12 | Hardening: driver defects, one state machine, tests; researcher folded into the lead | done 2026-09-24 (A, B, C; design queue in the loop) | before dw#378 runs live |
 | R13 | A reusable framework: target profile, per-target prompt packs, a second target; feature branches off the one `lem` server | partly built: `targets/dw/profile.toml` holds every server's policy (facts come from the server at startup), and the regression fleet runs a level across every server's lanes at once; a second dw *server* runs (harnest#15, the Mac loop), not a second target | R8 |
 | R14 | Releases: freeze, gates, whole-diff review, a private channel for security findings | built; 0.5.0 cut end to end with `run-release.sh` (2026-09-27); its five-item plan built; gate and waiver markers are HMAC-signed since 2026-10-25 (harnest#140); nightly regression cadence is Don's call | R12 |
-| R15 | Escalation lanes: ask Don only what Don decides | built 2026-11-01 (batch lane, `parked` state, pending cases follow the plan, curator dedupe); measure two weeks, then decide on silence-as-consent | R9, R11 |
+| R15 | Escalation lanes: ask Don only what Don decides | done; superseded by R19 for plan approval. Ask blocks, kinds, `parked` and the curator changes stay; the batch lane was retired 2026-12-04 (never used as built; the delegate rules on those plans), and silence-as-consent is moot | R9, R11 |
 | R16 | Hardening round 2: the 2026-10-23 review (guard, drivers, fleet, regression cost, prompts) | done 2026-10-25: tasks 1–34 of `docs/superpowers/plans/2026-10-23-harness-hardening.md` landed; task 35 (measure) only partly done | R12, R8 |
 | R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; the bash-pass port and deploy enforcement open. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Phase 1b and 2 below | R8, R13, R16 |
 | R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | proposed (Don, 2026-11-19) | R17 |
-| R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off); measure two weeks of overrides | R15, R17 |
+| R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). Run a further week of real load before calling it done | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
 
 Suggested order: R1 → R2 + R3 → R4 → R5 + R6 → R7, with R8 done the next time the drivers need
@@ -1687,6 +1687,19 @@ Every ruling where he departed from the default was one of seven kinds: `taste`,
 break "only Don adds `status:plan-approved`". Consider it only if the batch lane's override rate
 stays near zero.
 
+**Result (2026-12-04): done, and superseded by R19.**
+- The batch lane was never used as built: `logs/approvals.jsonl` was never written, so
+  `scripts/approve-batch.sh` never ran. Ten plans carried `lane:batch`; Don approved nine by hand
+  and the delegate ruled on the tenth (dw#1690).
+- Don's departures from plan defaults since 2026-11-01 (21 `Don changed:` lines): `scope` about
+  7 times, `loosen` twice, `default` once (dw#1315 Q5, a batch-lane plan). Never changed:
+  `taste`, `trust`, `spend`, `record`, `none`. The never-changed `taste` and `trust` still pass
+  through: they are his by kind, not by how often he changes them.
+- R19 changed "only Don adds `status:plan-approved`" (the delegate may, behind the guard), which
+  does what silence-as-consent was for. So the batch lane was retired: `lane:batch`,
+  `scripts/approve-batch.sh` and the digest's Batch section are gone. Ask blocks, kinds,
+  `parked` and the curator changes stay.
+
 **Done when.** After two weeks, count Don's overrides by kind and lane. Each batch-lane override
 is a kind to move to the blocking lane. Each blocking-lane kind he never changes is a candidate
 for the batch.
@@ -1907,6 +1920,22 @@ scored on agreement and on pass-through recall where Don departed. Size its cost
 
 **Done when.** Two weeks live with overrides under 5% of delegate rulings, and none in a
 pass-through kind the delegate ruled on.
+
+**Measured (2026-12-04).** Every delegate comment on both repos since 2026-11-25: 54 rulings
+(32 dw, 22 harnest) and 50 pass-throughs. No `overrule:`, no later comment from Don's session
+reversing a ruling, no ruled issue reopened; every outcome matches its ruling. 91 sessions,
+$27.12 (about $0.30 each). Two gaps:
+- **Volume:** all of it in 4 active days (11-25 to 11-29); after that nothing new reached it.
+  The override bar is met, but not on two weeks of load: run a further week before calling it
+  done.
+- **A ruling in a pass-through kind:** dw#1678 carried `trust` and the delegate ruled anyway
+  (declining the trust question, which was the cautious answer). The guard refused its
+  `status:plan-approved`, it fell back to a pass-through, and Don closed it as recommended.
+  **Decided (Don, 2026-12-04):** the delegate may rule on a `trust` question only to decline it
+  (don't build, run nothing third-party, add nothing), and a decline goes to the lead's close-out
+  as `owner:lead` + `wontfix`, never `status:plan-approved`. The guard is unchanged: it still
+  refuses approval on a `taste` or `trust` kind (the "never grant" half). `taste` always passes
+  through.
 
 ## R20 — UI code review: verify UI refactors by their stated invariant
 

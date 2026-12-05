@@ -1441,7 +1441,7 @@ rm -f "$uspec" "/tmp/dw-ui-guard-link-$$.json"
 # #21: a fresh ruling; #22: a fresh pass-through; #23: an hour-old ruling;
 # #24: a fresh ruling listing a taste question; #25: gh fails; #26: another
 # session's token; #27: posted by someone else; #28: no Kinds line; #29: an
-# unknown kind.
+# unknown kind; #30: a fresh ruling that declines a trust question.
 now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 old="$(date -u -r $(( $(date +%s) - 3600 )) +%Y-%m-%dT%H:%M:%SZ)"
 tok=0123456789abcdef0123456789abcdef
@@ -1473,10 +1473,13 @@ $sl")"
 c29="$(mk "$now" dkackman "**Ruling (delegate for Don, x): approved.**
 Kinds: scope, whatever
 $sl")"
-for i in 21 22 23 24 26 27 28 29; do v="c$i"; printf '%s' "${!v}" > "$T/c$i.json"; done
+c30="$(mk "$now" dkackman "**Ruling (delegate for Don, x): declined. Don't build; nothing third-party runs.**
+Kinds: scope, trust
+$sl")"
+for i in 21 22 23 24 26 27 28 29 30; do v="c$i"; printf '%s' "${!v}" > "$T/c$i.json"; done
 stub_gh 'case "$*" in
   *"view 25"*) exit 1 ;;
-  *"view 2"[1-9]*) n="$(printf "%s" "$*" | sed -E "s/.*view (2[0-9]).*/\1/")"; cat "'"$T"'/c$n.json" ;;
+  *"view 2"[1-9]*|*"view 30"*) n="$(printf "%s" "$*" | sed -E "s/.*view ([23][0-9]).*/\1/")"; cat "'"$T"'/c$n.json" ;;
   *) exit 1 ;;
 esac'
 # drow <expect> <issue> <command> [token]: a delegate call working <issue> on dw
@@ -1506,6 +1509,11 @@ drow 2 23 "gh issue edit 23 --repo $R --add-label status:plan-approved"
 drow 2 24 "gh issue edit 24 --repo $R --add-label status:plan-approved"
 drow 0 24 "gh issue edit 24 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead"
 drow 2 25 "gh issue edit 25 --repo $R --remove-label owner:don --add-label owner:lead"
+# a ruling that declines a trust question: it goes to the lead's close-out as
+# declined (owner:lead + wontfix), and is never an approval (R19, dw#1678)
+drow 0 30 "gh issue edit 30 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead --add-label wontfix"
+drow 2 30 "gh issue edit 30 --repo $R --add-label status:plan-approved"
+drow 2 30 "gh issue edit 30 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead --add-label status:plan-approved"
 drow 2 25 "gh issue edit 25 --repo $R --add-label status:plan-approved"
 # another session's token, someone else's comment, no or an unknown kind, no token at all
 for n in 26 27 28 29; do

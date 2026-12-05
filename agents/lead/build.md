@@ -108,8 +108,7 @@ Then don't bend the code to fit the words. Stop, in this order:
    (core, "The plan comment").
 5. Hand the *parent* to Don: `gh issue edit <parent> --add-label
    status:plan-review` plus the owner swap from its current owner to
-   `owner:don` (and `lane:batch` only if the new version meets that test;
-   core, "Asking Don". A plan that broke on the code is rarely `[none]`). The new version makes the old `decomposed` and `specced`
+   `owner:don`. The new version makes the old `decomposed` and `specced`
    markers stop counting, so after his approval decompose reconciles the
    stages with the new plan and the tester specs what changed.
 6. Leave the stage with `owner:lead`, no status.

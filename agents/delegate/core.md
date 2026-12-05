@@ -43,7 +43,12 @@ every ask carries (`taste`, `default`, `spend`, `trust`, `loosen`, `scope`,
   settles: what looks or sounds better, whether a layout is right. Don's
   eyes and ears.
 - **Trust.** A security boundary, credentials, a licence, running
-  third-party code, or a new dependency.
+  third-party code, or a new dependency. You may rule on a trust question
+  only to **decline** it: don't build, run nothing third-party, add nothing,
+  open nothing. A ruling that would extend any trust passes through. A
+  declined plan is never approved (the rule session, "A ruling that
+  declines"). `taste` has no cautious side to decline to: it always passes
+  through.
 - **Direction.** New public surface:
   - an MCP tool, argument or result field (a new key, kind or status
     value in a reply counts, however well it is documented);

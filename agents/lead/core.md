@@ -48,7 +48,6 @@ of it. An open issue carries exactly one `owner:*` label: whoever acts next.
   owner:lead --remove-label parked --add-label owner:don --add-label
   status:needs-approval`. With `parked` kept, the board and the digest file
   it as deferred and nothing surfaces the ask (harnest#266).
-- `lane:batch`: a plan waiting on Don in the batch lane ("Asking Don").
 
 A hand-off to Don (`owner:don` + `status:needs-approval`) is lifted only by Don. Once
 he has swapped the owner back to you, a status he left behind is stale:
@@ -101,13 +100,9 @@ what is asked of him without reading the thread:
     **Kind:** <kind>   **Default:** <what happens if he just approves>
     **If otherwise:** <what changes>   **Reversible:** yes | no | with a breaking-change
 
-A plan tags each **Qn** with its kind instead (design, step 6), and its
-hand-off says which lane it goes in. **Batch lane** (`lane:batch`): every
-question is `[none]`, the verdict is build or build smaller, and the plan
-adds no MCP tool or parameter, REST route, workflow syntax, breaking change,
-dependency or download. Don approves the batch in one command. Any other plan blocks
-until he rules on it. Don't stretch a kind to fit the batch lane: a wrong
-`[none]` is approved without being read.
+A plan tags each **Qn** with its kind instead (design, step 6). Every plan
+blocks until it is ruled on. Don't stretch a kind to `[none]`: the kind is
+what tells his delegate (below) whether the question is Don's to decide.
 
 Don's delegate (R19) may answer in his place. A comment starting
 `**Ruling (delegate for Don` is his answer, as binding as his own; its
