@@ -6,121 +6,169 @@
 <title>harnest dashboard</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%233b6fd8'/><g fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'><path d='M7.5 13.5A9 9 0 0 1 23 9'/><path d='M24.5 18.5A9 9 0 0 1 9 23'/></g><path d='M25.5 4.5v6.5h-6.5z' fill='%23fff'/><path d='M6.5 27.5v-6.5h6.5z' fill='%23fff'/><circle cx='16' cy='16' r='3.2' fill='%233ccf7a'/></svg>">
 <style>
+/* Tokens: the dataviz chrome (surface, plane, inks, hairlines) plus status colours.
+   Status text uses a darker step than the dot so it reads on the light surface; a
+   status colour never carries meaning alone (each sits beside a word or a symbol). */
 :root {
-  --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #6b7382; --line: #e2e5ea;
-  --ok: #1f9d55; --warn: #c27c0e; --bad: #c9362b; --idle: #9aa1ad; --accent: #3b6fd8;
-  --code: #f1f3f6; --tool: #3b6fd8; --result: #8a93a3; --usage: #1f9d55; --hdr: #7b4bc4;
+  color-scheme: light;
+  --bg: #f4f5f7; --panel: #ffffff; --sunk: #f7f8fa; --ink: #191919; --muted: #666666; --faint: #8a8f98;
+  --line: #e7e7e7; --rule: #c2c2c2; --ring: rgba(11,11,11,.10);
+  --ok: #0aac23; --ok-ink: #006c10; --warn: #e09b00; --warn-ink: #8a5a00; --bad: #dc3c3d; --bad-ink: #b42526;
+  --idle: #a3a8b0; --accent: #2370cd; --accent-ink: #1b64be;
+  --code: #f1f3f6; --tool: #2370cd; --result: #7a828f; --usage: #006c10; --hdr: #6a4ce2;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
   /* the loop progress chart, bottom of the stack first: an order that passes
      the palette validator's adjacent-pair checks in both modes */
   --s-closed: #1baf7a; --s-other: #eda100; --s-agents: #2a78d6; --s-don: #eb6834;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #12151b; --panel: #1a1e26; --ink: #e3e7ee; --muted: #8d95a3; --line: #2a303b;
-    --ok: #3ccf7a; --warn: #e5a53a; --bad: #ef5d50; --idle: #5d6573; --accent: #6f9bff;
-    --code: #141820; --tool: #7aa6ff; --result: #6b7483; --usage: #3ccf7a; --hdr: #b48cf2;
+    color-scheme: dark;
+    --bg: #0b0b0b; --panel: #191919; --sunk: #141414; --ink: #efefef; --muted: #9c9c9c; --faint: #7c7c7c;
+    --line: #303030; --rule: #474747; --ring: rgba(255,255,255,.10);
+    --ok: #0aac23; --ok-ink: #53c556; --warn: #fbb315; --warn-ink: #fbb315; --bad: #eb6263; --bad-ink: #f07a7b;
+    --idle: #5d6573; --accent: #338ced; --accent-ink: #6aabf1;
+    --code: #121212; --tool: #6aabf1; --result: #7c7c7c; --usage: #53c556; --hdr: #9887ef;
     --s-closed: #199e70; --s-other: #c98500; --s-agents: #3987e5; --s-don: #d95926;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink);
-  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-header { display: flex; align-items: center; gap: 12px; padding: 12px 20px;
-  border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
-header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.45 var(--sans); }
+a { color: var(--accent-ink); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* header: the one-line status of everything, always in view */
+header { display: flex; align-items: center; gap: 14px; padding: 10px 20px; position: sticky; top: 0; z-index: 3;
+  background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line); }
+header .brand { display: flex; align-items: center; gap: 8px; }
+header h1 { font-size: 15px; margin: 0; font-weight: 700; letter-spacing: -.01em; }
+#hsummary { font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header .spacer { flex: 1; }
-header .stamp { color: var(--muted); font-size: 12px; font-family: var(--mono); }
-main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+header .stamp { color: var(--faint); font-size: 12px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+header nav a { font-size: 13px; }
+header button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
+  padding: 3px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+header button:hover { border-color: var(--rule); }
+header button.on { border-color: var(--ok); color: var(--ok-ink); }
+
+main { padding: 14px 20px 40px; display: grid; gap: 14px; max-width: 1560px; margin: 0 auto; }
 .row > * { min-width: 0; }
-.row { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
-.card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
-  display: flex; align-items: center; gap: 8px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--idle); display: inline-block; flex: none; }
-.dot.ok { background: var(--ok); box-shadow: 0 0 0 0 var(--ok); animation: pulse 1.6s infinite; }
+.row { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
+#targets { grid-template-columns: repeat(auto-fill, minmax(min(460px, 100%), 1fr)); align-items: start; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px 14px; min-width: 0;
+  box-shadow: 0 1px 2px var(--ring); }
+.card > h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; color: var(--ink);
+  display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card > h2 .meta, .card > .sub { font-size: 12px; font-weight: 400; color: var(--muted); }
+.card > .sub { margin: -6px 0 10px; }
+.card > h2 .file { font: 400 12px var(--mono); color: var(--faint); }
+
+/* the running strip: drivers as chips, no card around them */
+.strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
+.strip > .lbl { color: var(--faint); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; }
+
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); display: inline-block; flex: none; }
+.dot.ok { background: var(--ok); animation: pulse 1.8s infinite; }
 .dot.warn { background: var(--warn); }
 .dot.bad { background: var(--bad); }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); }
-  100% { box-shadow: 0 0 0 7px transparent; } }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12.5px;
-  display: inline-flex; gap: 6px; align-items: center; background: var(--code); }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); }
+  100% { box-shadow: 0 0 0 6px transparent; } }
+@media (prefers-reduced-motion: reduce) { .dot.ok { animation: none; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px;
+  display: inline-flex; gap: 6px; align-items: center; background: var(--panel); }
 .chip b { font-weight: 600; }
-.chip.warn { border-color: var(--warn); color: var(--warn); }
+.chip.warn { border-color: var(--warn); color: var(--warn-ink); }
 .muted { color: var(--muted); }
 .nw { white-space: nowrap; }
-.mono { font-family: var(--mono); font-size: 12.5px; }
-.now { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin-bottom: 12px; }
-.now dt { color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 12px; }
+.empty { color: var(--muted); font-style: italic; margin: 4px 0; }
+
+/* a stream card's "now" block */
+.now { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 12px; padding: 8px 10px;
+  background: var(--sunk); border-radius: 8px; }
+.now dt { color: var(--faint); font-size: 12px; }
 .now dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.big { font-size: 17px; font-weight: 650; }
+.big { font-size: 15px; font-weight: 650; }
+
+/* tables */
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-table.sess, table.sess .mono { font-size: 11.5px; }
-th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th { color: var(--muted); font-weight: 500; }
+table.sess, table.sess .mono { font-size: 12px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--faint); font-weight: 500; font-size: 11.5px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+tbody tr:hover td, table.sess tr:hover td { background: var(--sunk); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-tr.live td { background: color-mix(in srgb, var(--ok) 10%, transparent); }
+tr.live td { background: color-mix(in srgb, var(--ok) 9%, transparent); }
+tr.live td:first-child { box-shadow: inset 3px 0 0 var(--ok); }
+tr.total td { border-bottom: 0; padding-top: 6px; }
 tr.note td { color: var(--muted); }
-td a, .link { color: var(--accent); cursor: pointer; text-decoration: none; }
-.scroll { max-height: 340px; overflow: auto; }
-#attn .scroll { max-height: 70vh; }
-.gates div { font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; }
-.gates .pass { color: var(--ok); } .gates .fail { color: var(--bad); }
+td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; }
+.scroll { max-height: 360px; overflow: auto; }
+#attn .scroll { max-height: 60vh; }
+.gates div { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+.gates .pass { color: var(--ok-ink); } .gates .fail { color: var(--bad-ink); }
+
+/* log */
 #logbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-#logbar select, #logbar input { background: var(--code); color: var(--ink); border: 1px solid var(--line);
-  border-radius: 6px; padding: 4px 8px; font: inherit; font-size: 13px; }
+#logbar select, #logbar input { background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; }
 #logbar input[type=text] { flex: 1; min-width: 180px; }
 #logbar label { font-size: 13px; color: var(--muted); display: flex; gap: 4px; align-items: center; }
 #log { background: var(--code); border: 1px solid var(--line); border-radius: 8px; height: 520px; overflow: auto;
   font-family: var(--mono); font-size: 12px; line-height: 1.5; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; }
 #log .t { color: var(--tool); } #log .r { color: var(--result); } #log .u { color: var(--usage); font-weight: 600; }
 #log .h { color: var(--hdr); font-weight: 600; } #log .c { color: var(--result); opacity: .7; }
-#log .w { color: var(--bad); }
-.empty { color: var(--muted); font-style: italic; }
-header button { background: var(--code); color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
-  padding: 3px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
-header button.on { border-color: var(--ok); color: var(--ok); }
+#log .w { color: var(--bad-ink); }
+
+/* events */
 #events-card { padding: 8px 16px; }
 #events-card summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
   font-size: 13px; min-width: 0; }
 #events-card summary::-webkit-details-marker { display: none; }
 #events-card summary::before { content: "▸"; color: var(--muted); flex: none; }
 #events-card[open] summary::before { content: "▾"; }
-#events-card summary .lbl { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); flex: none; }
+#events-card summary .lbl { font-weight: 650; flex: none; }
 #events-count { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11.5px; flex: none; }
 #events-latest { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 #events-card[open] #events-latest { visibility: hidden; }
-#events { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; margin-top: 8px; }
+#events { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; margin-top: 8px; }
 #events div { font-size: 13px; border-left: 3px solid var(--accent); padding: 2px 8px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #events div.fail { border-color: var(--bad); } #events div.pass { border-color: var(--ok); }
+#events time { color: var(--muted); font-family: var(--mono); font-size: 12px; margin-right: 6px; }
+
+/* needs you */
 #attn table td { vertical-align: top; }
 #attn td.title { white-space: normal; width: 100%; }
 #attn tr.parked { opacity: .55; }
-#attn tr.grp th { padding-top: 10px; color: var(--ink); font-weight: 600; font-family: var(--mono); font-size: 12px; }
+#attn tr.grp th { padding-top: 10px; color: var(--ink); font-weight: 650; font-family: var(--mono); font-size: 12px; position: static; }
 #attn tr.grp:first-child th { padding-top: 2px; }
-#attn td.stale { color: var(--warn); }
-#attn .hidden-note { margin: 6px 0 0; font-size: 12px; }
-#attn .tag { font-size: 11.5px; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px;
+#attn td.stale { color: var(--warn-ink); }
+#attn .hidden-note { margin: 8px 0 0; font-size: 12px; }
+#attn .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px;
   color: var(--muted); white-space: nowrap; margin-left: 4px; }
-#attn .tag.hot { border-color: var(--warn); color: var(--warn); }
-#attn-count { background: var(--warn); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11.5px;
-  text-transform: none; letter-spacing: 0; }
-#attn-count.zero { background: var(--idle); }
+#attn .tag.hot { border-color: var(--warn); color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+#attn-count { background: var(--warn); color: #0b0b0b; border-radius: 999px; padding: 0 7px; font-size: 11.5px; font-weight: 650; }
+#attn-count.zero { background: var(--line); color: var(--muted); }
+
+/* the progress chart */
 .prog { margin: 0 0 12px; }
 .prog .kpis, .prog .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--muted); }
 .prog .kpis { margin-bottom: 4px; }
 .prog b { color: var(--ink); font-weight: 600; }
 .prog .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-.prog .legend button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.prog .legend button { font: inherit; color: inherit; background: none; border: 0; padding: 2px 0; cursor: pointer; }
 .prog .legend button:hover { color: var(--ink); }
 .prog .legend button[aria-pressed="false"] { opacity: .45; }
 .prog .legend button[aria-pressed="false"] i { background: none !important; box-shadow: inset 0 0 0 1.5px var(--muted); }
-.burn { position: relative; height: 130px; margin-top: 4px; }
+.burn { position: relative; height: 140px; margin-top: 6px; }
 .burn svg { display: block; }
 .burn .grid { stroke: var(--line); stroke-width: 1; }
-.burn .hl { fill: var(--code); }
+.burn .base { stroke: var(--rule); stroke-width: 1; }
+.burn .hl { fill: var(--sunk); }
 .burn text { fill: var(--muted); font-size: 10.5px; font-family: var(--mono); }
 .burn .tip { position: absolute; top: 0; pointer-events: none; background: var(--panel); border: 1px solid var(--line);
   border-radius: 6px; padding: 5px 8px; font-size: 12px; white-space: nowrap; z-index: 1;
@@ -131,59 +179,72 @@ header button.on { border-color: var(--ok); color: var(--ok); }
 .prog summary { cursor: pointer; color: var(--muted); }
 .prog ul { margin: 4px 0; padding-left: 18px; max-height: 220px; overflow: auto; }
 .prog li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* the R17 loop card: one box per server, slots as rows */
-#loop.card { padding-bottom: 10px; }
+
+/* the R17 loop card */
 #loop.stalled { border-color: var(--warn); }
 #loop.gone { border-color: var(--bad); }
 #loop.unknown > :not(.lbanner:first-child) { opacity: .45; }
-#loop h2 .state { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; }
-#loop .state.ok { color: var(--ok); } #loop .state.warn { color: var(--warn); } #loop .state.bad { color: var(--bad); }
+#loop h2 .state { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
+#loop .state.ok { color: var(--ok-ink); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+#loop .state.warn { color: var(--warn-ink); border-color: var(--warn); } #loop .state.bad { color: var(--bad-ink); border-color: var(--bad); }
 .lbanner { margin: 0 0 10px; padding: 6px 10px; border-radius: 6px; font-size: 13px;
-  border: 1px solid var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
-.lbanner.bad { border-color: var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
-.lservers { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); margin-bottom: 12px; }
-.lsrv { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+  border: 1px solid var(--warn); color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.lbanner.bad { border-color: var(--bad); color: var(--bad-ink); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+/* totals as stat tiles */
+.ltotals { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.kpi { background: var(--sunk); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; }
+.kpi b { font-size: 18px; font-weight: 650; line-height: 1.25; }
+.kpi span { font-size: 11.5px; color: var(--muted); }
+.lsec { margin: 2px 0 6px; font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+.lservers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); margin-bottom: 12px; }
+.lsrv, .lshared { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; min-width: 0; }
 .lsrv.released { opacity: .5; }
-.lsrv h3, .lshared h3 { margin: 0 0 6px; font-size: 13px; font-family: var(--mono); font-weight: 600;
-  display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-.lsrv h3 .tag, .lbadge { font-size: 11.5px; font-weight: 500; border: 1px solid var(--line); border-radius: 999px;
+.lsrv h3, .lshared h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650;
+  display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.lsrv h3 .tag, .lbadge { font-size: 11px; font-weight: 500; border: 1px solid var(--line); border-radius: 999px;
   padding: 0 7px; color: var(--muted); font-family: var(--mono); }
-.lbadge.warn { border-color: var(--warn); color: var(--warn); } .lbadge.bad { border-color: var(--bad); color: var(--bad); }
-.lbadge.ok { border-color: var(--ok); color: var(--ok); }
-.lgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: 13px; }
-.lgrid > .k { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.lbadge.warn { border-color: var(--warn); color: var(--warn-ink); } .lbadge.bad { border-color: var(--bad); color: var(--bad-ink); }
+.lbadge.ok { border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok-ink); }
+.lgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; font-size: 13px; }
+.lgrid > .k { color: var(--faint); font-size: 12px; padding-top: 1px; }
 .lgrid > .v { min-width: 0; overflow-wrap: anywhere; }
 .lslot { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; }
 .lslot .who { flex: 1 1 12ch; min-width: 0; overflow-wrap: anywhere; }
 .lslot .num { font-variant-numeric: tabular-nums; color: var(--muted); }
-.lslot .m { color: var(--muted); font-size: 12px; }
-.spark { font-family: var(--mono); color: var(--accent); white-space: nowrap; }
+.lslot .m, .m { color: var(--muted); font-size: 12px; }
+.spark { font-family: var(--mono); color: var(--accent); white-space: nowrap; letter-spacing: -.5px; }
 .spark.w { color: var(--ok); }
 .lbusy { color: var(--ok); }
-.lbad { color: var(--bad); } .lwarn { color: var(--warn); }
-.lshared { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
-.lshared h3 .m, .lsrv h3 .m { font-family: var(--sans, inherit); font-weight: 400; color: var(--muted); font-size: 12px; }
-.ltotals { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; color: var(--muted); }
-.ltotals b { color: var(--ink); font-weight: 600; }
-.lsrv a, .lshared a { color: var(--accent); text-decoration: none; }
-@media (max-width: 600px) { header { flex-wrap: wrap; padding: 10px 16px; } #hsummary { order: 9; flex: 1 0 100%; } }
-#events time { color: var(--muted); font-family: var(--mono); font-size: 12px; margin-right: 6px; }
+.lbad { color: var(--bad-ink); } .lwarn { color: var(--warn-ink); }
+.lshared h3 .m, .lsrv h3 .m { font-weight: 400; }
+/* this Mac: the lanes side by side, since they run side by side */
+.lanes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); margin-bottom: 8px; }
+.lane { background: var(--sunk); border-radius: 8px; padding: 7px 10px 8px; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.lane-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.lane-h b { font-size: 13px; }
+.lane-b { display: flex; flex-wrap: wrap; gap: 4px; }
+.lane-b > .lslot { flex: 0 0 auto; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 1px 7px; gap: 0 5px; color: var(--faint); }
+.lane-b > .lslot .who { flex: none; }
+.lane-b > .lslot:has(.lbusy) { flex: 1 0 100%; border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line));
+  background: var(--panel); color: var(--ink); padding: 4px 8px; font-size: 13px; }
+.lane-f { margin-top: auto; }
+.lshared .lgrid { border-top: 1px solid var(--line); padding-top: 8px; }
+@media (max-width: 700px) { header { flex-wrap: wrap; padding: 10px 14px; } #hsummary { order: 9; flex: 1 0 100%; } main { padding: 12px; } }
 </style>
 </head>
 <body>
 <header>
-  <span class="dot" id="hdot"></span>
-  <h1>harnest</h1>
-  <span class="muted" id="hsummary">loading…</span>
+  <div class="brand"><span class="dot" id="hdot"></span><h1>harnest</h1></div>
+  <span id="hsummary">loading…</span>
   <span class="muted mono" id="hcost" title="spent since each running loop began: every session in its log"></span>
-  <a href="/regression" style="color:var(--accent);text-decoration:none;font-size:13px;margin-left:8px">regression →</a>
   <span class="spacer"></span>
+  <nav><a href="/regression">regression →</a></nav>
   <button id="notify" title="Browser notifications when a driver exits or a gate result lands">🔔 notify</button>
-  <span class="stamp" id="stamp"></span>
+  <span class="stamp" id="stamp" title="last state read"></span>
 </header>
 <main>
-  <section class="card">
-    <h2>Running</h2>
+  <section class="strip" aria-label="running drivers">
+    <span class="lbl">running</span>
     <div class="chips" id="drivers"></div>
   </section>
 
@@ -195,22 +256,22 @@ header button.on { border-color: var(--ok); color: var(--ok); }
 
   <section class="card" id="loop" hidden></section>
 
-  <div class="row" id="targets"></div>
-
   <div class="row">
     <section class="card">
       <h2>Needs you <span id="attn-count" class="zero">–</span>
         <span class="spacer" style="flex:1"></span>
-        <span class="muted" style="text-transform:none;letter-spacing:0"><span id="attn-when"></span> ·
+        <span class="meta"><span id="attn-when"></span> ·
           <span class="link" id="attn-refresh">refresh</span></span></h2>
       <div id="attn"><p class="empty">asking GitHub…</p></div>
     </section>
 
     <section class="card" id="release-card" hidden>
-      <h2>Release gates <span class="muted mono" id="release-file"></span></h2>
+      <h2>Release gates <span class="file" id="release-file"></span></h2>
       <div class="gates" id="release"></div>
     </section>
   </div>
+
+  <div class="row" id="targets"></div>
 
   <section class="card">
     <h2>Log</h2>
@@ -419,9 +480,8 @@ function macCard(st) {
   const running = xs.filter((x) => live.has(x.tag) && !x.usage);
   const total = xs.reduce((a, x) => a + (x.usage ? x.usage.cost : 0), 0);
   return `<section class="card" id="mac-sessions">
-    <h2><span class="dot ${running.length ? "ok" : ""}"></span>this Mac <span class="muted mono">code · lead · review</span>
-      <span class="spacer" style="flex:1"></span>
-      <span class="muted" style="text-transform:none;letter-spacing:0">${running.length ? `${running.length} running in parallel` : "nothing running"} · none waits on a GPU</span></h2>
+    <h2><span class="dot ${running.length ? "ok" : ""}"></span>this Mac <span class="file">code · lead · review</span></h2>
+    <p class="sub">${running.length ? `<b class="lbusy">${running.length} running in parallel</b>` : "nothing running"} · none waits on a GPU</p>
     <div class="scroll"><table class="sess">
       <tr><th>start</th><th>session</th><th>model</th><th class="num">turns</th><th class="num">time</th><th class="num">ctx peak</th><th class="num">cost</th></tr>
       ${xs.map((x) => { const on = running.includes(x); return `<tr class="${on ? "live" : ""}">
@@ -432,7 +492,7 @@ function macCard(st) {
         <td class="num">${x.usage ? dur(x.usage.duration) : on ? ago(st.now - x.at) : "–"}</td>
         <td class="num">${esc(x.usage ? x.usage.ctx_peak : x.ctx || "–")}</td>
         <td class="num">${x.usage ? "$" + x.usage.cost.toFixed(2) : "–"}</td></tr>`; }).join("")}
-      <tr><td></td><td class="muted">last ${xs.length} sessions</td><td></td><td></td><td></td><td></td>
+      <tr class="total"><td></td><td class="muted">last ${xs.length} sessions</td><td></td><td></td><td></td><td></td>
         <td class="num"><b>$${total.toFixed(2)}</b></td></tr>
     </table></div></section>`;
 }
@@ -486,14 +546,14 @@ function render(st) {
     const rows = sessions.slice(-25).reverse();
     const total = rows.reduce((a, x) => a + (x.usage ? x.usage.cost : 0), 0);
     return `<section class="card">
-      <h2><span class="dot ${cls}"></span>${esc(name === "mac" ? "mini-ai" : name)} <span class="muted mono">${esc(s.file)}</span>
-        <span class="spacer" style="flex:1"></span>
-        <span class="muted" style="text-transform:none;letter-spacing:0">lock ${lockTxt}${s.r17 && st.loop
-          ? ` · loop heartbeat ${st.loop.age == null ? "never" : ago(st.loop.age) + " ago"} · log written ${quiet == null ? "never" : ago(quiet) + " ago"}${running ? "" : " (idle)"}`
-          : ` · last write ${quiet == null ? "never" : ago(quiet) + " ago"}`}</span></h2>
+      <h2><span class="dot ${cls}"></span>${esc(name === "mac" ? "mini-ai" : name)} <span class="file">${esc(s.file)}</span>
+        ${name === "delegate" ? "" : '<span class="meta">GPU sessions</span>'}</h2>
+      <p class="sub">lock ${lockTxt}${s.r17 && st.loop
+          ? ` · log written ${quiet == null ? "never" : ago(quiet) + " ago"}${running ? "" : " (idle)"}`
+          : ` · last write ${quiet == null ? "never" : ago(quiet) + " ago"}`}</p>
       ${now || '<p class="empty">no sessions in this log</p>'}
-      ${s.r17 ? '<p class="prog muted">The board and its chart are on the loop card above.</p>' : progress(name, s.loop_run, s.looping)}
-      <div class="scroll"><table class="sess">
+      ${s.r17 ? "" : progress(name, s.loop_run, s.looping)}
+      ${rows.length ? `<div class="scroll"><table class="sess">
         <tr><th>start</th><th>session</th><th>model</th><th class="num">turns</th><th class="num">time</th><th class="num">ctx peak</th><th class="num">cost</th></tr>
         ${rows.map((x) => `<tr class="${x === cur && running ? "live" : ""}">
           <td class="mono" title="${esc(x.time)}">${esc(String(x.time || "").replace(/:\d\d$/, ""))}</td>
@@ -503,9 +563,9 @@ function render(st) {
           <td class="num">${x.usage ? dur(x.usage.duration) : (x === cur && running ? "…" : "–")}</td>
           <td class="num">${esc(x.usage ? x.usage.ctx_peak : x.ctx || "–")}</td>
           <td class="num">${x.usage ? "$" + x.usage.cost.toFixed(2) : "–"}</td></tr>`).join("")}
-        <tr><td></td><td class="muted">last ${rows.length} sessions</td><td></td><td></td><td></td><td></td>
+        <tr class="total"><td></td><td class="muted">last ${rows.length} sessions</td><td></td><td></td><td></td><td></td>
           <td class="num"><b>$${total.toFixed(2)}</b></td></tr>
-      </table></div>
+      </table></div>` : ""}
     </section>`;
   }).join("") : st.loop ? "" : '<section class="card"><p class="empty">no loop or regression run holds a target</p></section>'));
   const lh = renderLoop(st);
@@ -708,7 +768,9 @@ function serverCard(lp, st, name, srv, freeKeys) {
   const ws = srv.workers || [];
   const workers = ws.length ? ws.map((w) => `${esc(w.device)} ${w.busy ? "<b>busy</b>" : "idle"}`).join(" · ") : "";
   const probs = ((lp.suite || {}).problems || []).filter((p) => p.server === name);
-  return `<div class="lsrv"><h3>${esc(name)} <span class="m">GPU</span></h3>
+  const busy = (srv.slots || []).some((x) => x.session);
+  return `<div class="lsrv"><h3>${esc(name)} <span class="m">GPU</span>
+      <span class="lbadge ${busy ? "ok" : ""}">${busy ? "● busy" : "○ idle"}</span></h3>
     <div class="lgrid">
       <div class="k">GPU slot</div><div class="v">${slotRows(lp, st, srv, freeKeys)}</div>
       <div class="k">deploy</div><div class="v">${deployLine(lp, st, srv)}</div>
@@ -722,6 +784,15 @@ function serverCard(lp, st, name, srv, freeKeys) {
 const landing = (lp, st) => (p) => `<span class="${p.result === "conflict" ? "lbad" : "lwarn"}"><b>${esc(p.result)}</b></span>
   ${p.issue != null ? issueLink(lp, p.issue) : ""} <span class="mono">${esc(p.branch || "")}</span>
   <span class="m muted">${esc(p.label || "")} · ${ago(st.now - p.at)} ago</span>`;
+
+const kpi = (v, label, tip = "") => `<div class="kpi"${tip ? ` title="${esc(tip)}"` : ""}><b>${esc(v)}</b><span>${esc(label)}</span></div>`;
+// one lane of this Mac's work: its units side by side with the other lanes, busy count in its header
+function lane(name, tip, pool, body, foot) {
+  const busy = ((pool || {}).slots || []).filter((x) => x.session || x.s).length, cap = +(pool || {}).cap || 0;
+  return `<div class="lane"><div class="lane-h" title="${esc(tip)}"><b>${esc(name)}</b>
+    <span class="m">${busy ? `<span class="lbusy">${busy} busy</span>` : "idle"}${cap ? ` · ${cap} slot${cap === 1 ? "" : "s"}` : ""}</span></div>
+    <div class="lane-b">${body}</div>${foot ? `<div class="lane-f m">${foot}</div>` : ""}</div>`;
+}
 
 function renderLoop(st0) {
   const el = $("loop"), lp = st0.loop;
@@ -766,30 +837,32 @@ function renderLoop(st0) {
     : lp.status === "paused-rate-limit" && lp.health === "live" ? `<p class="lbanner">Paused: the account hit its rate limit; sessions resume when it clears.</p>`
     : lp.status === "paused-day-budget" && lp.health === "live" ? `<p class="lbanner">Paused: DAY_BUDGET_USD is spent for today; sessions resume at midnight.</p>`
     : lp.status === "draining" && lp.health === "live" ? `<p class="lbanner" style="color:var(--muted);border-color:var(--line);background:none">Draining: no new sessions start; running ones finish.</p>` : "";
-  el.innerHTML = `<h2><span class="dot ${cls}"></span>loop <span class="state ${cls}">${esc(label)}</span>
+  el.innerHTML = `<h2><span class="dot ${cls}"></span>Loop <span class="state ${cls}">${esc(label)}</span>
       <span class="spacer" style="flex:1"></span>
-      <span class="muted mono" style="text-transform:none;letter-spacing:0">pid ${+lp.pid} · up ${ago(st0.now - lp.started)} · heartbeat ${lp.age == null ? "never" : ago(lp.age) + " ago"}</span></h2>
+      <span class="meta mono">pid ${+lp.pid} · up ${ago(st0.now - lp.started)} · heartbeat ${lp.age == null ? "never" : ago(lp.age) + " ago"}</span></h2>
     ${banner}
     ${lp.board_readable === false ? '<p class="lbanner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
+    <div class="ltotals">${kpi(t.sessions || 0, "sessions")}${kpi("$" + (t.cost || 0).toFixed(2), "spent")}
+      ${kpi(t.closed || 0, "closed")}${kpi(perClose, "per close", "cost / closed issues this run")}
+      ${kpi(((lp.board || {}).rows || []).length, "open on the board")}</div>
+    <div class="lsec">GPU servers · one session at a time each</div>
     <div class="lservers">${Object.entries(lp.servers).map(([n, v]) => serverCard(lp, st, n, v, freeKeys)).join("")}</div>
-    <div class="lshared"><h3>this Mac <span class="m">· every lane runs in parallel with the others and with the GPUs; none waits on a GPU</span></h3><div class="lgrid">
-      ${code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? `<div class="k">code</div><div class="v">${codeRows(st, code)}
-        <div class="m">${codeWaiting(lp, st, code)}</div></div>` : ""}
-      ${lead && (+lead.cap || (lead.slots || []).length || (lead.waiting || []).length) ? `<div class="k">lead</div><div class="v">${codeRows(st, lead, "lead")}
-        <div class="m">${leadWaiting(lp, st, lead)}</div></div>` : ""}
-      <div class="k" title="the free pool: reviews, spec and handoff checks, the curator">review</div><div class="v">${sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("")
-        : '<span class="muted">○ idle</span>'}${alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""}
-        ${(lp.shared || {}).waiting !== undefined ? `<div class="m">${poolWaiting(lp, st, lp.shared, "a review slot")}</div>` : ""}</div>
-      ${dlg && (+dlg.cap || (dlg.slots || []).length || (dlg.waiting || []).length) ? `<div class="k">delegate</div><div class="v">${codeRows(st, dlg, "delegate")}
-        <div class="m">${poolWaiting(lp, st, dlg, "a delegate slot")}</div></div>` : ""}
+    <div class="lshared"><h3>this Mac <span class="m">· every lane runs in parallel with the others and with the GPUs; none waits on a GPU</span></h3>
+      <div class="lanes">
+      ${code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? lane("code", "implementer sessions: one per issue, each in its own branch", code, codeRows(st, code), codeWaiting(lp, st, code)) : ""}
+      ${lead && (+lead.cap || (lead.slots || []).length || (lead.waiting || []).length) ? lane("lead", "design and decompose", lead, codeRows(st, lead, "lead"), leadWaiting(lp, st, lead)) : ""}
+      ${lane("review", "the free pool: reviews, spec and handoff checks, the curator", { slots: sharedOnly.map((x) => x) },
+        (sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("") : '<span class="muted">○ idle</span>')
+        + (alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""),
+        (lp.shared || {}).waiting !== undefined ? poolWaiting(lp, st, lp.shared, "a review slot") : "")}
+      ${dlg && (+dlg.cap || (dlg.slots || []).length || (dlg.waiting || []).length) ? lane("delegate", "rules on Don's asks", dlg, codeRows(st, dlg, "delegate"), poolWaiting(lp, st, dlg, "a delegate slot")) : ""}
+      </div>
+      ${landed || held || codeUse || freeUse || strayProbs.length ? `<div class="lgrid">
       ${landed ? `<div class="k">landings</div><div class="v">${landed}</div>` : ""}
       ${held ? `<div class="k lwarn">held</div><div class="v">${held}</div>` : ""}
       ${codeUse || freeUse ? `<div class="k">pools ${esc(spanLabel(((code || {}).series_24h || []).length ? code.series_24h : (lp.shared || {}).series_24h))}</div><div class="v m">${codeUse ? `code in use ${codeUse}` : ""}${codeUse && freeUse ? " · " : ""}${freeUse ? `free in use ${freeUse}` : ""}</div>` : ""}
       ${strayProbs.length ? `<div class="k lwarn">landing</div><div class="v">${strayProbs.map(landing(lp, st)).join("<br>")}</div>` : ""}
-    </div></div>
-    <div class="ltotals"><span><b>${t.sessions || 0}</b> sessions</span><span><b>$${(t.cost || 0).toFixed(2)}</b> spent</span>
-      <span><b>${t.closed || 0}</b> closed</span><span title="cost / closed issues this run"><b>${perClose}</b> per close</span>
-      <span><b>${((lp.board || {}).rows || []).length}</b> open on the board</span></div>
+    </div>` : ""}</div>
     ${loopChart(lp, history)}`;
   return lh;
 }
@@ -870,11 +943,13 @@ function drawBurn(el) {
   const step = niceStep(Math.max(1, ...pts.map(tot)));
   const top = Math.ceil(Math.max(1, ...pts.map(tot)) / step) * step;
   const y = (v) => T + ph - v / top * ph;
-  const slot = pw / pts.length, bw = Math.max(1, Math.min(24, slot - 2));
+  // at least 40 columns' worth of width: a young run's few bars sit at the left, not stretched or centred
+  const slot = pw / Math.max(pts.length, 40), bw = Math.max(1, Math.min(18, slot - 2));
   let svg = "";
   for (let v = 0; v <= top; v += step)
     svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v) + .5}" y2="${y(v) + .5}"/>
       <text x="${L - 5}" y="${y(v) + 3.5}" text-anchor="end">${v}</text>`;
+  svg += `<line class="base" x1="${L}" x2="${W - R}" y1="${y(0) + .5}" y2="${y(0) + .5}"/>`;
   const hov = burnHover[name];
   pts.forEach((p, i) => {
     const x = L + i * slot + (slot - bw) / 2;
@@ -891,7 +966,8 @@ function drawBurn(el) {
   });
   const lbl = (p) => lr.unit ? p.time.slice(0, 5) : `c${p.cycle} ${p.time.slice(0, 5)}`;
   svg += `<text x="${L}" y="${H - 3}">${lbl(pts[0])}</text>`;
-  if (pts.length > 1) svg += `<text x="${W - R}" y="${H - 3}" text-anchor="end">${lbl(pts[pts.length - 1])}</text>`;
+  const lx = Math.min(W - R, L + pts.length * slot);
+  if (pts.length > 1 && lx - L > 80) svg += `<text x="${lx}" y="${H - 3}" text-anchor="end">${lbl(pts[pts.length - 1])}</text>`;
   pts.forEach((_, i) => svg += `<rect data-i="${i}" x="${L + i * slot}" y="0" width="${slot}" height="${H}" fill="transparent"/>`);
   el.innerHTML = `<svg width="${W}" height="${H}">${svg}</svg>`;
   if (hov != null && pts[hov]) {
