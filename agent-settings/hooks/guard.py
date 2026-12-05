@@ -1106,6 +1106,35 @@ def pushed_develop(words, cwd):
     return None
 
 
+def push_rides_line(words, cwd):
+    """Whether this push may update develop as of when it runs, not as the hook
+    sees the checkout now: a push to develop, or one whose target is the
+    checkout's current branch (a bare `git push`, `git push <remote> HEAD`),
+    which an earlier `git checkout develop` or `cd` on the line can change.
+    Such a push must be alone on its line: the gate checks the commit the
+    line starts from, and a merge, commit or reset before it pushes another."""
+    pa = git_push_args(words)
+    if not pa:
+        return False
+    if pushed_develop(words, cwd):
+        return True
+    specs = [a for a in pa[1] if not a.startswith("-")][1:]
+    return not specs or any(a.lstrip("+") in ("HEAD", "@") for a in specs)
+
+
+def implementer_push_problem(words):
+    """A push the develop gate can't see through: every branch (--all,
+    --branches) or a glob refspec, either of which may carry develop."""
+    pa = git_push_args(words)
+    if not pa:
+        return None
+    if any(a in ("--all", "--branches") for a in pa[1]):
+        return "no `git push --all`: push the branch you mean (`git push origin develop`), so the push gate sees it."
+    if any("*" in a for a in pa[1] if not a.startswith("-")):
+        return "no glob refspec in a push: name the branch (`git push origin develop`), so the push gate sees it."
+    return None
+
+
 def git_push_problem(words):
     pa = git_push_args(words)
     if not pa:
@@ -1191,19 +1220,37 @@ def e2e_lock():
 
 
 def develop_tip(checkout):
-    """The push gate's base: the origin/develop a push of develop lands on, which a
-    fast-forward has as an ancestor, so failures already there (Don's pushes, PR merges)
-    are not this session's. None, said on stderr, when the checkout can't read it (no
-    fetch yet): handoff_gate then falls back to HARNEST_BASE_COMMIT, the session's start."""
-    tip = subprocess.run(
-        ["git", "-C", checkout, "rev-parse", "--verify", "-q", "refs/remotes/origin/develop^{commit}"],
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
+    """The push gate's base: develop's tip on the remote (`git ls-remote` of
+    HARNEST_DEVELOP_REMOTE, the URL the driver read from the server's source
+    checkout), which a fast-forward has as an ancestor, so failures already
+    there (Don's pushes, PR merges) are not this session's. Never the
+    checkout's origin/develop: the session can move that ref (update-ref, a
+    crafted fetch refspec) onto a commit holding its own failure. Run outside
+    the checkout, so its config (url.*.insteadOf) can't redirect it. None,
+    said on stderr, when the knob is unset or ls-remote fails: handoff_gate
+    then falls back to HARNEST_BASE_COMMIT, the session's start."""
+    url = os.environ.get("HARNEST_DEVELOP_REMOTE", "")
+    tip, why = "", "HARNEST_DEVELOP_REMOTE is unset"
+    if url:
+        try:
+            r = subprocess.run(
+                ["git", "ls-remote", "--", url, "refs/heads/develop"],
+                cwd="/",
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+            )
+            out = r.stdout.split()
+            if r.returncode == 0 and len(out) >= 2 and re.fullmatch(r"[0-9a-f]{40,64}", out[0]):
+                tip = out[0]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        why = "`git ls-remote %s refs/heads/develop` failed" % url
     if not tip:
         print(
-            "harness guard: origin/develop is unreadable in %s, so the push gate compares against "
-            "HARNEST_BASE_COMMIT (the session's start)." % checkout,
+            "harness guard: %s, so the push gate for %s compares against HARNEST_BASE_COMMIT "
+            "(the session's start)." % (why, checkout),
             file=sys.stderr,
         )
     return tip or None
@@ -1246,6 +1293,17 @@ def handoff_gate(cwd, base=None, ref="HEAD", push=False):
     if not commit:
         return  # git refuses to push what doesn't resolve
     what, landed = ("this push", " Nothing landed.") if push else ("this hand-off", "")
+
+    def contains(old, new):
+        return (
+            subprocess.run(["git", "-C", top, "merge-base", "--is-ancestor", old, new], capture_output=True).returncode
+            == 0
+        )
+
+    if push and not contains(base, commit):
+        # not a fast-forward of develop: git refuses it, and a pass against a base this commit
+        # lacks proves nothing about it (a failure there could be the commit's own), so no stamp
+        return
     on_head = commit == git("rev-parse", "HEAD")
     if on_head and git("status", "--porcelain", "--untracked-files=no"):
         deny(
@@ -1261,13 +1319,7 @@ def handoff_gate(cwd, base=None, ref="HEAD", push=False):
         if (
             len(done) == 2
             and done[0] == tree
-            and (
-                done[1] == base
-                or subprocess.run(
-                    ["git", "-C", top, "merge-base", "--is-ancestor", base, done[1]], capture_output=True
-                ).returncode
-                == 0
-            )
+            and (done[1] == base or (contains(base, done[1]) and contains(done[1], commit)))
         ):
             return
     py = os.path.join(top, "venv", "bin", "python")
@@ -3608,6 +3660,16 @@ def main():
                     "this merges a PR into develop%s on GitHub, where the hot zone, the architecture ratchet "
                     "and the freeze can't see what it adds. Merge it locally and push develop, which they "
                     "check." % ("" if base else " (or its base couldn't be read)")
+                )
+            problem = implementer_push_problem(words)
+            if problem:
+                deny(problem)
+            if len(segs) > 1 and push_rides_line(words, cwd):
+                deny(
+                    "a push of develop (or of the current branch) runs as its own command, with nothing "
+                    "before or after it on the line (no &&, ;, | or cd): the push gate checks the commit "
+                    "as the line starts, and anything run first can change what is pushed. Run the merge "
+                    "or commit, then `git push origin develop` alone (`git -C <dir> push ...` for another checkout)."
                 )
             issue = os.environ.get("HARNEST_ISSUE", "")
             push = pushed_develop(words, cwd)

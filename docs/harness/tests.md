@@ -71,8 +71,12 @@ Seventeen files:
   that can't run or build refused, an unrunnable base skipped, and the port lock waited on. The
   same gate on a push to `develop`: each refspec spelling refused on a red commit, the pushed ref
   gated rather than the working tree, the `origin/develop` tip as the base (its own failure let
-  through, the later label free), one base run shared by two worktrees, and the fallback to
-  `HARNEST_BASE_COMMIT` when `origin/develop` can't be read.
+  through, the later label free), one base run shared by two worktrees, a develop push refused
+  unless alone on its line (merge/commit/reset/cd/checkout before it, a pipe, a newline),
+  `--all` and glob refspecs refused, a non-fast-forward push left ungated and unstamped (the
+  label gate still refuses its failure), the tip read with `ls-remote` even when the local
+  `origin/develop` was moved onto the failure, and the fallback to `HARNEST_BASE_COMMIT` when
+  `HARNEST_DEVELOP_REMOTE` is unset or unreachable.
 - `test-ui-check.sh`: `tools/ui-check/ui-check.mjs` against a fixture page on 127.0.0.1:
   steps, mocks built from the real answer (and a status), stubs (POST on write routes only, GET
   anywhere on the origin), abort, the rerun route allowed and restart-batch blocked, inspect's

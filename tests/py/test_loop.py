@@ -166,6 +166,20 @@ class HelpersTest(unittest.TestCase):
         self.assertNotIn("HARNEST_BASE_COMMIT", e)
         self.assertNotIn("HARNEST_CODE_TREE", e)
 
+    def test_env_for_names_the_develop_remote_the_driver_read(self):
+        lp = mk()
+        srv = lp.srv["lem"]
+        with mock.patch.dict(os.environ, {"HARNEST_DEVELOP_REMOTE": "/stale.git"}):
+            self.assertNotIn("HARNEST_DEVELOP_REMOTE", lp.env_for(srv))  # never inherited
+            srv.remote = "git@github.com:o/r.git"
+            self.assertEqual(lp.env_for(srv)["HARNEST_DEVELOP_REMOTE"], "git@github.com:o/r.git")
+
+    def test_origin_url_is_read_from_the_source_checkout(self):
+        d = tempfile.mkdtemp()
+        self.assertEqual(loop.origin_url(d), "")  # no checkout: unset, the guard falls back
+        os.system(f"git init -q {d} && git -C {d} remote add origin https://example.invalid/r.git")
+        self.assertEqual(loop.origin_url(d), "https://example.invalid/r.git")
+
     def test_label(self):
         self.assertEqual(loop.label_of(Item("tester:verify", 4, "lem")), "tester:#4")
         self.assertEqual(loop.label_of(Item("curator", 9, "lem")), "curator:harnest#9")

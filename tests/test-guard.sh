@@ -952,7 +952,7 @@ for r in implementer lead consumer; do
   row 0 $r "" $none "gh issue comment 5 --body 'see <code> and \$(not run) and \$HOME'"
   row 2 $r "" $none "gh issue comment 5 --body 'see \`<code>\` and \$(not run) and \$HOME'"
   row 0 $r "" $none "gh issue comment 5 --body \"see \\\`code\\\` and \\\$(x)\""
-  row 0 $r "" $none "git merge --no-ff fix/432-shot-source-index -m \"\$(cat <<'EOF'${nl}Merge it${nl}EOF${nl})\" && git push origin develop"
+  row 0 $r "" $none "git merge --no-ff fix/432-shot-source-index -m \"\$(cat <<'EOF'${nl}Merge it${nl}EOF${nl})\" && git push origin feature"
   row 2 $r "" $none "SIG=\"by \\\`opus\\\` via anthropic\"; B='it'\"'\"'s x'; gh issue comment 5 --body \"\$B \$SIG\""
   row 2 $r "" $none 'for n in 5 6; do gh issue comment $n --body "duplicate of #$n"; done'
   row 2 $r "" $none 'for n in $(cat list); do gh issue comment 5 --body "x $n"; done'
@@ -1092,9 +1092,9 @@ for r in implementer consumer; do
   row 2 $r "" $none "cd /x && git commit -m \"\$(cat <<'EOF'${nl}x${nl}EOF${nl})\""
   row 2 $r "" $none "PATH=/tmp/evil git commit -m \"\$(cat <<'EOF'${nl}x${nl}EOF${nl})\""
 done
-row 0 implementer "" $none "git commit -m \"\$(cat <<'EOF'${nl}it's (done)${nl}EOF${nl})\" && git push origin develop"
+row 0 implementer "" $none "git commit -m \"\$(cat <<'EOF'${nl}it's (done)${nl}EOF${nl})\" && git push origin feature"
 row 0 implementer "" $none "git add -A && git commit -m \"\$(cat <<'EOF'${nl}fix(mcp): #5 - x${nl}EOF${nl})\" && git push origin feature && gh issue comment 5 --body $hi"
-row 0 implementer "" $none "git merge --no-ff feature -m \"\$(cat <<'EOF'${nl}merge${nl}EOF${nl})\" && git push origin develop"
+row 0 implementer "" $none "git merge --no-ff feature -m \"\$(cat <<'EOF'${nl}merge${nl}EOF${nl})\" && git push origin feature"
 # fix round 4: a bare assignment, or a prefixed gh call, is a sibling that keeps a heredoc live
 for r in implementer consumer; do
   row 2 $r "" $none "PATH=/tmp/evil; gh issue comment 5 --body $hi"
@@ -1128,7 +1128,8 @@ for r in implementer consumer; do
   row 0 $r "" $none "gh issue comment 5 --body \"\$(cat <<'EOF'${nl}uses \`code\` spans${nl}EOF${nl})\""
   row 0 $r "" $none "gh issue edit 5 --remove-label owner:implementer --add-label owner:tester && gh issue comment 5 --body \"\$(cat <<'EOF'${nl}Fixed in \`abc123\` on develop; \`validate_workflow()\` now warns.${nl}EOF${nl})\""
 done
-row 0 implementer "" $none "git commit -m \"\$(cat <<'EOF'${nl}fix: \`x\` -> \`y\`${nl}EOF${nl})\" && git push origin develop"
+row 0 implementer "" $none "git commit -m \"\$(cat <<'EOF'${nl}fix: \`x\` -> \`y\`${nl}EOF${nl})\" && git push origin feature"
+row 2 implementer "" $none "git commit -am x && git push origin develop"  # a develop push is alone on its line (the push gate)
 # fix round 5: a ride-along sibling is fully literal too; a comment ends at its newline, backslash or not
 for r in implementer consumer; do
   row 2 $r "" $none "gh issue comment 5 --body $hi && gh issue view \${PATH::=/tmp/evil}"

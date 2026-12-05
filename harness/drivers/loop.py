@@ -219,6 +219,11 @@ def cost_of(path):
     return cost
 
 
+def origin_url(source_dir):
+    """The source checkout's remote.origin.url, "" when it has none."""
+    return git("-C", source_dir, "config", "--get", "remote.origin.url").stdout.strip()
+
+
 @dataclass
 class Srv:
     """One loop server as the driver keeps it."""
@@ -234,6 +239,7 @@ class Srv:
     gate: DeployGate
     deployed: str = "unknown"
     develop: str = ""
+    remote: str = ""  # the source checkout's remote.origin.url, read once at start: the guard's push gate base
     frozen: str | None = None  # "0"/"1" once read
     freeze: str | None = None  # release_freeze's output once read
     closures: list = field(default_factory=list)
@@ -518,6 +524,12 @@ class Loop:
             e.pop("HARNEST_DW_FROZEN", None)
         if last:
             e["HARNEST_LAST_SESSION"] = last
+        # the guard's push gate reads develop's tip from this URL, never from the session's own
+        # checkout, whose origin/develop ref the session can move
+        if srv.remote:
+            e["HARNEST_DEVELOP_REMOTE"] = srv.remote
+        else:
+            e.pop("HARNEST_DEVELOP_REMOTE", None)
         # HARNEST_BASE_COMMIT and HARNEST_CODE_TREE are the code passes' knobs: a stale
         # inherited one would skip the fetch or aim every session at one tree
         for k in (
@@ -612,6 +624,7 @@ class Loop:
                 url=url,
                 token=token,
                 gate=DeployGate(self.retry_secs),
+                remote=origin_url(src),
             )
             self.gpu_busy[s.name] = False
         for srv in self.srv.values():

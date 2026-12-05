@@ -146,7 +146,7 @@ start="$base"  # the session's start: HARNEST_BASE_COMMIT
 push() {
   : > "$PY_LOG"
   err="$(jq -n --arg c "$3" --arg d "${4:-$w}" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' \
-    | HARNEST_BASE_COMMIT="$start" python3 "$guard" implementer 2>&1 >/dev/null)"
+    | HARNEST_BASE_COMMIT="$start" HARNEST_DEVELOP_REMOTE="${remote-$T/origin.git}" python3 "$guard" implementer 2>&1 >/dev/null)"
   eq "push: $2" "$1" $?
 }
 pyruns() { grep -c "^pytest $1\$" "$PY_LOG"; }
@@ -178,6 +178,27 @@ echo dirty >> "$w/dw/x.txt"
 push 2 "HEAD with uncommitted changes" 'git push origin HEAD:develop'
 g "$w" checkout -q -- dw/x.txt
 
+# the gate checks the commit as the line starts: a push to develop is alone on its line, or
+# an earlier segment (a merge, commit, reset, cd, checkout) would change what it pushes
+push 2 "merge && push develop" 'git merge origin/develop && git push origin HEAD:develop'
+has "  says to run the push as its own command" "its own command" "$err"
+push 2 "commit && push develop" 'git commit -am x && git push origin HEAD:develop'
+push 2 "reset; push develop" 'git reset --hard red-test; git push origin HEAD:develop'
+push 2 "cd && push develop" "cd $w && git push origin HEAD:develop"
+push 2 "checkout develop && bare push (HEAD is not develop yet)" 'git checkout develop && git push'
+push 2 "push develop | tail" 'git push origin HEAD:develop 2>&1 | tail -3'
+push 2 "a newline before the push" "git status
+git push origin HEAD:develop"
+push 2 "push develop || something" 'git push origin develop || true'
+push 2 "a subshell that moves first" '(git reset --hard red-test; git push origin develop)'
+push 0 "the same push alone: gated as before" 'git push origin HEAD:develop'
+push 0 "a chained push of another branch is unaffected" 'git commit -am x && git push origin fixed'
+push 0 "a chained line with no push is unaffected" 'git status && git log -1'
+# what the push rule can't see: every branch, or a glob of them
+push 2 "git push --all" 'git push --all origin'
+push 2 "git push --branches" 'git push --branches origin'
+push 2 "a glob refspec" "git push origin 'refs/heads/*:refs/heads/*'"
+
 # a failure already on origin/develop (Don's push) is not this session's: the base is the tip
 g "$s" checkout -q develop; printf 'tests/test_old.py::test_red\n' > "$s/pytest-fails"; g "$s" add -A; g "$s" commit -m "red develop"
 g "$s" push origin develop; g "$w" fetch -q origin
@@ -204,6 +225,38 @@ eq "  the base run, then the worktree's" "1 1" "$(pyruns harnest-base-tree) $(py
 push 0 "from worktree 2, same origin/develop" 'git push origin HEAD:develop' "$T/wt2"
 eq "  no second base run" "0 1" "$(pyruns harnest-base-tree) $(pyruns wt2)"
 ok "  the cache is in the common git dir" test -f "$gitdir/harnest-base-failures-$base"
+
+# a push that does not descend from the develop tip (no merge of it) is not gated: git refuses
+# it, and a pass stamped against that tip would free the label gate for a failure the session made
+start2="$(git -C "$w" rev-parse origin/develop)"
+change nonff dw/x.txt nonff
+printf 'tests/test_old.py::test_red\ntests/test_x.py::test_x\n' > "$w/pytest-fails"; g "$w" add -A; g "$w" commit -m "breaks x"
+g "$s" checkout -q develop; printf 'tests/test_old.py::test_red\ntests/test_x.py::test_x\n' > "$s/pytest-fails"; g "$s" add -A; g "$s" commit -m "x red on develop"
+g "$s" push origin develop; g "$w" fetch -q origin
+push 0 "a non-fast-forward push: left to git, not gated" 'git push origin HEAD:develop'
+eq "  no pytest run" 0 "$(wc -l < "$PY_LOG" | tr -d ' ')"
+: > "$PY_LOG"; base="$start2"
+hand 2 "the label gate after it: x is new relative to the session's start"
+has "  names the test" "tests/test_x.py::test_x" "$err"
+# a stamp whose base the tree's commit lacks frees nothing
+tip="$(git -C "$w" rev-parse origin/develop)"
+echo "$(git -C "$w" rev-parse 'HEAD^{tree}') $tip" > "$gitdir/harnest-handoff-ok"
+hand 2 "a stamp against a base this commit does not contain"
+
+# the base is the remote's develop, not the checkout's origin/develop, which the session can move
+base="$tip"; change moved dw/x.txt moved
+printf 'tests/test_old.py::test_red\ntests/test_x.py::test_x\ntests/test_m.py::test_m\n' > "$w/pytest-fails"; g "$w" add -A; g "$w" commit -m "breaks m"
+g "$w" update-ref refs/remotes/origin/develop HEAD
+g "$w" config remote.origin.fetch '+refs/heads/none:refs/remotes/origin/none'  # so no fetch puts it back
+push 2 "local origin/develop moved onto the failing commit: still refused" 'git push origin HEAD:develop'
+has "  names the test" "tests/test_m.py::test_m" "$err"
+remote="" push 2 "HARNEST_DEVELOP_REMOTE unset: the session's start, said on stderr" 'git push origin HEAD:develop'
+has "  names the fallback" "HARNEST_DEVELOP_REMOTE" "$err"
+remote="$T/nowhere.git" push 2 "ls-remote fails: the same fallback" 'git push origin HEAD:develop'
+has "  names the fallback" "HARNEST_BASE_COMMIT" "$err"
+g "$w" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+g "$w" update-ref refs/remotes/origin/develop "$tip"
+base="$start"
 
 # origin/develop unreadable (no fetch yet, offline): never a guess. End to end the arch gate,
 # which fetches first, refuses the push; the push gate's own fallback, called on its own, is

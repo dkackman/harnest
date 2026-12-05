@@ -206,6 +206,7 @@ is the rule working: fix what it names, don't look for a way around it.
 Running `deploy.sh`, testbed deploys, or restarting `dw-serve` by any means is refused; reading or editing `deploy.sh` is fine (the driver deploys; see "You never deploy").
 
 `guard.py` also holds dw's hot zone and metrics ratchet (`venv/bin/python scripts/arch_metrics.py --root .`) on a push of `develop` and a hand-off; a new `dw/` or `dw_mcp/` module is a rise only Don approves.
+A push of `develop` runs the hand-off gate too, against `develop`'s tip on the remote, and must be the only command on its line (merge or commit first, then `git push origin develop` alone); `git push --all` and glob refspecs are refused.
 A hand-off that changes `dw/` or `dw_mcp/` gets an architecture review against `docs/ARCHITECTURE.md`, the map: call the owner a row names, never re-derive its rule.
 
 The hook also refuses, in any spelling of the label's case:

@@ -161,7 +161,8 @@ A hook refuses:
 - running `deploy.sh`, testbed deploys, or restarting `dw-serve` by any means; reading or editing `deploy.sh` is fine (the driver deploys; see "You never deploy").
 
 In a build session it also runs the implementer's hand-off gate (clean
-tree, `ruff`, no new test failures) on `status:fixed-pending-verify`, and
+tree, `ruff`, no new test failures) on `status:fixed-pending-verify` and on a
+push of `develop`, which must be the only command on its line, and
 refuses pushes to `master` and force pushes. A refusal is the rule working:
 fix what it names.
 
