@@ -198,6 +198,25 @@ push 0 "a chained line with no push is unaffected" 'git status && git log -1'
 push 2 "git push --all" 'git push --all origin'
 push 2 "git push --branches" 'git push --branches origin'
 push 2 "a glob refspec" "git push origin 'refs/heads/*:refs/heads/*'"
+# round 2: git options, config and GIT_* env that would change what a push sends or where
+push 2 "-c remote.origin.push from a feature branch" 'git -c remote.origin.push=HEAD:refs/heads/develop push origin'
+has "  says to run a plain git push" "plain" "$err"
+push 2 "--git-dir before push" "git --git-dir=$w/.git push origin fixed:develop"
+push 2 "a GIT_DIR prefix (the gate would read the hook's checkout)" "GIT_DIR=$w/.git git push origin fixed:develop" "$T"
+has "  names GIT_*" "GIT_" "$err"
+for kv in 'remote.origin.push +HEAD:refs/heads/develop' "remote.origin.pushurl $T/other.git" 'remote.origin.mirror true' \
+  "url.$T/other.git.pushInsteadOf $T/origin.git" "url.$T/other.git.insteadOf $T/origin.git"; do
+  k="${kv%% *}"; g "$w" config "$k" "${kv#* }"
+  push 2 "config $k: a bare push from a feature branch refused" 'git push origin'
+  has "  names the key" "$(printf '%s' "${k##*.}" | tr A-Z a-z)" "$err"
+  push 2 "  and a named one" 'git push origin fixed'
+  g "$w" config --unset "$k"
+done
+push 0 "config clean again: a push of another branch" 'git push origin fixed'
+# a fast-forward alone on its line is still gated, and passes when green
+echo ff > "$w/dw/ff.txt"; g "$w" add -A; g "$w" commit -m ff
+push 0 "a green fast-forward, alone: gated and allowed" 'git push origin HEAD:develop'
+eq "  its tree was run" 1 "$(pyruns work)"
 
 # a failure already on origin/develop (Don's push) is not this session's: the base is the tip
 g "$s" checkout -q develop; printf 'tests/test_old.py::test_red\n' > "$s/pytest-fails"; g "$s" add -A; g "$s" commit -m "red develop"
@@ -226,14 +245,15 @@ push 0 "from worktree 2, same origin/develop" 'git push origin HEAD:develop' "$T
 eq "  no second base run" "0 1" "$(pyruns harnest-base-tree) $(pyruns wt2)"
 ok "  the cache is in the common git dir" test -f "$gitdir/harnest-base-failures-$base"
 
-# a push that does not descend from the develop tip (no merge of it) is not gated: git refuses
-# it, and a pass stamped against that tip would free the label gate for a failure the session made
+# a push that does not descend from the develop tip (no merge of it) is refused, never left to git
+# (a forced refspec in config would land it), and stamps nothing that frees the label gate
 start2="$(git -C "$w" rev-parse origin/develop)"
 change nonff dw/x.txt nonff
 printf 'tests/test_old.py::test_red\ntests/test_x.py::test_x\n' > "$w/pytest-fails"; g "$w" add -A; g "$w" commit -m "breaks x"
 g "$s" checkout -q develop; printf 'tests/test_old.py::test_red\ntests/test_x.py::test_x\n' > "$s/pytest-fails"; g "$s" add -A; g "$s" commit -m "x red on develop"
 g "$s" push origin develop; g "$w" fetch -q origin
-push 0 "a non-fast-forward push: left to git, not gated" 'git push origin HEAD:develop'
+push 2 "a non-fast-forward push: refused, not left to git (config can force it)" 'git push origin HEAD:develop'
+has "  says to merge origin/develop" "not a fast-forward of develop" "$err"
 eq "  no pytest run" 0 "$(wc -l < "$PY_LOG" | tr -d ' ')"
 : > "$PY_LOG"; base="$start2"
 hand 2 "the label gate after it: x is new relative to the session's start"
@@ -286,4 +306,17 @@ printf 'tests/test_new.py::test_it\n' > "$w/pytest-fails"; g "$w" add -A; g "$w"
 gate "$w"
 eq "push gate, no origin/develop: a red push still refused" 2 $?
 has "  says nothing landed" "Nothing landed" "$err"
+# the tip is read from the URL as given: no global config (url.*.insteadOf) redirects ls-remote
+git init -q --bare -b develop "$T/fake.git"; g "$w" push -q "$T/fake.git" HEAD:refs/heads/develop
+mkdir -p "$T/home"; printf '[url "%s"]\n\tinsteadOf = %s\n' "$T/fake.git" "$T/origin.git" > "$T/home/.gitconfig"
+got="$(HOME="$T/home" XDG_CONFIG_HOME="$T/home" HARNEST_DEVELOP_REMOTE="$T/origin.git" python3 - "$guard" <<'PY' 2>/dev/null
+import sys
+path = sys.argv[1]
+src = open(path).read().rsplit("\ntry:\n    main()", 1)[0]
+ns = {"__file__": path, "__name__": "guard"}
+exec(compile(src, path, "exec"), ns)
+print(ns["develop_tip"]("/"))
+PY
+)"
+eq "develop_tip ignores a global insteadOf" "$(git -C "$T/origin.git" rev-parse develop)" "$got"
 finish

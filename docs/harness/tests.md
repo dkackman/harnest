@@ -73,8 +73,10 @@ Seventeen files:
   gated rather than the working tree, the `origin/develop` tip as the base (its own failure let
   through, the later label free), one base run shared by two worktrees, a develop push refused
   unless alone on its line (merge/commit/reset/cd/checkout before it, a pipe, a newline),
-  `--all` and glob refspecs refused, a non-fast-forward push left ungated and unstamped (the
-  label gate still refuses its failure), the tip read with `ls-remote` even when the local
+  `--all` and glob refspecs refused, `-c`/`--git-dir` before `push`, a `GIT_DIR` prefix and a
+  push refspec, push URL, mirror or URL rewrite in the checkout's config refused, a green
+  fast-forward gated and let through, a non-fast-forward push refused and unstamped (the
+  label gate still refuses its failure), `develop_tip` ignoring a global `url.*.insteadOf`, the tip read with `ls-remote` even when the local
   `origin/develop` was moved onto the failure, and the fallback to `HARNEST_BASE_COMMIT` when
   `HARNEST_DEVELOP_REMOTE` is unset or unreachable.
 - `test-ui-check.sh`: `tools/ui-check/ui-check.mjs` against a fixture page on 127.0.0.1:

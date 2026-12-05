@@ -53,7 +53,8 @@ consumer, lead, curator and reviewer roles), inside `CONSUMER_PERMISSION_FLAGS`.
 call time what `audit_issue` otherwise only finds afterwards:
 - `completed` closes and `status:verified` from the implementer;
 - lifting a `owner:don`/`needs-approval` park;
-- pushes to `master`, and force pushes;
+- pushes to `master`, and force pushes, whatever git options precede `push` (`--no-pager`,
+  `--git-dir=…`, `-c k=v`, …: every global option is skipped to find the subcommand);
 - stacking `owner:*` labels;
 - a consumer verifying in a session with no `mcp__dw__*` call. A tester handoff session may
   close as `completed` without one, since it applies a harness-side edit with nothing to verify
@@ -88,21 +89,49 @@ take turns on `/tmp/harnest-dw-e2e.lock`, and one that waits over 300 s is refus
 retried. The result is stamped per tree in the worktree's git dir, and a stamp counts for any base
 the stamped one descends from. The base's pytest and e2e failures are kept per base commit in the
 checkout's common git dir (`git rev-parse --git-common-dir`), so its worktrees share one base run.
-The same gate runs on a push to `develop` (R17 1b): `git push <remote> <src>:develop` in any
-spelling of the destination (`develop`, `refs/heads/develop`, `git -C <dir>`), and a bare
-`git push [<remote>]` or `git push <remote> HEAD` from a checkout on `develop`. It gates the
-commit being pushed (in a temporary worktree when it isn't HEAD) against `develop`'s tip on the
-remote, read with `git ls-remote` of `HARNEST_DEVELOP_REMOTE` (the URL the driver read from the
-source checkout), never the checkout's `origin/develop`, which the session could move. A failure
-already on `develop` is not this session's. A denial says nothing landed. A push that already
-passed makes the later hand-off label free; a stamp counts for a newer base only when the commit
-contains that base. A push that does not contain the tip (not a fast-forward) is not gated or
-stamped: git refuses it. Such a push (to `develop`, or a bare/`HEAD` one that follows the current
-branch) must be the only command on its line, since the hook sees the line before any of it runs
-and a `git merge`, `commit`, `reset`, `checkout` or `cd` before it would change what is pushed.
-`git push --all`/`--branches` and glob refspecs are refused outright. Not gated: a bare
-`git push` from a branch whose upstream is `develop` under `push.default=upstream` (the gate keys
-on the branch name). When `HARNEST_DEVELOP_REMOTE` is unset or `ls-remote` fails the push gate
+The same gate runs on a push to `develop` (R17 1b). What is gated: `git push <remote> <src>:develop`
+in any spelling of the destination (`develop`, `refs/heads/develop`, `git -C <dir>`), and a bare
+`git push [<remote>]` or `git push <remote> HEAD` from a checkout on `develop`, with any git
+global options before `push`. It gates the commit being pushed (in a temporary worktree when it
+isn't HEAD) against `develop`'s tip on the remote, read with `git ls-remote` of
+`HARNEST_DEVELOP_REMOTE`, run from `/` with no global or system git config
+(`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), so no `url.*.insteadOf` can point it at
+another repository. The driver sets that URL from the target profile's `ticket_repo`
+(`https://github.com/<ticket_repo>.git`, public), or from Don's own `HARNEST_DEVELOP_REMOTE`, never
+from a checkout's config, and never from the checkout's `origin/develop`, which the session could
+move. A failure already on `develop` is not this session's. A denial says nothing landed. A push
+that already passed makes the later hand-off label free; a stamp counts for a newer base only when
+the commit contains that base. A push that does not contain the tip (not a fast-forward) is
+refused ("fetch, merge origin/develop, and push again") and stamps nothing: config can force a
+non-fast-forward, so it is never left to git.
+
+What the implementer's push refuses outright, before the gate:
+- a push to `develop` (or a bare/`HEAD` one that follows the current branch) with anything else on
+  its line, since the hook sees the line before any of it runs and a `git merge`, `commit`,
+  `reset`, `checkout` or `cd` before it would change what is pushed ("run the push as its own
+  command");
+- `git push --all`/`--branches` and glob refspecs;
+- `-c`, `--config-env`, `--git-dir`, `--work-tree` or `--namespace` before `push` (`-C` is fine);
+- any `GIT_*` assignment on the push's line (`GIT_DIR=… git push`, `env GIT_DIR=…`, `export
+  GIT_CONFIG_GLOBAL=…;`): the gate would read the hook's checkout while git pushes another;
+- a push from a checkout whose effective config (every level, `git config --get-regexp`) has a
+  `remote.*.push`, `remote.*.pushurl`, `remote.*.mirror`, `url.*.pushInsteadOf` or
+  `url.*.insteadOf`, naming the key. A host whose `~/.gitconfig` carries such a rewrite refuses
+  every implementer push until Don removes it.
+And the implementer may not write (`git config k v`, `--add`, `--replace-all`, `set`,
+`--rename-section`, any scope) `remote.*`, `url.*`, `push.*` or `branch.*.pushRemote|remote|merge`;
+reads, `--unset` and `--remove-section` pass.
+
+Known gaps, not gated: a bare `git push` from a branch whose upstream is `develop` under
+`push.default=upstream` when that upstream was set without `git config` (`git branch -u`,
+`git push -u`, `checkout --track`; the gate keys on the branch name); a `cd` earlier on the line to
+an unrelated clone whose config redirects a push of another branch (the config check reads the
+checkout the hook sees; worktrees share `SOURCE_DIR`'s config, so they are covered); `~/.ssh/config`
+host aliasing, which can point `github.com` at another server for an SSH remote (ls-remote reads
+https, the push follows SSH); a config file edited directly (Edit or a shell write to
+`.git/config`) is caught only at push time, by the config check above; and the rollback bash loop
+(`run-loop.sh`) never sets `HARNEST_DEVELOP_REMOTE`, so under it the push gate falls back to
+`HARNEST_BASE_COMMIT`. When `HARNEST_DEVELOP_REMOTE` is unset or `ls-remote` fails the push gate
 falls back to `HARNEST_BASE_COMMIT` and says so on stderr.
 `HARNEST_HOOKS` (exported by `providers.sh`) is how the settings files find the script.
 The role prompts' cores carry each guard rule as one line under "Enforced by the harness".

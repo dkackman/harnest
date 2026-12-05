@@ -166,19 +166,22 @@ class HelpersTest(unittest.TestCase):
         self.assertNotIn("HARNEST_BASE_COMMIT", e)
         self.assertNotIn("HARNEST_CODE_TREE", e)
 
-    def test_env_for_names_the_develop_remote_the_driver_read(self):
-        lp = mk()
+    def test_develop_remote_comes_from_the_profile_never_a_checkout(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("HARNEST_DEVELOP_REMOTE", None)
+            lp = mk()
         srv = lp.srv["lem"]
+        os.system(f"git -C {srv.source_dir} init -q && git -C {srv.source_dir} remote add origin /session-made.git")
+        want = "https://github.com/%s.git" % lp.profile.get("ticket_repo")
+        self.assertEqual(want, "https://github.com/dkackman/diffusers-workflow.git")
+        self.assertEqual(lp.env_for(srv)["HARNEST_DEVELOP_REMOTE"], want)  # not the checkout's origin
         with mock.patch.dict(os.environ, {"HARNEST_DEVELOP_REMOTE": "/stale.git"}):
-            self.assertNotIn("HARNEST_DEVELOP_REMOTE", lp.env_for(srv))  # never inherited
-            srv.remote = "git@github.com:o/r.git"
-            self.assertEqual(lp.env_for(srv)["HARNEST_DEVELOP_REMOTE"], "git@github.com:o/r.git")
+            self.assertEqual(lp.env_for(srv)["HARNEST_DEVELOP_REMOTE"], want)  # read at start, not per session
+        self.assertFalse(hasattr(loop, "origin_url"))
 
-    def test_origin_url_is_read_from_the_source_checkout(self):
-        d = tempfile.mkdtemp()
-        self.assertEqual(loop.origin_url(d), "")  # no checkout: unset, the guard falls back
-        os.system(f"git init -q {d} && git -C {d} remote add origin https://example.invalid/r.git")
-        self.assertEqual(loop.origin_url(d), "https://example.invalid/r.git")
+    def test_develop_remote_set_by_don_wins(self):
+        lp = mk(HARNEST_DEVELOP_REMOTE="https://example.invalid/fork.git")
+        self.assertEqual(lp.env_for(lp.srv["lem"])["HARNEST_DEVELOP_REMOTE"], "https://example.invalid/fork.git")
 
     def test_label(self):
         self.assertEqual(loop.label_of(Item("tester:verify", 4, "lem")), "tester:#4")

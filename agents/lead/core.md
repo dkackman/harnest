@@ -162,8 +162,9 @@ A hook refuses:
 
 In a build session it also runs the implementer's hand-off gate (clean
 tree, `ruff`, no new test failures) on `status:fixed-pending-verify` and on a
-push of `develop`, which must be the only command on its line, and
-refuses pushes to `master` and force pushes. A refusal is the rule working:
+push of `develop`, which must be the only command on its line and a plain
+`git push` (no `-c`, `--git-dir` or `GIT_*` variable, no push-redirecting
+git config), and refuses pushes to `master` and force pushes. A refusal is the rule working:
 fix what it names.
 
 The hook also refuses adding `release` or `release-blocker`: a release freeze, and what
