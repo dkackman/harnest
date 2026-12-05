@@ -154,6 +154,8 @@ Consequences:
   `PYTHONPATH=<worktree>` and `-p no:cacheprovider` from the worktree (sys.path beats the editable
   finder); else one venv per slot, made once by `uv` with `--link-mode=copy` disabled
   (hard links, cheap), and reused across sessions.
+  **Spike result, confirmed 2026-12-04:** `PYTHONPATH=<worktree>` resolves `dw` to the worktree
+  (`/private/tmp/dw-spike/dw/__init__.py`, with `venv` symlinked); the gate already relies on it for its base tree.
 - `SOURCE_DIR` itself becomes the base every worktree is made from, and no session works in it.
 - Triage's `batch with` keeps two sessions off one root cause today only because there is one
   code slot: a fix session also works every issue its `triage: batch with #a, #b` comment names,
