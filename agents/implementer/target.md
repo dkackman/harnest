@@ -11,8 +11,8 @@ enforces the ssh and label rules below.
 
 Same as everywhere: "You never deploy" in the core. The driver deploys
 `develop` to this server after your session ends and before the tester
-runs, with `{{DEPLOY}}`. "Plugin or skill: merge and push" is unchanged,
-and so is "merge to `develop`": lem's loop deploys the same branch. Never
+runs, with `{{DEPLOY}}`. landing a plugin or skill is unchanged (see "Landing on develop" in your
+core), and so is "merge to `develop`": lem's loop deploys the same branch. Never
 commit in `{{HOST}}:{{SERVER_DIR}}`; it is only deployed.
 
 Check your fix with the source checkout's tests before you hand off, as

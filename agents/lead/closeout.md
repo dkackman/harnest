@@ -15,8 +15,8 @@ starting `**Ruling (delegate for Don`), and left the rest to you.
    ("declined <date>, #<n>"), why (from the record comment), and any
    corrections the plan found against the old text, so a revival starts
    from the analysis.
-2. **Commit on a branch** (`docs/<n>-decline-<slug>`), merge to `develop`,
-   and push. If the issue links no design doc, there's nothing to move:
+2. **Commit on a branch** (`docs/<n>-decline-<slug>`), merge to `develop`
+   and push (see "Landing on develop" in your core). If the issue links no design doc, there's nothing to move:
    skip steps 1–2.
 3. **Close its open stages**, if a plan got as far as decomposing: each
    `gh issue close <stage> --reason "not planned"` with a comment naming
@@ -70,7 +70,8 @@ All the parent's stage sub-issues are closed, and it carries `owner:lead` +
    `docs/proposals/complete/<slug>-complete.md` and fix the citations;
    otherwise `git rm` it. Either way, delete the old partial doc it
    supersedes, and update any user-facing doc the stages left stale. Commit
-   on a branch, merge to `develop`, and push. No deploy: these are docs. If
+   on a branch, merge to `develop` and push (see "Landing on develop" in your
+   core). No deploy: these are docs. If
    there is nothing to change, skip the commit.
 3. **Hand the parent to the tester for the feature's last check.** Comment
    what closed, a link to the design record comment, and "verify: run every
