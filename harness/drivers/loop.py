@@ -118,6 +118,10 @@ LOCKLESS_KINDS = frozenset({"lead:design", "lead:decompose"})
 GPU_KINDS = frozenset({"tester:verify", "tester:answer", "tester:task", "tester:closures"})
 # What waits for (and so triggers) a deploy: the spec's "verify (or answer)".
 DEPLOY_KINDS = ("tester:verify", "tester:answer")
+# Server-free queues (harness/board.py SERVER_FREE) whose session claims its
+# issue or reaches a server (a fix's repro): they run with their verify
+# server's DW_TARGET and DW_URL, whichever slot they run in (Loop.verify_env).
+VERIFY_ENV = frozenset({"implementer:fix", "lead:build", "lead:closeout", "tester:spec"})
 # The tester loads the plugin tree (--plugin-dir); a reviewer reads a merged
 # tree as its cwd. Each family has its own tree per server (<PLUGIN_TREE> plus
 # the suffix). A GPU tester's tree is refreshed to origin/develop before every
@@ -297,6 +301,7 @@ class Running:
     batch: list = field(default_factory=list)  # a fix's `triage: batch with` members, read at its start
     code_tree: object = None  # a code item's own worktree of SOURCE_DIR (a CodeTree), removed when it ends
     cost_from: dict = None  # its raw streams' sizes at its start (live_cost.offsets)
+    sfx: str | None = None  # its DW_TARGET's suffix, which its streams carry (Loop.verify_env), when not its server's
 
 
 class Runner:
@@ -582,6 +587,29 @@ class Loop:
             e.pop(k, None)
         return e
 
+    def verify_env(self, env, item, server):
+        """A server-free item placed on another server's slot (spec section 0): its
+        DW_TARGET, DW_URL, deployed head and freeze are its verify server's (item.server),
+        so a fix's repro reaches the server its claim or backend names and its claim
+        (claim_issue takes DW_TARGET) gives the verify a home. Only for the queues that
+        claim or repro (VERIFY_ENV); design, decompose and the reviews read no server.
+        Returns the suffix of the server env names: the session's streams carry it."""
+        home = item.server
+        if item.queue not in VERIFY_ENV or not item.candidates or not home or home == server:
+            return self.srv[server].sfx
+        hs = self.srv.get(home)
+        if hs is not None:
+            url, deployed, frozen, sfx = hs.url, hs.deployed, hs.frozen, hs.sfx
+        else:  # not driven by this loop: the session works from the code, logs and tests
+            prof = self.profile.server(home)
+            url, deployed, frozen, sfx = resolve_url(prof, ""), "unknown", None, prof.suffix
+        env.update(DW_TARGET=home, DW_URL=url, DEPLOYED_HEAD=deployed)
+        if frozen in ("0", "1"):
+            env["HARNEST_DW_FROZEN"] = frozen
+        else:
+            env.pop("HARNEST_DW_FROZEN", None)
+        return sfx
+
     def sync(self, argv, env, timeout=600):
         """A short child (a housekeeping pass, a park): run to its end, in its
         own group, killed with the driver. Started and registered under the
@@ -787,7 +815,7 @@ class Loop:
             self.say(f"[loop] could not read the issue board ({bad}); nothing new starts until it reads")
         elif self.readable and not was:
             self.say("[loop] the issue board reads again")
-        items = board.items(rows)
+        items = board.items(rows, [s.name for s in self.profile.servers])
         if self.only_issues:
             parents = {r.number: r.parent for rs in rows.values() for r in rs or ()}
             items = [
@@ -996,17 +1024,19 @@ class Loop:
             if it.queue in ("lead:design", "lead:decompose"):
                 if not self.lead_design and not self.lockless:
                     continue  # LEAD_DESIGN_IN_LOOP=0: left to a hand run of run-features.sh
-                srv = self.srv.get(it.server) if it.server else None
+                srv = self.srv.get(it.server) if it.server and not it.candidates else None
                 if srv is not None and srv.frozen == "1":
                     continue  # features_pass holds them in a stabilization freeze
-                if it.server is None:
+                if it.candidates:
                     cands = tuple(c for c in it.candidates if not (c in self.srv and self.srv[c].frozen == "1"))
                     if not cands:
                         continue
                     it = dataclasses.replace(it, candidates=cands)
-            if it.server in stopping:
+            # a server-free item (it has candidates) runs on any of them, whether or not
+            # its verify server (it.server) is driven now: its verify waits for that one
+            if it.server in stopping and not it.candidates:
                 continue
-            if it.server is None:
+            if it.candidates:
                 cands = tuple(c for c in it.candidates if c not in stopping)
                 if not cands:
                     continue
@@ -1014,7 +1044,8 @@ class Loop:
             out.append(it)
         primary = self.profile.servers[0].name
         for it in self.items:  # waiting for a deploy counts: it is queued
-            if it.server == primary or primary in it.candidates:
+            # a server-free item counts for the server it will be verified on, not every slot
+            if it.server == primary or (it.server is None and primary in it.candidates):
                 lem_queued = True
         for srv in self.active():
             if srv.stopping or not self.hk_ready:
@@ -1175,7 +1206,8 @@ class Loop:
         refused, commits = 0, []
         if rec.cost_from is not None:
             tag = stream_tag(rec.last)
-            paths = {p: rec.cost_from.get(p, 0) for p in live_cost.streams(self.logs, tag, srv.sfx)}
+            sfx = rec.sfx if rec.sfx is not None else srv.sfx
+            paths = {p: rec.cost_from.get(p, 0) for p in live_cost.streams(self.logs, tag, sfx)}
             refused = landing.refused_pushes(paths)
         if issue is not None:
             with self.git_mx:
@@ -1230,6 +1262,13 @@ class Loop:
         slot = self.free_slot()
         last = f"logs/.last-session.item.{slot}"
         env = self.env_for(srv, last)
+        try:
+            tsfx = self.verify_env(env, item, server)
+        except ProfileError as e:
+            srv.log.say(f"[loop] WARNING: no verify server for {label_of(item)} ({e}); not started")
+            self.sched.finished(item, server, False)
+            self.last_finish[item.key] = time.monotonic()
+            return False
         lg = self.log_for(item, srv)
         if item.queue in DELEGATE_KINDS:
             env["HARNEST_LOOP_LOG"] = lg.path
@@ -1311,7 +1350,7 @@ class Loop:
             # still write to that one's (ended() renames it to .item.<slot>.out).
             self.out_seq += 1
             out = self.logs / f".item.{slot}.{os.getpid()}-{self.out_seq}.out"
-            cost_from = live_cost.offsets(self.logs, stream_tag(last), srv.sfx)
+            cost_from = live_cost.offsets(self.logs, stream_tag(last), tsfx)
             # read before the child starts: a slow gh never leaves a started
             # child with no pipe reader and no Running record
             batch = self.batch_of(item)
@@ -1334,6 +1373,7 @@ class Loop:
         rec = Running(item, server, slot, proc, time.time(), REPO / last, out, tree, label_of(item))
         rec.own_tree = own_tree
         rec.cost_from = cost_from
+        rec.sfx = tsfx
         rec.batch = batch
         rec.code_tree = ctree
         self.running[slot] = rec
@@ -1951,7 +1991,7 @@ class Loop:
             if rec.cost_from is None:
                 continue
             srv = self.srv.get(rec.server)
-            sfx = srv.sfx if srv is not None else ""
+            sfx = rec.sfx if rec.sfx is not None else (srv.sfx if srv is not None else "")
             cost = live_cost.cost_so_far(self.logs, stream_tag(rec.last), sfx, rec.cost_from)
             self.state.session_cost(rec.item, rec.server, cost)
 
@@ -1961,7 +2001,7 @@ class Loop:
             for srv in self.active():
                 qs = {}
                 for i in self.items:
-                    if i.server == srv.name or (i.server is None and srv.name in i.candidates):
+                    if srv.name in i.candidates if i.candidates else i.server == srv.name:
                         qs.setdefault(i.queue, []).append(i.issue)
                 self.state.queues(srv.name, qs)
             if not self.readable:

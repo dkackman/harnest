@@ -53,8 +53,8 @@ _LEADTREE = frozenset({"lead:design", "lead:decompose"})
 class Item:
     queue: str
     issue: int | None
-    server: str | None
-    candidates: tuple = ()
+    server: str | None  # where it runs; a server-free item's verify server (harness/board.py)
+    candidates: tuple = ()  # the servers it may be placed on, when more than one may take it
     parent: int | None = None  # a stage's feature (the board's Row.parent); not part of the key
 
     @property
@@ -188,9 +188,13 @@ class Scheduler:
         return (idx, item.issue if item.issue is not None else 0)
 
     def _servers(self, item: Item) -> tuple:
+        # A server-free item has both: candidates are where it may be placed,
+        # server where it is verified (harness/board.py SERVER_FREE).
+        if item.candidates:
+            return tuple(item.candidates)
         if item.server is not None:
             return (item.server,)
-        return tuple(item.candidates) or self.pool.servers or (None,)
+        return self.pool.servers or (None,)
 
     def next_dispatches(self) -> list:
         if self._pause is not None and self.clock() < self._pause:

@@ -3,7 +3,8 @@ server, read through lib/board.sh, and the work items they make.
 
 lib/classify.jq stays the state machine. Each server's classify pass says
 which queue an issue is in *for that server* (another server's claim holds
-it at `wait` there); items() only folds the per-server answers into one
+a GPU queue at `wait` there; a server-free one every server offers); items()
+only folds the per-server answers into one
 list of work items for harness/scheduler.py: who runs an item is the
 board's call, when and where is the scheduler's.
 """
@@ -25,17 +26,33 @@ BOARD_SH = REPO / "lib" / "board.sh"
 # tester:task are not board queues: the driver offers them itself.
 BOARD_QUEUES = frozenset(PRIORITY) - {"curator", "tester:closures", "tester:task"}
 
-# Server-free work that runs once, not once per server: an unclaimed one goes
-# to the first server the driver drives (lem's, while it drives lem), as
-# run-loop.sh's shared_passes_here has it. A stranded issue nobody claims is
-# that server's to unstrand too (stranded_here).
-SHARED = frozenset({"reviewer:arch", "reviewer:docs", "tester:spec", "tester:handoff", "delegate:rule"})
+# The queues whose sessions run on the Mac and need no server (spec section 0
+# of docs/superpowers/specs/2026-12-04-r17-1b-parallel-code-design.md;
+# lib/classify.jq's server_free is the same set): every driven server offers
+# them, whatever the claim or backend. Each gets its verify server as
+# `server` (its claim's holder, else the server its backend names, else the
+# first driven server) and every driven server that offers it as
+# `candidates`, the verify server first: the scheduler places it in the code
+# or free pool (design and decompose: a lead tree) of whichever is free, and
+# the driver points its repro and claim at `server` (Loop.launch).
+SERVER_FREE = frozenset(
+    {
+        "implementer:fix",
+        "lead:build",
+        "lead:closeout",
+        "tester:spec",
+        "lead:design",
+        "lead:decompose",
+        "reviewer:docs",
+        "reviewer:arch",
+    }
+)
 
-# Design and decompose read a lead worktree at origin/develop and make no
-# claim, so an unclaimed one may run in any offering server's lead tree: it
-# gets those servers as candidates, like an unclaimed fix, rather than
-# queueing behind the first server's one leadtree slot while the other idles.
-LEAD_ANY = frozenset({"lead:design", "lead:decompose"})
+# Work that runs once, not once per server, on the first server the driver
+# drives (lem's, while it drives lem), as run-loop.sh's shared_passes_here
+# has it. A stranded issue nobody claims is that server's to unstrand too
+# (stranded_here).
+SHARED = frozenset({"tester:handoff", "delegate:rule"})
 
 # R19's delegate rules for Don on any issue, claimed or not: a target:* claim
 # names the loop working the issue, and the delegate is neither loop's. Its
@@ -53,6 +70,7 @@ class Row(NamedTuple):
     parent: int | None
     reason: str
     holder: str | None = None  # the server whose target:* claim holds it (board.sh)
+    backend: str | None = None  # its backend:* label, else its parent's (board.sh)
 
 
 # A board read is a few gh calls: past this it is hung (a dead network, a gh
@@ -94,7 +112,8 @@ def parse(text: str) -> list[Row]:
             continue
         parent = int(f[2]) if f[2].isdigit() else None
         holder = f[4] if len(f) > 4 and f[4] not in ("", "-") else None
-        rows.append(Row(int(f[0]), f[1], parent, f[3], holder))
+        backend = f[5] if len(f) > 5 and f[5] not in ("", "-") else None
+        rows.append(Row(int(f[0]), f[1], parent, f[3], holder, backend))
     return rows
 
 
@@ -135,19 +154,31 @@ def _item_queue(queue: str) -> str | None:
     return queue if queue in BOARD_QUEUES else None
 
 
-def items(rows_by_target: dict[str, list[Row]]) -> list[Item]:
-    """One work item per (queue, issue) across the servers' rows, in the
-    order the rows came. rows_by_target is in the driver's server order.
+def backend_server(backend: str | None, servers=()) -> str | None:
+    """The server an issue's backend names (lib/classify.jq's serves): lem
+    for cuda, the first server in `servers` that is not lem for mps, else
+    None (shared, or none)."""
+    if backend == "cuda":
+        return "lem"
+    if backend == "mps":
+        return next((s for s in servers if s != "lem"), None)
+    return None
 
-    - An issue only one server offers is that server's (a claim, or a backend
-      only it serves).
+
+def items(rows_by_target: dict[str, list[Row]], servers=None) -> list[Item]:
+    """One work item per (queue, issue) across the servers' rows, in the
+    order the rows came. rows_by_target is in the driver's server order;
+    servers is every server the profile knows, in its order (default: the
+    rows' servers), for the server a backend names.
+
+    - A SERVER_FREE item gets its verify server as `server` and every server
+      that offers it as candidates (see SERVER_FREE).
+    - Any other issue only one server offers is that server's (a claim).
     - A claimed stranded issue is its holder's; an unclaimed one, and an
       unclaimed SHARED item, the first server's that offers it.
-    - Any other item several servers offer (an unclaimed fix, build,
-      close-out, design or decompose any of them may take) gets those servers
-      as candidates: the scheduler gives it to the first with its resources
-      free.
+    - Any other item several servers offer gets those servers as candidates.
     """
+    known = tuple(servers) if servers is not None else tuple(rows_by_target)
     offers: dict[tuple, list] = {}
     order = []
     for target, rows in rows_by_target.items():
@@ -167,6 +198,10 @@ def items(rows_by_target: dict[str, list[Row]]) -> list[Item]:
         if q in UNCLAIMED:
             # a claim says which loop works the issue, not who rules for Don
             out.append(Item(q, n, targets[0], parent=row.parent))
+        elif q in SERVER_FREE and row.queue != STRANDED:
+            home = holder or backend_server(row.backend, known) or targets[0]
+            cands = tuple([home] if home in targets else []) + tuple(t for t in targets if t != home)
+            out.append(Item(q, n, home, cands, parent=row.parent))
         elif holder is not None and holder in targets:
             out.append(Item(q, n, holder, parent=row.parent))
         elif row.queue == STRANDED and holder is not None:

@@ -4,7 +4,9 @@
 # `gh issue list --json number,title,labels,author,parent,blockedBy,subIssuesSummary`
 # gives it, plus `markers`: the first line of each harnest marker comment
 # (`<!-- harnest:<kind> vN -->`) by the owner, for feature and idea issues.
-# issue_snapshot (providers.sh) builds it.
+# issue_snapshot (providers.sh) builds it. `server_free: false` keeps the
+# server-free queues on the old claim and backend rule, for the bash loop
+# (see the target post-filter); absent, it is true.
 #
 # Output: one object per issue:
 #   {number, queue, reason, parent}
@@ -44,9 +46,10 @@
 # carries status:needs-approval or status:needs-info, which make it an ask.
 #
 # A loop runs against one server (`target` in the snapshot, lem when it is
-# absent; harnest#15). An issue another loop holds, or whose backend this
-# server can't serve, waits here: see the target post-filter at the end. The
-# design is docs/superpowers/specs/2026-09-26-mac-loop-design.md.
+# absent; harnest#15). A GPU session another server holds waits here; a
+# server-free one is every server's: see the target post-filter at the end.
+# The design is docs/superpowers/specs/2026-09-26-mac-loop-design.md, and
+# for the server-free split docs/superpowers/specs/2026-12-04-r17-1b-parallel-code-design.md.
 #
 # Every driver queue, the digest and the post-session audit read this.
 # Changing who acts on what means changing this file. Its fixtures live in
@@ -83,6 +86,11 @@ def backend: (names | map(select(startswith("backend:")) | ltrimstr("backend:"))
 def holder_of($c): $c | if index("lem") != null then "lem" else .[0] end;
 def holder: holder_of(claims);
 def serves($t; $b): ($b == "" or $b == "shared") or ($b == "cuda" and $t == "lem") or ($b == "mps" and $t != "lem");
+# The queues whose sessions run on the Mac and need no server (spec section 0
+# of docs/superpowers/specs/2026-12-04-r17-1b-parallel-code-design.md): any
+# loop's, whatever the claim or backend. harness/board.py's SERVER_FREE is
+# the same set.
+def server_free: IN("implementer:fix", "lead:build", "lead:closeout", "tester:spec", "lead:design", "lead:decompose", "reviewer:docs", "reviewer:arch");
 
 def marker_versions($kind):
   [ (.markers // [])[] | select(test("draft:") | not)
@@ -134,6 +142,7 @@ def parent_phase($kids):
 
 .owner as $me
 | (.target // "lem") as $target
+| (.server_free != false) as $sf
 | (.delegate // {}) as $delegate
 | (.now // 0) as $now
 | (.issues | map({key: (.number | tostring), value: .}) | from_entries) as $open
@@ -239,34 +248,46 @@ def parent_phase($kids):
   then .reason = "release freeze (#\($release)): not a release-blocker (\(.queue) after it)"
      | .queue = "wait"
   else . end
-# The target post-filter. Design, decompose and the docs and architecture
-# reviews are server-free: an unclaimed one is any loop's here, and
-# features_pass and reviewer_pass leave it to the loop running the shared
-# passes. One on a claimed issue waits for the claiming loop, so lem's loop
-# deep in a GPU-bound lead session doesn't hold up another loop's reviews,
-# and Don can send a feature's design to a loop by labeling it target:<loop>. The rest
-# belong to the loop holding the claim; an unclaimed fix, spec, build or close-out to
-# any loop whose server its backend allows; and an unclaimed issue past those
-# to lem, which is where everything handed off before claims existed was
-# deployed. A feature is claimed as a whole: its spec session claims it, and a
-# stage with no claim of its own reads its parent's, so one feature's spec,
-# builds and close-out stay on one server. A stage's own claim wins over its
-# parent's: Don sends one stage to another loop by labeling it target:<loop>
-# (a stage of lem's long-form feature that needs only LTX-2.5 can build and
-# verify on the Mac). Its verified-on:<server> is the verification.
+# The target post-filter (spec section 0 of
+# docs/superpowers/specs/2026-12-04-r17-1b-parallel-code-design.md). Every
+# session but the tester's GPU ones runs on the Mac, so the server-free
+# queues (server_free) are every loop's whatever the issue's claim or
+# backend: a claim (target:<server>) says only where the issue is deployed
+# and verified, and the driver points a fix's repro at that server, else at
+# the one its backend names. They still take a claim when work starts (the
+# spec session claims a feature, a fix its issue, a build its feature and
+# stage), so the verify has a home. A claim on a backend its holder can't
+# serve is a label slip: stranded, for triage, except on design, decompose
+# and the reviews, which read no server and claim nothing.
+# The GPU queues (tester:verify, tester:answer, tester:handoff) belong to the
+# loop holding the claim, and an unclaimed one to lem, which is where
+# everything handed off before claims existed was deployed. A feature is
+# claimed as a whole: its spec session claims it, and a stage with no claim of
+# its own reads its parent's, so one feature's stages verify on one server. A
+# stage's own claim wins over its parent's: Don sends one stage to another
+# server by labeling it target:<server> (a stage of lem's long-form feature
+# that needs only LTX-2.5 can verify on the Mac). Its verified-on:<server> is
+# the verification.
+# The bash loop (run-loop.sh, the rollback) runs each session with its own
+# DW_TARGET, so its claim and repro can't follow the verify server: its
+# snapshot says server_free: false, and the server-free queues then keep the
+# rule from before (a claimed one waits for its holder's loop, and an
+# unclaimed fix, spec, build or close-out for a loop whose server its backend
+# allows).
 | ($i | claims) as $own
 | (if $i.parent != null then ($open[($i.parent.number | tostring)] // null) else null end) as $pp
 | (if ($own | length) > 0 then $own elif $pp != null then ($pp | claims) else [] end) as $ec
 | (($i | backend) as $b | if $b != "" or $pp == null then $b else ($pp | backend) end) as $eb
 | if .queue == "wait" or (.queue | test("^(implementer|tester|lead|reviewer):") | not) then .
   elif (.queue | IN("lead:design", "lead:decompose", "reviewer:docs", "reviewer:arch")) then
-    if ($ec | length) == 0 or holder_of($ec) == $target then .
+    if $sf or ($ec | length) == 0 or holder_of($ec) == $target then .
     else .reason = "target:\(holder_of($ec)) holds it" | .queue = "wait" end
   elif ($ec | length) > 0 and (serves(holder_of($ec); $eb) | not) then
     .reason = "target:\(holder_of($ec)) on a backend:\($eb) issue" | .queue = "stranded"
+  elif $sf and (.queue | server_free) then .
   elif ($ec | length) > 0 then
     if holder_of($ec) == $target then . else .reason = "target:\(holder_of($ec)) holds it" | .queue = "wait" end
-  elif (.queue | IN("implementer:fix", "tester:spec", "lead:build", "lead:closeout")) then
+  elif (.queue | server_free) then
     if serves($target; $eb) then . else .reason = "target: backend:\($eb) is not served here" | .queue = "wait" end
   elif $target == "lem" then .
   else .reason = "target: handed off before claims existed, so deployed to lem" | .queue = "wait" end

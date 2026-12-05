@@ -122,6 +122,11 @@ ONLY_ISSUES="${ONLY_ISSUES:-}"
 # item takes no lock, never deploys, never commits a suite change (it leaves
 # a land note instead, item_land_note) and never runs main.
 HARNEST_ITEM="${HARNEST_ITEM:-}"
+# Outside item mode this loop runs every session with its own DW_TARGET, so a
+# session's claim and repro are this server's: lib/classify.jq keeps the
+# server-free queues on the claim and backend rule here (server_free: false
+# in the snapshot). Exported for the child drivers (features-pass.sh).
+[ "$HARNEST_ITEM" = 1 ] || export HARNEST_SERVER_FREE=0
 # The session's own harnest worktree for suite edits (harness/suite_tree.py)
 # and the main sha it was made at, set by that driver for a tester or curator
 # item only. Not exported: run_agent hands them to a tester or curator session

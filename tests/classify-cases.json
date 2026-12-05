@@ -1889,7 +1889,7 @@
   }
  },
  {
-  "name": "architecture review: one another loop holds waits for that loop",
+  "name": "architecture review: a claimed one runs on any loop (was: waits for the claiming loop; server-free since R17 1b)",
   "input": {
    "owner": "dkackman",
    "target": "mini-ai",
@@ -1927,7 +1927,7 @@
    ]
   },
   "expect": {
-   "135": "wait"
+   "135": "reviewer:arch"
   }
  },
  {
@@ -2204,7 +2204,7 @@
   }
  },
  {
-  "name": "target: implementer eligibility (mini-ai)",
+  "name": "target: implementer eligibility (mini-ai; a fix is server-free since R17 1b: backend and claim no longer hold it)",
   "input": {
    "owner": "dkackman",
    "target": "mini-ai",
@@ -2386,14 +2386,14 @@
    "1": "implementer:fix",
    "2": "implementer:fix",
    "3": "implementer:fix",
-   "4": "wait",
-   "5": "wait",
+   "4": "implementer:fix",
+   "5": "implementer:fix",
    "6": "implementer:fix",
-   "7": "wait"
+   "7": "implementer:fix"
   }
  },
  {
-  "name": "target: implementer eligibility (lem)",
+  "name": "target: implementer eligibility (lem; a fix is server-free since R17 1b: backend and claim no longer hold it)",
   "input": {
    "owner": "dkackman",
    "issues": [
@@ -2573,10 +2573,10 @@
   "expect": {
    "1": "implementer:fix",
    "2": "implementer:fix",
-   "3": "wait",
+   "3": "implementer:fix",
    "4": "implementer:fix",
    "5": "implementer:fix",
-   "6": "wait",
+   "6": "implementer:fix",
    "7": "implementer:fix"
   }
  },
@@ -2831,7 +2831,7 @@
   }
  },
  {
-  "name": "target: a feature is claimed as a whole (lem)",
+  "name": "target: a feature is claimed as a whole (lem; since R17 1b the claim holds only its verify, so spec, build and close-out run here too)",
   "input": {
    "owner": "dkackman",
    "issues": [
@@ -3178,21 +3178,21 @@
    ]
   },
   "expect": {
-   "70": "wait",
+   "70": "tester:spec",
    "71": "tester:spec",
    "72": "wait",
-   "73": "wait",
+   "73": "lead:build",
    "74": "wait",
    "75": "lead:build",
    "76": "wait",
    "77": "lead:build",
-   "78": "wait",
+   "78": "lead:closeout",
    "79": "wait",
    "80": "lead:build"
   }
  },
  {
-  "name": "target: a feature is claimed as a whole (mini-ai)",
+  "name": "target: a feature is claimed as a whole (mini-ai; since R17 1b the claim holds only its verify, so spec, build and close-out run here too)",
   "input": {
    "owner": "dkackman",
    "issues": [
@@ -3545,16 +3545,16 @@
    "72": "wait",
    "73": "lead:build",
    "74": "wait",
-   "75": "wait",
+   "75": "lead:build",
    "76": "wait",
    "77": "lead:build",
    "78": "lead:closeout",
    "79": "wait",
-   "80": "wait"
+   "80": "lead:build"
   }
  },
  {
-  "name": "target: a review follows the claim (lem)",
+  "name": "target: a review no longer follows the claim (lem; reviews are server-free since R17 1b)",
   "input": {
    "owner": "dkackman",
    "issues": [
@@ -3743,15 +3743,15 @@
    ]
   },
   "expect": {
-   "80": "wait",
+   "80": "reviewer:arch",
    "81": "reviewer:arch",
    "82": "reviewer:arch",
-   "83": "wait",
-   "85": "wait"
+   "83": "reviewer:docs",
+   "85": "reviewer:arch"
   }
  },
  {
-  "name": "target: a review follows the claim (mini-ai)",
+  "name": "target: a review no longer follows the claim (mini-ai; reviews are server-free since R17 1b)",
   "input": {
    "owner": "dkackman",
    "issues": [
@@ -3943,13 +3943,13 @@
   "expect": {
    "80": "reviewer:arch",
    "81": "reviewer:arch",
-   "82": "wait",
+   "82": "reviewer:arch",
    "83": "reviewer:docs",
    "85": "reviewer:arch"
   }
  },
  {
-  "name": "target: a design follows the claim (lem)",
+  "name": "target: a design no longer follows the claim (lem; design and decompose are server-free since R17 1b)",
   "input": {
    "owner": "dkackman",
    "issues": [
@@ -4095,15 +4095,15 @@
    ]
   },
   "expect": {
-   "90": "wait",
+   "90": "lead:design",
    "91": "lead:design",
    "92": "lead:design",
-   "93": "wait",
+   "93": "lead:decompose",
    "94": "lead:decompose"
   }
  },
  {
-  "name": "target: a design follows the claim (mini-ai)",
+  "name": "target: a design no longer follows the claim (mini-ai; design and decompose are server-free since R17 1b)",
   "input": {
    "owner": "dkackman",
    "target": "mini-ai",
@@ -4252,7 +4252,7 @@
   "expect": {
    "90": "lead:design",
    "91": "lead:design",
-   "92": "wait",
+   "92": "lead:design",
    "93": "lead:decompose",
    "94": "lead:decompose"
   }
@@ -5223,7 +5223,7 @@
   }
  },
  {
-  "name": "target: a stage's own claim wins over its feature's (lem)",
+  "name": "target: a stage's own claim wins over its feature's (lem; for its verify only: builds are server-free since R17 1b)",
   "input": {
    "owner": "dkackman",
    "issues": [
@@ -5500,7 +5500,7 @@
   },
   "expect": {
    "100": "wait",
-   "101": "wait",
+   "101": "lead:build",
    "102": "lead:build",
    "103": "wait",
    "104": "stranded",
@@ -5510,7 +5510,7 @@
   }
  },
  {
-  "name": "target: a stage's own claim wins over its feature's (mini-ai)",
+  "name": "target: a stage's own claim wins over its feature's (mini-ai; for its verify only: builds are server-free since R17 1b)",
   "input": {
    "owner": "dkackman",
    "target": "mini-ai",
@@ -5789,12 +5789,12 @@
   "expect": {
    "100": "wait",
    "101": "lead:build",
-   "102": "wait",
+   "102": "lead:build",
    "103": "tester:verify",
    "104": "stranded",
    "105": "wait",
-   "106": "wait",
-   "107": "wait"
+   "106": "lead:build",
+   "107": "lead:build"
   }
  },
  {
@@ -6936,6 +6936,253 @@
   },
   "expect_reason": {
    "242": "blocked by #241, which waits on Don's verify: if that verify needs this stage deployed, the link is a cycle (remove it)"
+  }
+ },
+ {
+  "name": "server-free: a cuda fix, a claimed design and a claimed review run on mini-ai's loop too",
+  "input": {
+   "owner": "dkackman",
+   "target": "mini-ai",
+   "issues": [
+    {
+     "number": 140,
+     "title": "t140",
+     "labels": [
+      {
+       "name": "owner:implementer"
+      },
+      {
+       "name": "backend:cuda"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 141,
+     "title": "t141",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "target:lem"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 142,
+     "title": "t142",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "arch-review"
+      },
+      {
+       "name": "target:lem"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 143,
+     "title": "t143",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "140": "implementer:fix",
+   "141": "lead:design",
+   "142": "reviewer:arch",
+   "143": "wait"
+  }
+ },
+ {
+  "name": "server-free off (the bash loop, server_free: false): the same board keeps the old claim and backend rule",
+  "input": {
+   "owner": "dkackman",
+   "target": "mini-ai",
+   "issues": [
+    {
+     "number": 140,
+     "title": "t140",
+     "labels": [
+      {
+       "name": "owner:implementer"
+      },
+      {
+       "name": "backend:cuda"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 141,
+     "title": "t141",
+     "labels": [
+      {
+       "name": "feature"
+      },
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "target:lem"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 142,
+     "title": "t142",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "arch-review"
+      },
+      {
+       "name": "target:lem"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 143,
+     "title": "t143",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ],
+   "server_free": false
+  },
+  "expect": {
+   "140": "wait",
+   "141": "wait",
+   "142": "wait",
+   "143": "wait"
   }
  }
 ]

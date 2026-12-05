@@ -133,6 +133,25 @@ class OfferTest(unittest.TestCase):
         got = lp.offer()
         self.assertEqual(got, [Item("implementer:fix", 5, None, ("mini-ai",)), Item("tester:verify", 6, "mini-ai")])
 
+    def test_a_server_free_item_runs_while_its_verify_server_is_not_driven(self):
+        # spec section 0: a cuda fix is verified on lem, and written in mini-ai's slot meanwhile
+        lp = mk(servers=("mini-ai",))
+        lp.items = [Item("implementer:fix", 5, "lem", ("mini-ai",)), Item("lead:design", 6, "lem", ("mini-ai",))]
+        self.assertEqual([(i.queue, i.issue) for i in lp.offer()], [("implementer:fix", 5), ("lead:design", 6)])
+
+    def test_a_stopping_verify_server_does_not_hold_a_server_free_item(self):
+        lp = mk(servers=("lem", "mini-ai"))
+        lp.items = [Item("lead:build", 5, "lem", ("lem", "mini-ai"))]
+        lp.srv["lem"].stopping = True
+        self.assertEqual(lp.offer(), [Item("lead:build", 5, "lem", ("mini-ai",))])
+
+    def test_a_server_free_item_verified_elsewhere_does_not_hold_lems_task(self):
+        lp = mk(servers=("lem", "mini-ai"), TESTER_TASK_GAP_SECS=0)
+        lp.items = [Item("lead:design", 4, "mini-ai", ("mini-ai", "lem"))]
+        self.assertIn(("tester:task", None, "lem"), self.queues(lp))
+        lp.items = [Item("lead:design", 4, "lem", ("lem", "mini-ai"))]
+        self.assertNotIn("tester:task", [q for q, *_ in self.queues(lp)])
+
     def test_cooldown(self):
         lp = mk(LOOP_POLL_SECS=60)
         lp.items = [Item("implementer:fix", 5, "lem")]
@@ -627,6 +646,45 @@ class CodeTreeLaunchTest(unittest.TestCase):
         with mock.patch.object(loop.code_tree, "remove") as rm:
             self.lp.ended(rec)
         rm.assert_called_once_with(self.src, rec.code_tree)
+
+    def test_a_fix_reaches_its_verify_server_not_its_slot(self):
+        # spec section 0: DW_TARGET (the claim) and DW_URL (the repro) name the verify server
+        lp = self.lp = mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=2)
+        lp.runner = mock.MagicMock(start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock())
+        lp._wait = lambda rec: None
+        lp.srv["lem"].url, lp.srv["lem"].deployed, lp.srv["lem"].frozen = "http://lem-url/mcp", "abc123", "0"
+        ok, _ = self.launch(Item("implementer:fix", 5, "lem", ("mini-ai",)))
+        self.assertEqual(ok, [True])
+        env = self.envs[0]
+        self.assertEqual((env["DW_TARGET"], env["DW_URL"]), ("lem", "http://lem-url/mcp"))
+        self.assertEqual((env["DEPLOYED_HEAD"], env["HARNEST_DW_FROZEN"]), ("abc123", "0"))
+        rec = self.lp.running["s1"]
+        self.assertEqual((rec.server, rec.sfx), ("mini-ai", ""))  # mini-ai's slot; lem's stream names
+
+    def test_a_verify_server_not_driven_comes_from_the_profile(self):
+        lp = self.lp = mk(servers=("mini-ai",), LOOP_CODE_SLOTS=2)
+        lp.runner = mock.MagicMock(start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock())
+        lp._wait = lambda rec: None
+        os.environ["HARNEST_DW_FROZEN"] = "1"
+        try:
+            ok, _ = self.launch(Item("lead:build", 5, "lem", ("mini-ai",)))
+        finally:
+            os.environ.pop("HARNEST_DW_FROZEN")
+        self.assertEqual(ok, [True])
+        env = self.envs[0]
+        want = loop.resolve_url(lp.profile.server("lem"), "")
+        self.assertEqual((env["DW_TARGET"], env["DW_URL"], env["DEPLOYED_HEAD"]), ("lem", want, "unknown"))
+        self.assertNotIn("HARNEST_DW_FROZEN", env)
+
+    def test_design_and_a_fix_in_its_own_slot_keep_the_slots_env(self):
+        lp = self.lp = mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=2)
+        lp.runner = mock.MagicMock(start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock())
+        lp._wait = lambda rec: None
+        lp.srv["mini-ai"].url = "http://mini-url/mcp"
+        ok, _ = self.launch(Item("lead:design", 5, "lem", ("mini-ai",)))
+        ok2, _ = self.launch(Item("implementer:fix", 6, "mini-ai", ("mini-ai", "lem")))
+        self.assertEqual(ok + ok2, [True, True])
+        self.assertEqual([(e["DW_TARGET"], e["DW_URL"]) for e in self.envs], [("mini-ai", "http://mini-url/mcp")] * 2)
 
     def test_a_non_code_item_gets_none(self):
         os.environ["HARNEST_CODE_TREE"] = "/stale"

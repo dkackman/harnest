@@ -7,8 +7,9 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
 `close` / `list`). The invariants both role prompts and the status-board query depend on:
 
 - **Which server's loop** (harnest#15): `backend:shared|cuda|mps` says what a bug is about
-  and `target:lem|mini-ai` is the claim of the loop working it; `lib/classify.jq` holds
-  another loop's issues at `wait` (README "Another server").
+  and `target:lem|mini-ai` is the claim saying where it is deployed and verified;
+  `lib/classify.jq` holds another server's GPU sessions at `wait`, and the server-free ones
+  run in any slot (README "Another server").
 - `owner` is a label, exactly one of `owner:implementer` / `owner:tester` /
   `owner:don` / `owner:lead` at a time — whoever's turn it is to act
   next. Swap it with `gh issue edit <n> --remove-label owner:X --add-label

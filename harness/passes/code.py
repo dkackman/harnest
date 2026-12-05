@@ -17,8 +17,9 @@ issue, so the "two or more wait" triage never fires in an item: triage runs
 exactly when the issue is stranded (and this loop unstrands it,
 stranded_here), with no fix after it. A ready issue gets its fix alone.
 
-It reads the environment lib/run-item.sh gets from Loop.env_for (DW_TARGET,
-DW_URL, SOURCE_DIR, DEPLOYED_HEAD, HARNEST_DW_FROZEN, HARNEST_LAST_SESSION
+It reads the environment lib/run-item.sh gets from Loop.env_for (DW_TARGET
+and DW_URL name the item's verify server, Loop.verify_env, which its claim
+takes; SOURCE_DIR, DEPLOYED_HEAD, HARNEST_DW_FROZEN, HARNEST_LAST_SESSION
 and every role knob) plus HARNEST_CODE_TREE, the session's cwd when set
 (else SOURCE_DIR), and HARNEST_BASE_COMMIT, which stands for set_base_commit
 when the driver passes it: the driver has then fetched origin/develop and run

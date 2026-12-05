@@ -172,7 +172,7 @@ scenario() {
 # --- lib/board.sh: classify rows with the claim holder, and the queries
 s_board() {
   board "[$(issue 1 owner:implementer), $(issue 2 owner:tester status:fixed-pending-verify target:mini-ai),
-          $(issue 3 owner:don status:needs-approval)]"
+          $(issue 3 owner:don status:needs-approval), $(issue 4 owner:implementer backend:cuda target:lem)]"
   bsh() { (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
             SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" LEAD_TREE="$T/lead" "$@"); }
   git -C "$T/src" worktree add -q --detach "$T/plugin" origin/develop 2>/dev/null
@@ -181,6 +181,9 @@ s_board() {
   has "board.sh: a fix, unclaimed" "$(printf '1\timplementer:fix\t-\tready\t-')" "$out"
   has "board.sh: mini-ai's claim holds it at wait on lem" "$(printf '2\twait\t-\ttarget:mini-ai holds it\tmini-ai')" "$out"
   has "board.sh: the mini-ai rows offer it" "$(printf '2\ttester:verify\t-\thanded off\tmini-ai')" "$(bsh lib/board.sh mini-ai)"
+  has "board.sh: no backend is -" "$(printf '1\timplementer:fix\t-\tready\t-\t-')" "$out"
+  # a fix is server-free (spec section 0): lem's claimed cuda fix is offered on mini-ai too
+  has "board.sh: the backend column; a claimed cuda fix on mini-ai" "$(printf '4\timplementer:fix\t-\tready\tlem\tcuda')" "$(bsh lib/board.sh mini-ai)"
   FAKE_GH_FAIL=1 bsh lib/board.sh lem >/dev/null 2>&1; rc=$?
   eq  "board.sh: an unreadable board is exit 1" 1 "$rc"
   eq  "board.sh drain: work left" work "$(bsh lib/board.sh drain lem 2>/dev/null)"
@@ -772,23 +775,28 @@ s_code_closeout() {
 }
 scenario code-closeout s_code_closeout
 
-# 10. the code passes on the mini-ai test bed: it claims what it works, leaves
-# lem's and cuda issues alone; its prompts, settings and guard are the test
+# 10. the code passes on the mini-ai test bed: it claims what it works for the
+# server it will be verified on; code is server-free (spec section 0), so a
+# cuda issue and lem's claim are worked here too, with lem's DW_TARGET, prompt,
+# settings and guard (their verify waits for lem); a shared one gets the test
 # bed's; a feature is claimed whole; a claim tie yields; a stage Don sent here
-# is built here while its feature keeps lem's claim
+# is built and claimed here while its feature keeps lem's claim
 s_code_mini() {
   board "[$(issue 30 owner:implementer backend:shared), $(issue 31 owner:implementer backend:cuda), $(issue 33 owner:implementer target:lem)]"
-  run FAKE_CLAUDE_DO='printf "%s\n" "$@" > "$FAKE_CLAUDE_LOG.args"; echo "${HARNEST_TARGET:-unset}/${HARNEST_ROLE:-unset}/${HARNEST_TARGET_HOST:-unset}" >> "$FAKE_CLAUDE_LOG.env"' \
+  run FAKE_CLAUDE_DO='printf "%s\n" "$@" >> "$FAKE_CLAUDE_LOG.args"; echo "${HARNEST_TARGET:-unset}/${HARNEST_ROLE:-unset}/${HARNEST_TARGET_HOST:-unset}" >> "$FAKE_CLAUDE_LOG.env"' \
     -- --servers mini-ai --once --only implementer:fix
   eq  "mini-ai: exits cleanly" 0 $?
   eq  "mini-ai: claims the shared issue" "backend:shared,owner:implementer,target:mini-ai" "$(labels_of 30)"
-  eq  "mini-ai: leaves the cuda issue alone" "backend:cuda,owner:implementer" "$(labels_of 31)"
-  eq  "mini-ai: leaves lem's claim alone" "owner:implementer,target:lem" "$(labels_of 33)"
-  eq  "mini-ai: one session, the shared fix" 1 "$(grep -c '^start' "$FAKE_CLAUDE_LOG")"
-  has "mini-ai: the prompt names the test bed" "the mini-ai server (mps on mini-ai.lan) is running: " "$(cat "$FAKE_CLAUDE_LOG.args")"
-  has "mini-ai: the implementer's settings are the test bed's" "agent-settings/implementer.mini-ai.json" "$(cat "$FAKE_CLAUDE_LOG.args")"
+  eq  "mini-ai: claims the cuda issue for lem, where it is verified" "backend:cuda,owner:implementer,target:lem" "$(labels_of 31)"
+  eq  "mini-ai: keeps lem's claim" "owner:implementer,target:lem" "$(labels_of 33)"
+  eq  "mini-ai: three sessions, every fix (server-free)" 3 "$(grep -c '^start' "$FAKE_CLAUDE_LOG")"
+  has "mini-ai: the shared fix's prompt names the test bed" "the mini-ai server (mps on mini-ai.lan) is running: " "$(cat "$FAKE_CLAUDE_LOG.args")"
+  has "mini-ai: the shared fix's settings are the test bed's" "agent-settings/implementer.mini-ai.json" "$(cat "$FAKE_CLAUDE_LOG.args")"
+  has "mini-ai: lem's fixes name lem, not driven here" "lem is running: unknown" "$(cat "$FAKE_CLAUDE_LOG.args")"
+  has "mini-ai: lem's fixes have lem's settings" "agent-settings/implementer.json" "$(cat "$FAKE_CLAUDE_LOG.args")"
+  has "mini-ai: lem's fixes tell the guard lem" "lem/implementer/lem" "$(cat "$FAKE_CLAUDE_LOG.env")"
   has "mini-ai: deploy command in the system prompt" "ssh -o ConnectTimeout=8 -o BatchMode=yes mini-ai '~/diffusers-workflow/scripts/deploy.sh develop'" "$(cat "$T"/h/logs/.prompt.implementer.mini-ai.fix.item.s*.md)"
-  eq  "mini-ai: the guard is told the target and its host" "mini-ai/implementer/mini-ai" "$(head -1 "$FAKE_CLAUDE_LOG.env")"
+  has "mini-ai: the guard is told the target and its host" "mini-ai/implementer/mini-ai" "$(cat "$FAKE_CLAUDE_LOG.env")"
   ok  "mini-ai: its own implementer log" test -s "$(ls "$T"/h/logs/implementer.mini-ai.item.s*.log | head -1)"
   ok  "mini-ai: its own loop log" test -s "$T/h/logs/loop.mini-ai.log"
   : > "$FAKE_CLAUDE_LOG"; : > "$FAKE_CLAUDE_LOG.argv"
@@ -796,13 +804,16 @@ s_code_mini() {
   run -- --servers mini-ai --once --only lead:build
   eq  "feature claim: the parent is claimed" "feature,owner:lead,status:plan-approved,target:mini-ai" "$(labels_of 50)"
   eq  "feature claim: so is the stage" "feature,owner:lead,stage,target:mini-ai" "$(labels_of 51)"
-  eq  "feature claim: lem's feature is left alone" "feature,owner:lead,stage" "$(labels_of 53)"
-  eq  "feature claim: one build session, the unclaimed feature's" 1 "$(grep -c 'BUILD session' "$FAKE_CLAUDE_LOG.argv")"
+  eq  "feature claim: lem's feature's stage is built here, claimed for lem" "feature,owner:lead,stage,target:lem" "$(labels_of 53)"
+  eq  "feature claim: lem's feature keeps its claim" "feature,owner:lead,status:plan-approved,target:lem" "$(labels_of 52)"
+  eq  "feature claim: two build sessions (builds are server-free)" 2 "$(grep -c 'BUILD session' "$FAKE_CLAUDE_LOG.argv")"
   : > "$FAKE_CLAUDE_LOG"; : > "$FAKE_CLAUDE_LOG.argv"
   board "[$(feat 110 '{"name": "target:lem"}' 2 0), $(stg 111 110 '{"name": "target:mini-ai"}'), $(stg 112 110)]"
   run -- --servers mini-ai --once --only lead:build
   eq  "stage sent here: built here" 1 "$(grep -c 'BUILD session for stage #111' "$FAKE_CLAUDE_LOG.argv")"
-  eq  "stage sent here: not the feature's other stage" 0 "$(grep -c 'BUILD session for stage #112' "$FAKE_CLAUDE_LOG.argv")"
+  eq  "stage sent here: so is the feature's other stage (server-free)" 1 "$(grep -c 'BUILD session for stage #112' "$FAKE_CLAUDE_LOG.argv")"
+  eq  "stage sent here: keeps its own claim" "feature,owner:lead,stage,target:mini-ai" "$(labels_of 111)"
+  eq  "stage sent here: the other stage is claimed for lem, its feature's" "feature,owner:lead,stage,target:lem" "$(labels_of 112)"
   eq  "stage sent here: the parent keeps lem's claim alone" "feature,owner:lead,status:plan-approved,target:lem" "$(labels_of 110)"
   : > "$FAKE_CLAUDE_LOG"
   board "[$(issue 40 owner:implementer backend:shared)]"

@@ -178,6 +178,14 @@ class SchedulerTest(unittest.TestCase):
         s.offer([v1, v2])
         self.assertEqual(s.next_dispatches(), [(v1, "lem"), (v2, "mini-ai")])
 
+    def test_a_server_free_item_is_placed_on_a_candidate_not_its_verify_server(self):
+        # verified on lem, which isn't driven: mini-ai's lead tree takes the design
+        s, _ = mk(servers={"mini-ai": 1})
+        d = it("lead:design", 1, "lem", candidates=("mini-ai",))
+        f = it("implementer:fix", 2, "lem", candidates=("mini-ai",))
+        s.offer([d, f])
+        self.assertEqual(s.next_dispatches(), [(f, "mini-ai"), (d, "mini-ai")])
+
     def test_put_back_frees_the_units_without_spending_the_item(self):
         s, pool = mk()
         f = it("implementer:fix", 1)
