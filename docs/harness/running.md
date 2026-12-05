@@ -64,6 +64,26 @@ is retired with `run-loop.sh` in plan 2. Stop the bash loop first on a
 server; do not edit `run-loop.sh`/`providers.sh` while it runs. After a merge to a checkout run
 `cd tools/ui-check && npm install --no-audit --no-fund` once (the tester's web-UI runner).
 
+The measures are in `state.json`: `gpu.<server>.series_24h` (slot busy), `code.wait_median_secs`
+(first offer to start of the code items started in the last 24 h; "waiting for a code slot" on the
+card counts from first offer too, including items held back by the build cap or the busy rules),
+and `landings` (refused pushes and commits per code session that pushed or was refused; a no-op
+session such as a triage or a park records none). A refused push is counted from the session's
+stream whether git refused it or the guard did (its non-fast-forward denial ends with git's
+`! [rejected] ... -> develop (non-fast-forward)` line).
+
+What else changed with parallel code sessions:
+- **Rolling back to `run-loop.sh` is not quite the old loop.** The bash implementer's pushes of
+  `develop` are now gated by the guard too; `run-loop.sh` sets no `HARNEST_DEVELOP_REMOTE`, so the
+  gate falls back to `HARNEST_BASE_COMMIT`, and pytest moves from the hand-off label to the push.
+  And the Python driver leaves `SOURCE_DIR` (`dw-agent`) on a detached HEAD at `origin/develop`
+  (R13): `git checkout develop` there before a bash run that expects the branch.
+- **A killed or stopped code session loses its uncommitted edits.** Its tree is force-removed
+  when it ends; local commits (on its branch, in the shared repository) and pushed branches survive.
+- **A `pip install` after a `pyproject.toml` change can briefly disturb running sessions.** Every
+  code tree uses `SOURCE_DIR`'s venv; the driver's install into it (before a code launch) may
+  break a test run that imports mid-install. Rerun the tests.
+
 Stopping it: `kill -TERM`, `SIGINT` and `SIGHUP` are handled alike (items TERMed, then KILLed past
 `CHILD_DRIVER_KILL_SECS`; a deploy in flight is waited for, lock held). Every item and every
 deploy runs in a session of its own, so a Ctrl-C (or a closed terminal) reaches only the driver:

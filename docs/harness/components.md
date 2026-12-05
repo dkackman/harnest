@@ -272,7 +272,9 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   a coarse series in `loop_state` (288 five-minute buckets of gpu slot, card, code units and free
   pool use; labelled by the span actually covered while under 24 h) beside the spec's baseline
   (lem 16.6%, mini-ai 8.4%), plus the median wait of a ready verify (`gpu.<server>.verify_wait_median_secs`); `code.waiting` lists
-  each code item and since when it has waited for a code unit, and `code.cap` is `LOOP_CODE_SLOTS`.
+  each code item and since when it has waited for a code unit, `code.wait_median_secs` is the
+  median wait (first offer to start) of the code items started in the last 24 h, and `code.cap` is
+  `LOOP_CODE_SLOTS`. A landing is recorded only for a session that landed commits or was refused.
 - `lib/run-item.sh <pass> <queue> <issue>` (R17; issue-less passes take `<pass>` alone, `park`
   `<issue> <reason>`) — one pass of `run-loop.sh` for one issue, as a child of the Python
   scheduler. The queue is part of the item: the pass runs only that queue's branch, for exactly
