@@ -67,13 +67,32 @@ What it does not cover: a command the hook never sees whole. That means a script
 writes and then runs, a `bash -c` string (whose obfuscation detectors don't read inside it),
 and a line hidden from its lexers by a `#` comment or `$'…'` quoting (harnest#141, the
 hidden-script class). The consumer roles are held there by their tool allowlists instead:
-`Write`/`Edit` are allow-only on the suite files, `regression-perf/**`, `qa-bible.md` and
-`/tmp/**`, so a consumer can write a file under `/tmp`, but its `Bash` allowlist runs no file
-it wrote, and `dontAsk` denies the rest. The one file it writes that something reads is a
-`/tmp/dw-ui-*.json` spec, data for the fixed web-UI runner (`Bash(node
-$HARNEST_ROOT/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)`, Task 8b; components.md,
-`ui-check`): the runner executes no code from it, and the guard refuses every other `node`,
-`npx` or `npm` and any write under `tools/ui-check`.
+`Write`/`Edit` are allow-only on the suite files, `contract/cases/*.json`, `regression-perf/**`,
+`qa-bible.md` and `/tmp/**`, so a consumer can write a file under `/tmp`, but its `Bash`
+allowlist runs no file it wrote, and `dontAsk` denies the rest. The files it writes that
+something reads are data for a fixed runner, which executes no code from them:
+- a `/tmp/dw-ui-*.json` spec for the web-UI runner (`Bash(node
+  $HARNEST_ROOT/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)`, Task 8b; components.md,
+  `ui-check`). The guard refuses every other `node`, `npx` or `npm` and any write under
+  `tools/ui-check`.
+- a draft script case, `/tmp/dw-contract/<ID>.json`, for the contract runner (R6; `Bash(python3
+  $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract *)`), which the tester runs once
+  before it copies the case to `contract/cases/<ID>.json` beside the prose case. The runner is
+  an MCP client and nothing else: it reads the session's own token from the MCP config file the
+  driver names in `HARNEST_MCP_CONFIG` (never the command line), calls only the server at
+  `DW_URL`, never sends a step that calls a tool the consumer is denied (`delete_model`,
+  `update_diffusers`), and cancels a job a refusal step was handed. So a draft reaches nothing
+  the tester's own MCP calls could not. The guard allows that one line to the tester only
+  (`HARNEST_ROLE`), the drafts a regular file in a real `/tmp/dw-contract`, and refuses every
+  other `python` word on a consumer line. Under `contract/` it lets the tester write only
+  `contract/cases/<ID>.json`, and only a case the add-only baseline does not hold (the
+  session tree's `HARNEST_SESSION_BASE`, else `HEAD`): a committed case is never changed by a
+  session. It also refuses a `runner: script` line added to a committed suite case (graduating
+  one is Don's, contract/README.md) or to a `pending:` case. The regression agent writes no
+  contract case, and the implementer and lead touch nothing under the harness's `contract/`
+  (no `Edit`/`Write`, no `Bash` line naming it): their settings run the guard on `Edit` and
+  `Write` too. The driver commits `contract/cases` with the suite files (`suite_commit_paths`,
+  `suite_tree.DEFAULT_PATHS`), under the same removed-lines audit.
 
 It also gates the implementer's hand-off. The tree must be clean, `ruff` must pass on the
 changed files, the UI's `npm run check`/`lint`/`test` must pass when `ui/` changed (about

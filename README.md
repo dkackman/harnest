@@ -605,7 +605,8 @@ review session in `run-loop.sh` (below), which escalates judgment calls to a hum
   the command that carries it out, plus the median days parked. It writes
   `logs/digest.md`; `DIGEST_ISSUE=N` also posts it on issue N.
 - **`contract/run.py`** runs mechanical cases as a plain MCP client, with no LLM.
-  `run-regression.sh` uses it for any suite case marked `runner: script`. See
+  `run-regression.sh` uses it for any suite case marked `runner: script`. The tester may
+  add a case as a script case, after running its JSON once. See
   [`contract/README.md`](contract/README.md).
 
 ## Releasing
