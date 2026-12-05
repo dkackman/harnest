@@ -824,6 +824,20 @@ class SourceFollowsDevelopTest(GitWorld):
         self.assertEqual(Path(self.src, "pyproject.toml").read_text(), "mine\n")
         self.assertIn("SOURCE_DIR " + self.src + " has local changes", self.log())
 
+    def test_a_dirty_source_dir_warns_once_per_change(self):
+        base = g("-C", self.src, "rev-parse", "HEAD")
+        warn = "has local changes"
+        Path(self.src, "pyproject.toml").write_text("mine\n")
+        for _ in range(3):
+            self.lp.follow_develop(self.srv, base)
+        self.assertEqual(self.log().count(warn), 1)
+        g("-C", self.src, "checkout", "-q", "--", "pyproject.toml")
+        self.lp.follow_develop(self.srv, base)  # clean again: moved, no warning
+        self.assertEqual(self.log().count(warn), 1)
+        Path(self.src, "pyproject.toml").write_text("mine again\n")
+        self.lp.follow_develop(self.srv, base)
+        self.assertEqual(self.log().count(warn), 2)
+
 
 def rejected_stream(n):
     line = {
@@ -840,7 +854,7 @@ class LandingTest(GitWorld):
     three refusals without landing holds its issue until origin/develop moves; what landed
     reaches state.json (R17 1b)."""
 
-    def end(self, issue, refused, commit=None):
+    def end(self, issue, refused, commit=None, locked=False):
         item = Item("implementer:fix", issue, "lem")
         self.lp.sched.offer([item])
         (disp,) = self.lp.sched.next_dispatches()
@@ -853,6 +867,8 @@ class LandingTest(GitWorld):
             self.push(commit)
             g("-C", self.src, "fetch", "-q", "origin", "develop")
         rec.proc = mock.MagicMock(returncode=0)
+        if locked:  # housekeeping holds git_mx: ended() must not need it
+            self.lp.git_mx = mock.MagicMock(__enter__=mock.Mock(side_effect=AssertionError("git_mx taken")))
         self.lp.ended(rec)
         return item
 
@@ -920,6 +936,22 @@ class LandingTest(GitWorld):
         self.assertEqual((rec["issue"], rec["server"], rec["refused"]), (5, "lem", 1))
         self.assertEqual(rec["commits"], ["fix #5 landed\n".strip()])
         self.assertEqual(self.state()["held"], [])
+
+    def test_a_session_that_pushed_nothing_records_no_landing(self):
+        """Triage, a skip, a park, "held by another loop": no commit and no refusal, no landing."""
+        self.end(5, 0)
+        self.assertEqual(self.state()["landings"], [])
+
+    def test_a_refused_session_that_landed_nothing_is_recorded(self):
+        self.end(5, 1)
+        (rec,) = self.state()["landings"]
+        self.assertEqual((rec["refused"], rec["commits"]), (1, []))
+
+    def test_record_landing_takes_no_git_lock(self):
+        """Reading refs needs no lock: ended() on the main thread never waits on housekeeping's fetch."""
+        self.end(5, 0, commit="fix #5 landed\n", locked=True)
+        (rec,) = self.state()["landings"]
+        self.assertEqual(rec["commits"], ["fix #5 landed"])
 
     def test_three_refusals_but_a_landed_commit_is_no_hold(self):
         self.end(5, 3, commit="fix #5 landed\n")

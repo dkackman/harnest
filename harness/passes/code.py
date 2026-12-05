@@ -42,6 +42,7 @@ from pathlib import Path
 
 from .. import REPO, board, deploy, outcome, prompts, providers, session, spend, tickets
 from ..arch_tools import ensure_arch_tools
+from ..gitops import git
 from ..log import Log, err, ts
 from ..profile import ProfileError, load, resolve_token, resolve_url
 
@@ -429,12 +430,8 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
     # develop's head into this checkout's own FETCH_HEAD (per worktree), never into the
     # refs/remotes the code trees share with SOURCE_DIR: the driver serializes every fetch
     # that writes those, and this runs beside other code items (R17 1b)
-    f = subprocess.run(
-        ["git", "-C", source_dir, "fetch", "-q", "--no-auto-gc", "--refmap=", "origin", "develop"],
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-    )
+    # bounded, never prompting (gitops.git with a timeout: BatchMode ssh, GIT_TERMINAL_PROMPT=0)
+    f = git("-C", source_dir, "fetch", "-q", "--no-auto-gc", "--refmap=", "origin", "develop", timeout=120)
     if f.returncode != 0:  # FETCH_HEAD would be an earlier fetch's: no guess
         say(
             f"[reviewer:#{n}] WARNING: could not fetch origin/develop in {source_dir} "

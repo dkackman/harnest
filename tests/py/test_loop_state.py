@@ -281,6 +281,21 @@ class LoopStateTests(unittest.TestCase):
         g = self.read()["gpu"]
         self.assertIsNone(g["lem"]["verify_wait_median_secs"])
 
+    def test_code_wait_median(self):
+        """The wait for a code slot, from first offer to start, of the code queues only; a day's worth."""
+        for n, (q, wait) in enumerate([("implementer:fix", 60), ("lead:build", 600), ("lead:closeout", 120)]):
+            c = Item(q, n, "lem", candidates=("lem", "mini"))
+            self.st.offered([c])
+            self.clock.t += wait
+            self.st.session_started(c, "lem", f"{q}:#{n}", "m", "l")
+        v = Item("tester:verify", 9, "lem")  # not a code queue
+        self.st.offered([v])
+        self.clock.t += 5000
+        self.st.session_started(v, "lem", "tester:#9", "m", "l")
+        self.assertEqual(self.read()["code"]["wait_median_secs"], 120)
+        self.clock.t += 25 * 3600  # older than 24 h: out
+        self.assertIsNone(self.read()["code"]["wait_median_secs"])
+
     def test_deploy_secs_24h(self):
         self.st.deploy("lem", "idle", [], {"at": 1000.0, "head": "a", "ok": True, "secs": 30})
         self.st.deploy("lem", "idle", [], {"at": 1000.0, "head": "a", "ok": True, "secs": 30})  # same deploy

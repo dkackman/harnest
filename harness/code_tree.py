@@ -30,7 +30,7 @@ def tree_path(source_dir, slot):
 def is_slot_tree(source_dir, path):
     """True for <source_dir>-code-s<digits> exactly: what the driver makes, and the only name its
     startup sweep may remove (never an unrelated directory that starts the same)."""
-    return re.fullmatch(re.escape(tree_path(source_dir, "")) + r"s\d+", str(path)) is not None
+    return re.fullmatch(re.escape(tree_path(source_dir, "")) + r"s[0-9]+", str(path)) is not None
 
 
 def make(source_dir, slot, branch="develop", timeout=None, say=print):

@@ -124,6 +124,7 @@ class LoopState:
         self._gpu_24h = {}  # server -> Coarse(slot, worker)
         self._first_offer = {}  # item key -> (item, t first offered and not yet started)
         self._verify_waits = {}  # server -> [(started at, secs a ready verify waited)]
+        self._code_waits = []  # [(started at, secs a code item waited from first offer)]
         self._deploys = {}  # server -> [(at, secs)], one per deploy
 
     # -- sessions ---------------------------------------------------------
@@ -148,6 +149,9 @@ class LoopState:
                 waits = self._verify_waits.setdefault(item.server, [])
                 waits.append((now, max(0, now - first[1])))
                 del waits[:-SERIES_MAX]
+            elif first is not None and item.queue in CODE_QUEUES:
+                self._code_waits.append((now, max(0, now - first[1])))
+                del self._code_waits[:-SERIES_MAX]
             self._sessions.append((item, server, session))
 
     def offered(self, items):
@@ -379,6 +383,8 @@ class LoopState:
                     "series": [list(p) for p in self._pools["code"]],
                     "series_24h": self._pools_24h["code"].points(),
                     "waiting": waiting,
+                    # the spec's "median wait for a code slot": first offer to start, over 24 h
+                    "wait_median_secs": _median(sorted(w for t, w in self._code_waits if now - t <= DAY)),
                 },
                 "shared": {
                     "slots": shared,

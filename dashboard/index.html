@@ -586,16 +586,18 @@ function codeRows(st, code) { // each running session in its unit, then the idle
   for (let i = run.length; i < n; i++) rows.push(`<div class="lslot"><span class="m">code ${i + 1}</span> <span class="who muted">○ idle</span></div>`);
   return rows.join("");
 }
-function codeWaiting(lp, st, code) {
+const WAIT_TITLE = "counted from first offer, including items held back by the build cap or the busy rules";
+function codeWaiting(lp, st, code) { // what waits now, and the median wait of the code items started in the last 24 h
   const w = code.waiting || [];
-  if (!w.length) return '<span class="muted">nothing waiting for a code slot</span>';
+  const med = code.wait_median_secs === undefined ? "" : ` <span class="m">· code-slot wait median (24h) ${code.wait_median_secs == null ? "–" : minutes(code.wait_median_secs)}</span>`;
+  if (!w.length) return `<span class="muted" title="${WAIT_TITLE}">nothing waiting for a code slot</span>${med}`;
   const oldest = Math.max(...w.map((x) => st.now - x.since));
-  return `waiting for a code slot: <b>${w.length}</b> (oldest ${minutes(oldest)}) <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
+  return `<span title="${WAIT_TITLE}">waiting for a code slot: <b>${w.length}</b> (oldest ${minutes(oldest)})</span>${med} <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
 }
 function landingsHTML(lp, st) {
   const ls = (lp.landings || []).slice(-5).reverse();
   return ls.map((l) => `<div class="lslot">${l.issue != null ? issueLink(lp, l.issue) : "–"}
-    <span class="who">${(l.commits || []).length || !l.refused ? "landed" : "<b class='lwarn'>not landed</b>"}${l.refused ? ` after ${+l.refused} refused push${l.refused === 1 ? "" : "es"}` : ""}
+    <span class="who">${(l.commits || []).length ? "landed" : "<b class='lwarn'>ended, nothing landed</b>"}${l.refused ? ` after ${+l.refused} refused push${l.refused === 1 ? "" : "es"}` : ""}
       <span class="m muted">${esc(l.label || "")} · ${esc(l.server || "")}${(l.commits || []).length ? ` · <span class="mono">${esc(shortSha(l.commits[l.commits.length - 1]))}</span>` : ""}</span></span>
     <span class="num">${ago(st.now - l.at)} ago</span></div>`).join("");
 }

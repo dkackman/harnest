@@ -523,6 +523,7 @@ class Loop:
         # on the main thread, so it serializes nothing yet; it is there for the day a make (or
         # a fetch) moves off the main thread
         self.git_mx = threading.Lock()
+        self.src_dirty = False  # follow_develop warned of SOURCE_DIR's local changes; again only after it is clean
         self.git_timeout = GIT_TIMEOUT
         self.ratchet_timeout = arch_tools.RATCHET_TIMEOUT
         self.install_timeout = arch_tools.INSTALL_TIMEOUT
@@ -1218,7 +1219,8 @@ class Loop:
     def record_landing(self, rec, srv):
         """A code session ended: count its refused pushes from its raw streams (from where its
         item started), read what it landed on origin/develop since its tree's base, write both to
-        state.json, and hold its issue when it stopped after three refusals with nothing landed."""
+        state.json when there is either, and hold its issue when it stopped after three refusals
+        with nothing landed."""
         issue = rec.item.issue
         refused, commits = 0, []
         if rec.cost_from is not None:
@@ -1226,10 +1228,10 @@ class Loop:
             sfx = rec.sfx if rec.sfx is not None else srv.sfx
             paths = {p: rec.cost_from.get(p, 0) for p in live_cost.streams(self.logs, tag, sfx)}
             refused = landing.refused_pushes(paths)
-        if issue is not None:
-            with self.git_mx:
-                commits = landing.landed(self.code_src, rec.code_tree.base, f"#{issue}", self.branch())
-        self.state.landing(rec.server, issue, rec.label, refused, commits, time.time())
+        if issue is not None:  # reads refs only: no git_mx, so this never waits on housekeeping's fetch
+            commits = landing.landed(self.code_src, rec.code_tree.base, f"#{issue}", self.branch())
+        if commits or refused:  # a triage, skip, park or "held by another loop" pushed nothing: no landing
+            self.state.landing(rec.server, issue, rec.label, refused, commits, time.time())
         if issue is None:
             return
         if refused >= landing.STOP_AFTER and not commits:
@@ -1512,15 +1514,19 @@ class Loop:
         """SOURCE_DIR to <base> (origin/develop, just fetched), detached: no session works in
         it now (R17 1b), and ensure_arch_tools installs from its pyproject.toml. Its code and
         plugin trees are detached too, so nothing needs it on a branch. Local changes there
-        are Don's: left alone, with a warning."""
+        are Don's: left alone, with a warning (once, until it is clean again)."""
         d, t = self.code_src, self.git_timeout
         st = git("-C", d, "status", "--porcelain", "--untracked-files=no", timeout=t)
         if st.returncode != 0 or st.stdout.strip():
-            srv.log.say(
-                f"[loop] WARNING: SOURCE_DIR {d} has local changes (or git status failed); not moved to "
-                f"origin/{self.branch()} {base[:9]}, so the ratchet's tools install from its own pyproject.toml"
-            )
+            if not self.src_dirty:
+                srv.log.say(
+                    f"[loop] WARNING: SOURCE_DIR {d} has local changes (or git status failed); not moved to "
+                    f"origin/{self.branch()} {base[:9]}, so the ratchet's tools install from its own pyproject.toml"
+                    " (said once, until it is clean)"
+                )
+            self.src_dirty = True
             return
+        self.src_dirty = False
         co = git("-C", d, "checkout", "-q", "--detach", base, timeout=t)
         if co.returncode != 0:
             srv.log.say(f"[loop] WARNING: could not move SOURCE_DIR {d} to {base[:9]}: {co.stderr.strip()[:200]}")

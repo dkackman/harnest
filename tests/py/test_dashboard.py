@@ -372,12 +372,19 @@ class LoopCardRender(unittest.TestCase):
     def test_the_wait_for_a_code_slot(self):
         t = self.text(self.render("code-pool"))
         self.assertIn("waiting for a code slot: 2 (oldest 14 min)", t)
+        self.assertIn("code-slot wait median (24h) 6 min", t)
+
+    def test_the_waiting_figure_says_what_it_counts(self):
+        html = self.render("code-pool")
+        self.assertRegex(html, r'title="[^"]*from first offer[^"]*build cap[^"]*"')
 
     def test_landings_and_held(self):
         t = self.text(self.render("code-pool"))
         self.assertIn("#1466 landed after 2 refused pushes", t)
         self.assertRegex(t, r"#1465 landed(?! after)")
         self.assertIn("#1467", t[t.index("held") :])
+        self.assertIn("#1467 ended, nothing landed after 3 refused pushes", t)
+        self.assertNotIn("not landed", t)
 
     def test_gpu_line_per_server_names_the_span_it_covers(self):
         t = self.text(self.render("code-pool"))

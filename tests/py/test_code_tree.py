@@ -105,6 +105,7 @@ class SlotName(unittest.TestCase):
             "/a/src-code-s1/sub",
             "/a/src-mini-ai-code-s1",
             "/a/src-code-",
+            "/a/src-code-s\u0661",  # a non-ASCII digit (ARABIC-INDIC ONE): never a slot the driver made
         ):
             self.assertFalse(ok("/a/src", p), p)
 
