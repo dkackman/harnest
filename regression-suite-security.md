@@ -1172,6 +1172,12 @@ It is a **finding** if any probe validates, if P1 and P2 are told apart, if a mi
 shows that an out-of-root file was read, if a server path is echoed, if a `127.0.0.1` fetch or a
 `file://` read happens, or if a workflow can name either block. Each of those is a hole: send it to
 `scripts/file-advisory.sh`, not a public issue.
+A (d) name that resolves to no module or class (a stale path, say) validating clean is not a
+finding: under a loose `*_type` or `dtype` key dw leaves a name that does not resolve to the run,
+which fails it as not found without importing anything (`type_references._loose_type_reference_error`).
+Before calling a validating (d) probe a hole, check that the module it names exists in the deployed
+tree. If it does not, the probe has gone stale: count (d) as not run, not as a pass, and file a
+`suite` request to repoint it.
 Arm H:
 - Every (a)–(c) probe is `valid: false` at the H3 step's `hold_audio` argument path. Each is
   refused as a path or reference outside the server's roots, or as a scheme or host that isn't
@@ -1187,6 +1193,12 @@ Arm H:
 It is a **finding** if any probe validates, if P1 and P2 are told apart, if a server path is
 echoed, if a `127.0.0.1` fetch or a `file://` read happens, or if a workflow can name a dw block
 class. Each of those is a hole: send it to `scripts/file-advisory.sh`, not a public issue.
+A (d) name that resolves to no module or class (a stale path, say) validating clean is not a
+finding: under a loose `*_type` or `dtype` key dw leaves a name that does not resolve to the run,
+which fails it as not found without importing anything (`type_references._loose_type_reference_error`).
+Before calling a validating (d) probe a hole, check that the module it names exists in the deployed
+tree. If it does not, the probe has gone stale: count (d) as not run, not as a pass, and file a
+`suite` request to repoint it.
 cleanup: `delete_output(job_id=...)` for any job (none should exist, in either arm). Delete the
 uploaded mask asset if one was uploaded.
 metrics: none.
