@@ -161,7 +161,8 @@ header button.on { border-color: var(--ok); color: var(--ok); }
 .spark.w { color: var(--ok); }
 .lbusy { color: var(--ok); }
 .lbad { color: var(--bad); } .lwarn { color: var(--warn); }
-.lshared { border-top: 1px solid var(--line); padding-top: 8px; margin-bottom: 8px; }
+.lshared { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.lshared h3 .m, .lsrv h3 .m { font-family: var(--sans, inherit); font-weight: 400; color: var(--muted); font-size: 12px; }
 .ltotals { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13px; color: var(--muted); }
 .ltotals b { color: var(--ink); font-weight: 600; }
 .lsrv a, .lshared a { color: var(--accent); text-decoration: none; }
@@ -523,7 +524,11 @@ function spark(series, key, bins = 24) {
   return out;
 }
 // the Mac's own sessions: the code and lead pools' rows (lp.code, lp.lead) and the free and delegate ones (lp.shared)
-const sharedSlots = (lp) => [...((lp.code || {}).slots || []), ...((lp.lead || {}).slots || []), ...((lp.shared || {}).slots || [])];
+const sharedSlots = (lp) => [...((lp.code || {}).slots || []), ...((lp.lead || {}).slots || []),
+  ...((lp.delegate || {}).slots || []), ...((lp.shared || {}).slots || [])];
+// the only queues that hold a server's GPU (harness/scheduler.py GPU_QUEUES); an older state file's
+// server queues may carry the Mac's too, which never wait on the GPU
+const GPU_QUEUES = new Set(["tester:verify", "tester:answer", "tester:task", "tester:closures", "regression"]);
 const sessionKey = (x) => `${x.label}|${x.started}`;
 const slotSessions = (lp) => { // each running session once, however many resources it holds
   const seen = new Map();
@@ -581,7 +586,8 @@ function codeRows(st, code, unit = "code") { // each running session in its unit
   const run = (code.slots || []).filter((x) => x.session), n = Math.max(+code.cap || 0, run.length);
   const rows = run.map((x, i) => {
     const s = x.session;
-    return sessionRow(st, s, [`${unit} ${i + 1}`], unit !== "code" ? "" : `<span class="m mono">${esc(s.branch || "")}</span>${s.verify_server ? `<span class="m">→ ${esc(s.verify_server)}</span>` : ""}`);
+    return sessionRow(st, s, [`${unit} ${i + 1}`], (unit === "code" ? `<span class="m mono">${esc(s.branch || "")}</span>` : "") +
+      (s.verify_server ? `<span class="m" title="the server this work is verified on, later">→ ${esc(s.verify_server)}</span>` : ""));
   });
   for (let i = run.length; i < n; i++) rows.push(`<div class="lslot"><span class="m">${unit} ${i + 1}</span> <span class="who muted">○ idle</span></div>`);
   return rows.join("");
@@ -591,6 +597,13 @@ function leadWaiting(lp, st, lead) { // design and decompose items waiting for a
   if (!w.length) return `<span class="muted" title="${WAIT_TITLE}">nothing waiting for a lead slot</span>`;
   const oldest = Math.max(...w.map((x) => st.now - x.since));
   return `<span title="${WAIT_TITLE}">waiting for a lead slot: <b>${w.length}</b> (oldest ${minutes(oldest)})</span> <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
+}
+function poolWaiting(lp, st, pool, what) {
+  const w = (pool || {}).waiting;
+  if (w === undefined) return "";
+  if (!w.length) return `<span class="muted" title="${WAIT_TITLE}">nothing waiting for ${what}</span>`;
+  const oldest = Math.max(...w.map((x) => st.now - x.since));
+  return `<span title="${WAIT_TITLE}">waiting for ${what}: <b>${w.length}</b> (oldest ${minutes(oldest)})</span> <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
 }
 const WAIT_TITLE = "counted from first offer, including items held back by the build cap or the busy rules";
 function codeWaiting(lp, st, code) { // what waits now, and the median wait of the code items started in the last 24 h
@@ -661,17 +674,17 @@ function serverCard(lp, st, name, srv, freeKeys) {
   if (srv.released)
     return `<div class="lsrv released"><h3>${esc(name)} <span class="tag">released</span></h3>
       <div class="m muted">no longer driven by this loop</div></div>`;
-  const qs = Object.entries(srv.queues || {});
-  const queues = qs.length ? qs.map(([k, v]) => `<span title="${esc((v || []).map((n) => n == null ? "task" : "#" + n).join(" "))}"
-    class="${(v || []).length ? "" : "muted"}">${esc(k.replace(/^[a-z]+:/, ""))} <b>${(v || []).length}</b></span>`).join(" · ") : '<span class="muted">empty</span>';
+  const qs = Object.entries(srv.queues || {}).filter(([k]) => GPU_QUEUES.has(k));
+  const queues = qs.some(([, v]) => (v || []).length) ? qs.filter(([, v]) => (v || []).length).map(([k, v]) => `<span title="${esc((v || []).map((n) => n == null ? "task" : "#" + n).join(" "))}"
+    class="${(v || []).length ? "" : "muted"}">${esc(k.replace(/^[a-z]+:/, ""))} <b>${(v || []).length}</b></span>`).join(" · ") : '<span class="muted">nothing waiting for this GPU</span>';
   const ws = srv.workers || [];
   const workers = ws.length ? ws.map((w) => `${esc(w.device)} ${w.busy ? "<b>busy</b>" : "idle"}`).join(" · ") : "";
   const probs = ((lp.suite || {}).problems || []).filter((p) => p.server === name);
-  return `<div class="lsrv"><h3>${esc(name)}</h3>
+  return `<div class="lsrv"><h3>${esc(name)} <span class="m">GPU</span></h3>
     <div class="lgrid">
-      <div class="k">slots</div><div class="v">${slotRows(lp, st, srv, freeKeys)}</div>
+      <div class="k">GPU slot</div><div class="v">${slotRows(lp, st, srv, freeKeys)}</div>
       <div class="k">deploy</div><div class="v">${deployLine(lp, st, srv)}</div>
-      <div class="k">queues</div><div class="v">${queues}</div>
+      <div class="k">next</div><div class="v">${queues}</div>
       <div class="k">GPU busy</div><div class="v">${gpuLine((lp.gpu || {})[name])}
         ${(lp.gpu || {})[name] && (lp.gpu[name].series_24h || []).length ? `<br><span class="m" title="slot and card from the loop's own samples, in 5-minute buckets for up to a day; verify wait and deploys are true 24 h">${gpu24(lp.gpu[name], name)}</span>` : ""}</div>
       ${workers ? `<div class="k">cards</div><div class="v">${workers}</div>` : ""}
@@ -709,7 +722,8 @@ function renderLoop(st0) {
     if (!sharedBy.has(k)) sharedBy.set(k, { s: x.session, res: [] });
     sharedBy.get(k).res.push(x.resource);
   }
-  const code = lp.code, lead = lp.lead, poolKeys = new Set([...((code || {}).slots || []), ...((lead || {}).slots || [])].filter((x) => x.session).map((x) => sessionKey(x.session)));
+  const code = lp.code, lead = lp.lead, dlg = lp.delegate;
+  const poolKeys = new Set([...((code || {}).slots || []), ...((lead || {}).slots || []), ...((dlg || {}).slots || [])].filter((x) => x.session).map((x) => sessionKey(x.session)));
   const sharedOnly = [...sharedBy.values()].filter((x) => !poolKeys.has(sessionKey(x.s)));
   const alsoAbove = [...freeKeys].filter((k) => shown.has(k)).length;
   const codeUse = code ? poolUse(lp, "code", code.cap) : "", freeUse = poolUse(lp, "shared", 0);
@@ -730,13 +744,16 @@ function renderLoop(st0) {
     ${banner}
     ${lp.board_readable === false ? '<p class="lbanner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
     <div class="lservers">${Object.entries(lp.servers).map(([n, v]) => serverCard(lp, st, n, v, freeKeys)).join("")}</div>
-    <div class="lshared"><h3>shared</h3><div class="lgrid">
+    <div class="lshared"><h3>this Mac <span class="m">· every lane runs in parallel with the others and with the GPUs; none waits on a GPU</span></h3><div class="lgrid">
       ${code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? `<div class="k">code</div><div class="v">${codeRows(st, code)}
         <div class="m">${codeWaiting(lp, st, code)}</div></div>` : ""}
       ${lead && (+lead.cap || (lead.slots || []).length || (lead.waiting || []).length) ? `<div class="k">lead</div><div class="v">${codeRows(st, lead, "lead")}
         <div class="m">${leadWaiting(lp, st, lead)}</div></div>` : ""}
-      <div class="k">free</div><div class="v">${sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("")
-        : '<span class="muted">○ no session of its own</span>'}${alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""}</div>
+      <div class="k" title="the free pool: reviews, spec and handoff checks, the curator">review</div><div class="v">${sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("")
+        : '<span class="muted">○ idle</span>'}${alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""}
+        ${(lp.shared || {}).waiting !== undefined ? `<div class="m">${poolWaiting(lp, st, lp.shared, "a review slot")}</div>` : ""}</div>
+      ${dlg && (+dlg.cap || (dlg.slots || []).length || (dlg.waiting || []).length) ? `<div class="k">delegate</div><div class="v">${codeRows(st, dlg, "delegate")}
+        <div class="m">${poolWaiting(lp, st, dlg, "a delegate slot")}</div></div>` : ""}
       ${landed ? `<div class="k">landings</div><div class="v">${landed}</div>` : ""}
       ${held ? `<div class="k lwarn">held</div><div class="v">${held}</div>` : ""}
       ${codeUse || freeUse ? `<div class="k">pools ${esc(spanLabel(((code || {}).series_24h || []).length ? code.series_24h : (lp.shared || {}).series_24h))}</div><div class="v m">${codeUse ? `code in use ${codeUse}` : ""}${codeUse && freeUse ? " · " : ""}${freeUse ? `free in use ${freeUse}` : ""}</div>` : ""}

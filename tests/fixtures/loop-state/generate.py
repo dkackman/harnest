@@ -27,10 +27,16 @@ class Clock:
         return self.t
 
 
-def build(name, servers=("lem", "mini-ai"), code_cap=None, lead_cap=None):
+def build(name, servers=("lem", "mini-ai"), code_cap=None, lead_cap=None, delegate_cap=3):
     clock = Clock()
     st = ls.LoopState(
-        str(HERE / (name + ".json")), list(servers), clock=clock, poll_secs=60, code_cap=code_cap, lead_cap=lead_cap
+        str(HERE / (name + ".json")),
+        list(servers),
+        clock=clock,
+        poll_secs=60,
+        code_cap=code_cap,
+        lead_cap=lead_cap,
+        delegate_cap=delegate_cap,
     )
     for s in servers:
         st.heads(s, "a1b2c3d", "a1b2c3d")
@@ -72,7 +78,9 @@ def running(st, clock, live=True):
     clock.t = T0 - 3 * 60
     dg = Item("lead:design", 1446, None, ("lem", "mini-ai"))
     st.session_started(dg, "mini-ai", "lead:#1446", "claude-opus-5-5", "loop-mini-ai.log")
-    st.offered([Item("lead:design", 1452, None, ("lem", "mini-ai"))])
+    dl = Item("delegate:rule", 1453, "lem")
+    st.session_started(dl, "lem", "delegate:#1453", "claude-opus-5-5", "delegate.log")
+    st.offered([Item("lead:design", 1452, None, ("lem", "mini-ai")), Item("reviewer:docs", 1454, None, ("lem",))])
     for n in range(31):
         st.session_ended(Item("tester:verify", 1000 + n, "lem"), "lem", 58.4 / 31)  # no match: only totals move
     if not live:
