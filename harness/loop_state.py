@@ -17,6 +17,10 @@ import time
 
 from harness.scheduler import needs
 
+# Resources of this Mac, not of one server: state.json lists their sessions
+# under "shared". The code pool is one for every server (R17 1b).
+SHARED = ("code", "free", "delegate")
+
 SERIES_MAX = 720  # 6 h of samples at 30 s
 SUITE_MAX = 50  # suite landings kept for Don
 # status_board's mark on a parked issue's title, after the "[<loop>] " claim mark when it has one
@@ -218,11 +222,10 @@ class LoopState:
             except ValueError:
                 resources = []
             for res in resources:
-                if res not in ("free", "delegate") and sv == server:
+                if res not in SHARED and sv == server:
                     held.setdefault(res, []).append({"resource": res, "session": dict(session)})
-        slots = []
-        for res in ("gpu:" + server, "src:" + server):
-            slots.extend(held.pop(res, None) or [{"resource": res, "session": None}])
+        res = "gpu:" + server
+        slots = held.pop(res, None) or [{"resource": res, "session": None}]
         for res in sorted(held):
             slots.extend(held[res])
         return slots
@@ -238,12 +241,12 @@ class LoopState:
             for item, sv, session in self._sessions:
                 try:
                     need = needs(item, sv)
-                    if "free" in need:
-                        shared.append({"resource": "free", "session": dict(session)})
-                    elif "delegate" in need:
-                        shared.append({"resource": "delegate", "session": dict(session)})
                 except ValueError:
-                    pass
+                    continue
+                # a code session holds a code unit and a free one: an entry each
+                for res in SHARED:
+                    if res in need:
+                        shared.append({"resource": res, "session": dict(session)})
             return {
                 "pid": os.getpid(),
                 "started": self._started,

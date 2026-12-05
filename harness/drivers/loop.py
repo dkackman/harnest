@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import json
 import os
 import queue
@@ -48,7 +49,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import REPO, board, deploy, live_cost, lock, loop_state, outcome, session, spend, suite_tree, task_dry
+from .. import REPO, board, deploy, live_cost, lock, loop_state, outcome, session, spend, suite_tree, task_dry, tickets
 from ..deploy_policy import DeployGate, head_sha, runnable_now, server_paths_changed
 from ..gitops import git, refresh_plugin_tree
 from ..log import Log, err, ts
@@ -276,6 +277,7 @@ class Running:
     done: bool = False  # ended() ran: the reader may finish its output file
     reader: object = None
     own_tree: object = None  # an item's own plugin tree (a reviewer's), removed when it ends
+    batch: list = field(default_factory=list)  # a fix's `triage: batch with` members, read at its start
     cost_from: dict = None  # its raw streams' sizes at its start (live_cost.offsets)
 
 
@@ -415,9 +417,12 @@ class Loop:
         if not loop_servers:
             raise ProfileError("no loop server to drive")
         self.servers_cfg = loop_servers
-        # Two server-free sessions per driven server: each has a src and a
-        # leadtree slot, and a flat 3 left the second server idle.
-        self.free_slots = knob("LOOP_FREE_SLOTS", 2 * len(loop_servers))
+        # Code sessions at once on this Mac: one pool for every server (R17 1b).
+        self.code_slots = max(1, knob("LOOP_CODE_SLOTS", 1))
+        # Two server-free sessions per driven server (each has a leadtree
+        # slot, and a flat 3 left the second server idle); with more than one
+        # code slot, room for every code session plus two beside them.
+        self.free_slots = knob("LOOP_FREE_SLOTS", self.code_slots + 2 if self.code_slots > 1 else 2 * len(loop_servers))
         # R19: the delegate's own sessions, beside the free slots, never in them
         self.delegate_slots = knob("DELEGATE_SLOTS", 3)
         self.poll = max(1, knob("LOOP_POLL_SECS", 60))
@@ -666,11 +671,16 @@ class Loop:
         names = " ".join(s.name for s in self.active())
         self.say(
             f"[loop] {ts()} the R17 loop driver (pid {os.getpid()}) drives: {names}; "
-            f"free slots {self.free_slots}, delegate slots {self.delegate_slots}, poll {self.poll}s{' --once' if self.once else ''}"
+            f"code slots {self.code_slots}, free slots {self.free_slots}, delegate slots {self.delegate_slots}, poll {self.poll}s{' --once' if self.once else ''}"
             + (f", only {','.join(sorted(self.only))}" if self.only else "")
         )
         self.sched = Scheduler(
-            Pool({s.name: s.server.loop_gpu_slots for s in self.active()}, self.free_slots, self.delegate_slots),
+            Pool(
+                {s.name: s.server.loop_gpu_slots for s in self.active()},
+                self.free_slots,
+                self.delegate_slots,
+                self.code_slots,
+            ),
             clock=time.monotonic,
         )
         return 0
@@ -943,14 +953,14 @@ class Loop:
                     cands = tuple(c for c in it.candidates if not (c in self.srv and self.srv[c].frozen == "1"))
                     if not cands:
                         continue
-                    it = Item(it.queue, it.issue, None, cands)
+                    it = dataclasses.replace(it, candidates=cands)
             if it.server in stopping:
                 continue
             if it.server is None:
                 cands = tuple(c for c in it.candidates if c not in stopping)
                 if not cands:
                     continue
-                it = Item(it.queue, it.issue, None, cands)
+                it = dataclasses.replace(it, candidates=cands)
             out.append(it)
         primary = self.profile.servers[0].name
         for it in self.items:  # waiting for a deploy counts: it is queued
@@ -988,12 +998,40 @@ class Loop:
             and time.time() - self.task_last >= self.task_gap * self.task_dry_factor()
         ):
             out.append(Item("tester:task", None, primary))
-        # One session per issue: a hand-off flips the labels before the item
-        # that made it has ended (its audit, ledger and arch-review step still
-        # run), and the next queue's key differs, so the scheduler would start
-        # it beside that one. Curator issues are the harness repo's numbers.
-        busy = {r.item.issue for r in self.running.values() if r.item.issue is not None and r.item.queue != "curator"}
+        busy = self.busy_issues()
         return [i for i in out if self.offerable(i) and (i.queue == "curator" or i.issue not in busy)]
+
+    def busy_issues(self):
+        """Issues no new session may start on. One session per issue: a
+        hand-off flips the labels before the item that made it has ended (its
+        audit, ledger and arch-review step still run), and the next queue's
+        key differs, so the scheduler would start it beside that one. Widened
+        for parallel code (R17 1b): a running fix's batch members (its triage
+        comment's `batch with`), and every stage of a feature with a running
+        `lead:build`, so a feature's stages build in order. Curator issues are
+        the harness repo's numbers."""
+        busy, features = set(), set()
+        for r in self.running.values():
+            if r.item.issue is None or r.item.queue == "curator":
+                continue
+            busy.add(r.item.issue)
+            busy.update(r.batch)
+            if r.item.queue == "lead:build" and r.item.parent is not None:
+                features.add(r.item.parent)
+        if features:
+            busy.update(i.issue for i in self.items if i.parent in features and i.issue is not None)
+            for rows in self.rows.values():
+                busy.update(row.number for row in rows or () if row.parent in features)
+        return busy
+
+    def batch_of(self, item):
+        """The issues an `implementer:fix` item also works: those its latest
+        `triage: batch with #a, #b` comment names (one gh call), else []."""
+        if item.queue != "implementer:fix" or item.issue is None:
+            return []
+        repo = os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow"
+        owner = os.environ.get("TICKET_OWNER") or "dkackman"
+        return tickets.batch_members(repo, item.issue, owner)
 
     def task_dry_factor(self):
         """The dry-round rule: how many times TESTER_TASK_GAP_SECS the
@@ -1113,6 +1151,7 @@ class Loop:
         rec = Running(item, server, slot, proc, time.time(), REPO / last, out, tree, label_of(item))
         rec.own_tree = own_tree
         rec.cost_from = cost_from
+        rec.batch = self.batch_of(item)
         self.running[slot] = rec
         self.sessions += 1
         if self.once:

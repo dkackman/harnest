@@ -556,7 +556,7 @@ function slotRows(lp, st, srv, freeKeys) {
     if (!groups.has(k)) { groups.set(k, { res: [], s: sl.session }); rows.push(groups.get(k)); }
     groups.get(k).res.push(sl.resource.split(":")[0]);
   }
-  // an idle gpu/src row stays only when no session holds that resource
+  // an idle gpu row stays only when no session holds that resource
   const held = new Set(rows.filter((r) => !r.idle).flatMap((r) => r.res));
   return rows.filter((r) => !r.idle || !held.has(r.res[0])).map((r) => {
     if (r.idle) return `<div class="lslot"><span class="m">${esc(r.res[0])}</span> <span class="who muted">○ idle</span></div>`;
@@ -639,7 +639,15 @@ function renderLoop(st0) {
   el.className = "card" + (stalled ? " " + lp.health : "");
   const freeKeys = new Set((lp.shared.slots || []).filter((x) => x.session).map((x) => sessionKey(x.session)));
   const shown = new Set(Object.values(lp.servers).flatMap((v) => (v.slots || []).filter((x) => x.session).map((x) => sessionKey(x.session))));
-  const sharedOnly = (lp.shared.slots || []).filter((x) => x.session && !shown.has(sessionKey(x.session)));
+  // each shared session once, with every Mac resource it holds (a code session: code+free)
+  const sharedBy = new Map();
+  for (const x of lp.shared.slots || []) {
+    if (!x.session || shown.has(sessionKey(x.session))) continue;
+    const k = sessionKey(x.session);
+    if (!sharedBy.has(k)) sharedBy.set(k, { s: x.session, res: [] });
+    sharedBy.get(k).res.push(x.resource);
+  }
+  const sharedOnly = [...sharedBy.values()];
   const alsoAbove = freeKeys.size - sharedOnly.length;
   const t = lp.totals || {}, perClose = t.closed ? "$" + (t.cost / t.closed).toFixed(2) : "—";
   const history = (lp.board || {}).history || [];
@@ -658,7 +666,7 @@ function renderLoop(st0) {
     ${lp.board_readable === false ? '<p class="lbanner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
     <div class="lservers">${Object.entries(lp.servers).map(([n, v]) => serverCard(lp, st, n, v, freeKeys)).join("")}</div>
     <div class="lshared"><h3>shared</h3><div class="lgrid">
-      <div class="k">free</div><div class="v">${sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.session, ["free"])).join("")
+      <div class="k">free</div><div class="v">${sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("")
         : '<span class="muted">○ no session of its own</span>'}${alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""}</div>
       ${strayProbs.length ? `<div class="k lwarn">landing</div><div class="v">${strayProbs.map(landing(lp, st)).join("<br>")}</div>` : ""}
     </div></div>

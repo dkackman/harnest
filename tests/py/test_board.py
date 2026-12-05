@@ -82,6 +82,11 @@ class ItemsTest(unittest.TestCase):
         }
         self.assertEqual(board.items(rows), [Item("implementer:fix", 9, "lem"), Item("implementer:fix", 10, "mini-ai")])
 
+    def test_an_item_carries_its_parent(self):
+        rows = {"lem": [r(31, "lead:build", parent=30)], "mini-ai": [r(31, "lead:build", parent=30)]}
+        (got,) = board.items(rows)
+        self.assertEqual((got.parent, got.key), (30, ("lead:build", 31)))
+
     def test_not_board_queues(self):
         rows = {"lem": [r(1, "external"), r(2, "curator"), r(3, "tester:task"), r(4, "lead:build")]}
         self.assertEqual(board.items(rows), [Item("lead:build", 4, "lem")])

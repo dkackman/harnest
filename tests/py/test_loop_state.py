@@ -141,8 +141,8 @@ class LoopStateTests(unittest.TestCase):
         a = Item("implementer:fix", 7, "lem")
         self.st.session_started(a, "lem", "implementer:#7", "claude-x", "loop.log")
         self.st.session_cost(a, "lem", 1.25)
-        slots = {s["resource"]: s["session"] for s in self.read()["servers"]["lem"]["slots"]}
-        self.assertEqual(slots["src:lem"]["cost_so_far"], 1.25)
+        slots = {s["resource"]: s["session"] for s in self.read()["shared"]["slots"]}
+        self.assertEqual(slots["code"]["cost_so_far"], 1.25)
         self.st.session_cost(Item("implementer:fix", 8, "lem"), "lem", 9.0)  # not running: ignored
         self.st.session_ended(a, "lem", 1.5)
         self.assertEqual(self.read()["totals"]["cost"], 1.5)  # the ended cost counts, not the estimate
@@ -153,23 +153,26 @@ class LoopStateTests(unittest.TestCase):
         self.st.session_started(a, "lem", "implementer:#7", "claude-x", "loop.log")
         self.st.session_started(c, None, "curator", "claude-y", "c.log")
         d = self.read()
-        slots = {s["resource"]: s["session"] for s in d["servers"]["lem"]["slots"]}
-        self.assertEqual(slots["gpu:lem"], None)
+        self.assertEqual(d["servers"]["lem"]["slots"], [{"resource": "gpu:lem", "session": None}])
+        code = [s["session"] for s in d["shared"]["slots"] if s["resource"] == "code"]
         self.assertEqual(
-            slots["src:lem"],
-            {
-                "label": "implementer:#7",
-                "kind": "implementer:fix",
-                "issue": 7,
-                "model": "claude-x",
-                "started": 1000.0,
-                "log": "loop.log",
-                "cost_so_far": None,
-            },
+            code,
+            [
+                {
+                    "label": "implementer:#7",
+                    "kind": "implementer:fix",
+                    "issue": 7,
+                    "model": "claude-x",
+                    "started": 1000.0,
+                    "log": "loop.log",
+                    "cost_so_far": None,
+                }
+            ],
         )
         shared = d["shared"]["slots"]
-        self.assertEqual({s["resource"] for s in shared}, {"free"})
-        self.assertEqual(len(shared), 2)  # implementer holds free too, plus curator
+        self.assertEqual(
+            sorted(s["resource"] for s in shared), ["code", "free", "free"]
+        )  # implementer: code + free; curator: free
         self.st.session_ended(a, "lem", 1.0)
         d = self.read()
         self.assertEqual(len(d["shared"]["slots"]), 1)

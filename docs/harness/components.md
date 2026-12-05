@@ -220,8 +220,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   waits a wake) and removed when it ends, so overlapping reviews never share one. Every git
   call it makes is bounded (120 s); a SIGTERM during a deploy waits for the deploy, lock held.
 - The loop driver's modules (R17, all in `harness/`, stdlib only; the driver is `drivers/loop.py`):
-  `scheduler.py` (pure: resources `gpu:S`, `free`, `suite`, `leadtree:S`, `src:S`, priority, the
-  reserved free slot for `reviewer:arch`, the gpu hold; no I/O, tested on a fake clock),
+  `scheduler.py` (pure: resources `gpu:S`, `free`, `suite`, `leadtree:S`, and one `code` pool of
+  `LOOP_CODE_SLOTS` for every server, with at most 2 features in build and never a build into the
+  last code unit; priority, the reserved free slot for `reviewer:arch`, the gpu hold; no I/O,
+  tested on a fake clock),
   `board.py` (board rows from `lib/board.sh` to work items, claim routing),
   `deploy_policy.py` (is a verify runnable on the deployed head; when to deploy, one deploy per burst),
   `deploy.py` (`run_deploy`, `preflight`, `/api/health`), `loop_state.py` (`logs/loop/state.json`,

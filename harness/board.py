@@ -165,13 +165,14 @@ def items(rows_by_target: dict[str, list[Row]]) -> list[Item]:
         targets = offers[(q, n)]
         holder = row.holder
         if q in UNCLAIMED:
-            out.append(Item(q, n, targets[0]))  # a claim says which loop works the issue, not who rules for Don
+            # a claim says which loop works the issue, not who rules for Don
+            out.append(Item(q, n, targets[0], parent=row.parent))
         elif holder is not None and holder in targets:
-            out.append(Item(q, n, holder))
+            out.append(Item(q, n, holder, parent=row.parent))
         elif row.queue == STRANDED and holder is not None:
             continue  # the holding loop's to unstrand, and it isn't driven here
         elif len(targets) == 1 or row.queue == STRANDED or q in SHARED:
-            out.append(Item(q, n, targets[0]))
+            out.append(Item(q, n, targets[0], parent=row.parent))
         else:
-            out.append(Item(q, n, None, tuple(targets)))
+            out.append(Item(q, n, None, tuple(targets), parent=row.parent))
     return out

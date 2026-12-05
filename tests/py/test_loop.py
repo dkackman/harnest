@@ -1,6 +1,7 @@
 """harness/drivers/loop.py: the loop driver's choices, without sessions (R17).
 The end-to-end runs are tests/test-loop-py.sh."""
 
+import dataclasses
 import os
 import tempfile
 import time
@@ -41,10 +42,20 @@ def mk(servers=("lem",), **env):
         )
     lp.logs = Path(d)
     lp.state = loop_state.LoopState(os.path.join(d, "state.json"), list(lp.srv), poll_secs=lp.poll)
-    lp.sched = Scheduler(Pool({s: 1 for s in lp.srv}, lp.free_slots, lp.delegate_slots))
+    lp.sched = Scheduler(Pool({s: 1 for s in lp.srv}, lp.free_slots, lp.delegate_slots, lp.code_slots))
+    lp.batch_of = lambda item: []  # no gh call from a unit test
     lp.hk_ready = True
     lp.task_last = time.time() - 1  # a gap of 0 has passed, any other has not
     return lp
+
+
+def run_fake(lp, item, batch=(), parent=None):
+    """A running session for <item> (no process), as launch() records one."""
+    if parent is not None:
+        item = dataclasses.replace(item, parent=parent)
+    slot = lp.free_slot()
+    lp.running[slot] = loop.Running(item, item.server, slot, None, 0, Path("x"), Path("y"), batch=list(batch))
+    return lp.running[slot]
 
 
 class OfferTest(unittest.TestCase):
@@ -130,6 +141,31 @@ class OfferTest(unittest.TestCase):
         lp.srv["lem"].closures = [7]
         lp.last_finish[("tester:closures", None, "lem")] = time.monotonic() - 61
         self.assertNotIn("tester:closures", [q for q, *_ in self.queues(lp)])
+
+    def test_a_batched_issue_or_a_sibling_stage_is_busy(self):
+        lp = mk(LOOP_CODE_SLOTS=3)
+        run_fake(lp, Item("implementer:fix", 11, "lem"), batch=[12])
+        run_fake(lp, Item("lead:build", 31, "lem"), parent=30)
+        lp.items = [Item("implementer:fix", 12, "lem"), Item("lead:build", 32, "lem", parent=30)]
+        self.assertEqual(lp.offer(), [])
+        self.assertEqual(lp.busy_issues(), {11, 12, 31, 32})
+
+    def test_a_sibling_stage_on_the_board_is_busy_in_any_queue(self):
+        lp = mk(LOOP_CODE_SLOTS=3)
+        run_fake(lp, Item("lead:build", 31, "lem"), parent=30)
+        lp.rows = {"lem": [loop.board.Row(33, "implementer:fix", 30, "ready")]}
+        lp.items = [Item("implementer:fix", 33, "lem"), Item("implementer:fix", 40, "lem")]
+        self.assertEqual([i.issue for i in lp.offer()], [40])
+
+    def test_free_default_follows_code_slots(self):
+        self.assertEqual(mk(LOOP_CODE_SLOTS=4).free_slots, 6)
+        self.assertEqual(mk().free_slots, 2)
+        self.assertEqual(mk(LOOP_CODE_SLOTS=4, LOOP_FREE_SLOTS=3).free_slots, 3)  # an explicit one wins
+
+    def test_an_offered_item_keeps_its_parent(self):
+        lp = mk(servers=("lem", "mini-ai"))
+        lp.items = [Item("lead:build", 31, None, ("lem", "mini-ai"), parent=30)]
+        self.assertEqual([i.parent for i in lp.offer()], [30])
 
     def test_only(self):
         lp = loop.Loop(["--servers", "lem", "--only", "lead:design"])
