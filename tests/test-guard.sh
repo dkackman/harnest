@@ -1606,6 +1606,10 @@ cwrow 0 consumer tester Write "$ctree/contract/cases/C-F009.json"
 cwrow 0 consumer tester Edit "$ctree/contract/cases/C-F008.json" '{"old_string": "[]", "new_string": "[1]"}'
 cwrow 2 consumer tester Write "$croot/contract/cases/C-F001.json"
 cwrow 2 consumer tester Edit "$croot/contract/cases/C-F001.json" '{"old_string": "[]", "new_string": "[1]"}'
+# a case-insensitive disk: Contract/ is contract/, and HEAD:Contract/... would miss the committed file
+cwrow 2 consumer tester Write "$croot/Contract/cases/C-F001.json"
+cwrow 2 consumer tester Write "$croot/contract/Cases/C-F009.json"
+cwrow 2 implementer "" Write "$croot/CONTRACT/cases/C-F009.json"
 cwrow 2 consumer tester Write "$ctree/contract/cases/C-F001.json"
 cwrow 2 consumer tester Edit "$ctree/contract/cases/C-F001.json" '{"old_string": "[]", "new_string": "[1]"}'
 cwrow 2 consumer tester Write "$ctree/contract/cases/C-F009.json" '{}' -

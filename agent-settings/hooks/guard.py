@@ -3428,10 +3428,18 @@ def contract_write_rule(role, file_path, cwd):
     for path in dict.fromkeys((os.path.normpath(full), os.path.realpath(full))):
         root = harness_root_of(path, roots)
         if not root:
+            # macOS volumes ignore case: /Users/Don/... is this root too
+            folded = [r for r in roots if r and os.path.commonpath([r.lower(), path.lower()]) == r.lower()]
+            root = max(folded, key=len) if folded else ""
+        if not root:
             continue
-        rel = os.path.relpath(path, root).replace(os.sep, "/")
-        if rel.split("/")[0] != "contract":
+        rel = path[len(root) :].lstrip(os.sep).replace(os.sep, "/")
+        if rel.split("/")[0].lower() != "contract":
             continue
+        if not rel.startswith("contract/"):
+            # Contract/cases/X.json is contract/ on a case-insensitive disk, and the add-only
+            # baseline (git show HEAD:<rel>) would not find the committed file under that spelling
+            deny("spell the path contract/ exactly as the tree has it: %s" % rel)
         if role != "consumer":
             deny(CONTRACT_IMPLEMENTER_MSG)
         if os.environ.get("HARNEST_ROLE") != "tester":
