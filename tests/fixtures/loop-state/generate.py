@@ -27,9 +27,11 @@ class Clock:
         return self.t
 
 
-def build(name, servers=("lem", "mini-ai"), code_cap=None):
+def build(name, servers=("lem", "mini-ai"), code_cap=None, lead_cap=None):
     clock = Clock()
-    st = ls.LoopState(str(HERE / (name + ".json")), list(servers), clock=clock, poll_secs=60, code_cap=code_cap)
+    st = ls.LoopState(
+        str(HERE / (name + ".json")), list(servers), clock=clock, poll_secs=60, code_cap=code_cap, lead_cap=lead_cap
+    )
     for s in servers:
         st.heads(s, "a1b2c3d", "a1b2c3d")
     # 6 h of samples every 30 s, busier in the middle
@@ -66,6 +68,11 @@ def running(st, clock, live=True):
     st.session_started(ld, "lem", "lead:#1448 decompose", "claude-opus-5-5", "loop.log")
     rv = Item("reviewer:arch", 1447, None, ("lem",))
     st.session_started(rv, "lem", "reviewer:#1447 arch", "claude-opus-5-5", "loop.log")
+    # a second lead session beside the first (one lead pool for both servers), and a third waiting
+    clock.t = T0 - 3 * 60
+    dg = Item("lead:design", 1446, None, ("lem", "mini-ai"))
+    st.session_started(dg, "mini-ai", "lead:#1446", "claude-opus-5-5", "loop-mini-ai.log")
+    st.offered([Item("lead:design", 1452, None, ("lem", "mini-ai"))])
     for n in range(31):
         st.session_ended(Item("tester:verify", 1000 + n, "lem"), "lem", 58.4 / 31)  # no match: only totals move
     if not live:
@@ -137,7 +144,7 @@ def main():
         "stopped",
         "code-pool",
     ):
-        st, clock = build(name, code_cap=4 if name == "code-pool" else 2)
+        st, clock = build(name, code_cap=4 if name == "code-pool" else 2, lead_cap=2)
         if name == "code-pool":
             code_pool(st, clock)
         elif name != "idle":

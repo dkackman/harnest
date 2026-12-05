@@ -7,7 +7,7 @@
 # cycle when either queue holds an issue (features_pass; LEAD_DESIGN_IN_LOOP=0
 # turns that off). By hand, run ./run-features.sh: the loop driver with only
 # the design queues (R17 1b), which runs this pass per issue beside a live
-# loop, in a lead tree of its own.
+# loop, in lead trees of its own (<LEAD_TREE>-hand-s<N>).
 #
 # Off lem (DW_TARGET=mini-ai) it skips an unclaimed issue while lem's loop is
 # running, as the loop's shared passes do; SHARED_PASSES=1 runs it anyway.
@@ -34,7 +34,10 @@
 # The lead reads source from its own detached worktree at origin/develop
 # (LEAD_TREE, reset before every run), never from SOURCE_DIR. SOURCE_DIR is on
 # whatever branch the last build left checked out, and a design must read
-# what's actually on develop.
+# what's actually on develop. Under the R17 driver the item's lead slot tree
+# (HARNEST_LEAD_TREE, <LEAD_TREE>-s<N>) is that worktree: the driver resets it
+# before the item starts and no other session reads it meanwhile, so this
+# script neither refreshes it nor fetches (two lead items start at once).
 
 set -euo pipefail
 
@@ -179,8 +182,13 @@ if dw_frozen; then
   return 0
 fi
 park_external_issues
-refresh_plugin_tree "$SOURCE_DIR" "$LEAD_TREE" >/dev/null \
-  || { echo "could not create/refresh the lead worktree $LEAD_TREE from $SOURCE_DIR" >&2; exit 1; }
+if [ -n "${HARNEST_LEAD_TREE:-}" ]; then
+  LEAD_TREE="$HARNEST_LEAD_TREE"
+  [ -e "$LEAD_TREE/.git" ] || { echo "the driver's lead tree $LEAD_TREE is not a worktree" >&2; exit 1; }
+else
+  refresh_plugin_tree "$SOURCE_DIR" "$LEAD_TREE" >/dev/null \
+    || { echo "could not create/refresh the lead worktree $LEAD_TREE from $SOURCE_DIR" >&2; exit 1; }
+fi
 
 design=(); decompose=()
 # Each entry is "<number><tab><the classifier's reason>".

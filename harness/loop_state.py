@@ -15,13 +15,13 @@ import re
 import threading
 import time
 
-from harness.scheduler import needs
+from harness.scheduler import CODE_QUEUES, LEAD_QUEUES, needs
 
 # Resources of this Mac, not of one server: state.json lists their sessions
-# under "shared". The code pool is one for every server (R17 1b).
-SHARED = ("code", "free", "delegate")
-# Rendered under "code", not "shared" (the dashboard's code card reads them there)
-CODE_QUEUES = frozenset({"implementer:fix", "lead:build", "lead:closeout"})
+# under "shared". The code and lead pools are one for every server (R17 1b).
+SHARED = ("code", "leadtree", "free", "delegate")
+# Rendered under "code" and "lead", not "shared" (the dashboard's cards read them there)
+POOLS = {"code": "code", "leadtree": "lead"}
 DAY = 24 * 3600
 
 SERIES_MAX = 720  # 6 h of samples at 30 s
@@ -88,9 +88,12 @@ def _median(xs):
 
 
 class LoopState:
-    def __init__(self, path: str, servers: list[str], clock=time.time, poll_secs: int = 60, code_cap=None):
+    def __init__(
+        self, path: str, servers: list[str], clock=time.time, poll_secs: int = 60, code_cap=None, lead_cap=None
+    ):
         self.path = path
         self.code_cap = code_cap  # the code pool's size, so the dashboard can draw its idle units
+        self.lead_cap = lead_cap  # the lead pool's (design and decompose)
         self.clock = clock
         self.poll_secs = poll_secs
         self._lock = threading.RLock()
@@ -346,16 +349,16 @@ class LoopState:
                 v = copy.deepcopy(s)
                 v["slots"] = [] if s.get("released") else self._slots(name)
                 servers[name] = v
-            shared, code = [], []
+            shared, pools = [], {"code": [], "lead": []}
             for item, sv, session in self._sessions:
                 try:
                     need = needs(item, sv)
                 except ValueError:
                     continue
-                # a code session holds a code unit and a free one: an entry each
+                # a code (or lead) session holds a code (leadtree) unit and a free one: an entry each
                 for res in SHARED:
                     if res in need:
-                        (code if res == "code" else shared).append({"resource": res, "session": dict(session)})
+                        pools.get(POOLS.get(res), shared).append({"resource": res, "session": dict(session)})
             now = self.clock()
             gpu = copy.deepcopy(self._gpu)
             for name in self._servers:
@@ -364,11 +367,14 @@ class LoopState:
                 g["series_24h"] = self._gpu_24h[name].points() if name in self._gpu_24h else []
                 g["verify_wait_median_secs"] = _median(waits)
                 g["deploy_secs_24h"] = sum(secs for at, secs in self._deploys.get(name, ()) if now - at <= DAY)
-            waiting = [
-                {"queue": i.queue, "issue": i.issue, "since": t}
-                for i, t in self._first_offer.values()
-                if i.queue in CODE_QUEUES
-            ]
+
+            def waiting(queues):
+                return [
+                    {"queue": i.queue, "issue": i.issue, "since": t}
+                    for i, t in self._first_offer.values()
+                    if i.queue in queues
+                ]
+
             return {
                 "pid": os.getpid(),
                 "started": self._started,
@@ -379,13 +385,15 @@ class LoopState:
                 "servers": servers,
                 "code": {
                     "cap": self.code_cap,
-                    "slots": code,
+                    "slots": pools["code"],
                     "series": [list(p) for p in self._pools["code"]],
                     "series_24h": self._pools_24h["code"].points(),
-                    "waiting": waiting,
+                    "waiting": waiting(CODE_QUEUES),
                     # the spec's "median wait for a code slot": first offer to start, over 24 h
                     "wait_median_secs": _median(sorted(w for t, w in self._code_waits if now - t <= DAY)),
                 },
+                # design and decompose: a lead tree per unit, read-only, so no landings
+                "lead": {"cap": self.lead_cap, "slots": pools["lead"], "waiting": waiting(LEAD_QUEUES)},
                 "shared": {
                     "slots": shared,
                     "series": [list(p) for p in self._pools["free"]],

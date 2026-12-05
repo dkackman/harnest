@@ -439,7 +439,7 @@ class LoopCardRender(unittest.TestCase):
 
     def test_an_older_state_still_renders(self):
         def old(d):
-            for k in ("code", "landings", "held"):
+            for k in ("code", "lead", "landings", "held"):
                 d.pop(k)
             d["shared"] = {"slots": d["shared"]["slots"]}
             for g in d["gpu"].values():
@@ -451,6 +451,19 @@ class LoopCardRender(unittest.TestCase):
         self.assertNotIn("code 1", html)
         self.assertNotIn("undefined", html)
         self.assertNotIn("NaN", html)
+
+    def test_the_lead_pool_has_a_row_per_unit_and_its_waiting(self):
+        html = self.render("running")
+        shared = html[html.index('class="lshared"') :]
+        rows = [self.text(r) for r in re.findall(r'<div class="lslot">.*?</div>', shared, re.S)]
+        lead = [r for r in rows if re.match(r"lead \d ", r)]
+        self.assertEqual(2, len(lead), rows)
+        self.assertIn("lead:#1448 decompose", lead[0])
+        self.assertIn("lead:#1446", lead[1])
+        t = self.text(shared)
+        self.assertIn("waiting for a lead slot: 1", t)
+        # each lead session once, in the lead pool, not again under free
+        self.assertEqual(1, t.count("lead:#1446"))
 
     def test_a_pool_with_no_cap_lists_its_running_units(self):
         def nocap(d):
