@@ -51,6 +51,23 @@ class ItemsTest(unittest.TestCase):
         rows = {"lem": [r(5, "wait", "mini-ai")], "mini-ai": [r(5, "tester:verify", "mini-ai")]}
         self.assertEqual(board.items(rows), [Item("tester:verify", 5, "mini-ai")])
 
+    def test_a_claim_whose_holder_is_not_driven_moves(self):
+        # classify.jq offers it on mini-ai only while lem isn't driven: mini-ai's, and a move
+        rows = {"mini-ai": [r(8, "tester:verify", "lem", backend="shared"), r(9, "tester:answer", backend="shared")]}
+        got = board.items(rows, ("lem", "mini-ai"))
+        self.assertEqual(got, [Item("tester:verify", 8, "mini-ai"), Item("tester:answer", 9, "mini-ai")])
+        self.assertEqual(board.moved_from(got[0], rows["mini-ai"][0]), "lem")
+        self.assertEqual(board.moved_from(got[1], rows["mini-ai"][1]), "lem")  # unclaimed is lem's
+
+    def test_a_claim_run_by_its_holder_does_not_move(self):
+        row = r(5, "tester:verify", "mini-ai")
+        self.assertIsNone(board.moved_from(Item("tester:verify", 5, "mini-ai"), row))
+        self.assertIsNone(board.moved_from(Item("tester:verify", 4, "lem"), r(4, "tester:verify")))
+        # a server-free item runs anywhere: its claim never moves
+        self.assertIsNone(
+            board.moved_from(Item("implementer:fix", 6, "mini-ai", ("mini-ai",)), r(6, "implementer:fix", "lem"))
+        )
+
     def test_unclaimed_fix_offered_by_both_gets_candidates(self):
         rows = {"lem": [r(6, "implementer:fix")], "mini-ai": [r(6, "implementer:fix")]}
         self.assertEqual(board.items(rows), [Item("implementer:fix", 6, "lem", ("lem", "mini-ai"))])

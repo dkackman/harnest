@@ -8,6 +8,10 @@
 # server-free queues on the old claim and backend rule, for the bash loop
 # (see the target post-filter); absent, it is true.
 #
+# `driven` (the loop driver's servers, HARNEST_DRIVEN) lets a GPU session
+# whose claim holder isn't driven move to a driven server (the claim
+# post-filter at the end); absent, nothing moves.
+#
 # Output: one object per issue:
 #   {number, queue, reason, parent}
 # where queue is the session that runs next, or where the issue waits:
@@ -143,6 +147,7 @@ def parent_phase($kids):
 .owner as $me
 | (.target // "lem") as $target
 | (.server_free != false) as $sf
+| (.driven // null) as $driven
 | (.delegate // {}) as $delegate
 | (.now // 0) as $now
 | (.issues | map({key: (.number | tostring), value: .}) | from_entries) as $open
@@ -268,6 +273,17 @@ def parent_phase($kids):
 # server by labeling it target:<server> (a stage of lem's long-form feature
 # that needs only LTX-2.5 can verify on the Mac). Its verified-on:<server> is
 # the verification.
+# A claim follows the driven servers (Don, 2026-12-05): when the server
+# holding a GPU session's claim (its own, else its parent's, else lem for an
+# unclaimed one) isn't among the servers this loop drives (`driven`), a
+# driven server takes it, and the driver moves the issue's own claim there
+# as it starts the session (target:<old> -> target:<new>, plus `claim-moved`
+# and a comment). Only for backend:shared (or no backend): a cuda or mps
+# issue waits for a server its backend names. Only when the holder isn't
+# driven, never when it is merely busy. And only once: an issue labeled
+# `claim-moved` never moves again, so a tester that hands a moved claim back
+# to lem (agents/tester/target.md, "Verifying here") leaves it waiting for
+# lem, not bouncing between servers.
 # The bash loop (run-loop.sh, the rollback) runs each session with its own
 # DW_TARGET, so its claim and repro can't follow the verify server: its
 # snapshot says server_free: false, and the server-free queues then keep the
@@ -278,6 +294,7 @@ def parent_phase($kids):
 | (if $i.parent != null then ($open[($i.parent.number | tostring)] // null) else null end) as $pp
 | (if ($own | length) > 0 then $own elif $pp != null then ($pp | claims) else [] end) as $ec
 | (($i | backend) as $b | if $b != "" or $pp == null then $b else ($pp | backend) end) as $eb
+| (if ($ec | length) > 0 then holder_of($ec) else "lem" end) as $h
 | if .queue == "wait" or (.queue | test("^(implementer|tester|lead|reviewer):") | not) then .
   elif (.queue | IN("lead:design", "lead:decompose", "reviewer:docs", "reviewer:arch")) then
     if $sf or ($ec | length) == 0 or holder_of($ec) == $target then .
@@ -285,8 +302,13 @@ def parent_phase($kids):
   elif ($ec | length) > 0 and (serves(holder_of($ec); $eb) | not) then
     .reason = "target:\(holder_of($ec)) on a backend:\($eb) issue" | .queue = "stranded"
   elif $sf and (.queue | server_free) then .
+  elif $sf and $driven != null and $h != $target and ($h | IN($driven[]) | not)
+       and ($eb == "" or $eb == "shared") and ($i | has("claim-moved") | not) then
+    .reason = "claim moves here: target:\($h) is not driven (\(.reason))"
   elif ($ec | length) > 0 then
-    if holder_of($ec) == $target then . else .reason = "target:\(holder_of($ec)) holds it" | .queue = "wait" end
+    if holder_of($ec) == $target then .
+    else .reason = "target:\(holder_of($ec)) holds it\(if $i | has("claim-moved") then " (claim-moved: a claim moves once)" else "" end)"
+       | .queue = "wait" end
   elif (.queue | server_free) then
     if serves($target; $eb) then . else .reason = "target: backend:\($eb) is not served here" | .queue = "wait" end
   elif $target == "lem" then .

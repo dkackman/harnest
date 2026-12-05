@@ -269,6 +269,47 @@ def claim_issue(repo: str, n: int, target: str) -> bool:
     return True
 
 
+CLAIM_MOVED = "claim-moved"
+
+
+def move_claim(repo: str, n: int, old: str, new: str, backend: str | None = None) -> str | None:
+    """Move <n>'s claim from a server the loop doesn't drive (<old>) to <new>
+    (lib/classify.jq's claim post-filter): its own target:* labels off,
+    target:<new> and `claim-moved` on, and a comment saying why. Its own
+    claim, so a stage moves without its feature. None when gh failed (the
+    session must not start: on another server the guard refuses a comment on a
+    target:lem issue); else "" or a warning (the comment didn't post)."""
+    out = _gh("issue", "view", str(n), "--repo", repo, "--json", "labels", "--jq", ".labels[].name")
+    if out is None:
+        return None
+    labels = out.splitlines()
+    mine = "target:" + new
+    own = [label for label in labels if label.startswith("target:")]
+    if own == [mine] and CLAIM_MOVED in labels:
+        return ""  # moved already (a retried start)
+    _invalidate(old)
+    _invalidate(new)
+    args = ["issue", "edit", str(n), "--repo", repo]
+    for label in own:
+        if label != mine:
+            args += ["--remove-label", label]
+    args += ["--add-label", mine, "--add-label", CLAIM_MOVED]
+    if _gh(*args) is None:
+        return None
+    whose = "its own claim" if "target:" + old in own else "its feature's claim, or lem's as an unclaimed issue"
+    body = (
+        "<!-- harnest:claim-moved -->\n"
+        f"Claim moved by the loop driver: `target:{old}` ({whose}) -> `target:{new}`. "
+        f"{old} is not driven by this loop now, and {new} serves `backend:{backend or 'shared'}`, "
+        f"so its GPU session runs on {new} instead of waiting for {old}. If {new} can't run what this "
+        f"needs, its tester hands the claim back to lem (`--remove-label target:{new} --add-label target:lem`); "
+        f"`{CLAIM_MOVED}` keeps the driver from moving it again."
+    )
+    if _gh("issue", "comment", str(n), "--repo", repo, "--body", body) is None:
+        return "the claim-moved comment did not post"
+    return ""
+
+
 # --- after a session --------------------------------------------------------
 
 

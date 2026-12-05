@@ -369,7 +369,7 @@ scripts/sync-fixtures.sh                            # lem's qa-cast media, when 
 | label | question | set by |
 |---|---|---|
 | `backend:shared` / `backend:cuda` / `backend:mps` | what is the bug about? | the filer, or triage when it's missing |
-| `target:lem` / `target:mini-ai` | which server's loop holds it? | the driver, when a loop takes it; kept until it closes |
+| `target:lem` / `target:mini-ai` | which server's loop holds it? | the driver, when a loop takes it, or moves it off a server it doesn't drive (`claim-moved`); kept until it closes |
 
 Only the GPU sessions (`tester:verify`, `answer`, `handoff`, the task and closures) are a
 server's. Every other session runs on the Mac and is server-free (R17 1b, Don 2026-12-04;
@@ -400,6 +400,17 @@ to a loop whose server its backend allows.
   implementer for a cuda bug, and the Mac tester for a repro it can't run here: a lem-only
   fixture, CUDA, or a model too big for 64 GB. Both loops deploy `develop`, so lem's
   tester gets the fix.
+- **A claim follows the driven servers** (Don, 2026-12-05). When the server holding a GPU
+  session's claim (the issue's own, else its feature's, else lem for an unclaimed one) isn't
+  driven by the loop (`HARNEST_DRIVEN`, which the driver sets), a driven server takes a
+  `backend:shared` or backend-less issue's verify, answer or hand-off instead of letting it
+  wait. As the session starts the driver moves the issue's own claim
+  (`--remove-label target:<old> --add-label target:<new>`, plus `claim-moved`), comments
+  why, and logs `[loop] ... claim moved`; a stage moves without its feature. A busy holder
+  keeps its claim, and `backend:cuda` / `backend:mps` never move. A claim moves once: a
+  tester that can't run the case on its new server (H3 off lem, a CUDA-only template) hands
+  it back to lem (`agents/tester/target.md`, "Verifying here"), and `claim-moved` keeps it
+  waiting for lem. Remove `claim-moved` to let it move again. The bash loop never moves one.
 - **A contradiction.** A `backend:cuda` issue claimed `target:mini-ai` is `stranded`, and
   the audit flags it.
 
@@ -809,6 +820,7 @@ isn't found until you re-run the script.
 | `HARNEST_CODE_TREE` | unset | a code item (`python3 -m harness.passes.code`: `implementer:fix`, `lead:build`, `lead:closeout`): the session's own worktree of `SOURCE_DIR`, its cwd; unset, the session works in `SOURCE_DIR`. Set by the driver, not by hand |
 | `HARNEST_DEVELOP_REMOTE` | `https://github.com/<ticket_repo>.git` (the target profile's `ticket_repo`) | the guard's push gate (`guard.py develop_tip`): the URL it `git ls-remote`s (no global or system git config) for `develop`'s tip, the base a push of `develop` is gated against. The R17 driver sets it for every session from the profile, never from a checkout's config; one set in the driver's own environment wins (a fork, a mirror). Unset or unreachable, the gate falls back to `HARNEST_BASE_COMMIT` and says so |
 | `HARNEST_SESSION_TREE` / `HARNEST_SESSION_BASE` | unset | item mode, a tester or curator item only: the session's own suite worktree (`harness/suite_tree.py`, absolute) and the 40-hex `main` sha it was made at. The session runs there and the guard holds its suite files to that base; a code session is never told. Ignored outside item mode |
+| `HARNEST_DRIVEN` | unset | the servers the loop driver drives, space-separated; the driver sets it for its board reads and sessions, so `lib/classify.jq` moves a `backend:shared` GPU session whose claim holder isn't driven ("A claim follows the driven servers"). Unset (the bash loop, a hand run), nothing moves |
 | `HARNEST_SERVER_FREE` | `1` | `0` keeps `lib/classify.jq`'s server-free queues (fix, build, close-out, spec, design, decompose, the reviews) on the old claim and backend rule: a claimed one waits for its holder's loop, an unclaimed one for a loop whose server its backend allows. `run-loop.sh` sets it outside item mode, since its sessions claim for their own server; the loop driver leaves it on ("Which loop works which issue") |
 | `TESTER_PART` | `all` | which part of `tester_pass` runs: `all` (the loop), `issues`, `task` (the standing task, now) or `closures`; `run-item.sh` sets it. Read in item mode only; the loop always runs `all` |
 | `LOOP_CODE_SLOTS` | 1 per driven server (`2` for lem + mini-ai) | R17 loop driver: code sessions at once on this Mac, one pool for every server; by default one per driven server, as before the pool. At >1 the `LOOP_FREE_SLOTS` default is this plus 2. At most 2 features build at once (1 at 2 units), and from 3 units `lead:build` never takes the last code unit, so a fix can always start. A fix's batch members and a feature's sibling stages never start beside it, nor in the same round |

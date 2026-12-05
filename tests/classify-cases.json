@@ -7184,5 +7184,771 @@
    "142": "wait",
    "143": "wait"
   }
+ },
+ {
+  "name": "claims follow the driven servers: lem not driven, a shared GPU session moves to mini-ai (Don, 2026-12-05)",
+  "input": {
+   "owner": "dkackman",
+   "target": "mini-ai",
+   "driven": [
+    "mini-ai"
+   ],
+   "issues": [
+    {
+     "number": 601,
+     "title": "t601",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 602,
+     "title": "t602",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 603,
+     "title": "t603",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 604,
+     "title": "t604",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:cuda"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 605,
+     "title": "t605",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:needs-info"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 600,
+     "title": "t600",
+     "labels": [
+      {
+       "name": "owner:lead"
+      },
+      {
+       "name": "feature"
+      },
+      {
+       "name": "status:plan-approved"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 1,
+      "completed": 0
+     },
+     "markers": [
+      "<!-- harnest:plan v1 -->",
+      "<!-- harnest:decomposed v1 -->",
+      "<!-- harnest:specced v1 -->"
+     ]
+    },
+    {
+     "number": 606,
+     "title": "t606",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "stage"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": {
+      "number": 600
+     },
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 607,
+     "title": "t607",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      },
+      {
+       "name": "claim-moved"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 608,
+     "title": "t608",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:mini-ai"
+      },
+      {
+       "name": "backend:shared"
+      },
+      {
+       "name": "claim-moved"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 609,
+     "title": "t609",
+     "labels": [
+      {
+       "name": "owner:implementer"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 610,
+     "title": "t610",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:mps"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "601": "tester:verify",
+   "602": "tester:verify",
+   "603": "tester:verify",
+   "604": "wait",
+   "605": "tester:answer",
+   "600": "wait",
+   "606": "tester:verify",
+   "607": "wait",
+   "608": "tester:verify",
+   "609": "implementer:fix",
+   "610": "stranded"
+  },
+  "expect_reason": {
+   "601": "claim moves here: target:lem is not driven (handed off)",
+   "606": "claim moves here: target:lem is not driven (handed off)",
+   "607": "target:lem holds it (claim-moved: a claim moves once)"
+  }
+ },
+ {
+  "name": "claims follow the driven servers: a driven holder keeps it, however busy (lem and mini-ai both driven)",
+  "input": {
+   "owner": "dkackman",
+   "target": "mini-ai",
+   "driven": [
+    "lem",
+    "mini-ai"
+   ],
+   "issues": [
+    {
+     "number": 611,
+     "title": "t611",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 612,
+     "title": "t612",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 613,
+     "title": "t613",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:mini-ai"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "611": "wait",
+   "612": "wait",
+   "613": "tester:verify"
+  }
+ },
+ {
+  "name": "claims follow the driven servers: lem's own board still holds its claims (lem driven)",
+  "input": {
+   "owner": "dkackman",
+   "target": "lem",
+   "driven": [
+    "lem",
+    "mini-ai"
+   ],
+   "issues": [
+    {
+     "number": 611,
+     "title": "t611",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 612,
+     "title": "t612",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 613,
+     "title": "t613",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:mini-ai"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "611": "tester:verify",
+   "612": "tester:verify",
+   "613": "wait"
+  }
+ },
+ {
+  "name": "claims follow the driven servers: mini-ai not driven, its shared claim moves to lem, mps waits",
+  "input": {
+   "owner": "dkackman",
+   "target": "lem",
+   "driven": [
+    "lem"
+   ],
+   "issues": [
+    {
+     "number": 614,
+     "title": "t614",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:mini-ai"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 615,
+     "title": "t615",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:mini-ai"
+      },
+      {
+       "name": "backend:mps"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "614": "tester:verify",
+   "615": "wait"
+  }
+ },
+ {
+  "name": "claims follow the driven servers: no driven list (bash loop, server_free false), nothing moves",
+  "input": {
+   "owner": "dkackman",
+   "target": "mini-ai",
+   "server_free": false,
+   "issues": [
+    {
+     "number": 617,
+     "title": "t617",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 618,
+     "title": "t618",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "617": "wait",
+   "618": "wait"
+  }
+ },
+ {
+  "name": "claims follow the driven servers: driven given but server_free false (rollback), nothing moves",
+  "input": {
+   "owner": "dkackman",
+   "target": "mini-ai",
+   "server_free": false,
+   "driven": [
+    "mini-ai"
+   ],
+   "issues": [
+    {
+     "number": 619,
+     "title": "t619",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "target:lem"
+      },
+      {
+       "name": "backend:shared"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "619": "wait"
+  }
  }
 ]

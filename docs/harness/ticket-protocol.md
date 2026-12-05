@@ -9,7 +9,11 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
 - **Which server's loop** (harnest#15): `backend:shared|cuda|mps` says what a bug is about
   and `target:lem|mini-ai` is the claim saying where it is deployed and verified;
   `lib/classify.jq` holds another server's GPU sessions at `wait`, and the server-free ones
-  run in any slot (README "Another server").
+  run in any slot (README "Another server"). A claim follows the driven servers (Don,
+  2026-12-05): when the holder of a `backend:shared` (or backend-less) issue's GPU session
+  isn't driven by the loop, a driven server takes it and the driver moves the issue's own
+  claim there (`target:<new>` plus `claim-moved`, with a comment), once; a tester that can't
+  run it there hands it back to lem, and `claim-moved` keeps it waiting for lem.
 - `owner` is a label, exactly one of `owner:implementer` / `owner:tester` /
   `owner:don` / `owner:lead` at a time — whoever's turn it is to act
   next. Swap it with `gh issue edit <n> --remove-label owner:X --add-label
