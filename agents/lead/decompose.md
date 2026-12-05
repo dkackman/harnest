@@ -39,8 +39,12 @@ One `gh issue create` per stage, in plan order:
       --body-file /tmp/stage-<X>.md --label feature --label stage \
       --label owner:lead --parent <parent> --blocked-by <previous stage>
 
-- **`--blocked-by` holds the order.** Every stage but the first is blocked
-  by the one before it. A stage the plan says needs another feature is
+- **`--blocked-by` holds the order.** A stage is blocked by the earlier
+  stages the plan says it needs (design's "Order and dependencies"), and
+  by no others: a stage whose plan entry says "needs: none" gets no link to
+  its siblings, so it never waits for their verifies. A plan that names no needs for its
+  stages is the older form: block every stage but the first on the one
+  before it. A stage the plan says needs another feature is
   also blocked by that issue, comma-separated. The driver builds only a
   stage whose blockers are all closed, so the links alone decide what's
   next. `--blocked-by` takes one word: `--blocked-by 385,376`, never two
