@@ -478,8 +478,10 @@ class Loop:
         self.stop_signal = None
         self.last_finish = {}  # key -> time it ended
         self.backoff = {}  # key -> (time it ended, secs): it ran no session
-        self.held = {}  # issue -> (server, develop sha): its session stopped after 3 refused pushes
-        self.dev_seen = {}  # server -> (time, origin/develop sha) as last read by develop_sha
+        # issue -> (server, develop sha or ""): its session stopped after 3 refused pushes; "" until
+        # housekeeping has read develop, and that first read is the base. held_mx guards it.
+        self.held = {}
+        self.held_mx = threading.Lock()
         self.close_reasons = {}  # issue that left the open board -> its stateReason
         self.lead_design = (os.environ.get("LEAD_DESIGN_IN_LOOP") or "1") == "1"
         self.done_keys = set()  # --once: keys that ran
@@ -812,6 +814,7 @@ class Loop:
         if rc != 0:
             lead.log.say(f"[loop] WARNING: housekeeping exited {rc}: {' | '.join(out.strip().splitlines()[-3:])}")
         res = {"servers": {}, "curator": None, "status": None}
+        held_on = self.held_servers()
         for srv in srvs:
             gen = srv.deploy_gen
             r = {"frozen": None, "freeze": None, "closures": None, "gen": gen}
@@ -834,6 +837,8 @@ class Loop:
                         open_now = {row[0] for row in board.status_rows(res["status"])}
                         res["closed_reasons"] = self.read_close_reasons(set(self.seen), open_now, self.board_env(srv))
             r["deployed"] = None if srv.deploying else deploy.deployed_head(srv.server)
+            if srv.name in held_on:
+                r["develop"] = self.read_develop(srv)
             if srv.gate.parked and not srv.deploying:
                 # a deploy failed twice: gpu:S stays held until S passes a preflight
                 try:
@@ -889,6 +894,7 @@ class Loop:
     def apply_hk(self, res):
         self.hk_busy = False
         self.hk_ready = True
+        self.apply_develop(res)
         for name, r in res["servers"].items():
             srv = self.srv.get(name)
             if srv is None or not srv.active:
@@ -1122,34 +1128,44 @@ class Loop:
             and not self.is_held(it)
         )
 
-    def develop_sha(self, srv):
-        """origin/<branch> in the server's source checkout, fetched under the git lock (bounded)
-        at most once per LOOP_POLL_SECS; "" when it cannot be read."""
-        seen = self.dev_seen.get(srv.name)
-        if seen is not None and time.monotonic() - seen[0] < self.poll:
-            return seen[1]
+    def held_servers(self):
+        with self.held_mx:
+            return {server for server, _ in self.held.values()}
+
+    def read_develop(self, srv):
+        """origin/<branch> in the server's source checkout, fetched under the git lock, every step
+        bounded; "" when it cannot be read. Housekeeping's thread only, never the dispatch path."""
         t = self.git_timeout
         with self.git_mx:
             git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
             r = git("-C", srv.source_dir, "rev-parse", "--short", f"refs/remotes/origin/{self.branch()}", timeout=t)
-        sha = r.stdout.strip() if r.returncode == 0 else ""
-        self.dev_seen[srv.name] = (time.monotonic(), sha)
-        return sha
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    def apply_develop(self, res):
+        """Housekeeping's develop reads, on the main thread: the first sha read for a hold is its
+        base; a later, different one releases it. An unreadable sha ("") changes nothing."""
+        for name, r in res["servers"].items():
+            sha = r.get("develop")
+            if not sha:
+                continue
+            with self.held_mx:
+                for issue, (server, base) in list(self.held.items()):
+                    if server != name:
+                        continue
+                    if not base:
+                        self.held[issue] = (server, sha)
+                    elif sha != base:
+                        del self.held[issue]
+                        self.srv[name].log.say(f"[loop] develop moved to {sha}: #{issue} is offered again")
+                held = {n: v[1] for n, v in self.held.items()}
+            self.state.held(held)
 
     def is_held(self, it):
         """An issue whose session stopped after three refused pushes waits until origin/develop
-        has moved from where it was then: another session's landing is what it merges with."""
-        h = self.held.get(it.issue) if it.issue is not None else None
-        if h is None:
-            return False
-        server, sha = h
-        now = self.develop_sha(self.srv[server]) if server in self.srv else ""
-        if now and now != sha:
-            del self.held[it.issue]
-            self.state.held({n: v[1] for n, v in self.held.items()})
-            self.srv[server].log.say(f"[loop] develop moved to {now}: #{it.issue} is offered again")
-            return False
-        return True
+        has moved from where it was then: another session's landing is what it merges with.
+        Reads only; housekeeping refreshes develop, so this never touches git."""
+        with self.held_mx:
+            return it.issue is not None and it.issue in self.held
 
     def record_landing(self, rec, srv):
         """A code session ended: count its refused pushes from its raw streams (from where its
@@ -1168,16 +1184,15 @@ class Loop:
         if issue is None:
             return
         if refused >= landing.STOP_AFTER and not commits:
-            self.dev_seen.pop(srv.name, None)  # the sha it was held at is the one it lost to
-            sha = self.develop_sha(srv)
-            if sha:
-                self.held[issue] = (rec.server, sha)
-                srv.log.say(
-                    f"[loop] {rec.label} stopped after {refused} refused pushes: held until develop moves from {sha}"
-                )
+            with self.held_mx:
+                self.held[issue] = (rec.server, "")
+            srv.log.say(f"[loop] {rec.label} stopped after {refused} refused pushes: held until develop moves")
         else:
-            self.held.pop(issue, None)
-        self.state.held({n: v[1] for n, v in self.held.items()})
+            with self.held_mx:
+                self.held.pop(issue, None)
+        with self.held_mx:
+            held = {n: v[1] for n, v in self.held.items()}
+        self.state.held(held)
 
     # -- dispatch ----------------------------------------------------------------
     def free_slot(self):

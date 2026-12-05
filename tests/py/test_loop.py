@@ -782,15 +782,50 @@ class LandingTest(GitWorld):
         self.lp.state.write()
         return json.loads((self.lp.logs / "state.json").read_text())
 
+    def hk(self, sha=None):
+        """What one housekeeping pass does for develop: read it (a spy on the git call) and apply it."""
+        res = {"servers": {"lem": {"develop": sha if sha is not None else self.lp.read_develop(self.lp.srv["lem"])}}}
+        self.lp.apply_develop(res)
+
     def test_held_until_develop_moves(self):
         item = self.end(5, 3)
         self.assertEqual([h["issue"] for h in self.state()["held"]], [5])
         self.lp.last_finish.clear()
+        with mock.patch.object(loop, "git", side_effect=AssertionError("git on the dispatch path")):
+            self.assertFalse(self.lp.offerable(item))
+        self.hk()  # the first read after the hold is its base
         self.assertFalse(self.lp.offerable(item))
-        self.lp.dev_seen.clear()
         self.push("moved\n")
+        self.assertFalse(self.lp.offerable(item))  # nothing read yet: still held
+        self.hk()
         self.assertTrue(self.lp.offerable(item))
         self.assertEqual(self.state()["held"], [])
+
+    def test_is_held_never_runs_git(self):
+        item = self.end(5, 3)
+        self.lp.last_finish.clear()
+        with mock.patch.object(loop, "git", side_effect=AssertionError("git")) as m:
+            for _ in range(3):
+                self.assertTrue(self.lp.is_held(item))
+        m.assert_not_called()
+
+    def test_hold_survives_an_unreadable_sha(self):
+        item = self.end(5, 3)  # no sha was read at session end: the hold has no base yet
+        self.lp.last_finish.clear()
+        self.hk("")  # a failed fetch
+        self.assertTrue(self.lp.is_held(item))
+        self.hk()
+        self.assertTrue(self.lp.is_held(item))  # the first sha read is the base
+        self.hk()
+        self.assertTrue(self.lp.is_held(item))
+        self.push("moved\n")
+        self.hk()
+        self.assertFalse(self.lp.is_held(item))
+
+    def test_housekeeping_reads_develop_only_for_a_held_server(self):
+        self.assertEqual(self.lp.held_servers(), set())
+        self.end(5, 3)
+        self.assertEqual(self.lp.held_servers(), {"lem"})
 
     def test_two_refusals_do_not_hold(self):
         item = self.end(5, 2)
