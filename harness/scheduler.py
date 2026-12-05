@@ -132,10 +132,12 @@ class Pool:
 
     def _build_ok(self, item: Item) -> bool:
         """A build starts only as one of at most MAX_BUILDS features, never
-        beside a stage of its own feature, and (with more than one code unit)
-        never into the last free one, so a fix can always start."""
+        beside a stage of its own feature, and (with three code units or more)
+        never into the last free one, so a fix can always start. At two units
+        that rule would let a build start only when no fix is ready (a fix
+        outranks a build), so a build may take one unit beside one other session."""
         cap = self.cap["code"]
-        if cap > 1 and cap - self._used("code") < 2:
+        if cap >= 3 and cap - self._used("code") < 2:
             return False
         building = {_feature(h) for h, _ in self._holders.get("code", ()) if h.queue == "lead:build"}
         if _feature(item) in building:

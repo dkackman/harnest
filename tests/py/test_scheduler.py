@@ -246,9 +246,21 @@ class SchedulerTest(unittest.TestCase):
         self.assertTrue(p.take(Item("lead:build", 10, "lem"), "lem"))
         self.assertTrue(p.take(Item("lead:build", 20, "lem"), "lem"))
         self.assertFalse(p.can_take(Item("lead:build", 30, "lem"), "lem"))  # a third feature
-        p = Pool({"lem": 1}, free_slots=8, code_slots=2)
+        p = Pool({"lem": 1}, free_slots=8, code_slots=4)
         p.take(Item("implementer:fix", 1, "lem"), "lem")
-        self.assertFalse(p.can_take(Item("lead:build", 10, "lem"), "lem"))  # the last unit
+        p.take(Item("implementer:fix", 2, "lem"), "lem")
+        p.take(Item("lead:build", 10, "lem"), "lem")
+        self.assertFalse(p.can_take(Item("lead:build", 20, "lem"), "lem"))  # the last unit
+
+    def test_at_two_code_units_a_build_starts_beside_a_running_fix(self):
+        """At the default of two units the last-unit rule is off: a build may take the second unit
+        while a fix runs, as lem's build ran beside a mini-ai fix before R17 1b."""
+        s, _ = mk(code=2, free=4)
+        f, b = it("implementer:fix", 1), it("lead:build", 2)
+        s.offer([f])
+        self.assertEqual(s.next_dispatches(), [(f, "lem")])
+        s.offer([b])
+        self.assertEqual(s.next_dispatches(), [(b, "lem")])
 
     def test_the_build_cap_counts_features_by_parent(self):
         p = Pool({"lem": 1}, free_slots=8, code_slots=4)
