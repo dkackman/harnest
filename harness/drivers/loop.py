@@ -58,7 +58,8 @@ from ..scheduler import PRIORITY, Item, Pool, Scheduler
 RUN_ITEM = REPO / "lib" / "run-item.sh"
 LOCK_NAME = "run-loop"  # shared_passes_here (lem_loop_running) and HARNEST_HELD_LOCK read it
 
-# queue -> lib/run-item.sh pass
+# queue -> lib/run-item.sh pass (every queue's, for --only and the tree
+# families; a queue in PY_PASS runs that Python module instead)
 PASS = {
     "implementer:fix": "implementer",
     "lead:build": "lead",
@@ -76,6 +77,13 @@ PASS = {
     "curator": "curator",
     "tester:closures": "tester-closures",
     "tester:task": "tester-task",
+}
+# R17 1b: the passes ported to Python, queue -> module, run as
+# `python3 -m <module> <queue> <issue>` (run-loop.sh stays as the rollback).
+PY_PASS = {
+    "implementer:fix": "harness.passes.code",
+    "lead:build": "harness.passes.code",
+    "lead:closeout": "harness.passes.code",
 }
 # The sessions that may edit a suite file run in a tree of their own.
 SUITE_WRITERS = frozenset(q for q in PASS if q.startswith("tester:") or q == "curator")
@@ -273,12 +281,15 @@ class Running:
 
 class Runner:
     """Starts one work item as `lib/run-item.sh <pass> <queue> <issue>` (an
-    issue-less one as `<pass>`), in its own process group, stdout and stderr
+    issue-less one as `<pass>`), or a ported pass as `python3 -m <module>
+    <queue> <issue>` (PY_PASS), in its own process group, stdout and stderr
     on a pipe. The queue is part of the item: the pass runs that queue's
     branch alone, for exactly that issue. The seam phase 1b replaces pass by
     pass with Python sessions."""
 
     def argv(self, item):
+        if item.queue in PY_PASS and item.issue is not None:
+            return ["python3", "-m", PY_PASS[item.queue], item.queue, str(item.issue)]
         args = ["bash", str(RUN_ITEM), PASS[item.queue]]
         if item.issue is not None:
             args += [item.queue, str(item.issue)]

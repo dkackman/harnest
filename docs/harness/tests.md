@@ -36,7 +36,8 @@ Seventeen files:
 - `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`: contract,
   dashboard, fleet, parity, perf check, rank, results, suite; R17: scheduler, board,
   loop, loop state, deploy policy, lock, gpu-busy; spend, with the day budget and the dry-round
-  rule in the loop driver).
+  rule in the loop driver; R17 1b: the code tree, `tickets.py`, and the code passes, whose
+  prompts, flags and session environment are diffed against `lib/run-item.sh`'s).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh`; a design beside a verify; one gpu
   slot; deploys batched, after the running gpu session, retried then parked, the gpu slot held
@@ -44,7 +45,13 @@ Seventeen files:
   spec gets a fresh plugin tree; plugin-only and
   deployed fixes with no deploy; a GitHub outage; a stale lock; stop-after-cycle for one
   server; SIGTERM; a rate-limit pause; the standing task's gate; suite trees landing, a
-  suite conflict kept on a branch; the curator; the nightly regression; `DRAIN=1`; `--only`.
+  suite conflict kept on a branch; the curator; the nightly regression; `DRAIN=1`; `--only`; and
+  the code passes in Python (`harness/passes/code.py`), ported from `test-drivers.sh`: the
+  no-progress park, fix then verify, a stranded issue's triage, no triage for a ready fix, the
+  architecture review a `dw/` hand-off queues, escalation and the park after bounces, the spec
+  race and the owner's plan in a build, the freeze park, Don's hand-back, close-out and its park,
+  and mini-ai's claims (whole features, a claim tie, a stage sent there). At most
+  `scenario_jobs` worlds run at once.
 - `test-ratchet.sh`: the architecture ratchet (`lib/arch_ratchet.py`, the guard's
   `arch_gate`) on fixture repos with a stand-in `arch_metrics.py`.
 - `test-regression-py.sh`: the Python regression driver against `run-regression.sh`, same

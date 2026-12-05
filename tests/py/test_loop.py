@@ -171,6 +171,8 @@ class HelpersTest(unittest.TestCase):
         self.assertEqual(r.argv(Item("reviewer:arch", 3, "lem"))[2:], ["reviewer-arch", "reviewer:arch", "3"])
         self.assertEqual(r.argv(Item("tester:spec", 40, "lem"))[2:], ["tester", "tester:spec", "40"])
         self.assertEqual(r.argv(Item("curator", 8, "lem"))[2:], ["curator", "curator", "8"])
+        for q in ("implementer:fix", "lead:build", "lead:closeout"):
+            self.assertEqual(r.argv(Item(q, 5, "lem")), ["python3", "-m", "harness.passes.code", q, "5"])
 
     def test_cost(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:

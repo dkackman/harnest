@@ -57,7 +57,7 @@ Stopping it: `kill -TERM`, `SIGINT` and `SIGHUP` are handled alike (items TERMed
 deploy runs in a session of its own, so a Ctrl-C (or a closed terminal) reaches only the driver:
 since the final-review fix wave that is as safe as `kill -TERM`, even mid-deploy. Never `kill -9`
 the driver if you can help it: its items, which run in their own sessions, outlive it. After one,
-run `pgrep -fl lib/run-item.sh` (and `pgrep -fl 'claude -p'`) and `kill -TERM` what is left before
+run `pgrep -fl 'lib/run-item.sh|harness.passes'` (and `pgrep -fl 'claude -p'`) and `kill -TERM` what is left before
 restarting, or the new driver's items run beside the orphans. Each server's last deploy output
 is `logs/.deploy<sfx>.out` (`.deploy.out` for lem, `.deploy.mini-ai.out`).
 

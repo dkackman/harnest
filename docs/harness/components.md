@@ -206,7 +206,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   cycle. It reads each server's board through `lib/board.sh` (classify rows plus the claim
   holder; `hk`, `drain` and the other queries source `run-loop.sh` in item mode), makes
   work items (`harness/board.py`), and starts what `harness/scheduler.py` allows as
-  `lib/run-item.sh` children (`Runner`, the phase-1b seam), GPU sessions beside server-free
+  `lib/run-item.sh` children (`Runner`, the phase-1b seam; `implementer:fix`, `lead:build` and
+  `lead:closeout` run as `python3 -m harness.passes.code` instead), GPU sessions beside server-free
   ones. It holds each server's `.driver.lock<sfx>` as `run-loop`, owns every deploy
   (`harness/deploy_policy.py`; a failed deploy keeps `gpu:S` held until a deploy succeeds or,
   after the park, S passes its preflight), runs the nightly regression under its lock, lands
@@ -233,6 +234,14 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `lock.py` (the per-server driver lock, shared protocol with `providers.sh`), `gitops.py` (git with
   a timeout, in its own process group). The guard reads the session tree and base from
   `HARNEST_SESSION_TREE` / `HARNEST_SESSION_BASE` (driver-set; add-only is checked against that sha).
+- `harness/passes/code.py` (R17 1b) — `python3 -m harness.passes.code implementer:fix|lead:build|lead:closeout
+  <issue>`: the code passes in Python, one item each, at parity with `run-item.sh`'s
+  `implementer_pass` and `lead_pass` (same prompts, flags, park and escalation branches, audit,
+  progress ledger and `arch_review_after`; `tests/py/test_passes_code.py` diffs both against a stub
+  `claude`). A stranded issue's item runs the triage session that unstrands it, and nothing else; a
+  ready one, its fix alone (an item's queue is one issue, so the many-issue triage never runs). The
+  session's cwd is `HARNEST_CODE_TREE` when set, else `SOURCE_DIR`; `HARNEST_BASE_COMMIT` from the
+  driver stands for `set_base_commit`. `run-loop.sh`'s passes stay as the rollback.
 - `lib/run-item.sh <pass> <queue> <issue>` (R17; issue-less passes take `<pass>` alone, `park`
   `<issue> <reason>`) — one pass of `run-loop.sh` for one issue, as a child of the Python
   scheduler. The queue is part of the item: the pass runs only that queue's branch, for exactly
