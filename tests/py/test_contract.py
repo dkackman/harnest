@@ -3,6 +3,8 @@ and importing the runner does not run it."""
 
 import importlib.util
 import json
+import os
+import re
 import socket
 import subprocess
 import sys
@@ -566,6 +568,80 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(1, r.returncode, r.stdout)
             self.assertEqual(["pass", "fail"], [c["status"] for c in report["cases"]])
             self.assertIn("capture 'job': path 'job_id' not found", report["cases"][1]["failures"][0])
+
+    def test_an_id_with_no_case_file_is_an_error(self):
+        with FakeServer() as srv, tempfile.TemporaryDirectory() as d:
+            self.write(d, **{"X-1": [self.PASS]})
+            r, report = self.run_py(srv.url, "--cases-dir", d, "X-1", "X-9")
+            self.assertEqual(2, r.returncode)
+            by_id = {c["id"]: c for c in report["cases"]}
+            self.assertEqual(("pass", "error"), (by_id["X-1"]["status"], by_id["X-9"]["status"]))
+            self.assertIn("no case X-9.json", by_id["X-9"]["failures"][0])
+
+    def test_a_tool_no_consumer_may_call_is_never_sent(self):
+        with FakeServer() as srv, tempfile.TemporaryDirectory() as d:
+            self.write(d, **{"X-1": [{"call": "update_diffusers", "args": {"acknowledged_cost": True}}, self.PASS]})
+            r, report = self.run_py(srv.url, "--cases-dir", d)
+            self.assertEqual(2, r.returncode)
+            self.assertIn("no consumer session may call", report["cases"][0]["failures"][0])
+
+    def test_the_token_comes_from_the_sessions_mcp_config_by_path(self):
+        with FakeServer() as srv, tempfile.TemporaryDirectory() as d:
+            self.write(d, **{"X-1": [self.PASS]})
+            cfg = Path(d) / "mcp.json"
+            cfg.write_text(
+                json.dumps(
+                    {"mcpServers": {"dw": {"type": "http", "url": srv.url, "headers": {"Authorization": "Bearer s3"}}}}
+                )
+            )
+            r, report = self.run_py(
+                srv.url, "--cases-dir", d, "X-1", env={"DW_TOKEN": "", "HARNEST_MCP_CONFIG": str(cfg)}
+            )
+            self.assertEqual(0, r.returncode, r.stderr)
+
+    def test_the_deny_list_is_the_consumers(self):
+        """DENIED_TOOLS is the consumer's --disallowedTools for dw (targets/dw/profile.toml)."""
+        prof = (HERE / "targets" / "dw" / "profile.toml").read_text()
+        m = re.search(r"^deny_tools = (\[.*\])$", prof, re.M)
+        self.assertEqual(sorted(json.loads(m.group(1))), sorted(run.DENIED_TOOLS))
+
+
+class ConfigToken(unittest.TestCase):
+    def token(self, doc, url="http://lem:8765/mcp", raw=None):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "mcp.json"
+            cfg.write_text(raw if raw is not None else json.dumps(doc))
+            old = os.environ.get("HARNEST_MCP_CONFIG")
+            os.environ["HARNEST_MCP_CONFIG"] = str(cfg)
+            try:
+                return run.config_token(url)
+            finally:
+                if old is None:
+                    del os.environ["HARNEST_MCP_CONFIG"]
+                else:
+                    os.environ["HARNEST_MCP_CONFIG"] = old
+
+    def srv(self, url, auth):
+        return {"mcpServers": {"dw": {"type": "http", "url": url, "headers": {"Authorization": auth}}}}
+
+    def test_the_entry_on_the_urls_origin(self):
+        self.assertEqual("tok", self.token(self.srv("http://lem:8765/mcp", "Bearer tok")))
+        self.assertEqual("tok", self.token(self.srv("http://LEM:8765/other", "Bearer tok")))
+
+    def test_another_origin_or_a_malformed_file_gives_none(self):
+        self.assertEqual("", self.token(self.srv("http://mini-ai:8765/mcp", "Bearer tok")))
+        self.assertEqual("", self.token(self.srv("http://lem:9999/mcp", "Bearer tok")))
+        self.assertEqual("", self.token(self.srv("http://lem:8765/mcp", "Basic tok")))
+        self.assertEqual("", self.token(None, raw="not json"))
+        self.assertEqual("", self.token(None, raw="[]"))
+
+    def test_no_config_named_gives_none(self):
+        old = os.environ.pop("HARNEST_MCP_CONFIG", None)
+        try:
+            self.assertEqual("", run.config_token("http://lem:8765/mcp"))
+        finally:
+            if old is not None:
+                os.environ["HARNEST_MCP_CONFIG"] = old
 
 
 if __name__ == "__main__":

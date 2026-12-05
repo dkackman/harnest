@@ -117,11 +117,11 @@ def workspace_for_suite_file(path):
 
 def commit_paths(server, perf_dir="regression-perf", results_dir="regression-results"):
     """What a regression run may commit: on the primary, the suites, the
-    perf history and the results ledger; elsewhere only that server's own
+    contract cases (R6), the perf history and the results ledger; elsewhere only that server's own
     perf and results directories. (The loop's SUITE_EDITS widening doesn't
     apply: a regression run never sets it.)"""
     if server.primary:
-        return ["regression-suite-*.md", perf_dir, results_dir]
+        return ["regression-suite-*.md", "contract/cases", perf_dir, results_dir]
     return [f"{perf_dir}/{server.name}", f"{results_dir}/{server.name}"]
 
 

@@ -166,6 +166,46 @@ class Tree(unittest.TestCase):
             self.said,
         )
 
+    # --- R6: the tester's contract cases land with its suite edits
+    def test_a_new_contract_case_lands_with_its_suite_case(self):
+        tree = suite_tree.make(self.h, "s1")
+        self.append(tree, "\n### C-F003 — third\nexpected: three.\nrunner: script\n")
+        os.makedirs(os.path.join(tree.path, "contract", "cases"))
+        Path(tree.path, "contract", "cases", "C-F003.json").write_text('{"id": "C-F003", "steps": []}\n')
+        self.assertEqual("landed", self.land(tree))
+        self.assertIn("C-F003", g(self.h, "show", "main:contract/cases/C-F003.json"))
+        self.assertFalse(self.warned(), self.said)
+
+    def test_a_changed_committed_contract_case_lands_with_a_warning(self):
+        os.makedirs(os.path.join(self.h, "contract", "cases"))
+        Path(self.h, "contract", "cases", "C-F001.json").write_text('{"id": "C-F001",\n "steps": []}\n')
+        g(self.h, "add", "-A")
+        g(self.h, "commit", "-qm", "case")
+        tree = suite_tree.make(self.h, "s1")
+        Path(tree.path, "contract", "cases", "C-F001.json").write_text('{"id": "C-F001",\n "steps": [1]}\n')
+        self.assertEqual("landed", self.land(tree))
+        self.assertTrue(self.warned("removed lines from contract/cases/C-F001.json"), self.said)
+
+    def test_other_contract_files_are_not_landed(self):
+        tree = suite_tree.make(self.h, "s1")
+        self.append(tree)
+        os.makedirs(os.path.join(tree.path, "contract"))
+        Path(tree.path, "contract", "run.py").write_text("print(1)\n")
+        self.assertEqual("stranded", self.land(tree))
+        self.assertIn("C-F003", self.main_suite())
+        self.assertNotIn("contract/run.py", g(self.h, "ls-tree", "-r", "--name-only", "main"))
+
+    def test_a_symlinked_contract_dir_is_stranded(self):
+        tree = suite_tree.make(self.h, "s1")
+        out = os.path.join(self.tmp, "outside")
+        os.makedirs(os.path.join(out, "cases"))
+        os.symlink(out, os.path.join(tree.path, "contract"))
+        self.append(tree)
+        before = g(self.h, "rev-parse", "main")
+        self.assertEqual("stranded", self.land(tree))
+        self.assertEqual(before, g(self.h, "rev-parse", "main"))
+        self.assertTrue(self.warned("suite-stranded/s1", "contract", "symlink"), self.said)
+
     def test_land_holds_the_lock(self):
         tree = suite_tree.make(self.h, "s1")
         with open(os.path.join(tree.path, "regression-suite-complete.md"), "a") as f:

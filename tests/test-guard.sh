@@ -21,6 +21,9 @@ row() {
   eq "$role${kind:+/$kind}: $cmd" "$want" "$rc"
 }
 none=/nonexistent
+# py0 <role>: what a line running python gets: refused for a consumer, whose one python is the
+# contract runner (R6), so the lexer rows below that use python as an example expect 2 there
+py0() { if [ "$1" = consumer ]; then echo 2; else echo 0; fi; }
 # rowr: a consumer call whose cwd is the harness root (./scripts/... resolves against it)
 rowr() {
   local want="$1" cmd="$2" rc cwd="${3:-$HARNEST}"
@@ -1260,7 +1263,7 @@ for r in implementer consumer; do
   row 2 $r "" $none "g'h' issue close 5"
   row 0 $r "" $none '"$PY" -m pytest'
   row 0 $r "" $none '$PY -m pytest'
-  row 0 $r "" $none '$V/pytest -q && "$VENV/bin/python" -m x'
+  row "$(py0 $r)" $r "" $none '$V/pytest -q && "$VENV/bin/python" -m x'
   row 2 $r "" $none '$V/g""h issue close 5'
   row 2 $r "" $none '${G}h issue close 5'
   row 2 $r "" $none '$(echo gh) issue close 5'
@@ -1280,15 +1283,15 @@ for r in implementer consumer; do
   row 2 $r "" $none "G=g${nl}cat <<'EOF' | bash${nl}\$G\"\"h issue close 5${nl}EOF"
   row 2 $r "" $none "G=g${nl}cat <<'EOF' | zsh${nl}echo /tmp(e{g\"\"h issue close 6})${nl}EOF"
   row 2 $r "" $none "bash <<'EOF'${nl}gh issue close 5${nl}EOF"
-  row 0 $r "" $none "python3 - <<'EOF'${nl}print(fn(x))${nl}EOF${nl}git status"
-  row 0 $r "" $none "source ./activate >/dev/null 2>&1; python - <<'EOF'${nl}s = \"\$a\"b; print(fn(x))${nl}EOF${nl}git status"
+  row "$(py0 $r)" $r "" $none "python3 - <<'EOF'${nl}print(fn(x))${nl}EOF${nl}git status"
+  row "$(py0 $r)" $r "" $none "source ./activate >/dev/null 2>&1; python - <<'EOF'${nl}s = \"\$a\"b; print(fn(x))${nl}EOF${nl}git status"
   row 2 $r "" $none 'G=$(echo gh); $G issue close 5'
   row 2 $r "" $none 'read G <<< gh; $G issue close 5'
   row 2 $r "" $none 'printf -v G gh; $G issue close 5'
   row 2 $r "" $none "G=\$(echo gh)${nl}\"\$G\" issue edit 5 --add-label status:verified"
   row 2 $r "" $none 'for G in $(echo gh); do $G issue close 5; done'
-  row 0 $r "" $none 'PY=venv/bin/python; $PY -m pytest'
-  row 0 $r "" $none 'PY=venv/bin/python; "$PY" -m pytest -q'
+  row "$(py0 $r)" $r "" $none 'PY=venv/bin/python; $PY -m pytest'
+  row "$(py0 $r)" $r "" $none 'PY=venv/bin/python; "$PY" -m pytest -q'
 done
 # fix round 4: a command word from a variable is an allowlist (a literal set on this line before
 # the use, or an interpreter name: PY PYTHON VENV V); a heredoc body stays commands unless provably data
@@ -1310,12 +1313,12 @@ for r in implementer consumer; do
   row 2 $r "" $none 'eval "PY=gh"; $PY issue close 5'
   row 2 $r "" $none 'declare -n PY=G; $PY issue close 5'
   row 2 $r "" $none 'P=$(ls venv/bin/python); $P -c "import x"'
-  row 0 $r "" $none 'PY=venv/bin/python; $PY -m pytest'
+  row "$(py0 $r)" $r "" $none 'PY=venv/bin/python; $PY -m pytest'
   row 0 $r "" $none '"$PY" -m pytest'
   row 0 $r "" $none '$PY -m pytest'
   row 0 $r "" $none '$V/pytest -q'
-  row 0 $r "" $none 'P=venv/bin/python; $P -c "import x"'
-  row 0 $r "" $none 'export PY=venv/bin/python && $PY -m pytest -q'
+  row "$(py0 $r)" $r "" $none 'P=venv/bin/python; $P -c "import x"'
+  row "$(py0 $r)" $r "" $none 'export PY=venv/bin/python && $PY -m pytest -q'
   row 0 $r "" $none 'venv=venv/bin; $venv/pytest -q'
   row 0 $r "" $none "V=venv/bin${nl}\$V/ruff check dw && \$V/pytest -q"
   # a set counts only in this shell: not a pipeline stage, a background job, a piped compound, a subshell
@@ -1323,16 +1326,16 @@ for r in implementer consumer; do
   row 2 $r "" $none 'if true; then G=ls; fi | cat; $G issue close 5'
   row 2 $r "" $none '(read PY <<< gh); $PY issue close 5'
   row 2 $r "" $none 'x=$(for V in a b; do echo $V; done); $V/ruff check'
-  row 0 $r "" $none '(PY=venv/bin/python; $PY -m pytest)'
-  row 0 $r "" $none '(P=venv/bin/python; $P -c "import x")'
-  row 0 $r "" $none 'P=venv/bin/python; D=$($P -c "import x"); echo $D'
-  row 0 $r "" $none 'if [ -x venv/bin/python ]; then P=venv/bin/python; else P=python3; fi; $P -c "import x"'
+  row "$(py0 $r)" $r "" $none '(PY=venv/bin/python; $PY -m pytest)'
+  row "$(py0 $r)" $r "" $none '(P=venv/bin/python; $P -c "import x")'
+  row "$(py0 $r)" $r "" $none 'P=venv/bin/python; D=$($P -c "import x"); echo $D'
+  row "$(py0 $r)" $r "" $none 'if [ -x venv/bin/python ]; then P=venv/bin/python; else P=python3; fi; $P -c "import x"'
   # an interpreter name is reserved: set any other way, the line is refused even with no use
   row 2 $r "" $none 'V=$(ls venv/bin/python)'
   row 2 $r "" $none 'read V <<< x'
   row 2 $r "" $none 'PY=venv/bin/python; PY+=3'
   # a NAME=word beside a command, or in a message, sets nothing
-  row 0 $r "" $none 'env V=1 venv/bin/python x.py'
+  row "$(py0 $r)" $r "" $none 'env V=1 venv/bin/python x.py'
   row 0 $r "" $none 'echo "V=1"; grep -n "PY=" f; printf "%s\n" V PY'
   row 0 $r "" $none 'x=$(for V in a b; do echo $V; done); echo $x'
   # heredoc bodies: a shell command word on the header's line, a pipe to anything but a
@@ -1351,10 +1354,10 @@ for r in implementer consumer; do
   row 2 $r "" $none "cat <<'EOF' > /tmp/x; bash /tmp/x${nl}gh issue close 5${nl}EOF"
   row 2 $r "" $none "cat <<'EOF' > /tmp/x${nl}gh issue close 5${nl}EOF${nl}bash /tmp/x"  # the label rules read that body already
   row 0 $r "" $none "cat <<'EOF' > /tmp/x; echo done${nl}print(fn(x))${nl}EOF"
-  row 0 $r "" $none "source ./activate 2>/dev/null; python - <<'EOF' 2>&1 | grep -v Warn | tail -8${nl}print(fn(x))${nl}EOF"
-  row 0 $r "" $none "venv/bin/python - <<'E' 2>&1 | cut -c1-300 | tail -30${nl}print(fn(x))${nl}E"
-  row 0 $r "" $none "sed -n '1p${nl}2p' f; venv/bin/python - <<'EOF' 2>&1 | grep -v Warn | tail -30${nl}print(fn(x))${nl}EOF"
-  row 0 $r "" $none "python -c \"${nl}print(1)\"; python - <<'EOF'${nl}print(fn(x))${nl}EOF"
+  row "$(py0 $r)" $r "" $none "source ./activate 2>/dev/null; python - <<'EOF' 2>&1 | grep -v Warn | tail -8${nl}print(fn(x))${nl}EOF"
+  row "$(py0 $r)" $r "" $none "venv/bin/python - <<'E' 2>&1 | cut -c1-300 | tail -30${nl}print(fn(x))${nl}E"
+  row "$(py0 $r)" $r "" $none "sed -n '1p${nl}2p' f; venv/bin/python - <<'EOF' 2>&1 | grep -v Warn | tail -30${nl}print(fn(x))${nl}EOF"
+  row "$(py0 $r)" $r "" $none "python -c \"${nl}print(1)\"; python - <<'EOF'${nl}print(fn(x))${nl}EOF"
   row 0 $r "" $none "gh issue comment 5 --body \"it doesn't; see \\\`(a, b)\\\`\" && gh issue list --json number --jq '.[] | \"\\(.number)\"'"
 done
 # fix round 5: case-folded command names (APFS); heredocs through process substitutions, held
@@ -1380,12 +1383,12 @@ for r in implementer consumer; do
   row 2 $r "" $none 'export "PY=$(echo gh)"; $PY issue close 5'
   row 2 $r "" $none 'export "V=$(echo gh)"; $V issue close 5'
   row 2 $r "" $none 'P="a b"; $P issue close 5'
-  row 0 $r "" $none 'PY=venv/bin/python; $PY -m pytest'
-  row 0 $r "" $none 'export PY=venv/bin/python; "$PY" -m pytest'
+  row "$(py0 $r)" $r "" $none 'PY=venv/bin/python; $PY -m pytest'
+  row "$(py0 $r)" $r "" $none 'export PY=venv/bin/python; "$PY" -m pytest'
   # an interpreter name can never hold a shell (reserved), so $PY may take a heredoc; any other
   # $VAR may be one, and a kept body is a child shell's script: nothing it sets reaches the line
-  row 0 $r "" $none "PY=venv/bin/python; \$PY - <<'EOF'${nl}print(fn(x))${nl}EOF"
-  row 0 $r "" $none "V=venv/bin${nl}\$V/python - <<'EOF'${nl}print(fn(x))${nl}EOF"
+  row "$(py0 $r)" $r "" $none "PY=venv/bin/python; \$PY - <<'EOF'${nl}print(fn(x))${nl}EOF"
+  row "$(py0 $r)" $r "" $none "V=venv/bin${nl}\$V/python - <<'EOF'${nl}print(fn(x))${nl}EOF"
   row 2 $r "" $none "P=venv/bin/python; \$P - <<'EOF'${nl}print(fn(x))${nl}EOF"
   row 2 $r "" $none "G=g${nl}V=/usr/bin${nl}\$V/bash <<'EOF'${nl}\$G\"\"h issue close 5${nl}EOF"
   row 2 $r "" $none "bash <<'A'${nl}S=venv/bin/python${nl}A${nl}\$S -c \"import x\""
@@ -1527,6 +1530,120 @@ uirow 2 Edit "$HARNEST/tools/ui-check/package.json"
 uirow 2 Write "$HARNEST/tools/ui-check/node_modules/playwright-core/index.js"
 uirow 0 Write "/tmp/dw-ui-guard-other-$$.json"
 rm -f "$uspec" "/tmp/dw-ui-guard-link-$$.json"
+
+# --- contract runner (R6): the tester runs python only as the contract runner on its drafts
+crun="$HARNEST/contract/run.py"
+cid="GT-G$$"
+mkdir -p /tmp/dw-contract   # the runner's one drafts dir; shared with live sessions, so only this run's files go
+printf '{"id": "%s", "steps": []}\n' "$cid" > "/tmp/dw-contract/$cid.json"
+ln -sf "/tmp/dw-contract/$cid.json" "/tmp/dw-contract/GT-L$$.json"
+# crow <expect> <HARNEST_ROLE> <command>
+crow() {
+  jq -n --arg c "$3" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: "/nonexistent", cwd: "/tmp"}' \
+    | HARNEST_ROLE="$2" python3 "$guard" consumer >/dev/null 2>&1
+  eq "consumer(${2:-no role}): $3" "$1" $?
+}
+crow 0 tester "python3 $crun --cases-dir /tmp/dw-contract $cid"
+crow 0 tester "python3 $crun --cases-dir /tmp/dw-contract $cid $cid"
+crow 2 regression "python3 $crun --cases-dir /tmp/dw-contract $cid"
+crow 2 "" "python3 $crun --cases-dir /tmp/dw-contract $cid"
+crow 2 tester 'python3 -c "import os; os.system(\"id\")"'
+crow 2 tester 'python3 /tmp/x.py'
+crow 2 tester "python $crun --cases-dir /tmp/dw-contract $cid"
+crow 2 tester "python3 -I $crun --cases-dir /tmp/dw-contract $cid"
+crow 2 tester "python3 contract/run.py --cases-dir /tmp/dw-contract $cid"
+crow 2 tester "python3 /tmp/contract/run.py --cases-dir /tmp/dw-contract $cid"
+crow 2 tester "$crun --cases-dir /tmp/dw-contract $cid"
+crow 2 tester "python3 $crun $cid"
+crow 2 tester "python3 $crun --cases-dir /tmp $cid"
+crow 2 tester "python3 $crun --cases-dir $HARNEST/contract/cases S-F002"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract/../dw-contract $cid"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract ../x"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract GT-M$$"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract GT-L$$"
+crow 2 tester "python3 $crun --token abc --cases-dir /tmp/dw-contract $cid"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract $cid --token abc"
+crow 2 tester "DW_TOKEN=abc python3 $crun --cases-dir /tmp/dw-contract $cid"
+crow 2 tester "env DW_TOKEN=abc python3 $crun --cases-dir /tmp/dw-contract $cid"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract $cid --url http://elsewhere:1/mcp"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract $cid --level smoke"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract $cid > /tmp/out.json"
+crow 2 tester "python3 $crun --cases-dir /tmp/dw-contract $cid; python3 -c 1"
+crow 2 tester "date && python3 $crun --cases-dir /tmp/dw-contract $cid"
+crow 2 tester 'x=python3; $x -c 1'
+crow 2 tester 'bash -c "python3 -c 1"'
+crow 0 tester 'gh issue comment 5 --body "ran python3 contract/run.py on the draft"'
+rm -f "/tmp/dw-contract/$cid.json" "/tmp/dw-contract/GT-L$$.json"
+row 0 implementer "" $none 'python3 -m pytest -q'
+# the implementer and lead never touch the harness's contract/ (contract/README.md, "Keeping the asymmetry")
+for r in implementer lead; do
+  row 2 $r "" $none 'cat $HARNEST_ROOT/contract/cases/S-F002.json'
+  row 2 $r "" $none 'cp /tmp/x.json "${HARNEST_ROOT}/contract/cases/S-F002.json"'
+  row 2 $r "" $none "sed -i '' s/x/y/ $HARNEST/contract/cases/S-F002.json"
+  row 2 $r "" $none "python3 $crun --cases-dir /tmp/dw-contract S-F002"
+  row 0 $r "" $none 'ls tests/contract && git status'
+done
+
+# contract cases: the tester's, add-only; Edit/Write under a fake harness root and a session tree
+croot="$T/croot"; mkdir -p "$croot/contract/cases"
+printf '{"id": "C-F001", "steps": []}\n' > "$croot/contract/cases/C-F001.json"
+printf 'print(1)\n' > "$croot/contract/run.py"
+printf '### C-F001 — a case\nexpected: it works.\ncleanup: none.\n' > "$croot/regression-suite-complete.md"
+git -C "$croot" init -q && git -C "$croot" add -A && git -C "$croot" -c user.name=t -c user.email=t@t commit -qm base
+cbase=$(git -C "$croot" rev-parse HEAD)
+ctree="$T/ctree"; git -C "$croot" worktree add -q --detach "$ctree" HEAD
+printf '{"id": "C-F008", "steps": []}\n' > "$ctree/contract/cases/C-F008.json"   # this session's draft, already copied
+# cwrow <expect> <guard role> <HARNEST_ROLE> <tool> <path> [tool_input json] [HARNEST_SESSION_BASE; "-" unsets]
+cwrow() {
+  local -a e=(HARNEST_ROOT="$croot" HARNEST_SESSION_TREE="$ctree" HARNEST_ROLE="$3")
+  [ "${7:-}" = - ] || e+=(HARNEST_SESSION_BASE="${7:-$cbase}")
+  jq -n --arg t "$4" --arg p "$5" --argjson i "${6:-"{}"}" '{tool_name: $t, tool_input: ({content: "{}"} + $i + {file_path: $p}), cwd: "/tmp"}' \
+    | env "${e[@]}" python3 "$guard" "$2" >/dev/null 2>&1
+  eq "contract cases, $2(${3:-no role}) $4 ${5#"$T"/}${7:+ base=$7}" "$1" $?
+}
+cwrow 0 consumer tester Write "$croot/contract/cases/C-F009.json"
+cwrow 0 consumer tester Write "$ctree/contract/cases/C-F009.json"
+cwrow 0 consumer tester Edit "$ctree/contract/cases/C-F008.json" '{"old_string": "[]", "new_string": "[1]"}'
+cwrow 2 consumer tester Write "$croot/contract/cases/C-F001.json"
+cwrow 2 consumer tester Edit "$croot/contract/cases/C-F001.json" '{"old_string": "[]", "new_string": "[1]"}'
+# a case-insensitive disk: Contract/ is contract/, and HEAD:Contract/... would miss the committed file
+cwrow 2 consumer tester Write "$croot/Contract/cases/C-F001.json"
+cwrow 2 consumer tester Write "$croot/contract/Cases/C-F009.json"
+cwrow 2 implementer "" Write "$croot/CONTRACT/cases/C-F009.json"
+cwrow 2 consumer tester Write "$ctree/contract/cases/C-F001.json"
+cwrow 2 consumer tester Edit "$ctree/contract/cases/C-F001.json" '{"old_string": "[]", "new_string": "[1]"}'
+cwrow 2 consumer tester Write "$ctree/contract/cases/C-F009.json" '{}' -
+cwrow 2 consumer tester Write "$ctree/contract/cases/C-F009.json" '{}' main
+cwrow 2 consumer regression Write "$croot/contract/cases/C-F009.json"
+cwrow 2 consumer regression Write "$ctree/contract/cases/C-F009.json"
+cwrow 2 consumer "" Write "$ctree/contract/cases/C-F009.json"
+cwrow 2 consumer tester Write "$croot/contract/run.py"
+cwrow 2 consumer tester Write "$ctree/contract/mcp_client.py"
+cwrow 2 consumer tester Write "$ctree/contract/cases/evil.json"
+cwrow 2 consumer tester Write "$ctree/contract/cases/sub/C-F009.json"
+cwrow 2 consumer tester Write "$ctree/contract/cases/../run.py"
+cwrow 2 implementer "" Write "$croot/contract/cases/C-F009.json"
+cwrow 2 implementer "" Edit "$croot/contract/cases/C-F001.json" '{"old_string": "[]", "new_string": "[1]"}'
+cwrow 2 lead "" Write "$croot/contract/cases/C-F009.json"
+cwrow 0 implementer "" Write "/tmp/contract/cases/C-F009.json"
+cwrow 0 consumer tester Write "/tmp/dw-contract/C-F009.json"
+# a suite's `runner: script` goes only on a case added since the baseline, never on a pending one
+# rsrow <expect> <guard role> <label> <tool_input json, file_path added> [tree]
+rsrow() {
+  local r="$croot"; [ -n "${5:-}" ] && r="$ctree"
+  jq -n --arg p "$r/regression-suite-complete.md" --argjson i "$4" '{tool_name: ($i.content | if . then "Write" else "Edit" end), tool_input: ($i + {file_path: $p}), cwd: "/tmp"}' \
+    | HARNEST_ROOT="$croot" HARNEST_SESSION_TREE="$ctree" HARNEST_SESSION_BASE="$cbase" HARNEST_ROLE=tester python3 "$guard" "$2" >/dev/null 2>&1
+  eq "runner: script, $2: $3${5:+ (tree)}" "$1" $?
+}
+rsrow 0 consumer "on a new case" '{"old_string": "cleanup: none.\n", "new_string": "cleanup: none.\n\n### C-F002 — new\nexpected: x.\nrunner: script\n"}'
+rsrow 0 consumer "on a new case" '{"old_string": "cleanup: none.\n", "new_string": "cleanup: none.\n\n### C-F002 — new\nexpected: x.\nrunner: script\n"}' tree
+rsrow 0 consumer "Write with a new scripted case" '{"content": "### C-F001 — a case\nexpected: it works.\ncleanup: none.\n\n### C-F002 — new\nrunner: script\n"}'
+rsrow 2 consumer "added to a committed case" '{"old_string": "cleanup: none.\n", "new_string": "cleanup: none.\nrunner: script\n"}'
+rsrow 2 consumer "added to a committed case" '{"old_string": "cleanup: none.\n", "new_string": "cleanup: none.\nrunner: script\n"}' tree
+rsrow 2 consumer "Write adding it to a committed case" '{"content": "### C-F001 — a case\nexpected: it works.\ncleanup: none.\nrunner: script\n"}'
+rsrow 2 consumer "on a new pending case" '{"old_string": "cleanup: none.\n", "new_string": "cleanup: none.\n\n### C-F002 — new\npending: #12\nrunner: script\n"}'
+rsrow 0 curator "the curator applying an approved graduation" '{"old_string": "cleanup: none.\n", "new_string": "cleanup: none.\nrunner: script\n"}'
+git -C "$croot" worktree remove --force "$ctree"
 
 # --- the escalation delegate (R19): it rules on one issue, lifts Don's park
 # and approves a plan only right after its own ruling on that issue, which

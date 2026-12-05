@@ -34,8 +34,9 @@ from .gitops import git
 BASE = "refs/heads/main"
 BASE_NAME = "main"
 # What a tester or curator session may leave in its tree for the commit: the
-# loop's commit paths on lem (providers.sh suite_commit_paths, suite.commit_paths).
-DEFAULT_PATHS = ("regression-suite-*.md", "regression-perf", "regression-results")
+# loop's commit paths on lem (providers.sh suite_commit_paths, suite.commit_paths),
+# the tester's contract cases (R6) among them.
+DEFAULT_PATHS = ("regression-suite-*.md", "contract/cases", "regression-perf", "regression-results")
 # A rebase that lost the race to another writer of main is tried again.
 FF_TRIES = 3
 # Who commits a stranded snapshot (a branch for Don, never main).
@@ -224,12 +225,19 @@ LINK_MODES = {"120000": "symlink", "160000": "gitlink"}
 
 def _linked_paths(tree, paths):
     """The top-level entries of <tree> under <paths> that are symlinks (a symlinked
-    regression-perf/ would take writes and `git add` outside the tree)."""
+    regression-perf/ would take writes and `git add` outside the tree), and any directory on
+    the way to a nested path (contract/ of contract/cases)."""
     try:
         names = os.listdir(tree)
     except OSError:
         return []
-    return sorted(n for n in names if _in_paths(n, paths) and os.path.islink(os.path.join(tree, n)))
+    found = {n for n in names if _in_paths(n, paths) and os.path.islink(os.path.join(tree, n))}
+    for p in paths:
+        parts = [] if "*" in p else p.strip("/").split("/")
+        found |= {
+            "/".join(parts[:i]) for i in range(1, len(parts) + 1) if os.path.islink(os.path.join(tree, *parts[:i]))
+        }
+    return sorted(found)
 
 
 def _link_entries(tree, base, sha):

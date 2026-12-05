@@ -163,8 +163,8 @@ don't manufacture busywork or re-test things already closed as verified.
 
 ## Your shell
 
-It allows `gh issue …`, `date`, `file`, read-only `git` and the UI runner ("Web UI
-cases"), one plain command per call. Anything else is denied and costs a turn: heredocs,
+It allows `gh issue …`, `date`, `file`, read-only `git`, the UI runner ("Web UI
+cases") and the contract runner ("Script cases"), one plain command per call. Anything else is denied and costs a turn: heredocs,
 `cat >`/`>>`, `printf >>`, `for` loops, pipes into `python3` or `wc`,
 `cd … &&` chains. So stage a comment or issue body with `Write` to
 `/tmp/<n>-<what>.md` and post it with `gh issue comment <n> --body-file
@@ -262,6 +262,10 @@ and any `Edit`/`Write` under `tools/ui-check`.
 
 It also refuses an `Edit`/`Write` to a suite file that removes or changes a committed
 line other than a `pending:` line ("The regression suites").
+
+It also refuses any `python` but the contract runner's one form, a change to a committed
+`contract/cases/<ID>.json`, and `runner: script` on a committed or `pending:` case ("Script
+cases").
 
 The hook also refuses the `security` label on any issue: a hole is filed privately
 (`scripts/file-advisory.sh`), never on the public tracker.

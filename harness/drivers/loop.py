@@ -1551,7 +1551,7 @@ class Loop:
             return list(suite_tree.DEFAULT_PATHS)
         perf = self.profile.get("suite.perf_dir", "regression-perf")
         res = self.profile.get("suite.results_dir", "regression-results")
-        return ["regression-suite-*.md", f"{perf}/{srv.name}", f"{res}/{srv.name}"]
+        return ["regression-suite-*.md", "contract/cases", f"{perf}/{srv.name}", f"{res}/{srv.name}"]
 
     def land(self, rec, srv):
         note = {}

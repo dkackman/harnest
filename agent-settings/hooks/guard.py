@@ -84,6 +84,9 @@ every role:
     and Don's waivers that way on the release issue, and every agent posts
     as Don's login, so an agent's copy would read as a gate that passed
 implementer and lead, further (spec B.1/B.5/B.6):
+  - nothing under the harness root's contract/ (R6, "Keeping the asymmetry" in
+    contract/README.md): no Edit/Write there, and no Bash line naming it
+    ($HARNEST_ROOT/contract, or the root's path); a case asserts what the tester saw
   - a comment or issue body (--body-file, -F, gh api -f body=@file, --input)
     from stdin or a file missing or unreadable at call time: the guard cannot
     check a marker it cannot read
@@ -131,6 +134,15 @@ consumer (tester, regression):
     /tmp/dw-ui-<name>.json`, alone on the line, the spec a regular file in /tmp (no symlink, at
     most 256 KB); any other node, npx or npm word outside a gh/git command is refused, and no
     Edit/Write lands under tools/ui-check
+  - python only as the tester's contract runner (R6): `python3 <HARNEST_ROOT>/contract/run.py
+    --cases-dir /tmp/dw-contract <ID>...`, alone on the line, by the tester (HARNEST_ROLE),
+    /tmp/dw-contract a directory in /tmp and each <ID>.json in it a regular file (no symlink,
+    at most 256 KB); any other python word outside a gh/git command is refused. The runner
+    takes the token from the session's MCP config, never the command line
+  - contract cases (R6): an Edit/Write under contract/ of the harness root or the session's
+    worktree is the tester's only (HARNEST_ROLE), only to `contract/cases/<ID>.json`, and
+    only to a file the add-only baseline (below) does not hold: a committed case is never
+    changed. A new one stays editable
   - HARNEST_ROOT is never assigned, exported, unset or defaulted: that
     spelling resolves through it (and Write/Edit are allowed only on the
     suite files, perf history, the bible and /tmp, never scripts/). The
@@ -149,6 +161,9 @@ consumer (tester, regression):
     depth, so per-server dirs too) may not drop or change any committed
     line, with no `pending:` exemption. Appends pass; Bash `>>` never
     reaches this hook
+  - `runner: script` (R6) goes only on a case added since the baseline: graduating a
+    committed case is a change to it, Don's to approve (contract/README.md), and never on a
+    case with a `pending:` line (the runner does not know `pending:`)
 every role, on every server lem included (R17): no running dw's deploy script (`deploy.sh` in
 command position, after a shell, exec, source, ., env, nohup, command or sudo, in a sh -c / eval
 string, anywhere in an ssh remote command, in a NAME=value, a git alias or -c value, or text
@@ -2908,6 +2923,54 @@ def suite_add_only_rule(tool, tool_input, cwd):
                 "id; the only edit yours to make to a committed case is removing its "
                 "`pending: #<stage>` line." % (tool, line.strip()[:80], name)
             )
+    if suite:
+        script_rule(after, committed.stdout, name)
+
+
+SUITE_HEADING = re.compile(r"### ([A-Z]+-[A-Z][0-9]+) ")  # harness/suite.py CASE_HEADING
+
+
+def case_blocks_lines(text):
+    """{case id: its block's lines}, a block running from its `### <ID> ` heading to the next
+    `### ` line, as harness/suite.py script_cases reads a suite."""
+    blocks, cur = {}, None
+    for line in text.splitlines():
+        if line.startswith("### "):
+            m = SUITE_HEADING.match(line)
+            cur = m.group(1) if m else None
+            if cur:
+                blocks.setdefault(cur, [])
+            continue
+        if cur:
+            blocks[cur].append(line)
+    return blocks
+
+
+def script_rule(after, committed, name):
+    """R6: `runner: script` makes the driver run a case through contract/run.py instead of an
+    agent. Added to a committed case it graduates that case, a change Don approves
+    (contract/README.md, "How a case graduates"); on a `pending:` case it would run a check
+    for behavior not built yet, since the runner does not know `pending:`."""
+
+    def scripted(lines):
+        return any(re.fullmatch(r"runner: script\s*", l) for l in lines)
+
+    was = case_blocks_lines(committed)
+    for cid, lines in case_blocks_lines(after).items():
+        if not scripted(lines) or (cid in was and scripted(was[cid])):
+            continue  # not script-run, or already was at the baseline
+        if cid in was:
+            deny(
+                "%s is a committed case in %s: adding `runner: script` to it graduates it, which "
+                "goes through Don (file `suite` + `status:needs-approval` on the harness repo naming "
+                "the case and its contract/cases JSON). `runner: script` goes only on a case you "
+                "added this session." % (cid, name)
+            )
+        if any(l.strip().startswith("pending:") for l in lines):
+            deny(
+                "%s has a `pending:` line: a pending case is never `runner: script`, since the "
+                "contract runner does not know `pending:` and would run it as a live check." % cid
+            )
 
 
 SHELL_KEYWORDS = ("do", "then", "else", "elif", "if", "while", "until", "{", "!", "nohup")
@@ -3272,6 +3335,145 @@ def ui_check_write_rule(file_path, cwd):
             deny("tools/ui-check is the harness's UI runner; a consumer writes only its /tmp/dw-ui-*.json spec.")
 
 
+CONTRACT_RUN = os.path.join("contract", "run.py")
+CONTRACT_DRAFTS = "/tmp/dw-contract"
+CASE_ID = r"[A-Z]+-[A-Z][0-9]+"
+CASE_MAX = 256 * 1024
+PYTHON_IN_WORD = r"(?<![\w.-])python[0-9.]*(?![\w-])"
+CONTRACT_RUN_MSG = (
+    "a consumer runs no python but the tester's contract runner, alone on the line: "
+    "python3 %s --cases-dir /tmp/dw-contract <ID> (each <ID>.json a regular file you wrote "
+    "there; the runner reads the token itself, so none goes on the line)."
+)
+
+
+def harness_main_root():
+    return os.path.realpath(
+        os.environ.get("HARNEST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+    )
+
+
+def contract_runners():
+    """The contract runner's absolute path under HARNEST_ROOT, as given and resolved."""
+    root = os.environ.get("HARNEST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+    return {os.path.join(root, CONTRACT_RUN), os.path.join(os.path.realpath(root), CONTRACT_RUN)}
+
+
+def consumer_python_rule(cmd, segs):
+    """R6: python only as `python3 <HARNEST_ROOT>/contract/run.py --cases-dir /tmp/dw-contract
+    <ID>...`, the whole line, by the tester, the drafts directory a real directory in /tmp and
+    each case a regular file (no symlink) of at most 256 KB in it. The runner is a pure MCP
+    consumer over the session's own token (contract/run.py), so a draft case reaches nothing
+    the tester's own MCP calls could not. Any other python word on a consumer line, outside a
+    gh or git command's text, is refused."""
+    hit = False
+    for seg in segs:
+        words = command_words(seg)
+        if words and os.path.basename(words[0]) in ("gh", "git"):
+            continue
+        if any(re.search(PYTHON_IN_WORD, w) or w.endswith(CONTRACT_RUN) for w in seg):
+            hit = True
+    if not hit:
+        return
+    runners = contract_runners()
+    msg = CONTRACT_RUN_MSG % sorted(runners)[0]
+    if os.environ.get("HARNEST_ROLE") != "tester":
+        deny("only the tester runs python, and only the contract runner on a case it drafted. " + msg)
+    m = re.fullmatch(r"python3 (\S+) --cases-dir %s((?: %s)+)" % (re.escape(CONTRACT_DRAFTS), CASE_ID), cmd.strip())
+    if not m or m.group(1) not in runners:
+        deny(msg)
+    try:
+        st = os.lstat(CONTRACT_DRAFTS)
+    except OSError:
+        deny("no %s: Write the draft case there first. " % CONTRACT_DRAFTS + msg)
+    if not stat.S_ISDIR(st.st_mode) or os.path.realpath(CONTRACT_DRAFTS) != os.path.join(
+        os.path.realpath("/tmp"), os.path.basename(CONTRACT_DRAFTS)
+    ):
+        deny("%s is a symlink or not a directory in /tmp. " % CONTRACT_DRAFTS + msg)
+    for cid in m.group(2).split():
+        draft = os.path.join(CONTRACT_DRAFTS, cid + ".json")
+        try:
+            st = os.lstat(draft)
+        except OSError:
+            deny("no draft case at %s: Write it first. " % draft + msg)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > CASE_MAX:
+            deny("the draft %s is a symlink, not a regular file, or over 256 KB. " % draft + msg)
+
+
+CONTRACT_IMPLEMENTER_MSG = (
+    'contract/ is the tester\'s (contract/README.md, "Keeping the asymmetry"): the implementer '
+    "never writes or runs its cases. A behavior change a case pins goes to the tester through the issue."
+)
+
+
+def implementer_contract_rule(text):
+    """R6, "Keeping the asymmetry": the implementer (and the lead, whose build runs as one)
+    never touches the harness's contract cases, so no Bash line of theirs names contract/ under
+    the harness root, by $HARNEST_ROOT or by its path."""
+    roots = {os.environ.get("HARNEST_ROOT", ""), harness_main_root()} - {""}
+    spelled = [r"\$\{?HARNEST_ROOT\}?/+contract\b"] + [re.escape(r.rstrip("/")) + r"/+contract\b" for r in roots]
+    if any(re.search(p, text) for p in spelled):
+        deny(CONTRACT_IMPLEMENTER_MSG)
+
+
+def contract_write_rule(role, file_path, cwd):
+    """R6: an Edit/Write under contract/ of the harness root or the session's worktree. The
+    implementer and lead never write there; the consumer only as the tester, only a
+    contract/cases/<ID>.json, and only one the add-only baseline does not hold (a new case,
+    which stays editable). The baseline is the tree's HARNEST_SESSION_BASE, else the root's HEAD."""
+    full = os.path.join(cwd, file_path)
+    tree = session_tree()
+    given = [os.environ.get("HARNEST_ROOT", ""), os.environ.get("HARNEST_SESSION_TREE", "")]
+    roots = [harness_main_root(), tree] + [os.path.normpath(r) for r in given if os.path.isabs(r)]
+    for path in dict.fromkeys((os.path.normpath(full), os.path.realpath(full))):
+        root = harness_root_of(path, roots)
+        if not root:
+            # macOS volumes ignore case: /Users/Don/... is this root too
+            folded = [r for r in roots if r and os.path.commonpath([r.lower(), path.lower()]) == r.lower()]
+            root = max(folded, key=len) if folded else ""
+        if not root:
+            continue
+        rel = path[len(root) :].lstrip(os.sep).replace(os.sep, "/")
+        if rel.split("/")[0].lower() != "contract":
+            continue
+        if not rel.startswith("contract/"):
+            # Contract/cases/X.json is contract/ on a case-insensitive disk, and the add-only
+            # baseline (git show HEAD:<rel>) would not find the committed file under that spelling
+            deny("spell the path contract/ exactly as the tree has it: %s" % rel)
+        if role != "consumer":
+            deny(CONTRACT_IMPLEMENTER_MSG)
+        if os.environ.get("HARNEST_ROLE") != "tester":
+            deny(
+                "contract/ cases are the tester's to add (agents/tester/cases.md): the regression "
+                "agent files a failure or proposes a case, it does not write one."
+            )
+        if not re.fullmatch(r"contract/cases/%s\.json" % CASE_ID, rel):
+            deny("the tester writes only contract/cases/<ID>.json under contract/, not %s." % rel)
+        rev = "HEAD"
+        if tree and os.path.realpath(root) == tree:
+            rev = session_base()
+            if not rev:
+                deny(
+                    "this session's suite tree (HARNEST_SESSION_TREE) has no usable HARNEST_SESSION_BASE, "
+                    "so the add-only check has no baseline and the write is refused. This is a driver "
+                    "fault: say so in your report."
+                )
+        try:
+            held = subprocess.run(
+                ["git", "-C", root, "cat-file", "-e", rev + ":" + rel],
+                capture_output=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            deny("could not ask git whether %s is committed, so the add-only check refuses the write." % rel)
+        if held.returncode == 0:
+            deny(
+                "contract cases are add-only: %s is committed. To change one, file `suite` + "
+                "`status:needs-approval` on the harness repo naming the case id; a case you "
+                "added this session stays editable." % rel
+            )
+
+
 def consumer_root_rule(text):
     """HARNEST_ROOT is the driver's: the harness scripts resolve through it, so a
     consumer that sets, exports, unsets or defaults it runs a script of its own choosing. Any bare
@@ -3624,6 +3826,8 @@ def main():
     server = other_target()
     target = server if role == "consumer" else ""
     if data.get("tool_name") in ("Edit", "Write"):
+        if role in ("consumer", "implementer", "lead"):
+            contract_write_rule(role, data.get("tool_input", {}).get("file_path", ""), cwd)
         if role == "consumer":
             ui_check_write_rule(data.get("tool_input", {}).get("file_path", ""), cwd)
             suite_add_only_rule(data.get("tool_name"), data.get("tool_input", {}), cwd)
@@ -3693,6 +3897,9 @@ def main():
     if role == "consumer":
         consumer_script_call_rule(segs, data.get("cwd") or "")
         consumer_node_rule(data.get("tool_input", {}).get("command", ""), segs)
+        consumer_python_rule(data.get("tool_input", {}).get("command", ""), segs)
+    if role in ("implementer", "lead"):
+        implementer_contract_rule(cmd)
     for raw in segs:
         words = command_words(raw)
         if not words:

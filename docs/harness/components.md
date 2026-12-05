@@ -348,8 +348,11 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `run-regression.sh` runs a case by script only when its suite block carries
   `runner: script` and the JSON exists. It then drops that case from the agent's chunks
   and gives the report to the level's last session, which files failures only. Marking a
-  case edits it, so it needs approval like any other change to a case. The implementer
-  never touches `contract/`.
+  committed case edits it, so it needs approval like any other change to a case; a case
+  the tester adds may be born a script case (`agents/tester/cases.md`, "Script cases"),
+  its JSON run once from `/tmp/dw-contract` and committed with the suite edit
+  (`contract/cases` is a suite commit path). The implementer never touches `contract/`
+  (permissions.md says how the guard holds both).
 - Tickets live as **GitHub Issues** on `dkackman/diffusers-workflow` (not in this repo) — both
   agents act on them with the `gh` CLI, already authenticated on this machine. Filed with the
   "MCP agent-loop ticket" template (`.github/ISSUE_TEMPLATE/mcp-ticket.md` in that repo). Tickets

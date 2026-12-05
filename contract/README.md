@@ -28,8 +28,22 @@ when both of these hold:
 `run-regression.sh` then runs those cases through `run.py` before any agent
 session and takes them out of the agent's chunks. It hands the report to the
 final session, whose only job for them is to file failures ("Reporting a
-failure" in `agents/regression/core.md`). Adding `runner: script` edits a case, so it goes
-through the same `owner:don` approval as any other change to a case.
+failure" in `agents/regression/core.md`).
+
+A case is script-run in one of two ways:
+
+- **At birth.** When the tester adds a mechanical case, it may write the JSON
+  with it ("Script cases" in `agents/tester/cases.md`): a draft in
+  `/tmp/dw-contract/<ID>.json`, run once with
+  `python3 $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract <ID>`
+  (the one python line its guard allows; the token comes from the session's
+  MCP config file, never the command line), then copied to
+  `contract/cases/<ID>.json`, with `runner: script` in the new case's block.
+  The driver commits both with the suite edit.
+- **Later.** Adding `runner: script` to a committed case edits it, so it goes
+  through the same `owner:don` approval as any other change to a case. The
+  guard refuses that line on a committed case, and any change to a committed
+  `contract/cases/<ID>.json`, in a tester or regression session.
 
 The prose stays in the suite. It says *why* the case exists, and the JSON only
 says *what* to check. A JSON case must assert everything the prose's
@@ -42,7 +56,9 @@ See the docstring at the top of `run.py`: `steps` of `{call, args, expect}`,
 where `expect` is a list of assertions on paths into the result (`eq`,
 `exists`, `len`, `contains`, `contains_any`, `not_contains`,
 `any_contains`, `none_contains`). Cases are data, so writing one needs no
-code execution.
+code execution. A step may not call a tool the consumer sessions are denied
+(`delete_model`, `update_diffusers`; `DENIED_TOOLS` in `run.py`): the runner
+never sends it and the case errors.
 
 A step can keep a value from its answer for later steps, with
 `"capture": {"fp": "plan.fingerprint"}`. `"${fp}"` is then filled in anywhere
@@ -52,7 +68,8 @@ in a later step's `args` and in the value an assertion compares against, so
 
 ## Keeping the asymmetry
 
-The implementer never writes or edits anything here. The runner sees only
+The implementer never writes or edits anything here (the guard refuses its
+`Edit`/`Write` and any shell line naming the directory). The runner sees only
 MCP, never the source or `lem`. A case asserts what the server should do as
 the tester verified it, not what the code currently does.
 

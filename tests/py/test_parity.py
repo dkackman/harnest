@@ -321,7 +321,8 @@ class Suite(unittest.TestCase):
             self.assertEqual("regression-mine", suite.workspace_for_suite_file("/a/mine.md"))
         p = load()
         self.assertEqual(
-            ["regression-suite-*.md", "regression-perf", "regression-results"], suite.commit_paths(p.server("lem"))
+            ["regression-suite-*.md", "contract/cases", "regression-perf", "regression-results"],
+            suite.commit_paths(p.server("lem")),
         )
         self.assertEqual(
             ["regression-perf/mini-ai", "regression-results/mini-ai"], suite.commit_paths(p.server("mini-ai"))

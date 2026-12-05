@@ -73,10 +73,10 @@ eq "house rules: the Python port loads the same fragments" "$(python3 -c 'import
   "core verify cases mcp-rules core spec cases mcp-rules core closures task cases standing-task mcp-rules"
 
 # --- the consumer's Write and Edit are allowed only where it writes: the
-# suite files, perf history, the bible and /tmp. dontAsk denies the rest
+# suite files, the contract cases, perf history, the bible and /tmp. dontAsk denies the rest
 # (an allowlisted script, the guard hook, the drivers).
 cflags="$(printf '"%s" ' "${CONSUMER_PERMISSION_FLAGS[@]}")"
-for p in 'regression-suite-*.md' 'regression-perf/**' qa-bible.md '/tmp/**' '//tmp/**' '/private/tmp/**' '//private/tmp/**'; do
+for p in 'regression-suite-*.md' 'contract/cases/*.json' 'regression-perf/**' qa-bible.md '/tmp/**' '//tmp/**' '/private/tmp/**' '//private/tmp/**'; do
   has "consumer flags allow Write/Edit on $p" "\"Write($p)\" \"Edit($p)\"" "$cflags"
 done
 has "consumer flags allow wc, for a byte-cap case (#182)" '"Bash(wc *)"' "$cflags"
@@ -88,7 +88,9 @@ has "consumer flags allow Write/Edit on the bible by its absolute path" "\"Write
 has "consumer flags allow the UI runner, exactly (Task 8b)" "\"Bash(node $HARNEST/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)\"" "$cflags"
 has "consumer flags allow Write on the UI runner's spec" '"Write(//tmp/dw-ui-*.json)"' "$cflags"
 eq "consumer flags: no other node, npx or npm" 1 "$(grep -oE '"Bash\((node|npx|npm)[^"]*"' <<< "$cflags" | wc -l | tr -d ' ')"
-eq "consumer flags: Write/Edit on nothing else" 17 "$(grep -oE '"(Write|Edit)\([^)]*\)"' <<< "$cflags" | grep -vF '~/.config/harnest/' | wc -l | tr -d ' ')"
+has "consumer flags allow the contract runner on the drafts dir (R6)" "\"Bash(python3 $HARNEST/contract/run.py --cases-dir /tmp/dw-contract *)\"" "$cflags"
+eq "consumer flags: no other python" 1 "$(grep -oE '"Bash\(python[^"]*"' <<< "$cflags" | wc -l | tr -d ' ')"
+eq "consumer flags: Write/Edit on nothing else" 19 "$(grep -oE '"(Write|Edit)\([^)]*\)"' <<< "$cflags" | grep -vF '~/.config/harnest/' | wc -l | tr -d ' ')"
 has "consumer flags: the release key is denied" '"Read(~/.config/harnest/**)" "Write(~/.config/harnest/**)" "Edit(~/.config/harnest/**)"' "$cflags"
 
 # --- ONLY_ISSUES
@@ -313,9 +315,9 @@ eq  "preflight passes when the target's host answers" "ok|mps on mini-ai.lan" "$
 health "lem"
 has "preflight refuses another host answering (a tunnel to lem)" "is lem, not mini-ai" "$(tgt mini-ai 'target_preflight && echo ran')"
 rm -f "$T/bin/curl"
-eq  "lem commits suites, perf and results" "regression-suite-*.md regression-perf regression-results" "$(tgt lem suite_commit_paths)"
+eq  "lem commits suites, perf and results" "regression-suite-*.md contract/cases regression-perf regression-results" "$(tgt lem suite_commit_paths)"
 eq  "mini-ai commits only its own perf and results" "regression-perf/mini-ai regression-results/mini-ai" "$(tgt mini-ai suite_commit_paths)"
-eq  "the mini-ai loop also commits a tester's shared case" "regression-suite-*.md regression-perf/mini-ai regression-results/mini-ai" "$(tgt mini-ai 'SUITE_EDITS=1; suite_commit_paths')"
+eq  "the mini-ai loop also commits a tester's shared case" "regression-suite-*.md contract/cases regression-perf/mini-ai regression-results/mini-ai" "$(tgt mini-ai 'SUITE_EDITS=1; suite_commit_paths')"
 mkdir -p "$LOGS/.driver.lock"; echo "$$ run-loop" > "$LOGS/.driver.lock/owner"
 eq  "but leaves suite files to lem's loop while it runs (it may be mid-edit)" "regression-perf/mini-ai regression-results/mini-ai" "$(tgt mini-ai 'SUITE_EDITS=1; suite_commit_paths')"
 rm -rf "$LOGS/.driver.lock"
@@ -325,6 +327,9 @@ uicmd="node $HARNEST/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json"
 has "the tester's runtime note gives the UI runner's exact command line" "$uicmd" "$(tgt lem 'runtime_note tester anthropic claude-opus-5-5')"
 has "so does the regression agent's" "$uicmd" "$(tgt mini-ai 'runtime_note regression anthropic sonnet')"
 eq  "no other role's does" "" "$(tgt lem 'runtime_note lead anthropic claude-opus-5-5' | grep 'ui-check' || true)"
+crcmd="python3 $HARNEST/contract/run.py --cases-dir /tmp/dw-contract <ID>"
+has "the tester's runtime note gives the contract runner's exact command line (R6)" "$crcmd" "$(tgt lem 'runtime_note tester anthropic claude-opus-5-5')"
+eq  "no other role's does" "" "$(tgt lem 'runtime_note regression anthropic sonnet' | grep 'contract/run.py' || true)"
 eq  "no target note for lem" "" "$(tgt lem 'target_note regression "cuda on lem"')"
 note="$(tgt mini-ai 'target_note regression "mps on mini-ai.lan"')"
 has "the note moves perf history" "regression-perf/mini-ai/<case>.jsonl" "$note"

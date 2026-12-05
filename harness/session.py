@@ -56,7 +56,7 @@ def base_env(environ=None):
 def guard_settings(role):
     """The --settings JSON installing guard.py for <role>, as jq -nc prints
     it. `$HARNEST_HOOKS` stays literal: the hook's shell expands it."""
-    matcher = "Bash|Edit|Write" if role == "consumer" else "Bash"
+    matcher = "Bash|Edit|Write" if role in ("consumer", "lead") else "Bash"
     return json.dumps(
         {
             "hooks": {
@@ -78,6 +78,7 @@ def guard_settings(role):
 # (providers.sh says why each is spelled as it is).
 CONSUMER_WRITABLE = (
     "regression-suite-*.md",
+    "contract/cases/*.json",
     "regression-perf/**",
     "qa-bible.md",
     # git-ignored, so only in the harness checkout: a tester in a suite tree
@@ -123,6 +124,7 @@ def consumer_permission_flags(mcp_name="dw", deny=("delete_model", "update_diffu
         "Bash(./scripts/file-advisory.sh *)",
         "Bash(./scripts/perf-check.sh *)",
         f"Bash(node {REPO}/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)",
+        f"Bash(python3 {REPO}/contract/run.py --cases-dir /tmp/dw-contract *)",
         "--disallowedTools",
         *[f"mcp__{mcp_name}__{t}" for t in deny],
         *RELEASE_KEY_RULES,
