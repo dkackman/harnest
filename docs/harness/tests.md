@@ -3,7 +3,7 @@
 Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling files: Running → `running.md`, Tests → `tests.md`, Permissions → `permissions.md`, Ticket protocol → `ticket-protocol.md`, the component list → `components.md`.
 
 `tests/run.sh [name]` runs every `tests/test-*.sh` (plain bash on `tests/lib.sh`, no bats).
-Seventeen files:
+Twenty files:
 - `test-delegate.sh`: R19's escalation delegate outside the guard and the classifier:
   `delegate_record` (run-loop.sh) logging a ruling, an amendment or a pass-through to
   `logs/delegate.jsonl` from the comment the session posted, and the digest's Delegate rulings
@@ -23,7 +23,10 @@ Seventeen files:
   the curator's audited removals, the spec race, `DRAIN=1` with the idle backoff (and waiting out a claimed feature's stage at another loop), and item mode (`lib/run-item.sh`: one session for one issue, no lock, no deploy, no suite commit, the suite tree as the tester's cwd, the task and closures split, `park`, the queue as part of the item: a feature parent's spec item runs no stage verify).
 - `test-fleet.sh`: a whole regression fleet run (`harness/drivers/fleet.py`) against three
   `tests/fake-mcp.py` servers, and `REGRESSION_CASES` narrowing its plan and a run.
-- `test-guard.sh`: `guard.py` as a table (role, session kind, command, allowed or refused).
+- `test-guard.sh`: `guard.py` as a table (role, session kind, command, allowed or refused),
+  including the implementer's `develop` pushes (what is refused outright before the gate, the
+  fence's limits are in `permissions.md`) and the classify cases for server-free routing
+  (`HARNEST_SERVER_FREE`) in `classify-cases.json`.
 - `test-lint.sh`: `bash -n` under `/bin/bash` 3.2, `shellcheck -S error`, Python parses,
   `ruff check` and `ruff format --check` clean under `ruff.toml` (a missing ruff fails; fix with
   `ruff check --fix . && ruff format .`), and every knob read (`${KNOB:-}` in the drivers and
@@ -36,7 +39,12 @@ Seventeen files:
 - `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`: contract,
   dashboard, fleet, parity, perf check, rank, results, suite; R17: scheduler, board,
   loop, loop state, deploy policy, lock, gpu-busy; spend, with the day budget and the dry-round
-  rule in the loop driver; R17 1b: the code tree, `tickets.py`, and the code passes, whose
+  rule in the loop driver; R17 1b: `code_tree.py` (`test_code_tree`), `tickets.py`, `landing.py`
+  (refused-push counting, landed commits), the code pool in the scheduler and `loop_state`
+  (waits, landings, held issues, the 24 h series), the loop driver's refused-push count, held
+  issue and `SOURCE_DIR` following develop (`test_loop`), `test_dashboard` (the loop
+  card's code-pool, landings and utilization rows, rendered by `tests/fixtures/render-loop.js`
+  from `tests/fixtures/loop-state/*.json`), and the code passes (`test_passes_code`), whose
   prompts, flags and session environment are diffed against `lib/run-item.sh`'s).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh`; a design beside a verify; one gpu
@@ -50,7 +58,10 @@ Seventeen files:
   no-progress park, fix then verify, a stranded issue's triage, no triage for a ready fix, the
   architecture review a `dw/` hand-off queues, escalation and the park after bounces, the spec
   race and the owner's plan in a build, the freeze park, Don's hand-back, close-out and its park,
-  and mini-ai's claims (whole features, a claim tie, a stage sent there). At most
+  and mini-ai's claims (whole features, a claim tie, a stage sent there); and the code pool: a
+  worktree per code item (three fixes at once, each landing on develop; every tree gone at the
+  exit, `SOURCE_DIR` never worked in) and a review or design on mini-ai's slot while lem holds its
+  lock. At most
   `scenario_jobs` worlds run at once.
 - `test-ratchet.sh`: the architecture ratchet (`lib/arch_ratchet.py`, the guard's
   `arch_gate`) on fixture repos with a stand-in `arch_metrics.py`.

@@ -48,7 +48,19 @@ both drivers: `DAY_BUDGET_USD` (no session starts once today's `logs/spend.tsv` 
 it; the loop waits for midnight, or exits under `DRAIN=1`) and the dry-round rule
 (`TESTER_TASK_DRY_ROUNDS`: standing-task sessions that find nothing slow the task down). Dashboard: the loop card reads
 `logs/loop/state.json` (per server: deployed head, deploy state, GPU and card busy, running sessions, each with an estimated `cost_so_far` from its raw stream (`harness/live_cost.py`, list prices; the session's own `usage:` line is what the totals count);
-a heartbeat gone quiet shows stalled; a driver mid-stop shows stopping). Stop the bash loop first on a
+a heartbeat gone quiet shows stalled; a driver mid-stop shows stopping). R17 1b adds the code pool
+(`LOOP_CODE_SLOTS`: its units in use, each waiting item and since when, the sessions), `landings` (per
+code session: issue, refused pushes to `develop`, commits landed), `held` (an issue whose session stopped
+after three refused pushes, kept from a new session until `origin/develop` moves), and, per server,
+GPU-slot busy over a true 24 h from a coarse series (labelled by the span covered while under 24 h)
+beside the spec's baseline (lem 16.6%, mini-ai 8.4%).
+
+Raising the code pool: `LOOP_CODE_SLOTS=4 scripts/loop.zsh start`. It is Don's call, and a week at the
+raised slots is judged against the spec's measures: lem GPU slot busy above 16.6%, median code-slot wait
+under 10 min, refused pushes per landing under 0.5, no breakage on `develop`. The push guard is a
+mistake fence, not a boundary (`docs/harness/permissions.md`; hard enforcement is R18). The rollback
+bash loop sets `HARNEST_SERVER_FREE=0` itself (the old claim-and-backend rule in `lib/classify.jq`) and
+is retired with `run-loop.sh` in plan 2. Stop the bash loop first on a
 server; do not edit `run-loop.sh`/`providers.sh` while it runs. After a merge to a checkout run
 `cd tools/ui-check && npm install --no-audit --no-fund` once (the tester's web-UI runner).
 

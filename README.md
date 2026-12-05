@@ -721,6 +721,16 @@ kill -TERM <pid>                                       # stop everything (sessio
 jq . logs/loop/state.json                              # what the dashboard's loop card reads
 ```
 
+Code sessions (fix, build, close-out) run in Python (`harness/passes/code.py`) from one pool of
+`LOOP_CODE_SLOTS` on this Mac, each in its own worktree of lem's `SOURCE_DIR`
+(`<SOURCE_DIR>-code-<slot>`, at `origin/develop`, removed when the item ends), and land by a
+gated push to `develop` (`docs/harness/permissions.md`). Code and analysis sessions are
+server-free: a claim says only where an issue is deployed and verified.
+`LOOP_CODE_SLOTS=4 scripts/loop.zsh start` raises the pool; unset it is one per driven server,
+as before. `state.json` and the dashboard's loop card show the code pool, how long each item
+waited, landings with their refused pushes, held issues, and 24 h GPU-slot and pool use
+beside the baseline.
+
 Stop the bash loop first (`kill -TERM`; it releases `logs/.driver.lock`): the two never run one
 server together. A Python lem driver beside a bash mini-ai loop is safe. The role knobs below
 are read as before; `TESTER_TASK_EVERY` and `MAX_CYCLES` are not (`TESTER_TASK_GAP_SECS` and

@@ -257,6 +257,22 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   passes the tree and its base; the pass neither fetches into the shared `refs/remotes` nor installs
   anything, and `arch_review_after` reads develop's head into the tree's own `FETCH_HEAD` (no check
   when that fetch fails).
+- `harness/landing.py` (R17 1b) — what a code session did to `develop`: `refused_pushes` counts the
+  `! [rejected] ... develop` results (non-fast-forward, fetch first) in the session's raw streams
+  from where it started, and `landed` reads from git the commits that reached `origin/develop`.
+  A session lands by a gated push to `develop` (guard and hand-off gate, `permissions.md`) and stops
+  after `STOP_AFTER` (3) refusals; the driver records each ended code session in `state.json`
+  (`landings`: issue, server, refused, commits) and, for a session that stopped at 3 refusals with
+  nothing landed, holds that issue (`held`) until `origin/develop` moves, so it does not restart
+  into the same race. The refusal count and landings are the spec's "refused pushes per landing".
+- `harness/tickets.py` (R17 1b) — the ticket reads the Python code passes need (issue context,
+  fingerprint, hand-off count, triaged, plan text, batch members), ported from `providers.sh`.
+- Dashboard loop card (R17 1b): the code pool (units in use of `LOOP_CODE_SLOTS`, the sessions,
+  each issue's wait), landings and held issues, and per server GPU slot busy over a true 24 h from
+  a coarse series in `loop_state` (288 five-minute buckets of gpu slot, card, code units and free
+  pool use; labelled by the span actually covered while under 24 h) beside the spec's baseline
+  (lem 16.6%, mini-ai 8.4%), plus the median wait of a ready verify (`gpu.<server>.verify_wait_median_secs`); `code.waiting` lists
+  each code item and since when it has waited for a code unit, and `code.cap` is `LOOP_CODE_SLOTS`.
 - `lib/run-item.sh <pass> <queue> <issue>` (R17; issue-less passes take `<pass>` alone, `park`
   `<issue> <reason>`) — one pass of `run-loop.sh` for one issue, as a child of the Python
   scheduler. The queue is part of the item: the pass runs only that queue's branch, for exactly
