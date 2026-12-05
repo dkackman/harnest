@@ -230,6 +230,26 @@ class LoopStateTests(unittest.TestCase):
         self.assertEqual(len(d["shared"]["slots"]), 1)
         self.assertTrue(all(s["session"] is None for s in d["servers"]["lem"]["slots"]))
 
+    def test_the_lead_pool_is_shared_rows_with_its_cap_and_waiting(self):
+        st = ls.LoopState(self.path, ["lem", "mini"], clock=self.clock, lead_cap=2)
+        d1 = Item("lead:design", 7, None, candidates=("lem", "mini"))
+        d2 = Item("lead:decompose", 8, None, candidates=("lem", "mini"))
+        st.session_started(d1, "lem", "lead:#7", "m", "l")
+        st.session_started(d2, "mini", "lead:#8 decompose", "m", "l")
+        st.offered([Item("lead:design", 9, None, candidates=("lem",)), Item("implementer:fix", 10, "lem")])
+        st.write()
+        with open(self.path) as f:
+            d = json.load(f)
+        lead = d["lead"]
+        self.assertEqual(lead["cap"], 2)
+        self.assertEqual([s["resource"] for s in lead["slots"]], ["leadtree", "leadtree"])
+        self.assertEqual([s["session"]["label"] for s in lead["slots"]], ["lead:#7", "lead:#8 decompose"])
+        self.assertEqual([(w["queue"], w["issue"]) for w in lead["waiting"]], [("lead:design", 9)])
+        self.assertEqual([(w["queue"], w["issue"]) for w in d["code"]["waiting"]], [("implementer:fix", 10)])
+        self.assertEqual([x["resource"] for x in d["shared"]["slots"]], ["free", "free"])
+        for srv in d["servers"].values():  # no per-server lead tree any more
+            self.assertEqual([x["resource"] for x in srv["slots"]], [srv["slots"][0]["resource"]])
+
     def test_code_slots_are_shared_rows(self):
         a = Item("implementer:fix", 7, "mini", candidates=("lem", "mini"))
         self.st.session_started(a, "lem", "implementer:#7", "m", "l", branch="develop")

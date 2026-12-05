@@ -49,7 +49,9 @@ it; the loop waits for midnight, or exits under `DRAIN=1`) and the dry-round rul
 (`TESTER_TASK_DRY_ROUNDS`: standing-task sessions that find nothing slow the task down). Dashboard: the loop card reads
 `logs/loop/state.json` (per server: deployed head, deploy state, GPU and card busy, running sessions, each with an estimated `cost_so_far` from its raw stream (`harness/live_cost.py`, list prices; the session's own `usage:` line is what the totals count);
 a heartbeat gone quiet shows stalled; a driver mid-stop shows stopping). R17 1b adds the code pool
-(`LOOP_CODE_SLOTS`: its units in use, each waiting item and since when, the sessions), `landings` (per
+(`LOOP_CODE_SLOTS`: its units in use, each waiting item and since when, the sessions), the lead pool
+(`LOOP_LEAD_SLOTS`, default 2: design and decompose sessions, each in its own `<LEAD_TREE>-s<N>`, and what
+waits for one), `landings` (per
 code session: issue, refused pushes to `develop`, commits landed), `held` (an issue whose session stopped
 after three refused pushes, kept from a new session until `origin/develop` moves), and, per server,
 GPU-slot busy over a true 24 h from a coarse series (labelled by the span covered while under 24 h)
@@ -143,7 +145,9 @@ hand. With `DW_TARGET=mini-ai`, `run-loop.sh`, `run-features.sh` and `run-regres
 against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongside the loop on lem.
 - **Per-target state.** Logs and state files carry a `.mini-ai` suffix (`loop.mini-ai.log`,
   `progress.mini-ai.tsv`, …), and the clones here a `-mini-ai` one (`dw-agent-mini-ai`,
-  `dw-agent-plugin-mini-ai`, `dw-agent-lead-mini-ai`), so two loops never share a tree.
+  `dw-agent-plugin-mini-ai`), so two loops never share a tree. The lead's trees are one pool
+  for every server under the R17 driver (`<LEAD_TREE>-s<N>` of lem's `SOURCE_DIR`,
+  `LOOP_LEAD_SLOTS`); `dw-agent-lead-mini-ai` is the rollback bash loop's only.
   `dw-agent-mini-ai` is no longer a code base: every code item, whichever server verifies it,
   gets a worktree of lem's `SOURCE_DIR` (`<SOURCE_DIR>-code-<slot>`), and the driver follows
   develop and maintains the ratchet's venv there alone. mini-ai's clone is what its plugin
@@ -196,7 +200,7 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongsi
 `run-release.sh` refuses any target but lem, and its regression gate counts every
 regression filed during it, `backend:mps` included. `run-features.sh` (the loop driver
 with `--only lead:design,lead:decompose`, R17 1b: no server lock, no deploy, housekeeping or
-stop flag, its own `logs/loop/state.features.json` and lead tree `<LEAD_TREE>-hand`, so it runs
+stop flag, its own `logs/loop/state.features.json` and lead trees `<LEAD_TREE>-hand-s<N>`, so it runs
 beside a live loop; `scripts/loop.zsh` doesn't count it as the loop)
 and `run-curate.sh` make only read-only MCP calls (or none) and take no lock. Each driver keeps its own
 `logs/.last-session.<driver>` for the rate-limit and died-session checks.

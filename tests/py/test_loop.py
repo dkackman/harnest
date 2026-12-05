@@ -38,15 +38,15 @@ def mk(servers=("lem",), **env):
             lock=os.path.join(d, f".driver.lock{s.suffix}"),
             source_dir=d,
             plugin_tree=d,
-            lead_tree=d,
             url="http://x/mcp",
             token="t",
             gate=DeployGate(1),
         )
     lp.code_src = d  # start() sets it: the primary's clone
+    lp.lead_tree = os.path.join(d, "lead")  # start() sets it: the primary's LEAD_TREE
     lp.logs = Path(d)
     lp.state = loop_state.LoopState(os.path.join(d, "state.json"), list(lp.srv), poll_secs=lp.poll)
-    lp.sched = Scheduler(Pool({s: 1 for s in lp.srv}, lp.free_slots, lp.delegate_slots, lp.code_slots))
+    lp.sched = Scheduler(Pool({s: 1 for s in lp.srv}, lp.free_slots, lp.delegate_slots, lp.code_slots, lp.lead_slots))
     lp.batch_of = lambda item: []  # no gh call from a unit test
     lp.hk_ready = True
     lp.task_last = time.time() - 1  # a gap of 0 has passed, any other has not
@@ -189,8 +189,8 @@ class OfferTest(unittest.TestCase):
     def test_free_default_follows_code_slots(self):
         one, two = mk(), mk(servers=("lem", "mini-ai"))
         self.assertEqual((one.code_slots, one.free_slots), (1, 2))
-        self.assertEqual((two.code_slots, two.free_slots), (2, 4))  # a code slot per driven server
-        self.assertEqual(mk(LOOP_CODE_SLOTS=4).free_slots, 6)
+        self.assertEqual((two.code_slots, two.free_slots), (2, 6))  # a code slot per driven server, + 2 lead + 2
+        self.assertEqual(mk(LOOP_CODE_SLOTS=4).free_slots, 8)  # 4 code + 2 lead + 2
         self.assertEqual(mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=1).code_slots, 1)  # an explicit one wins
         self.assertEqual(mk(LOOP_CODE_SLOTS=4, LOOP_FREE_SLOTS=3).free_slots, 3)
 
@@ -321,7 +321,7 @@ class HelpersTest(unittest.TestCase):
             (lp.free_slots, lp.poll, lp.health_secs, lp.retry_secs, lp.task_gap, lp.max_sessions),
             (2, 60, 30, 300, 5400, 0),
         )
-        self.assertEqual(loop.Loop(["--servers", "lem,mini-ai"]).free_slots, 4)
+        self.assertEqual(loop.Loop(["--servers", "lem,mini-ai"]).free_slots, 6)
         self.assertEqual(loop.Loop(["--servers", "lem,mini-ai"]).delegate_slots, 3)
 
     def test_suite_paths(self):
@@ -757,6 +757,57 @@ class CodeTreeLaunchTest(unittest.TestCase):
                 self.lp.launch(Item("implementer:fix", 6, "lem"), "lem")
         rm.assert_called_once()
         self.assertEqual(rm.call_args[0][1].path, f"{self.src}-code-s1")
+
+
+class LeadTreeLaunchTest(unittest.TestCase):
+    """Design and decompose share one lead pool (LOOP_LEAD_SLOTS) whatever server they are
+    placed on: each item reads its slot's own tree, <LEAD_TREE>-s<N> of the code checkout,
+    reset to origin/develop under the git lock before it starts, kept when it ends."""
+
+    def setUp(self):
+        self.lp = mk(servers=("lem", "mini-ai"), LOOP_LEAD_SLOTS=2, LOOP_FREE_SLOTS=6)
+        self.envs, self.refreshed = [], []
+        self.lp.runner = mock.MagicMock(start=lambda item, server, slot, env: self.envs.append(env) or mock.MagicMock())
+        self.lp._wait = lambda rec: None
+
+    def refresh(self, src, tree, branch="develop", timeout=None):
+        self.refreshed.append((src, tree, self.lp.git_mx.locked()))
+        return "abc"
+
+    def launch(self, items, refresh=None):
+        with mock.patch.object(loop, "refresh_plugin_tree", side_effect=refresh or self.refresh):
+            self.lp.sched.offer(items)
+            return [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+
+    def test_two_designs_get_a_tree_each_and_a_third_waits(self):
+        both = ("lem", "mini-ai")
+        items = [Item("lead:design", n, None, both) for n in (5, 6, 7)]
+        self.assertEqual(self.launch(items), [True, True])
+        base = self.lp.lead_tree
+        trees = [base + "-s1", base + "-s2"]
+        self.assertEqual([e["HARNEST_LEAD_TREE"] for e in self.envs], trees)
+        self.assertEqual([e["SOURCE_DIR"] for e in self.envs], [self.lp.code_src] * 2)
+        self.assertEqual(self.refreshed, [(self.lp.code_src, t, True) for t in trees])
+        self.assertEqual(len(self.lp.sched.pool.busy()["leadtree"]), 2)
+        # the first ends: its tree is kept and the next item gets that slot's
+        first = next(r for r in self.lp.running.values() if r.item.issue == 5)
+        self.lp.ended(first)
+        self.assertEqual(self.launch(items[2:]), [True])
+        self.assertEqual(self.envs[-1]["HARNEST_LEAD_TREE"], base + "-s1")
+
+    def test_no_refresh_no_start(self):
+        ok = self.launch([Item("lead:decompose", 5, "lem")], refresh=lambda *a, **kw: None)
+        self.assertEqual(ok, [False])
+        self.assertEqual(self.envs, [])
+        self.assertNotIn("leadtree", self.lp.sched.pool.busy())
+        self.assertIn("could not refresh a lead tree", Path(self.lp.srv["lem"].log.path).read_text())
+
+    def test_other_items_get_no_lead_tree(self):
+        with mock.patch.dict(os.environ, {"HARNEST_LEAD_TREE": "/stale"}):
+            self.assertEqual(self.launch([Item("reviewer:docs", 5, None, ("lem",))]), [True])
+        self.assertNotIn("HARNEST_LEAD_TREE", self.envs[0])
+        self.assertIsNone(next(iter(self.lp.running.values())).lead_tree)
+        self.assertFalse(any(t.startswith(self.lp.lead_tree) for _, t, _ in self.refreshed))
 
 
 GENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")

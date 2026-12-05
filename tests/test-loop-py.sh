@@ -545,7 +545,7 @@ s_features() {
   eq  "run-features: exits cleanly" 0 $?
   eq  "run-features: designs only the issue named" "design" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG")"
   has "  for #160, which it handed to Don" "owner:don" "$(labels_of 160)"
-  eq  "  in a lead tree of its own" "$T/lead-hand" "$(awk '$1 == "start" { print $4 }' "$FAKE_CLAUDE_LOG")"
+  eq  "  in a lead tree of its own" "$T/lead-hand-s1" "$(awk '$1 == "start" { print $4 }' "$FAKE_CLAUDE_LOG")"
   eq  "run-features: the live loop's lock is untouched" "$live run-loop" "$(cat "$T/h/logs/.driver.lock/owner" 2>/dev/null)"
   ok  "  and so is its stop flag" test -e "$T/h/logs/stop-after-cycle"
   eq  "  and its state.json" '{"live": true}' "$(cat "$T/h/logs/loop/state.json")"
@@ -553,6 +553,26 @@ s_features() {
   kill "$live" 2>/dev/null
 }
 scenario features s_features
+
+# --- the lead pool: design and decompose share LOOP_LEAD_SLOTS units for every
+# server, each reading its slot's own tree (<LEAD_TREE>-s<N>) of the primary's
+# SOURCE_DIR, reset to origin/develop before it starts; a third design waits
+s_parallel_lead() {
+  board "[$(issue 170 owner:lead idea), $(issue 171 owner:lead idea target:mini-ai), $(issue 172 owner:lead idea)]"
+  run LOOP_LEAD_SLOTS=2 FAKE_CLAUDE_SLEEP=3 FAKE_CLAUDE_DO="$plan_to_don" -- --servers lem,mini-ai --once
+  eq  "lead pool: exits cleanly" 0 $?
+  eq  "lead pool: three designs" 3 "$(starts design | wc -l | tr -d ' ')"
+  ok  "lead pool: two run at once" lt "$(starts design | sort -n | sed -n 2p)" "$(ends design | sort -n | head -1)"
+  ok  "lead pool: the third waits for a slot" lt "$(ends design | sort -n | head -1)" "$(starts design | sort -n | sed -n 3p)"
+  eq  "lead pool: each in its slot's tree" "$T/lead-s1 $T/lead-s2" \
+      "$(awk '$1 == "start" && $3 == "design" { print $4 }' "$FAKE_CLAUDE_LOG" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+  eq  "  the trees are the primary's checkout's" 2 "$(git -C "$T/src" worktree list | grep -c -- '/lead-s')"
+  eq  "  none of mini-ai's clone" "" "$(ls -d "$T"/lead-mini-ai* 2>/dev/null)"
+  eq  "  kept at origin/develop" "$(git -C "$T/src" rev-parse origin/develop)" "$(git -C "$T/lead-s2" rev-parse HEAD)"
+  eq  "lead pool: all three with Don" "owner:don owner:don owner:don" \
+      "$(for n in 170 171 172; do labels_of "$n" | tr ',' '\n' | grep '^owner:'; done | tr '\n' ' ' | sed 's/ $//')"
+}
+scenario parallel-lead s_parallel_lead
 
 # --- R17 1b: the code passes (implementer:fix, lead:build, lead:closeout) run
 # as `python3 -m harness.passes.code`, item by item. Ported from

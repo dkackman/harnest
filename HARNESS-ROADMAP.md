@@ -1873,6 +1873,16 @@ the rollback bash loop only, until plan 2.
 - **Switch on (Don's call):** `LOOP_CODE_SLOTS=4 scripts/loop.zsh start`, then a week against the
   spec's measures: lem GPU busy above 16.6%, median code-slot wait under 10 min, refused pushes per
   landing under 0.5, no `develop` breakage.
+- **Lead pool (2026-12-05, branch `r17-lead-pool`).** Design and decompose took `leadtree:<server>`
+  (one per server: one `LEAD_TREE` per server, reset before every run). They are server-free and
+  read-only, so they now share one `leadtree` pool of `LOOP_LEAD_SLOTS` (default 2) for every
+  server, each item in its slot's own detached tree `<LEAD_TREE>-s<N>` of lem's `SOURCE_DIR`, reset
+  by the driver under its git lock before the item starts (`HARNEST_LEAD_TREE`; the pass no longer
+  fetches). One session per issue already keeps two off one feature. Each still takes a `free`
+  unit, so the `LOOP_FREE_SLOTS` default became code + lead + 2 at more than one code slot (8 at
+  4 code slots): with the old code + 2, a full code pool left room for one lead, as the reserve
+  needs two idle units. The old `dw-agent-lead` and `dw-agent-lead-mini-ai`
+  trees are the rollback bash loop's only.
 - **Plan 2:** after that week, port the remaining passes to Python and delete `run-loop.sh`, `lib/run-item.sh` and the `HARNEST_SERVER_FREE=0`
   switch.
 

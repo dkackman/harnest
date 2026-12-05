@@ -46,7 +46,11 @@ _SRC = frozenset({"implementer:fix", "lead:build", "lead:closeout"})
 CODE_QUEUES = _SRC
 # Features in build at once (Don, 2026-12-04).
 MAX_BUILDS = 2
+# The lead's design and decompose read a tree and write only to issues: one
+# "leadtree" pool of LOOP_LEAD_SLOTS units for every server, a detached tree
+# per unit (harness/drivers/loop.py lead_slot).
 _LEADTREE = frozenset({"lead:design", "lead:decompose"})
+LEAD_QUEUES = _LEADTREE
 
 
 @dataclass(frozen=True)
@@ -83,7 +87,7 @@ def needs(item: Item, server: str | None) -> frozenset:
             return frozenset({"gpu:" + server})
         if q in _SRC:
             return frozenset({"code", "free"})
-        return frozenset({"leadtree:" + server, "free"})
+        return frozenset({"leadtree", "free"})
     raise ValueError("unknown queue %r" % q)
 
 
@@ -93,12 +97,13 @@ def _feature(item: Item):
 
 
 class Pool:
-    def __init__(self, servers: dict, free_slots: int, delegate_slots: int = 0, code_slots: int = 1):
-        self.cap = {"free": free_slots, "delegate": delegate_slots, "code": code_slots}
+    def __init__(
+        self, servers: dict, free_slots: int, delegate_slots: int = 0, code_slots: int = 1, lead_slots: int = 1
+    ):
+        self.cap = {"free": free_slots, "delegate": delegate_slots, "code": code_slots, "leadtree": lead_slots}
         self._reserve = free_slots >= 2
         for name, slots in servers.items():
             self.cap["gpu:" + name] = slots
-            self.cap["leadtree:" + name] = 1
         self.servers = tuple(servers)
         self._holders = {}  # resource -> [(item, units)]
 

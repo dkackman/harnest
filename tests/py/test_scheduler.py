@@ -11,8 +11,8 @@ class Clock:
         return self.t
 
 
-def mk(free=3, servers=None, clock=None, code=1):
-    pool = Pool(servers or {"lem": 1, "mini-ai": 1}, free, code_slots=code)
+def mk(free=3, servers=None, clock=None, code=1, lead=1):
+    pool = Pool(servers or {"lem": 1, "mini-ai": 1}, free, code_slots=code, lead_slots=lead)
     return Scheduler(pool, clock=clock or Clock()), pool
 
 
@@ -27,7 +27,7 @@ class NeedsTest(unittest.TestCase):
         self.assertEqual(needs(it("tester:spec"), "lem"), {"free"})
         self.assertEqual(needs(it("implementer:fix"), "lem"), {"code", "free"})
         self.assertEqual(needs(it("lead:closeout"), "mini-ai"), {"code", "free"})
-        self.assertEqual(needs(it("lead:design"), "lem"), {"leadtree:lem", "free"})
+        self.assertEqual(needs(it("lead:design"), "lem"), {"leadtree", "free"})
         self.assertEqual(needs(it("reviewer:arch", server=None), "lem"), {"free"})
         self.assertEqual(needs(it("curator", None, None), "lem"), {"free"})
         self.assertEqual(needs(it("delegate:rule"), "lem"), {"delegate"})
@@ -138,11 +138,32 @@ class SchedulerTest(unittest.TestCase):
         s.offer([b])
         self.assertEqual(s.next_dispatches(), [(b, "lem")])
 
-    def test_leadtree_serializes_design_and_decompose(self):
+    def test_one_lead_slot_serializes_design_and_decompose(self):
         s, _ = mk()
         d, c = it("lead:design", 1), it("lead:decompose", 2)
         s.offer([d, c])
         self.assertEqual(s.next_dispatches(), [(c, "lem")])
+
+    def test_two_designs_of_different_features_run_at_once_on_one_server(self):
+        s, _ = mk(free=4, lead=2)
+        a, b = it("lead:design", 1), it("lead:design", 2)
+        s.offer([a, b])
+        self.assertEqual(s.next_dispatches(), [(a, "lem"), (b, "lem")])
+
+    def test_the_lead_pool_is_one_for_every_server_and_its_cap_holds(self):
+        s, pool = mk(free=6, lead=2)
+        free = ("lem", "mini-ai")
+        d1 = it("lead:design", 1, None, candidates=free)
+        d2 = it("lead:decompose", 2, None, candidates=("mini-ai",))
+        d3 = it("lead:design", 3, None, candidates=free)
+        s.offer([d1, d2, d3])
+        self.assertEqual(s.next_dispatches(), [(d2, "mini-ai"), (d1, "lem")])  # decompose ranks first
+        self.assertEqual(len(pool.busy()["leadtree"]), 2)
+        self.assertFalse(pool.can_take(d3, "lem"))
+        self.assertFalse(pool.can_take(d3, "mini-ai"))
+        s.finished(d1, "lem", True)
+        s.offer([d3])
+        self.assertEqual(s.next_dispatches(), [(d3, "lem")])
 
     def test_hold_blocks_gpu_only(self):
         s, _ = mk()

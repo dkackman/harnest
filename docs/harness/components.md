@@ -185,7 +185,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
     `features_pass` starts in any cycle where one waits, first in the cycle so a
     single fix design hands to `owner:implementer` is fixed that cycle
     (`LEAD_DESIGN_IN_LOOP=0` to leave them to a hand run). They are lock-free and read-only
-    against a detached worktree at `origin/develop` (`LEAD_TREE`), behind
+    against a detached worktree at `origin/develop` (`LEAD_TREE`; under the R17 driver, the
+    item's lead slot tree `<LEAD_TREE>-s<N>`, below), behind
     `LEAD_DESIGN_PERMISSION_FLAGS`: read-only source, `gh issue`, `WebFetch`, plus `Write`
     to /tmp, a `gh api` PATCH to edit the plan comment in place, the `Agent` tool for the
     one read-only code sweep, and read-only `dw` calls for measuring demand.
@@ -220,10 +221,16 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   waits a wake) and removed when it ends, so overlapping reviews never share one. Every git
   call it makes is bounded (120 s); a SIGTERM during a deploy waits for the deploy, lock held.
 - The loop driver's modules (R17, all in `harness/`, stdlib only; the driver is `drivers/loop.py`):
-  `scheduler.py` (pure: resources `gpu:S`, `free`, `suite`, `leadtree:S`, and one `code` pool of
+  `scheduler.py` (pure: resources `gpu:S`, `free`, `suite`, one `code` pool of
   `LOOP_CODE_SLOTS` for every server, with at most 2 features in build and never a build into the
-  last code unit; priority, the reserved free slot for `reviewer:arch`, the gpu hold; no I/O,
-  tested on a fake clock),
+  last code unit, and one `leadtree` pool of `LOOP_LEAD_SLOTS` for design and decompose; priority,
+  the reserved free slot for `reviewer:arch`, the gpu hold; no I/O, tested on a fake clock).
+  A design or decompose item reads its lead slot's own tree, `<LEAD_TREE>-s<N>` (N up to
+  `LOOP_LEAD_SLOTS`, the first no running item holds), a detached worktree of lem's `SOURCE_DIR`
+  that the driver resets to `origin/develop` under its git lock just before the item starts and
+  keeps when it ends; the pass gets it as `HARNEST_LEAD_TREE` and does no fetch of its own. Two
+  lead items never share an issue (one session per issue, `busy_issues`), and design and decompose
+  are both the feature issue's own queue, so no per-feature rule is needed,
   `board.py` (board rows from `lib/board.sh` to work items, claim routing),
   `deploy_policy.py` (is a verify runnable on the deployed head; when to deploy, one deploy per burst),
   `deploy.py` (`run_deploy`, `preflight`, `/api/health`), `loop_state.py` (`logs/loop/state.json`,
@@ -268,7 +275,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
 - `harness/tickets.py` (R17 1b) — the ticket reads the Python code passes need (issue context,
   fingerprint, hand-off count, triaged, plan text, batch members), ported from `providers.sh`.
 - Dashboard loop card (R17 1b): the code pool (units in use of `LOOP_CODE_SLOTS`, the sessions,
-  each issue's wait), landings and held issues, and per server GPU slot busy over a true 24 h from
+  each issue's wait), the lead pool (`lead`: `cap` is `LOOP_LEAD_SLOTS`, its sessions and the design
+  and decompose items waiting for a unit), landings and held issues, and per server GPU slot busy over a true 24 h from
   a coarse series in `loop_state` (288 five-minute buckets of gpu slot, card, code units and free
   pool use; labelled by the span actually covered while under 24 h) beside the spec's baseline
   (lem 16.6%, mini-ai 8.4%), plus the median wait of a ready verify (`gpu.<server>.verify_wait_median_secs`); `code.waiting` lists

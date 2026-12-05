@@ -71,7 +71,7 @@ from ..deploy_policy import DeployGate, head_sha, runnable_now, server_paths_cha
 from ..gitops import git, refresh_plugin_tree
 from ..log import Log, err, ts
 from ..profile import ProfileError, load, resolve_token, resolve_url
-from ..scheduler import CODE_QUEUES, PRIORITY, Item, Pool, Scheduler
+from ..scheduler import CODE_QUEUES, LEAD_QUEUES, PRIORITY, Item, Pool, Scheduler
 
 RUN_ITEM = REPO / "lib" / "run-item.sh"
 LOCK_NAME = "run-loop"  # shared_passes_here (lem_loop_running) and HARNEST_HELD_LOCK read it
@@ -255,7 +255,6 @@ class Srv:
     lock: str
     source_dir: str
     plugin_tree: str
-    lead_tree: str
     url: str
     token: str
     gate: DeployGate
@@ -305,6 +304,7 @@ class Running:
     own_tree: object = None  # an item's own plugin tree (a reviewer's), removed when it ends
     batch: list = field(default_factory=list)  # a fix's `triage: batch with` members, read at its start
     code_tree: object = None  # a code item's own worktree of SOURCE_DIR (a CodeTree), removed when it ends
+    lead_tree: str | None = None  # a design or decompose item's lead slot tree (<LEAD_TREE>-s<N>); it outlives the item
     cost_from: dict = None  # its raw streams' sizes at its start (live_cost.offsets)
     sfx: str | None = None  # its DW_TARGET's suffix, which its streams carry (Loop.verify_env), when not its server's
 
@@ -422,7 +422,7 @@ class Loop:
         # Lockless (run-features.sh, R17 1b): only the lead's read-only design
         # queues, so no server lock. It runs beside a live loop, which keeps
         # the deploys, housekeeping, stop flags and state.json; this run designs
-        # in a lead tree of its own (LEAD_TREE plus -hand).
+        # in lead trees of its own (LEAD_TREE plus -hand, then -s<N>).
         self.lockless = bool(self.only) and self.only <= LOCKLESS_KINDS
         self.profile = load()
         # the guard's push gate reads develop's tip from this URL: Don's HARNEST_DEVELOP_REMOTE, else
@@ -448,10 +448,18 @@ class Loop:
         # Code sessions at once on this Mac: one pool for every server (R17 1b),
         # by default one per driven server, as each had its own before.
         self.code_slots = max(1, knob("LOOP_CODE_SLOTS", len(loop_servers)))
-        # Two server-free sessions per driven server (each has a leadtree
-        # slot, and a flat 3 left the second server idle); with more than one
-        # code slot, room for every code session plus two beside them.
-        self.free_slots = knob("LOOP_FREE_SLOTS", self.code_slots + 2 if self.code_slots > 1 else 2 * len(loop_servers))
+        # Design and decompose sessions at once: one lead pool for every server,
+        # a lead tree per unit (lead_slot_tree).
+        self.lead_slots = max(1, knob("LOOP_LEAD_SLOTS", 2))
+        # Two server-free sessions per driven server (a flat 3 left the second
+        # server idle); with more than one code slot, room for every code
+        # session plus two beside them.
+        # Room for both Mac pools full at once plus two beside them, so a busy code pool never
+        # holds the lead pool to one (a lead needs two idle free units: the reserve).
+        self.free_slots = knob(
+            "LOOP_FREE_SLOTS",
+            self.code_slots + self.lead_slots + 2 if self.code_slots > 1 else 2 * len(loop_servers),
+        )
         # R19: the delegate's own sessions, beside the free slots, never in them
         self.delegate_slots = knob("DELEGATE_SLOTS", 3)
         self.poll = max(1, knob("LOOP_POLL_SECS", 60))
@@ -565,7 +573,6 @@ class Loop:
             DW_URL=srv.url,
             SOURCE_DIR=srv.source_dir,
             PLUGIN_TREE=srv.plugin_tree,
-            LEAD_TREE=srv.lead_tree,
             DEPLOYED_HEAD=srv.deployed,
         )
         if srv.frozen in ("0", "1"):
@@ -589,6 +596,7 @@ class Loop:
             "HARNEST_ITEM",
             "HARNEST_BASE_COMMIT",
             "HARNEST_CODE_TREE",
+            "HARNEST_LEAD_TREE",
             # run-loop.sh's own (it exports 0 for the old classify rows); the driver's
             # items are routed server-free, so its children classify the same way
             "HARNEST_SERVER_FREE",
@@ -696,12 +704,14 @@ class Loop:
         if not self.lockless and not os.path.isdir(self.code_src):
             err(f"SOURCE_DIR not found: {self.code_src}")
             return 1
+        # one lead pool too: <LEAD_TREE>-s<N>, detached worktrees of that checkout (lead_slot_tree);
+        # a hand run (lockless) has its own, <LEAD_TREE>-hand-s<N>, beside a live loop's
+        self.lead_tree = self._tree("LEAD_TREE", "~/src/dkackman/dw-agent-lead", self.profile.servers[0])
+        if self.lockless:
+            self.lead_tree += "-hand"
         for s in self.servers_cfg:
             src = self._tree("SOURCE_DIR", self.profile.get("clones.source"), s)
             plug = self._tree("PLUGIN_TREE", self.profile.get("clones.plugin"), s)
-            lead = self._tree("LEAD_TREE", "~/src/dkackman/dw-agent-lead", s)
-            if self.lockless:
-                lead += "-hand"
             if not os.path.isdir(src):
                 err(f"SOURCE_DIR not found for {s.name}: {src}")
                 return 1
@@ -717,7 +727,6 @@ class Loop:
                 lock=str(self.logs / f".driver.lock{s.suffix}"),
                 source_dir=src,
                 plugin_tree=plug,
-                lead_tree=lead,
                 url=url,
                 token=token,
                 gate=DeployGate(self.retry_secs),
@@ -759,11 +768,12 @@ class Loop:
             [s.name for s in self.active()],
             poll_secs=self.poll,
             code_cap=self.code_slots,
+            lead_cap=self.lead_slots,
         )
         names = " ".join(s.name for s in self.active())
         self.say(
             f"[loop] {ts()} the R17 loop driver (pid {os.getpid()}) drives: {names}; "
-            f"code slots {self.code_slots}, free slots {self.free_slots}, delegate slots {self.delegate_slots}, poll {self.poll}s{' --once' if self.once else ''}"
+            f"code slots {self.code_slots}, lead slots {self.lead_slots}, free slots {self.free_slots}, delegate slots {self.delegate_slots}, poll {self.poll}s{' --once' if self.once else ''}"
             + (f", only {','.join(sorted(self.only))}" if self.only else "")
         )
         self.sched = Scheduler(
@@ -772,6 +782,7 @@ class Loop:
                 self.free_slots,
                 self.delegate_slots,
                 self.code_slots,
+                self.lead_slots,
             ),
             clock=time.monotonic,
         )
@@ -1246,6 +1257,17 @@ class Loop:
         self.state.held(held)
 
     # -- dispatch ----------------------------------------------------------------
+    def lead_slot_tree(self):
+        """The first lead slot tree no running item holds, <LEAD_TREE>-s<N> for N up to
+        LOOP_LEAD_SLOTS; None when every one is held (the scheduler's leadtree cap keeps that
+        from happening)."""
+        held = {r.lead_tree for r in self.running.values()}
+        for n in range(1, self.lead_slots + 1):
+            path = f"{self.lead_tree}-s{n}"
+            if path not in held:
+                return path
+        return None
+
     def free_slot(self):
         n = 1
         while f"s{n}" in self.running:
@@ -1327,6 +1349,26 @@ class Loop:
                     srv.log.say(
                         f"[loop] WARNING: could not refresh the {fam} tree {tree_dir}; the session reads the previous one"
                     )
+        ltree = None
+        if item.queue in LEAD_QUEUES:
+            # its lead slot's own detached tree of the code checkout, at origin/develop: reset
+            # here, before the session starts, never while one reads it (lib/features-pass.sh
+            # reads HARNEST_LEAD_TREE and skips its own refresh)
+            ltree = self.lead_slot_tree()
+            at = None
+            if ltree is not None:
+                with self.git_mx:
+                    at = refresh_plugin_tree(self.code_src, ltree, self.branch(), timeout=self.git_timeout)
+            if not at:
+                srv.log.say(
+                    f"[loop] WARNING: could not refresh a lead tree ({ltree or 'every slot held'}) "
+                    f"from {self.code_src}; {label_of(item)} waits for the next wake"
+                )
+                self.sched.finished(item, server, False)
+                return False
+            srv.log.say(f"[loop] lead tree: origin/{self.branch()} @ {at} ({ltree})")
+            env["SOURCE_DIR"] = self.code_src
+            env["HARNEST_LEAD_TREE"] = ltree
         ctree = None
         started = False
         try:
@@ -1400,6 +1442,7 @@ class Loop:
         rec.sfx = tsfx
         rec.batch = batch
         rec.code_tree = ctree
+        rec.lead_tree = ltree
         self.running[slot] = rec
         self.sessions += 1
         if self.once:

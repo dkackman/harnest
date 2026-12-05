@@ -5,7 +5,7 @@
 # leaves the live loop's deploys, housekeeping, stop flags and state.json
 # alone, so it runs beside a loop; logs/.lead-session.<n> (claim_session in
 # lib/features-pass.sh) keeps the two off one issue, and it designs in a lead
-# tree of its own (LEAD_TREE plus -hand).
+# tree of its own per lead slot (LEAD_TREE plus -hand-s<N>).
 #
 #   ./run-features.sh                       # every feature waiting on the lead
 #   ONLY_ISSUES=378 ./run-features.sh       # just these
