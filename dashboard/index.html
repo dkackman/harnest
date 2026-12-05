@@ -521,12 +521,14 @@ function spark(series, key, bins = 24) {
   }
   return out;
 }
+// the Mac's own sessions: the code pool's rows (lp.code) and the free and delegate ones (lp.shared)
+const sharedSlots = (lp) => [...((lp.code || {}).slots || []), ...((lp.shared || {}).slots || [])];
 const sessionKey = (x) => `${x.label}|${x.started}`;
 const slotSessions = (lp) => { // each running session once, however many resources it holds
   const seen = new Map();
   const add = (slot) => { if (slot.session && !seen.has(sessionKey(slot.session))) seen.set(sessionKey(slot.session), slot.session); };
   for (const v of Object.values(lp.servers)) (v.slots || []).forEach(add);
-  (lp.shared.slots || []).forEach(add);
+  sharedSlots(lp).forEach(add);
   return [...seen.values()];
 };
 
@@ -637,11 +639,11 @@ function renderLoop(st0) {
     stalled: `stalled since ${hhmm(lp.heartbeat)}`, gone: `stalled (driver gone) since ${hhmm(lp.heartbeat)}`, stopped: "stopped" }[lp.health];
   const cls = { live: failedDeploys.length ? "bad" : lp.status === "paused-rate-limit" || lp.status === "paused-day-budget" ? "warn" : "ok", stopping: "warn", stalled: "warn", gone: "bad", stopped: "" }[lp.health];
   el.className = "card" + (stalled ? " " + lp.health : "");
-  const freeKeys = new Set((lp.shared.slots || []).filter((x) => x.session).map((x) => sessionKey(x.session)));
+  const freeKeys = new Set(sharedSlots(lp).filter((x) => x.session).map((x) => sessionKey(x.session)));
   const shown = new Set(Object.values(lp.servers).flatMap((v) => (v.slots || []).filter((x) => x.session).map((x) => sessionKey(x.session))));
   // each shared session once, with every Mac resource it holds (a code session: code+free)
   const sharedBy = new Map();
-  for (const x of lp.shared.slots || []) {
+  for (const x of sharedSlots(lp)) {
     if (!x.session || shown.has(sessionKey(x.session))) continue;
     const k = sessionKey(x.session);
     if (!sharedBy.has(k)) sharedBy.set(k, { s: x.session, res: [] });

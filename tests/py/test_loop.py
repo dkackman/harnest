@@ -1287,6 +1287,27 @@ class MinorTest(unittest.TestCase):
         self.assertEqual((s.get("released"), s["queues"], s["slots"]), (True, {}, []))
         self.assertNotIn("released", servers["lem"])
 
+    def test_a_server_free_item_is_queued_once_under_its_verify_server(self):
+        lp = mk(servers=("lem", "mini-ai"))
+        lp.items = [
+            Item("implementer:fix", 5, "mini-ai", ("lem", "mini-ai")),
+            Item("tester:verify", 6, "lem"),
+        ]
+        lp.write_state()
+        servers = json.loads(Path(lp.state.path).read_text())["servers"]
+        self.assertEqual(servers["lem"]["queues"], {"tester:verify": [6]})
+        self.assertEqual(servers["mini-ai"]["queues"], {"implementer:fix": [5]})
+
+    def test_dispatch_tells_state_what_was_offered(self):
+        lp = mk()
+        lp.items = [Item("implementer:fix", 5, "lem")]
+        lp.readable = True
+        lp.offerable = lambda it: True
+        lp.launch = lambda item, server: False  # nothing starts: it keeps waiting
+        lp.dispatch()
+        w = lp.state.snapshot()["code"]["waiting"]
+        self.assertEqual([(x["queue"], x["issue"]) for x in w], [("implementer:fix", 5)])
+
     def test_each_run_has_its_own_output_file(self):
         lp = mk()
         lp.runner = FakeRunner()

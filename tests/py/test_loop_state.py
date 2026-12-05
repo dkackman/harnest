@@ -141,7 +141,7 @@ class LoopStateTests(unittest.TestCase):
         a = Item("implementer:fix", 7, "lem")
         self.st.session_started(a, "lem", "implementer:#7", "claude-x", "loop.log")
         self.st.session_cost(a, "lem", 1.25)
-        slots = {s["resource"]: s["session"] for s in self.read()["shared"]["slots"]}
+        slots = {s["resource"]: s["session"] for s in self.read()["code"]["slots"]}
         self.assertEqual(slots["code"]["cost_so_far"], 1.25)
         self.st.session_cost(Item("implementer:fix", 8, "lem"), "lem", 9.0)  # not running: ignored
         self.st.session_ended(a, "lem", 1.5)
@@ -154,7 +154,7 @@ class LoopStateTests(unittest.TestCase):
         self.st.session_started(c, None, "curator", "claude-y", "c.log")
         d = self.read()
         self.assertEqual(d["servers"]["lem"]["slots"], [{"resource": "gpu:lem", "session": None}])
-        code = [s["session"] for s in d["shared"]["slots"] if s["resource"] == "code"]
+        code = [s["session"] for s in d["code"]["slots"]]
         self.assertEqual(
             code,
             [
@@ -166,17 +166,91 @@ class LoopStateTests(unittest.TestCase):
                     "started": 1000.0,
                     "log": "loop.log",
                     "cost_so_far": None,
+                    "branch": None,
+                    "verify_server": "lem",
                 }
             ],
         )
         shared = d["shared"]["slots"]
         self.assertEqual(
-            sorted(s["resource"] for s in shared), ["code", "free", "free"]
-        )  # implementer: code + free; curator: free
+            sorted(s["resource"] for s in shared), ["free", "free"]
+        )  # implementer and curator: a free each
         self.st.session_ended(a, "lem", 1.0)
         d = self.read()
         self.assertEqual(len(d["shared"]["slots"]), 1)
         self.assertTrue(all(s["session"] is None for s in d["servers"]["lem"]["slots"]))
+
+    def test_code_slots_are_shared_rows(self):
+        a = Item("implementer:fix", 7, "mini", candidates=("lem", "mini"))
+        self.st.session_started(a, "lem", "implementer:#7", "m", "l", branch="develop")
+        d = self.read()
+        self.assertEqual([s["resource"] for s in d["code"]["slots"]], ["code"])
+        s = d["code"]["slots"][0]["session"]
+        # the slot server (lem) may differ from where it is verified (mini)
+        self.assertEqual((s["branch"], s["verify_server"]), ("develop", "mini"))
+        self.assertEqual([x["resource"] for x in d["shared"]["slots"]], ["free"])
+        for srv in d["servers"].values():
+            self.assertTrue(all(x["session"] is None for x in srv["slots"]))
+        self.st.session_ended(a, "lem", 1.0)
+        self.assertEqual(self.read()["code"]["slots"], [])
+
+    def test_waiting_records_since_first_offer(self):
+        a = Item("implementer:fix", 7, "lem")
+        b = Item("lead:build", 8, "mini", candidates=("lem", "mini"))
+        self.st.offered([a, b])
+        self.clock.t += 300
+        self.st.offered([a, b])
+        w = self.read()["code"]["waiting"]
+        self.assertEqual(
+            w,
+            [
+                {"queue": "implementer:fix", "issue": 7, "since": 1000.0},
+                {"queue": "lead:build", "issue": 8, "since": 1000.0},
+            ],
+        )
+        self.st.session_started(a, "lem", "implementer:#7", "m", "l")  # started: no longer waiting
+        self.clock.t += 10
+        self.st.offered([b])
+        w = self.read()["code"]["waiting"]
+        self.assertEqual([x["issue"] for x in w], [8])
+        self.st.offered([])  # left the board
+        self.assertEqual(self.read()["code"]["waiting"], [])
+        self.st.offered([b])  # back: a new wait
+        self.assertEqual(self.read()["code"]["waiting"][0]["since"], 1310.0)
+
+    def test_verify_wait_median(self):
+        for n, (wait, srv) in enumerate([(10, "lem"), (40, "lem"), (20, "lem"), (99, "mini")]):
+            v = Item("tester:verify", n, srv)
+            self.st.offered([v])
+            self.clock.t += wait
+            self.st.session_started(v, srv, f"tester:#{n}", "m", "l")
+        g = self.read()["gpu"]
+        self.assertEqual(g["lem"]["verify_wait_median_secs"], 20)
+        self.assertEqual(g["mini"]["verify_wait_median_secs"], 99)
+        self.clock.t += 25 * 3600  # older than 24 h: out
+        g = self.read()["gpu"]
+        self.assertIsNone(g["lem"]["verify_wait_median_secs"])
+
+    def test_deploy_secs_24h(self):
+        self.st.deploy("lem", "idle", [], {"at": 1000.0, "head": "a", "ok": True, "secs": 30})
+        self.st.deploy("lem", "idle", [], {"at": 1000.0, "head": "a", "ok": True, "secs": 30})  # same deploy
+        self.clock.t += 600
+        self.st.deploy("lem", "idle", [], {"at": 1600.0, "head": "b", "ok": False, "secs": 12})
+        g = self.read()["gpu"]
+        self.assertEqual(g["lem"]["deploy_secs_24h"], 42)
+        self.assertEqual(g["mini"]["deploy_secs_24h"], 0)
+        self.clock.t += 24 * 3600
+        self.assertEqual(self.read()["gpu"]["lem"]["deploy_secs_24h"], 12)
+
+    def test_sample_pools_series_is_capped(self):
+        for i in range(ls.SERIES_MAX + 5):
+            self.clock.t = 1000.0 + i
+            self.st.sample_pools(i % 3, 1)
+        d = self.read()
+        self.assertEqual(len(d["code"]["series"]), ls.SERIES_MAX)
+        self.assertEqual(d["code"]["series"][-1], [1000.0 + ls.SERIES_MAX + 4, (ls.SERIES_MAX + 4) % 3])
+        self.assertEqual(len(d["shared"]["series"]), ls.SERIES_MAX)
+        self.assertEqual(d["shared"]["series"][0][1], 1)
 
     def test_a_delegate_session_is_shared_not_the_servers(self):
         d_item = Item("delegate:rule", 1617, "lem")

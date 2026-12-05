@@ -1256,7 +1256,9 @@ class Loop:
             return 0
         if self.over_budget():
             return 0
-        self.sched.offer(self.offer())
+        offered = self.offer()
+        self.state.offered(offered)
+        self.sched.offer(offered)
         started = 0
         busy = None
         for item, server in self.sched.next_dispatches():
@@ -1404,7 +1406,14 @@ class Loop:
             with contextlib.suppress(OSError):
                 task_dry.mark_run(self.logs, self.task_last)
         lg.say(f"[loop] {ts()} start {rec.label} ({item.queue}) on {server}, slot {slot}")
-        self.state.session_started(item, server, rec.label, role_model(item.queue.split(":")[0]), Path(lg.path).name)
+        self.state.session_started(
+            item,
+            server,
+            rec.label,
+            role_model(item.queue.split(":")[0]),
+            Path(lg.path).name,
+            branch=ctree.branch if ctree is not None else None,
+        )
         threading.Thread(target=self._wait, args=(rec,), daemon=True).start()
         self._gpu_flags()
         return True
@@ -1987,6 +1996,9 @@ class Loop:
                                 )
                     self.state.workers(srv.name, workers)
                     self.state.gpu_sample(srv.name, self.gpu_busy.get(srv.name, False), loop_state.workers_busy(h))
+                with contextlib.suppress(RuntimeError):  # the pool changed under this thread: next sample
+                    busy = self.sched.pool.busy()
+                    self.state.sample_pools(len(busy.get("code", ())), len(busy.get("free", ())))
             if now - self.hb_last_write >= self.poll:
                 if self.stalled():
                     # state.json goes stale, so the dashboard says stalled, not running
@@ -2016,13 +2028,24 @@ class Loop:
             cost = live_cost.cost_so_far(self.logs, stream_tag(rec.last), sfx, rec.cost_from)
             self.state.session_cost(rec.item, rec.server, cost)
 
+    def queued_on(self, item):
+        """The one server whose queue lists <item>: a server-free item (it has candidates) is shared
+        work, shown once under its verify server (its waiting for a code slot is state.json's
+        code.waiting), or under its first driven candidate when that server is not driven."""
+        if not item.candidates:
+            return item.server
+        active = {s.name for s in self.active()}
+        if item.server in active:
+            return item.server
+        return next((c for c in item.candidates if c in active), item.server)
+
     def write_state(self):
         try:
             self.live_costs()
             for srv in self.active():
                 qs = {}
                 for i in self.items:
-                    if srv.name in i.candidates if i.candidates else i.server == srv.name:
+                    if self.queued_on(i) == srv.name:
                         qs.setdefault(i.queue, []).append(i.issue)
                 self.state.queues(srv.name, qs)
             if not self.readable:
