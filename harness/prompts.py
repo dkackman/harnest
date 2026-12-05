@@ -92,6 +92,11 @@ def runtime_note(role, provider, model, secondary=False):
             'The web UI runner ("Web UI cases" in your role prompt) is, exactly:',
             f"node {REPO}/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json",
         ]
+    if role == "tester":  # and the tester the contract runner's, for its draft script cases (R6)
+        lines += [
+            'The contract runner ("Script cases" in your role prompt) is, exactly:',
+            f"python3 {REPO}/contract/run.py --cases-dir /tmp/dw-contract <ID>",
+        ]
     return "\n".join(lines)
 
 

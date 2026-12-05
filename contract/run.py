@@ -59,21 +59,34 @@ step whose args cannot be filled in is not sent.
 
 A case stops at its first failed step, and the report says how many steps
 were not run. A step that expected a tool error and was handed a job_id
-instead has that job cancelled.
+instead has that job cancelled. A step that calls a tool no consumer session
+may call (DENIED_TOOLS) is never sent: the case errors.
+
+The token: --token, else the session's MCP config (HARNEST_MCP_CONFIG, the
+file the driver hands a tester session, read for the server entry on
+--url's origin), else DW_TOKEN. A tester runs its draft case with no token on
+its command line (agents/tester/cases.md, "Script cases").
 """
 
 import argparse
 import json
 import os
 import re
+import stat
 import sys
 import time
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mcp_client import MCPClient, MCPError  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MISSING = object()
+# The dw tools a consumer session is denied (providers.sh CONSUMER_PERMISSION_FLAGS,
+# targets/dw/profile.toml mcp.deny_tools): the tester runs this script on a case it
+# wrote, so a case may not reach what the tester's own MCP calls cannot.
+DENIED_TOOLS = frozenset(("delete_model", "update_diffusers"))
+MAX_CONFIG = 64 * 1024
 
 
 def tokens(path):
@@ -243,6 +256,8 @@ def run_case(client, case):
     steps = case["steps"]
     for i, step in enumerate(steps):
         label = step.get("label") or f"step {i + 1} ({step['call']})"
+        if step["call"] in DENIED_TOOLS:
+            raise ValueError(f"{label}: {step['call']} is a tool no consumer session may call, so no case may")
         try:
             args = substitute(step.get("args", {}), captured)
             is_error, result = client.call(step["call"], args)
@@ -269,10 +284,42 @@ def run_case(client, case):
     }
 
 
+def origin(url):
+    u = urllib.parse.urlsplit(url)
+    return (u.scheme.lower(), (u.hostname or "").lower(), u.port or {"http": 80, "https": 443}.get(u.scheme.lower()))
+
+
+def config_token(url):
+    """The bearer token the session's MCP config (HARNEST_MCP_CONFIG) gives the server on
+    <url>'s origin, or "". The driver writes that file 0600 and names it by path only, so a
+    tester's run of its draft case never carries a token on its command line, where ps shows
+    it. A file that isn't a small regular one is not read (O_NONBLOCK: a FIFO never blocks)."""
+    path = os.environ.get("HARNEST_MCP_CONFIG", "")
+    if not path:
+        return ""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, encoding="utf-8") as f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_CONFIG:
+                return ""
+            doc = json.load(f)
+        servers = doc.get("mcpServers") or {}
+    except (OSError, ValueError, AttributeError):
+        return ""
+    for srv in servers.values() if isinstance(servers, dict) else ():
+        if not isinstance(srv, dict) or not isinstance(srv.get("url"), str):
+            continue
+        m = re.fullmatch(r"Bearer (\S+)", str((srv.get("headers") or {}).get("Authorization", "")))
+        if m and origin(srv["url"]) == origin(url):
+            return m.group(1)
+    return ""
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default=os.environ.get("DW_URL", "http://lem:8765/mcp"))
-    ap.add_argument("--token", default=os.environ.get("DW_TOKEN", ""))
+    ap.add_argument("--token", default="")
     ap.add_argument("--level")
     ap.add_argument("--timeout", type=float, default=600, help="seconds one MCP request may take (default 600)")
     ap.add_argument(
@@ -284,6 +331,7 @@ def main():
     args = ap.parse_args()
     if not os.path.isdir(args.cases_dir):
         ap.error(f"--cases-dir {args.cases_dir}: not a directory")
+    args.token = args.token or config_token(args.url) or os.environ.get("DW_TOKEN", "")
     if not args.token:
         ap.error("no MCP token: pass --token or set DW_TOKEN; no token is kept in the repo")
 
@@ -330,6 +378,13 @@ def main():
             why = f"{type(e).__name__}: {e}"
             report["cases"].append({"id": c["id"], "status": "error", "failures": [why], "seconds": None})
     report["cases"].extend(b for b in broken if not args.ids or b["id"] in args.ids)
+    # an id asked for that no file answers is an error, never a quiet "0 passed"
+    found = {c["id"] for c in report["cases"]}
+    report["cases"].extend(
+        {"id": i, "status": "error", "failures": [f"no case {i}.json in {args.cases_dir}"], "seconds": None}
+        for i in dict.fromkeys(args.ids)
+        if i not in found
+    )
     for k in ("pass", "fail", "error"):
         report[{"pass": "passed", "fail": "failed", "error": "errors"}[k]] = sum(
             r["status"] == k for r in report["cases"]

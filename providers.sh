@@ -330,8 +330,10 @@ export HARNEST_ROOT
 # `$HARNEST_HOOKS` stays literal: the hook's shell expands it.
 guard_settings() {
   # A consumer's Edit and Write go through the guard too: on a server other
-  # than lem (HARNEST_TARGET) it keeps them off lem's suite and perf files.
-  jq -nc --arg role "$1" '{hooks: {PreToolUse: [{matcher: (if $role == "consumer" then "Bash|Edit|Write" else "Bash" end), hooks: [
+  # than lem (HARNEST_TARGET) it keeps them off lem's suite and perf files,
+  # and it holds contract/cases add-only. The lead's design sessions may
+  # Write anywhere: the guard keeps them out of contract/ (R6).
+  jq -nc --arg role "$1" '{hooks: {PreToolUse: [{matcher: (if $role == "consumer" or $role == "lead" then "Bash|Edit|Write" else "Bash" end), hooks: [
     {type: "command", command: ("python3 \"$HARNEST_HOOKS/guard.py\" " + $role), timeout: 30}]}]}}'
 }
 
@@ -354,6 +356,9 @@ CONSUMER_PERMISSION_FLAGS=(
     # rule syntax, `/tmp` is the form the role prompts use; macOS resolves it
     # under /private/tmp.
     "Write(regression-suite-*.md)" "Edit(regression-suite-*.md)"
+    # the tester's script cases (R6); guard.py keeps them the tester's, and
+    # a committed one unchanged
+    "Write(contract/cases/*.json)" "Edit(contract/cases/*.json)"
     "Write(regression-perf/**)" "Edit(regression-perf/**)"
     "Write(qa-bible.md)" "Edit(qa-bible.md)"
     # the bible is git-ignored and lives only in the harness checkout: a
@@ -378,6 +383,10 @@ CONSUMER_PERMISSION_FLAGS=(
     # npm; guard.py holds the line to exactly this form and the spec to a
     # regular file in /tmp
     "Bash(node $HARNEST_ROOT/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)"
+    # the contract runner (R6), on the tester's draft cases: a pure MCP
+    # client over the session's own token, read from its MCP config file.
+    # guard.py holds the line to exactly this form, by the tester only
+    "Bash(python3 $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract *)"
   --disallowedTools
     "mcp__dw__delete_model" "mcp__dw__update_diffusers" "${RELEASE_KEY_RULES[@]}"
 )
@@ -654,6 +663,10 @@ runtime_note() {
       "The web UI runner (\"Web UI cases\" in your role prompt) is, exactly:" \
       "node $HARNEST_ROOT/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json" ;;
   esac
+  # and the tester the contract runner's, for its draft script cases (R6)
+  [ "$role" != tester ] || printf '%s\n' \
+    "The contract runner (\"Script cases\" in your role prompt) is, exactly:" \
+    "python3 $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract <ID>"
 }
 
 # resolved_model <log-name> <fallback>
@@ -1190,8 +1203,9 @@ commit_suite_changes() {
 }
 
 # suite_commit_paths
-# What a commit_suite_changes may stage: the suites, regression-perf/ and
-# regression-results/ (each case's outcome per session). On a server other
+# What a commit_suite_changes may stage: the suites, the tester's contract
+# cases (contract/cases), regression-perf/ and regression-results/ (each
+# case's outcome per session). On a server other
 # than lem, only that server's own perf and results directories: the suite files and lem's readings
 # belong to runs on lem, and a local run's commit would otherwise take the
 # loop tester's edit in progress under the local run's name.
@@ -1200,12 +1214,13 @@ suite_commit_paths() {
     # The loop on another server: its tester may add a case for a shared
     # fix (agents/tester/target.md), and its readings are its own. While
     # lem's loop runs, its tester may be mid-edit in the same tree, so the
-    # suite files are left for lem's loop to commit.
-    echo "regression-suite-*.md regression-perf/$DW_TARGET regression-results/$DW_TARGET"
+    # suite files are left for lem's loop to commit. A case's contract JSON
+    # (contract/cases, R6) goes with the suite files, whichever commits them.
+    echo "regression-suite-*.md contract/cases regression-perf/$DW_TARGET regression-results/$DW_TARGET"
   elif [ -n "$TARGET_SUFFIX" ]; then
     echo "regression-perf/$DW_TARGET regression-results/$DW_TARGET"
   else
-    echo "regression-suite-*.md regression-perf regression-results"
+    echo "regression-suite-*.md contract/cases regression-perf regression-results"
   fi
 }
 

@@ -327,11 +327,12 @@ class HelpersTest(unittest.TestCase):
     def test_suite_paths(self):
         lp = mk(servers=("lem", "mini-ai"))
         self.assertEqual(
-            lp.suite_paths(lp.srv["lem"]), ["regression-suite-*.md", "regression-perf", "regression-results"]
+            lp.suite_paths(lp.srv["lem"]),
+            ["regression-suite-*.md", "contract/cases", "regression-perf", "regression-results"],
         )
         self.assertEqual(
             lp.suite_paths(lp.srv["mini-ai"]),
-            ["regression-suite-*.md", "regression-perf/mini-ai", "regression-results/mini-ai"],
+            ["regression-suite-*.md", "contract/cases", "regression-perf/mini-ai", "regression-results/mini-ai"],
         )
 
 
