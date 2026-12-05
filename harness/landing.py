@@ -1,8 +1,11 @@
 """What a code session did to `develop` (R17 1b, "Refused pushes" and "Landings").
 
-Code sessions land by pushing to origin/develop; git refuses a stale push, so a session that
+Code sessions land by pushing to origin/develop; a stale push is refused, so a session that
 lost the race fetches, merges and pushes again, and stops after three refusals. The driver
-counts the refusals from the session's raw stream and reads what landed from git.
+counts the refusals from the session's raw stream and reads what landed from git. Usually the
+guard refuses first (handoff_gate: the code trees share one checkout's objects, so the
+other session's landed commit is already known and git never runs); its denial ends with the
+same `! [rejected] <src> -> develop (non-fast-forward)` line git prints, so one pattern counts both.
 """
 
 import json

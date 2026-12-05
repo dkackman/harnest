@@ -30,6 +30,29 @@ class RefusedPushesTest(unittest.TestCase):
         p.write_text("\n".join(lines) + '\n{"type": "user", "message": {"content": [{"type": "tool_res')
         self.assertEqual(landing.refused_pushes({str(p): 0}), 2)
 
+    def test_the_guards_non_fast_forward_denial_counts(self):
+        """The guard denies a stale push before git runs, so git never prints its refusal: the
+        denial carries the same marker. The shape is a hook denial as the stream records it
+        (logs/curator.item.s1.jsonl, 2026-11-19): a tool_result whose content is a string, is_error."""
+        d = Path(tempfile.mkdtemp())
+        p = d / "implementer.item.s2.jsonl"
+        denial = (
+            'PreToolUse:Bash hook error: [python3 "$HARNEST_HOOKS/guard.py" implementer]: Blocked by the '
+            "harness guard (R3): this push is not a fast-forward of develop (HEAD lacks develop's tip "
+            "0123456789). Nothing landed. Fetch, merge origin/develop, and push again.\n"
+            " ! [rejected] HEAD -> develop (non-fast-forward)\n"
+        )
+        line = {
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [{"type": "tool_result", "content": denial, "is_error": True, "tool_use_id": "toolu_1"}],
+            },
+            "tool_use_result": "Error: " + denial,
+        }
+        p.write_text(json.dumps(line) + "\n")
+        self.assertEqual(landing.refused_pushes({str(p): 0}), 1)
+
     def test_it_reads_from_the_start_offset_and_survives_a_missing_file(self):
         d = Path(tempfile.mkdtemp())
         p = d / "s.jsonl"

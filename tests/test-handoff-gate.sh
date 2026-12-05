@@ -284,6 +284,7 @@ g "$s" checkout -q develop; printf 'tests/test_old.py::test_red\ntests/test_x.py
 g "$s" push origin develop; g "$w" fetch -q origin
 push 2 "a non-fast-forward push: refused, not left to git (config can force it)" 'git push origin HEAD:develop'
 has "  says to merge origin/develop" "not a fast-forward of develop" "$err"
+has "  carries git's refusal marker (harness/landing.py counts it)" "! [rejected] HEAD -> develop (non-fast-forward)" "$err"
 eq "  no pytest run" 0 "$(wc -l < "$PY_LOG" | tr -d ' ')"
 has "  names develop's tip" "lacks develop's tip" "$err"
 keep="$start"; start="$(git -C "$T/origin.git" rev-parse develop)"

@@ -1529,10 +1529,13 @@ def handoff_gate(cwd, base=None, ref="HEAD", push=False):
 
     if push and not contains(base, commit):
         # not a fast-forward of develop: never left to git, since config (remote.*.push=+...) can
-        # force it; and a pass against a base this commit lacks proves nothing, so nothing is stamped
+        # force it; and a pass against a base this commit lacks proves nothing, so nothing is stamped.
+        # git never runs, so its refusal line is never printed: the denial carries it, so the agent's
+        # "Landing on develop" and the driver's refused-push count (harness/landing.py) see one text.
         deny(
             "%s is not a fast-forward of develop (%s lacks %s %s).%s Fetch, merge "
-            "origin/develop, and push again." % (what, ref, tip_name, base[:10], landed)
+            "origin/develop, and push again.\n ! [rejected] %s -> develop (non-fast-forward)"
+            % (what, ref, tip_name, base[:10], landed, ref)
         )
     on_head = commit == git("rev-parse", "HEAD")
     if on_head and git("status", "--porcelain", "--untracked-files=no"):
