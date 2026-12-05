@@ -15,7 +15,7 @@ rather than in a separate log.
 | R3  | Invariant hooks for the implementer               | done; hardened again in R16 (2026-10-23 to 25: 34 `fix(guard)` commits closing hidden-script, heredoc and label routes) | —   |
 | R4  | Tester-authored acceptance specs for features     | built, as R11's phase 3: the tester's `spec` kind (`status:needs-spec`) writes `pending: #<stage>` cases from the approved plan before any code exists | R11 |
 | R5  | Scheduled suite curation                          | built; harnest#2 applied (smoke 97 → 56). Since R16: a per-case results ledger (`regression-results/`) and `scripts/rank-cases.py`, which the curator reads. The audit (`run-curate.sh`) runs weekly since 2026-11-22 (`com.harnest.curate`, Sunday 06:00); before that its last run was 2026-10-12 | — |
-| R6  | Graduate mechanical cases to an executable client | runner built; harnest#40 approved marking S-F002, S-F028 and S-F036 `runner: script` (2026-09-30), but only S-F002 and S-F028 carry it (S-F036 is still orphaned). No graduations since | R5 helps |
+| R6  | Graduate mechanical cases to an executable client | built: 22 script cases, 17 of smoke's 47 (36%, past the third); since 2026-12-05 the tester adds a script case at birth. Open: the smoke cost drop needs a smoke run (none since the cases were marked 2026-11-22), and the curator has no route to write a JSON for an approved graduation | R5 helps |
 | R7  | Retro agent (the self-improvement loop)           | built; the weekly launchd schedule is installed and running (last run 2026-11-16, which filed harnest#218 and #219). Since 2026-11-22 each retro first rules on the applied proposals that have no `retro-outcome:` comment, from a `measure:` line the driver counts | R1 |
 | R8  | Port the drivers to Python (Agent SDK optional, later) | built: `harness/` (stdlib only); `harness.drivers.regression` at parity with `run-regression.sh` (`tests/test-regression-py.sh`); the regression fleet (`harness.drivers.fleet`) and the requirements generator; the loop itself is still bash | R12 |
 | R9  | Approval digest for `owner:don`                   | built (`run-digest.sh`); the dashboard's Needs you card lists the queue live. R15 adds the Batch and Deferred sections. The daily schedule is installed and running (07:00) | — |
@@ -470,6 +470,23 @@ dropped by about that share.
 3. Teach the tester to add a JSON case beside a prose case it adds. That's a
    `agents/tester/cases.md` change, and `commit_suite_changes` must also commit
    `contract/cases/`.
+
+**Since (2026-11-22 to 2026-12-05).**
+- Items 1 and 2 done: 22 cases carry `runner: script` (harnest#280 and the 2026-11-26
+  pilot), 17 of them smoke, 36% of smoke's 47 cases, past "Done when"'s third.
+- Item 3 done 2026-12-05 (`r6-tester-json`). The tester writes the draft to
+  `/tmp/dw-contract/<ID>.json`, runs it once with exactly `python3
+  <HARNEST_ROOT>/contract/run.py --cases-dir /tmp/dw-contract <ID>` (the runner takes the
+  token from the session's private MCP config, never argv, and refuses the consumer's
+  denied tools), and keeps it only if it passed: copied to `contract/cases/`, with a
+  `runner: script` line on the case it added. The guard holds python to that one line for the
+  tester, makes `contract/cases/` add-only, refuses `runner: script` on a committed or
+  `pending:` case (graduating an existing case stays Don's), and keeps the implementer and
+  lead out of `contract/`. `contract/cases` is a suite commit path.
+- Open: the smoke cost drop. No smoke-only run since the cases were marked; the next one
+  measures it against the 2026-11 runs (about $0.09 a case, `regression-results/README.md`).
+  Also open: an approved graduation the curator applies needs a JSON written, and the
+  curator has no `contract/` write route.
 
 ## R7 — Retro agent (the self-improvement loop)
 
