@@ -208,6 +208,27 @@ class LoopStateTests(unittest.TestCase):
         self.assertEqual(d["heartbeat"], 1000.0)
         self.assertEqual(d["started"], 1000.0)
 
+    def test_landings_and_held_reach_state_json(self):
+        self.assertEqual(self.read()["landings"], [])
+        self.assertEqual(self.read()["held"], [])
+        for i in range(ls.LANDINGS_MAX + 2):
+            self.st.landing("lem", i, f"implementer:#{i}", 0, [f"fix #{i}"], 1.5)
+        self.st.held({7: "abc1234"})
+        d = self.read()
+        self.assertEqual(len(d["landings"]), ls.LANDINGS_MAX)
+        self.assertEqual(
+            d["landings"][-1],
+            {
+                "issue": ls.LANDINGS_MAX + 1,
+                "label": f"implementer:#{ls.LANDINGS_MAX + 1}",
+                "server": "lem",
+                "refused": 0,
+                "commits": [f"fix #{ls.LANDINGS_MAX + 1}"],
+                "at": 1.5,
+            },
+        )
+        self.assertEqual(d["held"], [{"issue": 7, "until_develop_moves_from": "abc1234"}])
+
     def test_suite_problems(self):
         self.assertEqual(self.read()["suite"], {"problems": []})
         self.st.suite_problem({"label": "tester:#4", "result": "conflict", "branch": "suite-conflict/item-s1"})

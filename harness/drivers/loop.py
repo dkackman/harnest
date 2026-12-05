@@ -55,6 +55,7 @@ from .. import (
     board,
     code_tree,
     deploy,
+    landing,
     live_cost,
     lock,
     loop_state,
@@ -477,6 +478,8 @@ class Loop:
         self.stop_signal = None
         self.last_finish = {}  # key -> time it ended
         self.backoff = {}  # key -> (time it ended, secs): it ran no session
+        self.held = {}  # issue -> (server, develop sha): its session stopped after 3 refused pushes
+        self.dev_seen = {}  # server -> (time, origin/develop sha) as last read by develop_sha
         self.close_reasons = {}  # issue that left the open board -> its stateReason
         self.lead_design = (os.environ.get("LEAD_DESIGN_IN_LOOP") or "1") == "1"
         self.done_keys = set()  # --once: keys that ran
@@ -1112,7 +1115,69 @@ class Loop:
         return True
 
     def offerable(self, it):
-        return (not self.only or it.queue in self.only) and not self.cooling(it.key) and it.key not in self.done_keys
+        return (
+            (not self.only or it.queue in self.only)
+            and not self.cooling(it.key)
+            and it.key not in self.done_keys
+            and not self.is_held(it)
+        )
+
+    def develop_sha(self, srv):
+        """origin/<branch> in the server's source checkout, fetched under the git lock (bounded)
+        at most once per LOOP_POLL_SECS; "" when it cannot be read."""
+        seen = self.dev_seen.get(srv.name)
+        if seen is not None and time.monotonic() - seen[0] < self.poll:
+            return seen[1]
+        t = self.git_timeout
+        with self.git_mx:
+            git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
+            r = git("-C", srv.source_dir, "rev-parse", "--short", f"refs/remotes/origin/{self.branch()}", timeout=t)
+        sha = r.stdout.strip() if r.returncode == 0 else ""
+        self.dev_seen[srv.name] = (time.monotonic(), sha)
+        return sha
+
+    def is_held(self, it):
+        """An issue whose session stopped after three refused pushes waits until origin/develop
+        has moved from where it was then: another session's landing is what it merges with."""
+        h = self.held.get(it.issue) if it.issue is not None else None
+        if h is None:
+            return False
+        server, sha = h
+        now = self.develop_sha(self.srv[server]) if server in self.srv else ""
+        if now and now != sha:
+            del self.held[it.issue]
+            self.state.held({n: v[1] for n, v in self.held.items()})
+            self.srv[server].log.say(f"[loop] develop moved to {now}: #{it.issue} is offered again")
+            return False
+        return True
+
+    def record_landing(self, rec, srv):
+        """A code session ended: count its refused pushes from its raw streams (from where its
+        item started), read what it landed on origin/develop since its tree's base, write both to
+        state.json, and hold its issue when it stopped after three refusals with nothing landed."""
+        issue = rec.item.issue
+        refused, commits = 0, []
+        if rec.cost_from is not None:
+            tag = stream_tag(rec.last)
+            paths = {p: rec.cost_from.get(p, 0) for p in live_cost.streams(self.logs, tag, srv.sfx)}
+            refused = landing.refused_pushes(paths)
+        if issue is not None:
+            with self.git_mx:
+                commits = landing.landed(srv.source_dir, rec.code_tree.base, f"#{issue}", self.branch())
+        self.state.landing(rec.server, issue, rec.label, refused, commits, time.time())
+        if issue is None:
+            return
+        if refused >= landing.STOP_AFTER and not commits:
+            self.dev_seen.pop(srv.name, None)  # the sha it was held at is the one it lost to
+            sha = self.develop_sha(srv)
+            if sha:
+                self.held[issue] = (rec.server, sha)
+                srv.log.say(
+                    f"[loop] {rec.label} stopped after {refused} refused pushes: held until develop moves from {sha}"
+                )
+        else:
+            self.held.pop(issue, None)
+        self.state.held({n: v[1] for n, v in self.held.items()})
 
     # -- dispatch ----------------------------------------------------------------
     def free_slot(self):
@@ -1319,6 +1384,10 @@ class Loop:
         if rec.own_tree:
             self.drop_own_tree(srv, rec.own_tree)
         if rec.code_tree is not None:
+            try:
+                self.record_landing(rec, srv)
+            except Exception as e:  # noqa: BLE001 - bookkeeping must not keep the slot from ending
+                lg.say(f"[loop] WARNING: could not record {rec.label}'s landing: {e}")
             # its work is on develop or on its pushed branch by now; what it left uncommitted goes
             code_tree.remove(srv.source_dir, rec.code_tree)
         self.sched.finished(rec.item, rec.server, rc == 0)

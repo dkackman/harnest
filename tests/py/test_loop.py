@@ -2,6 +2,7 @@
 The end-to-end runs are tests/test-loop-py.sh."""
 
 import dataclasses
+import json
 import os
 import subprocess
 import tempfile
@@ -740,6 +741,72 @@ class SourceFollowsDevelopTest(GitWorld):
         self.assertEqual(g("-C", self.src, "rev-parse", "HEAD"), old)
         self.assertEqual(Path(self.src, "pyproject.toml").read_text(), "mine\n")
         self.assertIn("SOURCE_DIR " + self.src + " has local changes", self.log())
+
+
+def rejected_stream(n):
+    line = {
+        "type": "user",
+        "message": {
+            "content": [{"type": "tool_result", "content": " ! [rejected] HEAD -> develop (non-fast-forward)"}]
+        },
+    }
+    return "".join(json.dumps(line) + "\n" for _ in range(n))
+
+
+class LandingTest(GitWorld):
+    """A code session's refused pushes are counted from its raw stream; one that stopped after
+    three refusals without landing holds its issue until origin/develop moves; what landed
+    reaches state.json (R17 1b)."""
+
+    def end(self, issue, refused, commit=None):
+        item = Item("implementer:fix", issue, "lem")
+        self.lp.sched.offer([item])
+        (disp,) = self.lp.sched.next_dispatches()
+        self.assertTrue(self.launch_item(disp[0]))
+        rec = next(iter(self.lp.running.values()))
+        stream = self.lp.logs / f"implementer.item.{rec.slot}.jsonl"
+        stream.write_text(rejected_stream(refused) + '{"type": "user", "mess')
+        if commit:
+            g("-C", self.src, "fetch", "-q", "origin", "develop")
+            self.push(commit)
+            g("-C", self.src, "fetch", "-q", "origin", "develop")
+        rec.proc = mock.MagicMock(returncode=0)
+        self.lp.ended(rec)
+        return item
+
+    def launch_item(self, item):
+        with mock.patch.object(loop, "ensure_arch_tools"):
+            return self.lp.launch(item, "lem")
+
+    def state(self):
+        self.lp.state.write()
+        return json.loads((self.lp.logs / "state.json").read_text())
+
+    def test_held_until_develop_moves(self):
+        item = self.end(5, 3)
+        self.assertEqual([h["issue"] for h in self.state()["held"]], [5])
+        self.lp.last_finish.clear()
+        self.assertFalse(self.lp.offerable(item))
+        self.lp.dev_seen.clear()
+        self.push("moved\n")
+        self.assertTrue(self.lp.offerable(item))
+        self.assertEqual(self.state()["held"], [])
+
+    def test_two_refusals_do_not_hold(self):
+        item = self.end(5, 2)
+        self.lp.last_finish.clear()
+        self.assertTrue(self.lp.offerable(item))
+
+    def test_landing_reaches_state_json(self):
+        self.end(5, 1, commit="fix #5 landed\n")
+        (rec,) = self.state()["landings"]
+        self.assertEqual((rec["issue"], rec["server"], rec["refused"]), (5, "lem", 1))
+        self.assertEqual(rec["commits"], ["fix #5 landed\n".strip()])
+        self.assertEqual(self.state()["held"], [])
+
+    def test_three_refusals_but_a_landed_commit_is_no_hold(self):
+        self.end(5, 3, commit="fix #5 landed\n")
+        self.assertEqual(self.state()["held"], [])
 
 
 class CodeTreeSweepTest(GitWorld):

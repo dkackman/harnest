@@ -23,6 +23,7 @@ SHARED = ("code", "free", "delegate")
 
 SERIES_MAX = 720  # 6 h of samples at 30 s
 SUITE_MAX = 50  # suite landings kept for Don
+LANDINGS_MAX = 20  # code sessions' landings kept
 # status_board's mark on a parked issue's title, after the "[<loop>] " claim mark when it has one
 PARKED = re.compile(r"(\[[\w.-]+\] )?\(parked\) ")
 AGENT_OWNERS = frozenset({"owner:implementer", "owner:tester", "owner:reviewer", "owner:lead"})
@@ -78,6 +79,8 @@ class LoopState:
         self._gpu = {}
         self._gpu_last = {}  # server -> (t, slot_busy, worker_busy)
         self._suite = []  # landings that left work on a branch for Don
+        self._landings = []  # code sessions ended: what reached develop
+        self._held = {}  # issue -> the develop sha it is held at
 
     # -- sessions ---------------------------------------------------------
     def session_started(self, item, server, label, model, log):
@@ -155,6 +158,26 @@ class LoopState:
         with self._lock:
             self._suite.append(dict(p))
             del self._suite[:-SUITE_MAX]
+
+    def landing(self, server, issue, label, refused, commits, at):
+        """A code session ended: how many pushes to develop git refused and the commits it landed."""
+        with self._lock:
+            self._landings.append(
+                {
+                    "issue": issue,
+                    "label": label,
+                    "server": server,
+                    "refused": refused,
+                    "commits": list(commits),
+                    "at": at,
+                }
+            )
+            del self._landings[:-LANDINGS_MAX]
+
+    def held(self, held):
+        """{issue: sha}: issues kept from a new session until origin/develop moves from <sha>."""
+        with self._lock:
+            self._held = dict(held)
 
     def closed(self, n):
         with self._lock:
@@ -260,6 +283,8 @@ class LoopState:
                 "totals": dict(self._totals),
                 "gpu": copy.deepcopy(self._gpu),
                 "suite": {"problems": copy.deepcopy(self._suite)},
+                "landings": copy.deepcopy(self._landings),
+                "held": [{"issue": n, "until_develop_moves_from": sha} for n, sha in sorted(self._held.items())],
             }
 
     def write(self):
