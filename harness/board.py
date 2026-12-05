@@ -59,6 +59,23 @@ SHARED = frozenset({"tester:handoff", "delegate:rule"})
 # item always goes to the first server (the shared passes' loop).
 UNCLAIMED = frozenset({"delegate:rule"})
 
+# The GPU queues whose claim follows the driven servers (lib/classify.jq's
+# claim post-filter): when its holder isn't driven, a driven server that
+# serves a backend:shared issue offers it, and the driver moves the claim
+# there as it starts the session (Loop.move_claim). Unclaimed is lem's.
+CLAIM_FOLLOWS = frozenset({"tester:verify", "tester:answer", "tester:handoff"})
+UNCLAIMED_HOLDER = "lem"
+
+
+def moved_from(item: Item, row: Row | None) -> str | None:
+    """The server whose claim an item placed on item.server moves away from,
+    or None when it runs where it is claimed (or isn't a CLAIM_FOLLOWS item)."""
+    if item.queue not in CLAIM_FOLLOWS or item.issue is None or row is None or not item.server:
+        return None
+    holder = row.holder or UNCLAIMED_HOLDER
+    return holder if holder != item.server else None
+
+
 # A stranded issue is unstranded by the implementer pass's triage
 # (run-item.sh implementer <n>), which holds what a fix holds.
 STRANDED = "stranded"
@@ -174,6 +191,8 @@ def items(rows_by_target: dict[str, list[Row]], servers=None) -> list[Item]:
     - A SERVER_FREE item gets its verify server as `server` and every server
       that offers it as candidates (see SERVER_FREE).
     - Any other issue only one server offers is that server's (a claim).
+    - A CLAIM_FOLLOWS item its holder doesn't offer (the holder isn't driven:
+      the claim moves) is the first offering server's.
     - A claimed stranded issue is its holder's; an unclaimed one, and an
       unclaimed SHARED item, the first server's that offers it.
     - Any other item several servers offer gets those servers as candidates.
@@ -204,6 +223,10 @@ def items(rows_by_target: dict[str, list[Row]], servers=None) -> list[Item]:
             out.append(Item(q, n, home, cands, parent=row.parent))
         elif holder is not None and holder in targets:
             out.append(Item(q, n, holder, parent=row.parent))
+        elif q in CLAIM_FOLLOWS and (holder or UNCLAIMED_HOLDER) not in targets:
+            # its holder isn't driven: the claim moves to the first driven server
+            # that offers it, which deploys for it (a deploy waits on item.server)
+            out.append(Item(q, n, targets[0], parent=row.parent))
         elif row.queue == STRANDED and holder is not None:
             continue  # the holding loop's to unstrand, and it isn't driven here
         elif len(targets) == 1 or row.queue == STRANDED or q in SHARED:

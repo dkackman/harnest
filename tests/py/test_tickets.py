@@ -251,6 +251,44 @@ class Parity(Base):
         tickets.claim_issue(R, 5, "mini-ai")
         self.assertFalse(snap.exists())
 
+    def test_move_claim(self):
+        # its own claim off, the new one and claim-moved on, a comment saying why
+        self.write_board([issue(30, ["owner:tester", "status:fixed-pending-verify", "target:lem", "backend:shared"])])
+        self.assertEqual(tickets.move_claim(R, 30, "lem", "mini-ai", "shared"), "")
+        self.assertEqual(
+            self.labels(30),
+            ["backend:shared", "claim-moved", "owner:tester", "status:fixed-pending-verify", "target:mini-ai"],
+        )
+        (i,) = self.read_issues()
+        self.assertEqual(len(i["comments"]), 1)
+        body = i["comments"][0]["body"]
+        self.assertTrue(body.startswith("<!-- harnest:claim-moved -->"))
+        self.assertIn("lem is not driven", body)
+        self.assertIn("--add-label target:lem", body)
+        # a retried start: nothing more
+        self.assertEqual(tickets.move_claim(R, 30, "lem", "mini-ai", "shared"), "")
+        self.assertEqual(len(self.read_issues()[0]["comments"]), 1)
+
+    def test_move_claim_of_a_stage_reading_its_feature_claim(self):
+        # no own claim: the stage gets one, the feature keeps its own
+        self.write_board(
+            [
+                issue(40, ["owner:lead", "feature", "target:lem"]),
+                issue(41, ["owner:tester", "status:fixed-pending-verify", "stage"], parent={"number": 40}),
+            ]
+        )
+        self.assertEqual(tickets.move_claim(R, 41, "lem", "mini-ai"), "")
+        self.assertIn("target:mini-ai", self.labels(41))
+        self.assertIn("claim-moved", self.labels(41))
+        self.assertEqual(self.labels(40), ["feature", "owner:lead", "target:lem"])
+        self.assertIn("its feature's claim", self.read_issues()[1]["comments"][0]["body"])
+
+    def test_move_claim_gh_down(self):
+        self.write_board([issue(30, ["owner:tester", "status:fixed-pending-verify", "target:lem"])])
+        with mock.patch.dict(os.environ, {"FAKE_GH_FAIL": "1"}):
+            self.assertIsNone(tickets.move_claim(R, 30, "lem", "mini-ai"))
+        self.assertIn("target:lem", self.labels(30))
+
     def test_audit_issue(self):
         for n, role in ((11, "implementer"), (12, "implementer"), (12, "tester"), (5, "implementer")):
             out, _ = self.bash("LOOP_LOG=/dev/null; audit_issue %d %s" % (n, role))

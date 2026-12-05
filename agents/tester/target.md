@@ -27,6 +27,14 @@ and `status:fixed-pending-verify` and run
 `gh issue edit N --remove-label target:{{TARGET}} --add-label target:lem`.
 lem deploys `develop`, which has the fix, before its tester runs.
 
+An issue labeled `claim-moved` was lem's until the driver moved it here
+because lem's loop isn't running (its comment says so). Verify or answer it
+here the same way. When this server can't run what it needs (a model only
+lem has: H3 runs here only from pre-quantized folders copied from lem; a
+CUDA-only template), hand it back to lem the same way, never bounce it to
+the implementer or the lead: the fix wasn't the problem. `claim-moved` stays
+on, so the driver leaves it waiting for lem rather than moving it again.
+
 ### Timing
 
 Every absolute time in a case or an issue was measured on lem's CUDA GPU.

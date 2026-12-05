@@ -601,6 +601,55 @@ class PluginTreeTest(unittest.TestCase):
         self.assertEqual(lp.runner.started, [("tester:verify", lp.srv["lem"].plugin_tree)])
 
 
+class ClaimMoveTest(unittest.TestCase):
+    """A GPU item whose claim holder isn't driven (classify.jq's claim post-filter):
+    the driver moves the claim before the session starts, and says so."""
+
+    def setUp(self):
+        from harness.board import Row
+
+        self.lp = mk(("lem", "mini-ai"))
+        self.lp.srv["lem"].active = False  # lem is out of the loop (a bench)
+        self.lp.rows = {"mini-ai": [Row(8, "tester:verify", None, "claim moves here", "lem", "shared")]}
+        self.lp.runner = FakeRunner()
+        self.lp._wait = lambda rec: None
+
+    def launch(self, item, moved):
+        with (
+            mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"),
+            mock.patch.object(loop.suite_tree, "make", return_value=mock.MagicMock(path="/t", base="b")),
+            mock.patch.object(loop.tickets, "move_claim", return_value=moved) as mv,
+        ):
+            ok = self.lp.launch(item, item.server)
+        return ok, mv
+
+    def test_the_claim_moves_as_the_session_starts(self):
+        ok, mv = self.launch(Item("tester:verify", 8, "mini-ai"), "")
+        self.assertTrue(ok)
+        mv.assert_called_once_with(mock.ANY, 8, "lem", "mini-ai", "shared")
+        self.assertEqual([q for q, _ in self.lp.runner.started], ["tester:verify"])
+        self.assertIn(
+            "#8 (tester:verify): claim moved target:lem -> target:mini-ai",
+            Path(self.lp.srv["mini-ai"].log.path).read_text(),
+        )
+        self.assertEqual(self.lp.env_for(self.lp.srv["mini-ai"])["HARNEST_DRIVEN"], "mini-ai")
+
+    def test_a_failed_relabel_holds_the_session(self):
+        ok, _ = self.launch(Item("tester:verify", 8, "mini-ai"), None)
+        self.assertFalse(ok)
+        self.assertEqual(self.lp.runner.started, [])
+        self.assertTrue(self.lp.sched.gpu_idle("mini-ai"))
+        self.assertIn("could not move #8's claim", Path(self.lp.srv["mini-ai"].log.path).read_text())
+
+    def test_its_holder_runs_it_unmoved(self):
+        from harness.board import Row
+
+        self.lp.rows = {"mini-ai": [Row(9, "tester:verify", None, "handed off", "mini-ai", "shared")]}
+        ok, mv = self.launch(Item("tester:verify", 9, "mini-ai"), "")
+        self.assertTrue(ok)
+        mv.assert_not_called()
+
+
 def fake_code_tree(source_dir, slot, branch="develop", timeout=None, say=print):
     return loop.code_tree.CodeTree(f"{source_dir}-code-{slot}", branch, "base-" + slot)
 

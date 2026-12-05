@@ -579,6 +579,9 @@ class Loop:
             e["HARNEST_DW_FROZEN"] = srv.frozen
         else:
             e.pop("HARNEST_DW_FROZEN", None)
+        # the servers this loop drives, for classify.jq's moved claims (a GPU session whose
+        # holder isn't driven moves to one that is); a session's own board reads agree
+        e["HARNEST_DRIVEN"] = " ".join(s.name for s in self.active())
         if last:
             e["HARNEST_LAST_SESSION"] = last
         # the guard's push gate reads develop's tip from this URL, never from the session's own
@@ -1300,6 +1303,27 @@ class Loop:
                 busy = self.busy_set()
         return started
 
+    def move_claim(self, item, server, lg):
+        """A GPU item whose claim holder isn't driven (harness/board.py moved_from): move
+        the issue's own claim to <server> before its session starts, so the session's
+        guard and the next board read see it there. False when the relabel failed: the
+        item waits for the next wake."""
+        row = next((r for r in (self.rows.get(server) or ()) if r.number == item.issue), None)
+        old = board.moved_from(item, row)
+        if old is None:
+            return True
+        repo = os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow"
+        warn = tickets.move_claim(repo, item.issue, old, server, row.backend)
+        if warn is None:
+            lg.say(f"[loop] WARNING: could not move #{item.issue}'s claim from {old} to {server}; it waits")
+            return False
+        self.need_snapshot = True
+        lg.say(
+            f"[loop] {ts()} #{item.issue} ({item.queue}): claim moved target:{old} -> target:{server} "
+            f"({old} is not driven by this loop)" + (f"; WARNING: {warn}" if warn else "")
+        )
+        return True
+
     def launch(self, item, server):
         srv = self.srv[server]
         slot = self.free_slot()
@@ -1315,6 +1339,10 @@ class Loop:
         if item.queue in SHARED_ENV:
             env["SHARED_PASSES"] = "1"
         lg = self.log_for(item, srv)
+        if not self.move_claim(item, server, lg):
+            self.sched.finished(item, server, False)
+            self.last_finish[item.key] = time.monotonic()
+            return False
         if item.queue in DELEGATE_KINDS:
             env["HARNEST_LOOP_LOG"] = lg.path
         fam = TREE_FAMILY.get(item.queue)
