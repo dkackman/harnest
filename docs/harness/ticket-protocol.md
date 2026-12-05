@@ -29,8 +29,8 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   (`release_freeze` in `providers.sh`). Closing the release issue lifts it.
   `touch logs/stop-after-cycle` is the other freeze: the loop exits at the next cycle
   boundary. **dw's stabilization freeze** (`docs/stabilization/FREEZE` on its `develop`, read by
-  `lib/freeze.py`) stops features and lead builds and has `guard.py` refuse new surface; the hot
-  zone and ratchet outlive it, and `unpark_pass` hands back what it parked (roadmap "stage C").
+  `lib/freeze.py`) stops features and lead builds and has `guard.py` refuse new surface and
+  metric rises (the ratchet is on only during it, Don 2026-12-05); the hot zone outlives it, and `unpark_pass` hands back what it parked (roadmap "stage C").
 - **Security holes are private** (R14 item 3). A finding where a boundary didn't hold
   goes to a draft GitHub security advisory via `scripts/file-advisory.sh`, never a public
   issue. That covers a gate, a path, a URL, a disclosure, or a destructive call without

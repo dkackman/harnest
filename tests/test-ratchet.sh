@@ -39,6 +39,7 @@ mk() {  # mk <dir> <with-script 0|1>: origin + seed + clone, develop at one comp
   mkdir -p "$1/seed/dw" "$1/seed/scripts"
   printf 'a\n# complex\n' > "$1/seed/dw/a.py"; echo b > "$1/seed/dw/b.py"; echo x > "$1/seed/README.md"
   [ "$2" = 1 ] && script v1 "" > "$1/seed/scripts/arch_metrics.py"
+  mkdir -p "$1/seed/docs/stabilization"; echo frozen > "$1/seed/docs/stabilization/FREEZE"   # the ratchet is on only during the freeze
   g "$1/seed" add -A; g "$1/seed" commit -m base; g "$1/seed" remote add origin "$1/origin.git"; g "$1/seed" push origin develop
   git clone -q -b develop "$1/origin.git" "$1/work"
   # a push of develop runs the hand-off gate too (test-handoff-gate.sh): a venv whose pytest
@@ -66,7 +67,7 @@ hrow_rc() { jq -n --arg c "gh issue edit 8 --add-label status:fixed-pending-veri
   '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' | python3 "$guard" implementer >/dev/null 2>&1; }
 lift() { g "$s" pull -q origin develop; }
 
-ok "the fixture is not frozen, so nothing below rides on the freeze" bash -c "! python3 '$HARNEST/lib/freeze.py' active '$w'"
+ok "the fixture is frozen: the ratchet is on only during the freeze (Don, 2026-12-05)" python3 "$HARNEST/lib/freeze.py" active "$w"
 
 # a regression is refused, naming the metric with both values and the way out
 branch fix-worse; edit fix-worse dw/a.py '# complex'
@@ -81,7 +82,7 @@ hrow 0 "no metric moved"
 branch fix-better; g "$w" rm -q dw/a.py; printf 'a\n' > "$w/dw/a.py"; g "$w" add -A; g "$w" commit -m better
 hrow 0 "a metric improved"
 branch fix-mixed; edit fix-mixed dw/c.py 'new module'
-hrow 2 "one metric up (modules) is enough, even beside an unchanged one"
+hrow 2 "one metric up (modules) is enough, even beside an unchanged one" "$w" 7
 has "  the message says which" "modules: 2 -> 3" "$out"
 # from a subdirectory: `git archive` there takes only that subtree, so both
 # sides measured zero and passed. The archive runs from the repo root
@@ -107,7 +108,7 @@ why='baseline: raise modules 2 -> 3
 dw/c.py is the new owner of the X rule (approved on the issue).'
 branch mod-bare; edit mod-bare dw/c.py 'new module'
 hrow 2 "a new dw/ module, without arch-approved"
-has "  names the metric and both values" "modules: 2 -> 3" "$out"
+has "  the freeze's new-surface rule refuses it first" "add dw/c.py: new surface" "$out"
 hrow 2 "  with arch-approved but no baseline.json raise" "$w" 7
 has "  says the paperwork is missing" "does not raise it" "$out"
 branch mod-ok; edit mod-ok dw/c.py 'new module'; raise 3 "$why"
@@ -131,7 +132,7 @@ g "$w" commit -m "$why"
 hrow 2 "  a raise of a metric that didn't rise" "$w" 7
 has "  names it" "raises complex_functions, which did not rise" "$out"
 branch mod-replace; g "$w" rm -q dw/b.py; edit mod-replace dw/c.py 'replaces b'
-hrow 0 "a module that replaces another raises nothing" "$w" 8
+hrow 0 "a module that replaces another raises nothing (approved as new surface)" "$w" 7
 g "$s" rm -q docs/stabilization/hot-zone.txt; g "$s" commit -m "no hot zone"; g "$s" push origin develop; g "$w" fetch -q origin
 
 # develop improves while a session runs (a marker goes away): a branch cut
@@ -232,6 +233,12 @@ base = k("t1", "script", {"ruff": "1"})
 assert base == k("t1", "script", {"ruff": "1"})
 assert len({base, k("t2", "script", {"ruff": "1"}), k("t1", "script2", {"ruff": "1"}), k("t1", "script", {"ruff": "2"}), k("t1", "script", {"ruff": "1", "grimp": "1"})}) == 5
 PY
+
+# outside a freeze the ratchet is off: a rise is the reviewer's and the weekly report's to see
+g "$s" rm -q docs/stabilization/FREEZE; g "$s" commit -m "lift the freeze"; g "$s" push origin develop; g "$w" fetch -q origin
+branch fix-unfrozen; edit fix-unfrozen dw/a.py '# complex'
+hrow 0 "no FREEZE on develop: a metric rise is not refused"
+fails "  arch_ratchet active says off" python3 "$HARNEST/lib/arch_ratchet.py" active "$w"
 
 # results are cached by tree, so a repeated hand-off measures nothing new
 ok "the measurements are stamped in the checkout's git dir" bash -c "ls '$w/.git/harnest-arch' | grep -q json"

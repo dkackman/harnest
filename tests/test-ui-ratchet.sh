@@ -37,6 +37,7 @@ mk() {  # mk <dir> <with-ui-script 0|1>: origin + seed + clone, ui/src at one co
   printf 'ui/node_modules/\n' > "$1/seed/.gitignore"
   printf '{\n  "complex_functions": 1,\n  "files": 1\n}\n' > "$1/seed/docs/stabilization/ui/baseline.json"
   [ "$2" = 1 ] && uiscript > "$1/seed/ui/scripts/arch-metrics.mjs"
+  echo frozen > "$1/seed/docs/stabilization/FREEZE"   # the ratchet is on only during the freeze
   g "$1/seed" add -A; g "$1/seed" commit -m base; g "$1/seed" remote add origin "$1/origin.git"; g "$1/seed" push origin develop
   git clone -q -b develop "$1/origin.git" "$1/work"
   mkdir -p "$1/work/ui/node_modules/eslint"; printf '{"version": "0.0.0"}\n' > "$1/work/ui/node_modules/eslint/package.json"
@@ -60,7 +61,7 @@ has "  says it is the UI's ratchet" "UI" "$out"
 has "  names the UI baseline" "docs/stabilization/ui/baseline.json" "$out"
 has "  says how to bring it down, in the UI's terms" "split the component" "$out"
 fails "  not with the engine's Python hints" grep -q "patch.object" <<<"$out"
-branch ui-dw; edit ui-dw dw/b.py 'engine only'
+branch ui-dw; edit ui-dw dw/a.py 'engine only'
 hrow 0 "a change outside ui/ measures no UI rise"
 branch ui-same; edit ui-same ui/src/a.ts 'plain line'
 hrow 0 "a UI change that moves no metric"
