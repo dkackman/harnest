@@ -41,6 +41,56 @@ LOG = """\
 """
 
 
+LOOP_LOG = """\
+[loop] 08:09:40 start tester:#1853 (tester:verify) on lem, slot s1
+=== 08:09:54 cycle item: tester:#1853 (anthropic/claude-opus-5-5) ===
+[tester:#1853] · ctx=40k out=8
+[tester:#1853] usage: turns=10 duration=33s cost=$0.4 ctx_peak=42.9k in=1 cache_read=1 cache_write=1 out=1
+=== 08:11:04 cycle item: implementer:#1846 (anthropic/claude-sonnet-5-5) ===
+[implementer:#1846] · ctx=35k out=8
+[loop] 08:17:53 start reviewer:#1846 (reviewer:arch) on lem, slot s1
+[reviewer:#1846] · ctx=49k out=8
+[loop] 08:18:00 start tester:#1847 (tester:handoff) on lem, slot s2
+[tester:#1847] · ctx=20k out=8
+[lead:#1853] · ctx=80k out=8
+"""
+
+
+class MacOrGpu(unittest.TestCase):
+    """A session is lem's GPU work or this Mac's: code, lead and review sessions write to a
+    server's log too, and the dashboard files them under the Mac (Don, 2026-12-05)."""
+
+    def index(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        p = Path(d.name, "loop.log")
+        p.write_text(LOOP_LOG)
+        idx = serve.StreamIndex(p)
+        idx.refresh()
+        return {x["tag"]: x["where"] for x in idx.sessions if x["turns"] or x["usage"]}
+
+    def test_by_queue_when_the_start_line_names_it_else_by_role(self):
+        self.assertEqual(
+            {
+                "tester:#1853": "gpu",  # tester:verify
+                "implementer:#1846": "mac",  # no start line in this log: its role
+                "reviewer:#1846": "mac",
+                "tester:#1847": "mac",  # tester:handoff runs from the free pool
+                "lead:#1853": "mac",
+            },
+            self.index(),
+        )
+
+    def test_regression_sessions_are_gpu_work(self):
+        self.assertEqual("gpu", serve.where("regression:smoke.1 of 2"))
+        self.assertEqual("gpu", serve.where("regression-mini-ai:security"))
+
+    def test_the_page_files_mac_sessions_on_their_own_card(self):
+        page = (HERE / "dashboard" / "index.html").read_text()
+        self.assertIn('x.where !== "mac"', page)
+        self.assertIn("st.mac_sessions", page)
+
+
 class Progress(unittest.TestCase):
     def test_runs_read_from_the_log(self):
         with tempfile.TemporaryDirectory() as d:
