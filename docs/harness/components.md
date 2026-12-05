@@ -244,6 +244,13 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   ready one, its fix alone (an item's queue is one issue, so the many-issue triage never runs). The
   session's cwd is `HARNEST_CODE_TREE` when set, else `SOURCE_DIR`; `HARNEST_BASE_COMMIT` from the
   driver stands for `set_base_commit`. `run-loop.sh`'s passes stay as the rollback.
+  The loop driver gives every code item its own worktree, `<SOURCE_DIR>-code-<slot>` at
+  `origin/develop` (`harness/code_tree.py`, `venv` and `ui/node_modules` linked in), and removes it
+  when the item ends (a stopped item's is kept until its slot's next code item). It makes the tree
+  and runs `ensure_arch_tools` (`harness/arch_tools.py`, the ratchet's tools in `SOURCE_DIR`'s venv)
+  under its git lock, which every fetch the driver makes into a source checkout also holds, then
+  passes the tree and its base; the pass then neither fetches into the shared `refs/remotes` nor
+  installs anything, and `arch_review_after` reads develop's head into the tree's own `FETCH_HEAD`.
 - `lib/run-item.sh <pass> <queue> <issue>` (R17; issue-less passes take `<pass>` alone, `park`
   `<issue> <reason>`) — one pass of `run-loop.sh` for one issue, as a child of the Python
   scheduler. The queue is part of the item: the pass runs only that queue's branch, for exactly

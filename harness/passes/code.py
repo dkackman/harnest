@@ -21,7 +21,9 @@ It reads the environment lib/run-item.sh gets from Loop.env_for (DW_TARGET,
 DW_URL, SOURCE_DIR, DEPLOYED_HEAD, HARNEST_DW_FROZEN, HARNEST_LAST_SESSION
 and every role knob) plus HARNEST_CODE_TREE, the session's cwd when set
 (else SOURCE_DIR), and HARNEST_BASE_COMMIT, which stands for set_base_commit
-when the driver passes it.
+when the driver passes it: the driver has then fetched origin/develop and run
+ensure_arch_tools (harness/arch_tools.py) under its git lock, so the pass
+fetches into no shared ref and installs nothing.
 
 Exit 0 when a session ran or nothing was ready, 1 when it could not start
 (a bad call, a bad knob) or on a driver error, as run-item.sh.
@@ -38,13 +40,13 @@ import traceback
 from pathlib import Path
 
 from .. import REPO, board, deploy, outcome, prompts, providers, session, spend, tickets
+from ..arch_tools import ensure_arch_tools
 from ..log import Log, err, ts
 from ..profile import ProfileError, load, resolve_token, resolve_url
 
 QUEUES = ("implementer:fix", "lead:build", "lead:closeout")
 PASS_OF = {"implementer:fix": "implementer", "lead:build": "lead", "lead:closeout": "lead"}
 IMPLEMENTER_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,Skill,Agent,WebFetch,WebSearch,TodoWrite"
-ARCH_RATCHET = REPO / "lib" / "arch_ratchet.py"
 FREEZE = REPO / "lib" / "freeze.py"
 STRANDED = "stranded"
 
@@ -380,7 +382,7 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt):
         if outcome.ran(str(c.last)):
             tickets.note_progress(c.ticket_repo, issue_n, before, label, f"{role}:{kind}", c.logs, c.log.say, c.sfx)
         if f"{role}:{kind}" in ("implementer:fix", "lead:build", "lead:closeout"):
-            arch_review_after(issue_n, c.base_commit or "", c.source_dir, repo=c.ticket_repo, say=c.log.say)
+            arch_review_after(issue_n, c.base_commit or "", c.cwd, repo=c.ticket_repo, say=c.log.say)
     return ok
 
 
@@ -390,74 +392,6 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt):
 def _git_out(*args):
     p = subprocess.run(["git", *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     return p.stdout.strip() if p.returncode == 0 else ""
-
-
-def _ratchet(cmd, co):
-    p = subprocess.run(["python3", str(ARCH_RATCHET), cmd, co], capture_output=True, stdin=subprocess.DEVNULL)
-    return p.returncode == 0
-
-
-def _logged(argv, cwd, c):
-    """<argv> in <cwd>, its output appended to the loop log; True on exit 0."""
-    try:
-        with open(c.log.path, "a", encoding="utf-8") as out:
-            return subprocess.run(argv, cwd=cwd, stdout=out, stderr=out, stdin=subprocess.DEVNULL).returncode == 0
-    except OSError:
-        return False
-
-
-def _stamp(path):
-    try:
-        return Path(path).read_text().rstrip("\n")
-    except OSError:
-        return ""
-
-
-def ensure_arch_tools(co, c):
-    """ensure_arch_tools: the architecture ratchet's tools in <co>'s venv
-    (dw's dev extras, again whenever origin/develop's pyproject.toml moves)
-    and the UI ratchet's (ui/node_modules). Warns, never blocks."""
-    gitdir = _git_out("-C", co, "rev-parse", "--absolute-git-dir")
-
-    def deps_current():  # ratchet_deps_current, read after `ready` has fetched
-        return bool(gitdir) and _stamp(os.path.join(gitdir, "harnest-arch-deps")) == _git_out(
-            "-C", co, "rev-parse", "-q", "--verify", "origin/develop:pyproject.toml"
-        )
-
-    if not (_ratchet("ready", co) and deps_current()) and _ratchet("active", co):
-        py = os.path.join(co, "venv", "bin", "python")
-        py = py if os.access(py, os.X_OK) else "python3"
-        c.log.say(f"[loop] installing dw's dev extras for the architecture ratchet ({co})")
-        if not _logged([py, "-m", "pip", "install", "-q", "-e", ".[dev]"], co, c):
-            c.log.say(
-                f"[loop] WARNING: pip install -e '.[dev]' failed in {co}; the ratchet will refuse hand-offs until it works"
-            )
-        want = _git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:pyproject.toml")
-        have = _git_out("-C", co, "hash-object", os.path.join(co, "pyproject.toml"))
-        if want and want == have and _ratchet("ready", co):
-            Path(gitdir, "harnest-arch-deps").write_text(want + "\n")
-        else:
-            c.log.say(
-                f"[loop] WARNING: the architecture ratchet's tools are still not ready in {co} "
-                "(checkout behind origin/develop, or install failed)"
-            )
-    if not _ratchet("active-ui", co):
-        return
-    want = _git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:ui/package-lock.json")
-    if not gitdir:
-        return
-    if (
-        os.path.isfile(os.path.join(co, "ui", "node_modules", "eslint", "package.json"))
-        and _stamp(os.path.join(gitdir, "harnest-ui-deps")) == want
-    ):
-        return
-    c.log.say(f"[loop] installing the UI's tools for the UI architecture ratchet ({co})")
-    if _logged(["npm", "ci", "--prefix", "ui"], co, c):
-        Path(gitdir, "harnest-ui-deps").write_text(want + "\n")
-    else:
-        c.log.say(
-            f"[loop] WARNING: npm ci --prefix ui failed in {co}; the UI ratchet will refuse hand-offs until it works"
-        )
 
 
 def set_base_commit(c):
@@ -473,14 +407,15 @@ def set_base_commit(c):
         c.log.say(
             "[loop] WARNING: could not read origin/develop; the hand-off gate skips its tests-vs-base check this session"
         )
-    ensure_arch_tools(c.source_dir, c)
+    ensure_arch_tools(c.source_dir, c.log)
 
 
 def arch_review_after(n, base, source_dir, repo=None, say=print):
     """After a session that may hand off code: when #n is now handed off and
     develop moved under dw/ or dw_mcp/ since <base>, queue the architecture
     review ahead of the verify (the arch-review label and a marker comment
-    naming the range, which the reviewer reads back)."""
+    naming the range, which the reviewer reads back). <source_dir> is the
+    checkout the session worked in: its code tree when the driver made one."""
     repo = repo or os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow"
     if not base:
         return
@@ -490,8 +425,15 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
     labels = "," + out.strip() + ","
     if ",status:fixed-pending-verify," not in labels or ",arch-review," in labels:
         return
-    subprocess.run(["git", "-C", source_dir, "fetch", "-q", "origin", "develop"], capture_output=True)
-    head = _git_out("-C", source_dir, "rev-parse", "-q", "--verify", "origin/develop")
+    # develop's head into this checkout's own FETCH_HEAD (per worktree), never into the
+    # refs/remotes the code trees share with SOURCE_DIR: the driver serializes every fetch
+    # that writes those, and this runs beside other code items (R17 1b)
+    subprocess.run(
+        ["git", "-C", source_dir, "fetch", "-q", "--no-auto-gc", "--refmap=", "origin", "develop"],
+        capture_output=True,
+        stdin=subprocess.DEVNULL,
+    )
+    head = _git_out("-C", source_dir, "rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}")
     if not head or head == base:
         return
     files = _git_out("-C", source_dir, "diff", "--name-only", base, head, "--", "dw", "dw_mcp")

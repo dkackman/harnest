@@ -569,6 +569,92 @@ class PluginTreeTest(unittest.TestCase):
         self.assertEqual(lp.runner.started, [("tester:verify", lp.srv["lem"].plugin_tree)])
 
 
+def fake_code_tree(source_dir, slot, branch="develop", timeout=None, say=print):
+    return loop.code_tree.CodeTree(f"{source_dir}-code-{slot}", branch, "base-" + slot)
+
+
+class CodeTreeLaunchTest(unittest.TestCase):
+    """A code item works in its own worktree of SOURCE_DIR (R17 1b): made, with the
+    ratchet's tools, under the driver's git lock before it starts; removed when it ends."""
+
+    def setUp(self):
+        self.lp = mk(LOOP_CODE_SLOTS=2)
+        self.envs, self.held = [], []
+        self.start_error = None
+
+        def start(item, server, slot, env):
+            if self.start_error:
+                raise self.start_error
+            self.envs.append(env)
+            return mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0)
+
+        self.lp.runner = mock.MagicMock(start=start)
+        self.lp._wait = lambda rec: None
+        self.src = self.lp.srv["lem"].source_dir
+
+    def make(self, *a, **kw):
+        self.held.append(("make", self.lp.git_mx.locked()))
+        return fake_code_tree(*a, **kw)
+
+    def tools(self, co, log):
+        self.held.append(("tools", co, self.lp.git_mx.locked()))
+
+    def launch(self, item, make=None):
+        with (
+            mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"),
+            mock.patch.object(loop.code_tree, "make", side_effect=make or self.make),
+            mock.patch.object(loop.code_tree, "remove") as rm,
+            mock.patch.object(loop, "ensure_arch_tools", side_effect=self.tools),
+        ):
+            self.lp.sched.offer([item])
+            ok = [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+        return ok, rm
+
+    def test_a_fix_gets_its_tree_and_base(self):
+        ok, rm = self.launch(Item("implementer:fix", 5, "lem"))
+        self.assertEqual(ok, [True])
+        env = self.envs[0]
+        self.assertEqual(env["HARNEST_CODE_TREE"], f"{self.src}-code-s1")
+        self.assertEqual(env["HARNEST_BASE_COMMIT"], "base-s1")
+        self.assertEqual(self.held, [("make", True), ("tools", self.src, True)])
+        rec = self.lp.running["s1"]
+        self.assertEqual(rec.code_tree.path, f"{self.src}-code-s1")
+        rm.assert_not_called()
+        with mock.patch.object(loop.code_tree, "remove") as rm:
+            self.lp.ended(rec)
+        rm.assert_called_once_with(self.src, rec.code_tree)
+
+    def test_a_non_code_item_gets_none(self):
+        os.environ["HARNEST_CODE_TREE"] = "/stale"
+        try:
+            ok, _ = self.launch(Item("tester:spec", 5, "lem"))
+        finally:
+            os.environ.pop("HARNEST_CODE_TREE")
+        self.assertEqual(ok, [True])
+        self.assertNotIn("HARNEST_CODE_TREE", self.envs[0])
+        self.assertNotIn("HARNEST_BASE_COMMIT", self.envs[0])
+        self.assertIsNone(self.lp.running["s1"].code_tree)
+        self.assertEqual(self.held, [])
+
+    def test_no_tree_no_start(self):
+        def fail(*a, **kw):
+            raise RuntimeError("worktree add failed")
+
+        ok, _ = self.launch(Item("implementer:fix", 5, "lem"), make=fail)
+        self.assertEqual(ok, [False])
+        self.assertEqual(self.envs, [])
+        self.assertIn(("implementer:fix", 5), self.lp.last_finish)
+        self.assertFalse(self.lp.git_mx.locked())
+        self.assertIn("no code tree for implementer:#5", Path(self.lp.srv["lem"].log.path).read_text())
+
+    def test_a_failed_start_removes_the_tree(self):
+        self.start_error = OSError("no exec")
+        ok, rm = self.launch(Item("lead:closeout", 9, "lem"))
+        self.assertEqual(ok, [False])
+        rm.assert_called_once()
+        self.assertEqual(rm.call_args[0][1].path, f"{self.src}-code-s1")
+
+
 class SameRoundTest(unittest.TestCase):
     """One dispatch round never starts two items the busy set keeps apart."""
 
@@ -587,6 +673,8 @@ class SameRoundTest(unittest.TestCase):
         with (
             mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"),
             mock.patch.object(loop.suite_tree, "make", return_value=mock.MagicMock(path="/t", base="b")),
+            mock.patch.object(loop.code_tree, "make", side_effect=fake_code_tree),
+            mock.patch.object(loop, "ensure_arch_tools"),
         ):
             n = lp.dispatch()
         self.assertEqual(n, len(started))
@@ -839,7 +927,11 @@ class MinorTest(unittest.TestCase):
         lp = mk()
         lp.runner = FakeRunner()
         lp._wait = lambda rec: None
-        with mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"):
+        with (
+            mock.patch.object(loop, "refresh_plugin_tree", return_value="abc"),
+            mock.patch.object(loop.code_tree, "make", side_effect=fake_code_tree),
+            mock.patch.object(loop, "ensure_arch_tools"),
+        ):
             outs = []
             for n in (4, 5):
                 lp.sched.offer([Item("implementer:fix", n, "lem")])

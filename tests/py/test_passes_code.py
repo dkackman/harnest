@@ -332,6 +332,13 @@ class ArchReview(World):
         with mock.patch.dict(os.environ, {k: v for k, v in self.env.items() if v is not None}):
             code.arch_review_after(6, base, str(self.src), repo=R, say=said.append)
         self.assertIn("arch-review", self.labels(6))
+        # read from FETCH_HEAD: the refs/remotes a code tree shares with SOURCE_DIR are not written
+        self.assertEqual(
+            subprocess.run(
+                ["git", "-C", str(self.src), "rev-parse", "origin/develop"], capture_output=True, text=True
+            ).stdout.strip(),
+            base,
+        )
         self.assertTrue(self.comments(6)[-1].startswith("<!-- harnest:arch-review %s " % base))
         self.assertIn("`dw/core.py`".strip("`"), self.comments(6)[-1])
         self.assertIn("architecture review before the tester", said[0])

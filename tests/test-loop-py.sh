@@ -655,6 +655,30 @@ s_code_arch() {
 }
 scenario code-arch s_code_arch
 
+# R17 1b: three fixes at once, each in its own worktree of SOURCE_DIR
+# (<SOURCE_DIR>-code-<slot>), each landing on develop as the agents do (a
+# branch, merge origin/develop, push develop; a refused push merges again);
+# every tree is gone at the exit and SOURCE_DIR itself is never worked in
+s_parallel_code() {
+  land='n="$(printf "%s" "$*" | grep -oE "ONLY issue #[0-9]+" | grep -oE "[0-9]+")"; git checkout -q -b "fix-$n"; echo "$n" > "fix-$n.txt"; git add -A; git -c user.name=t -c user.email=t@t commit -qm "fix: #$n"; for i in 1 2 3 4 5 6 7 8; do git fetch -q origin develop; git -c user.name=t -c user.email=t@t merge -q --no-edit origin/develop; git push -q origin HEAD:develop && break; sleep 0.3; done'
+  board "[$(issue 21 owner:implementer), $(issue 22 owner:implementer), $(issue 23 owner:implementer)]"
+  run LOOP_CODE_SLOTS=3 FAKE_CLAUDE_SLEEP=3 FAKE_CLAUDE_DO='case "$*" in *"fix session"*) '"$land"' ;; esac' -- --once --only implementer:fix
+  eq  "parallel code: exits cleanly" 0 $?
+  eq  "parallel code: three fixes" 3 "$(starts fix | wc -l | tr -d ' ')"
+  ok  "parallel code: the three overlap" lt "$(starts fix | sort -n | sed -n 3p)" "$(ends fix | sort -n | head -1)"
+  rt="$(cd "$T" && pwd -P)"  # the fake claude's $PWD is the resolved path
+  eq  "parallel code: each in its own code tree" "$rt/src-code-s1 $rt/src-code-s2 $rt/src-code-s3" \
+      "$(awk '$1 == "start" && $3 == "fix" { print $4 }' "$FAKE_CLAUDE_LOG" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+  git -C "$T/seed" fetch -q origin develop
+  eq  "parallel code: all three landed on develop" "fix: #21 fix: #22 fix: #23" \
+      "$(git -C "$T/seed" log --no-merges --format=%s origin/develop | grep '^fix: #' | sort | tr '\n' ' ' | sed 's/ $//')"
+  eq  "parallel code: no code tree left at the exit" "" "$(ls -d "$T"/src-code-* 2>/dev/null)"
+  eq  "  nor registered as a worktree" 0 "$(git -C "$T/src" worktree list | grep -c -- '-code-')"
+  eq  "parallel code: SOURCE_DIR itself untouched" "" "$(git -C "$T/src" status --porcelain)"
+  eq  "  and still on develop's seed" "$(cat "$T/lem-head")" "$(git -C "$T/src" rev-parse --short HEAD)"
+}
+scenario parallel-code s_parallel_code
+
 # bounces: from IMPLEMENTER_ESCALATE_AFTER the fix runs on the tester's model,
 # at IMPLEMENTER_PARK_AFTER it is parked with Don instead of a session
 s_code_bounces() {

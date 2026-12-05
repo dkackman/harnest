@@ -49,7 +49,22 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import REPO, board, deploy, live_cost, lock, loop_state, outcome, session, spend, suite_tree, task_dry, tickets
+from .. import (
+    REPO,
+    board,
+    code_tree,
+    deploy,
+    live_cost,
+    lock,
+    loop_state,
+    outcome,
+    session,
+    spend,
+    suite_tree,
+    task_dry,
+    tickets,
+)
+from ..arch_tools import ensure_arch_tools
 from ..deploy_policy import DeployGate, head_sha, runnable_now, server_paths_changed
 from ..gitops import git, refresh_plugin_tree
 from ..log import Log, err, ts
@@ -278,6 +293,7 @@ class Running:
     reader: object = None
     own_tree: object = None  # an item's own plugin tree (a reviewer's), removed when it ends
     batch: list = field(default_factory=list)  # a fix's `triage: batch with` members, read at its start
+    code_tree: object = None  # a code item's own worktree of SOURCE_DIR (a CodeTree), removed when it ends
     cost_from: dict = None  # its raw streams' sizes at its start (live_cost.offsets)
 
 
@@ -485,6 +501,10 @@ class Loop:
         self._children = set()  # housekeeping and board processes running now
         self._children_mx = threading.Lock()
         self._closing = False  # kill_children has begun: sync starts nothing
+        # Held by every git fetch the driver makes into a source checkout (its refs/remotes are
+        # shared by the code trees and plugin trees made from it) and across a code tree's
+        # make + ensure_arch_tools (a pip install into the shared venv): never two at once
+        self.git_mx = threading.Lock()
         self.git_timeout = GIT_TIMEOUT
         self.localtime = time.localtime
         self.last_wake = time.monotonic()
@@ -1125,7 +1145,8 @@ class Loop:
             others = [r for r in self.running.values() if r.server == server and TREE_FAMILY.get(r.item.queue) == fam]
             must = fam == "tester-gpu" or own_tree is not None
             if must or not others:
-                at = refresh_plugin_tree(srv.source_dir, tree_dir, self.branch(), timeout=self.git_timeout)
+                with self.git_mx:
+                    at = refresh_plugin_tree(srv.source_dir, tree_dir, self.branch(), timeout=self.git_timeout)
                 if at:
                     srv.log.say(
                         f"[loop] {fam} tree: origin/{self.branch()} @ {at}" + (f" ({tree_dir})" if own_tree else "")
@@ -1144,11 +1165,33 @@ class Loop:
                     srv.log.say(
                         f"[loop] WARNING: could not refresh the {fam} tree {tree_dir}; the session reads the previous one"
                     )
+        ctree = None
+        if item.queue in CODE_QUEUES:
+            # its own worktree of SOURCE_DIR at origin/develop (R17 1b): code items run side by
+            # side, and none works in SOURCE_DIR itself. The fetch and the ratchet's tools happen
+            # here, under the git lock; the pass, handed HARNEST_BASE_COMMIT, does neither
+            try:
+                with self.git_mx:
+                    ctree = code_tree.make(
+                        srv.source_dir, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say
+                    )
+                    ensure_arch_tools(srv.source_dir, srv.log)
+            except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
+                if ctree is not None:
+                    code_tree.remove(srv.source_dir, ctree)
+                srv.log.say(f"[loop] WARNING: no code tree for {label_of(item)} ({e}); not started")
+                self.sched.finished(item, server, False)
+                self.last_finish[item.key] = time.monotonic()
+                return False
+            env["HARNEST_CODE_TREE"] = ctree.path
+            env["HARNEST_BASE_COMMIT"] = ctree.base
         tree = None
         if item.queue in SUITE_WRITERS:
             try:
                 tree = suite_tree.make(REPO, f"item-{slot}", say=srv.log.say)
             except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
+                if ctree is not None:
+                    code_tree.remove(srv.source_dir, ctree)
                 srv.log.say(f"[loop] WARNING: no suite tree for {label_of(item)} ({e}); not started")
                 self.sched.finished(item, server, False)
                 self.last_finish[item.key] = time.monotonic()
@@ -1171,6 +1214,8 @@ class Loop:
                 suite_tree.remove(REPO, tree.path)
             if own_tree:
                 self.drop_own_tree(srv, own_tree)
+            if ctree is not None:
+                code_tree.remove(srv.source_dir, ctree)
             self.sched.finished(item, server, False)
             self.last_finish[item.key] = time.monotonic()
             return False
@@ -1178,6 +1223,7 @@ class Loop:
         rec.own_tree = own_tree
         rec.cost_from = cost_from
         rec.batch = batch
+        rec.code_tree = ctree
         self.running[slot] = rec
         self.sessions += 1
         if self.once:
@@ -1240,6 +1286,9 @@ class Loop:
             self.land(rec, srv)
         if rec.own_tree:
             self.drop_own_tree(srv, rec.own_tree)
+        if rec.code_tree is not None:
+            # its work is on develop or on its pushed branch by now; what it left uncommitted goes
+            code_tree.remove(srv.source_dir, rec.code_tree)
         self.sched.finished(rec.item, rec.server, rc == 0)
         self.last_finish[rec.item.key] = time.monotonic()
         try:
@@ -1394,7 +1443,8 @@ class Loop:
             changed = False
             if ready or srv.gate.state in ("draining", "deploying") or srv.gate.parked:
                 t = self.git_timeout
-                fetch = git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
+                with self.git_mx:
+                    fetch = git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
                 if fetch.returncode == 124:
                     srv.log.say(f"[loop:deploy] WARNING: {fetch.stderr.strip().splitlines()[-1]}")
                 dev = git("-C", srv.source_dir, "rev-parse", "--short", f"origin/{self.branch()}", timeout=t)
@@ -1855,6 +1905,11 @@ class Loop:
                     if rec.tree is not None:
                         self.say(
                             f"[loop] {rec.label} was stopped: its suite tree {rec.tree.path} is kept (the next make() strands it)"
+                        )
+                    if rec.code_tree is not None:
+                        self.say(
+                            f"[loop] {rec.label} was stopped: its code tree {rec.code_tree.path} is kept "
+                            "(the next code item on its slot replaces it)"
                         )
                 rc = 1 if crashed else 143
             else:
