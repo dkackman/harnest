@@ -37,8 +37,8 @@ implementer:
     - the hot zone (hot-zone.txt, FREEZE or not): no change to a listed
       path, and no label lifts it; the one exception is baseline.json in
       a waived ratchet rise
-    - the metrics ratchet (scripts/arch_metrics.py): no metric worse than
-      at the merge base. Fails closed when the script can't run. Waived
+    - the metrics ratchet (scripts/arch_metrics.py, only while FREEZE is
+      there too): no metric worse than at the merge base. Fails closed when the script can't run. Waived
       only by `arch-approved` with matching paperwork: the same commits
       raise baseline.json by exactly what rose, in a commit that names the
       rise and why (arch_ratchet.waiver_problems)

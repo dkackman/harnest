@@ -1808,7 +1808,9 @@ permanent guardrails (seam map, architecture reviewer, consolidation cadence, dw
 
 Stage C replaced the freeze gates. `FREEZE` now gates only features, design, decompose, builds
 and new surface; deleting it lifts them, and `unpark_pass` hands back what it parked, once. The hot
-zone (from `origin/develop`) and the ratchet stay on while their files exist. `arch-approved` is
+zone (from `origin/develop`) and the ratchet stay on while their files exist. (Since 2026-12-05 the
+ratchet is on only while `FREEZE` is there too, Don's call after #1846: outside a freeze the
+architecture reviewer and the weekly consolidation report watch the metrics.) `arch-approved` is
 the one ratchet waiver, honoured only with a `baseline.json` raise of exactly what rose, in a commit
 naming it and why (`waiver_problems`, the only reader of the baseline). A hand-off that moves `dw/`
 or `dw_mcp/` gets the reviewer's `arch` session against dw's map first; a second owner or a

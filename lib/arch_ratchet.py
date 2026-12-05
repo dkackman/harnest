@@ -18,7 +18,10 @@ versions too (cache_key). Trees come out of `git archive`, never a checkout in
 the session's worktree. The comparison is the script's own regressions(),
 loaded from that same file, key by key, skipping a key either side lacks.
 
-On while scripts/arch_metrics.py exists on origin/develop, FREEZE or not.
+On while origin/develop carries both scripts/arch_metrics.py and
+docs/stabilization/FREEZE: the ratchet is a freeze rule (Don, 2026-12-05),
+like new surface. Outside a freeze the architecture reviewer and the
+weekly consolidation report watch the metrics; nothing refuses a rise.
 A script that cannot run raises ToolError: the caller fails closed. guard.py
 (hand-off, push of develop) and the driver (ensure_arch_tools) both use this.
 
@@ -42,6 +45,7 @@ import tempfile
 REF = "origin/develop"
 SCRIPT = "scripts/arch_metrics.py"
 BASELINE = "docs/stabilization/baseline.json"
+FREEZE = "docs/stabilization/FREEZE"  # lib/freeze.py's FREEZE: the ratchet is on only during the freeze
 # The UI's half (dw's UI stabilization Phase 4): measured by its own node
 # script, compared by that script's `--compare`, waived the same way
 UI_SCRIPT = "ui/scripts/arch-metrics.mjs"
@@ -63,8 +67,8 @@ def _git(checkout, *args, **kw):
 
 
 def active(checkout, fetch=True, script=SCRIPT):
-    """True when origin/develop carries the script, False when it is readable
-    and doesn't. Off only in that second case: a failed fetch, a missing
+    """True when origin/develop carries the script and FREEZE, False when it
+    is readable and lacks either. Off only in that second case: a failed fetch, a missing
     remote or an unreadable origin/develop is a broken environment, and
     raises ToolError so the caller refuses (an old ref would be a guess)."""
     fix = "run `git fetch origin develop` in %s and check that `origin` is reachable" % checkout
@@ -80,7 +84,7 @@ def active(checkout, fetch=True, script=SCRIPT):
             "the baseline could not be read: %s does not resolve. The architecture ratchet "
             "fails closed: %s." % (REF, fix)
         )
-    return _git(checkout, "cat-file", "-e", "%s:%s" % (REF, script)).returncode == 0
+    return all(_git(checkout, "cat-file", "-e", "%s:%s" % (REF, p)).returncode == 0 for p in (script, FREEZE))
 
 
 def python_for(checkout):
