@@ -688,6 +688,13 @@ class Loop:
         self.logs.mkdir(exist_ok=True)
         (self.logs / "loop").mkdir(exist_ok=True)
         dw_url = os.environ.get("DW_URL") or ""
+        # one source checkout for every code session (R17 1b): the primary's clone, whichever
+        # servers are driven. A code item's worktree, SOURCE_DIR and landing reads are all here;
+        # a server's own clone stays for its plugin tree, deploy heads and develop reads.
+        self.code_src = self._tree("SOURCE_DIR", self.profile.get("clones.source"), self.profile.servers[0])
+        if not self.lockless and not os.path.isdir(self.code_src):
+            err(f"SOURCE_DIR not found: {self.code_src}")
+            return 1
         for s in self.servers_cfg:
             src = self._tree("SOURCE_DIR", self.profile.get("clones.source"), s)
             plug = self._tree("PLUGIN_TREE", self.profile.get("clones.plugin"), s)
@@ -725,10 +732,11 @@ class Loop:
                 self.preflight(srv)  # a warning at most: a lockless run never deploys
                 continue
             lock.acquire(srv.lock, LOCK_NAME, srv.log.say, held="")
+        if not self.lockless:
+            self.sweep_code_trees(self.primary_srv())
         for srv in self.srv.values():
             if self.lockless:
                 break
-            self.sweep_code_trees(srv)
             at = refresh_plugin_tree(srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout)
             if at is None and not os.path.isdir(os.path.join(srv.plugin_tree, ".git")):
                 err(f"could not create/refresh the plugin worktree {srv.plugin_tree} from {srv.source_dir}")
@@ -1219,7 +1227,7 @@ class Loop:
             refused = landing.refused_pushes(paths)
         if issue is not None:
             with self.git_mx:
-                commits = landing.landed(srv.source_dir, rec.code_tree.base, f"#{issue}", self.branch())
+                commits = landing.landed(self.code_src, rec.code_tree.base, f"#{issue}", self.branch())
         self.state.landing(rec.server, issue, rec.label, refused, commits, time.time())
         if issue is None:
             return
@@ -1325,11 +1333,11 @@ class Loop:
                 try:
                     with self.git_mx:
                         ctree = code_tree.make(
-                            srv.source_dir, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say
+                            self.code_src, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say
                         )
                         self.follow_develop(srv, ctree.base)
                         ensure_arch_tools(
-                            srv.source_dir,
+                            self.code_src,
                             srv.log,
                             track=self,
                             ratchet_timeout=self.ratchet_timeout,
@@ -1343,6 +1351,7 @@ class Loop:
                 if self.stop_signal:  # a signal came during the install: the driver is stopping
                     self.sched.finished(item, server, False)
                     return False
+                env["SOURCE_DIR"] = self.code_src  # not the verify server's own clone
                 env["HARNEST_CODE_TREE"] = ctree.path
                 env["HARNEST_BASE_COMMIT"] = ctree.base
             tree = None
@@ -1379,7 +1388,7 @@ class Loop:
         finally:
             if ctree is not None and not started:
                 # whatever stopped it between the make and the start (a non-OSError too)
-                code_tree.remove(srv.source_dir, ctree)
+                code_tree.remove(self.code_src, ctree)
         rec = Running(item, server, slot, proc, time.time(), REPO / last, out, tree, label_of(item))
         rec.own_tree = own_tree
         rec.cost_from = cost_from
@@ -1454,7 +1463,7 @@ class Loop:
             except Exception as e:  # noqa: BLE001 - bookkeeping must not keep the slot from ending
                 lg.say(f"[loop] WARNING: could not record {rec.label}'s landing: {e}")
             # its work is on develop or on its pushed branch by now; what it left uncommitted goes
-            code_tree.remove(srv.source_dir, rec.code_tree)
+            code_tree.remove(self.code_src, rec.code_tree)
         self.sched.finished(rec.item, rec.server, rc == 0)
         self.last_finish[rec.item.key] = time.monotonic()
         try:
@@ -1494,7 +1503,7 @@ class Loop:
         it now (R17 1b), and ensure_arch_tools installs from its pyproject.toml. Its code and
         plugin trees are detached too, so nothing needs it on a branch. Local changes there
         are Don's: left alone, with a warning."""
-        d, t = srv.source_dir, self.git_timeout
+        d, t = self.code_src, self.git_timeout
         st = git("-C", d, "status", "--porcelain", "--untracked-files=no", timeout=t)
         if st.returncode != 0 or st.stdout.strip():
             srv.log.say(
@@ -1508,15 +1517,17 @@ class Loop:
 
     def sweep_code_trees(self, srv):
         """At startup, with nothing running: a code tree left by a stopped item, or on a slot
-        LOOP_CODE_SLOTS no longer has, is removed (registered or not)."""
-        prefix = code_tree.tree_path(srv.source_dir, "")
-        listed = git("-C", srv.source_dir, "worktree", "list", "--porcelain", timeout=self.git_timeout).stdout
+        LOOP_CODE_SLOTS no longer has, is removed (registered or not). Only <SOURCE_DIR>-code-s<N>:
+        a directory of Don's that merely starts the same is never touched."""
+        src = self.code_src
+        prefix = code_tree.tree_path(src, "")
+        listed = git("-C", src, "worktree", "list", "--porcelain", timeout=self.git_timeout).stdout
         paths = {ln[len("worktree ") :] for ln in listed.splitlines() if ln.startswith("worktree ")}
         parent = os.path.dirname(prefix) or "."
         with contextlib.suppress(OSError):
             paths |= {os.path.join(parent, n) for n in os.listdir(parent)}
-        for p in sorted(x for x in paths if x.startswith(prefix)):
-            code_tree.remove(srv.source_dir, p)
+        for p in sorted(x for x in paths if code_tree.is_slot_tree(src, x)):
+            code_tree.remove(src, p)
             srv.log.say(f"[loop] removed the leftover code tree {p}")
 
     def suite_paths(self, srv):

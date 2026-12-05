@@ -43,6 +43,7 @@ def mk(servers=("lem",), **env):
             token="t",
             gate=DeployGate(1),
         )
+    lp.code_src = d  # start() sets it: the primary's clone
     lp.logs = Path(d)
     lp.state = loop_state.LoopState(os.path.join(d, "state.json"), list(lp.srv), poll_secs=lp.poll)
     lp.sched = Scheduler(Pool({s: 1 for s in lp.srv}, lp.free_slots, lp.delegate_slots, lp.code_slots))
@@ -780,7 +781,7 @@ class GitWorld(unittest.TestCase):
         g("clone", "-q", "-b", "develop", str(self.t / "origin.git"), self.src)
         self.lp = mk(LOOP_CODE_SLOTS=2)
         self.srv = self.lp.srv["lem"]
-        self.srv.source_dir = self.src
+        self.srv.source_dir = self.lp.code_src = self.src
         self.lp.runner = mock.MagicMock(start=lambda *a: mock.MagicMock(stdout=[], wait=lambda: 0, returncode=0))
         self.lp._wait = lambda rec: None
 
@@ -931,6 +932,8 @@ class CodeTreeSweepTest(GitWorld):
 
     def test_leftover_code_trees_go(self):
         g("-C", self.src, "worktree", "add", "-q", "--detach", self.src + "-code-s7", "HEAD")
+        os.makedirs(self.src + "-code-notes")
+        open(self.src + "-code-notes/keep", "w").close()
         os.makedirs(self.src + "-code-s9")  # unregistered: a tree deleted from git's view
         g("-C", self.src, "worktree", "add", "-q", "--detach", self.src + "-plugin", "HEAD")
         self.lp.sweep_code_trees(self.srv)
@@ -938,6 +941,7 @@ class CodeTreeSweepTest(GitWorld):
         self.assertFalse(os.path.exists(self.src + "-code-s9"))
         self.assertTrue(os.path.isdir(self.src + "-plugin"))
         self.assertNotIn("-code-", g("-C", self.src, "worktree", "list"))
+        self.assertEqual(os.listdir(self.src + "-code-notes"), ["keep"])  # not a slot tree
         self.assertIn("removed the leftover code tree " + self.src + "-code-s7", self.log())
 
 
@@ -1078,7 +1082,7 @@ class ReviewerTreeTest(unittest.TestCase):
         self.push("one")
         self.lp = mk(LOOP_FREE_SLOTS=3)  # two reviews at once on one server
         srv = self.lp.srv["lem"]
-        srv.source_dir = str(self.src)
+        srv.source_dir = self.lp.code_src = str(self.src)
         srv.plugin_tree = str(d / "plugin")
         self.lp.runner = FakeRunner()
         self.lp._wait = lambda rec: None

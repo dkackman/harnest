@@ -760,7 +760,7 @@ isn't found until you re-run the script.
 
 | var | default | what |
 |---|---|---|
-| `SOURCE_DIR` | `~/src/dkackman/dw-agent` (`-<target>` on another target) | agents' clone of the dw repo, with its own `venv`; the implementer's and the lead's builds' cwd |
+| `SOURCE_DIR` | `~/src/dkackman/dw-agent` (`-<target>` on another target) | agents' clone of the dw repo, with its own `venv`; the base of every code item's worktree (`<SOURCE_DIR>-code-<slot>`), for every server, so another target's clone (`-mini-ai`) is read only for its plugin tree and develop/deploy reads |
 | `PLUGIN_TREE` | `~/src/dkackman/dw-agent-plugin` (`-<target>` on another target) | detached worktree reset to `origin/develop`; where the tester and regression agent load the `dw` plugin from |
 | `TICKET_REPO` / `TICKET_OWNER` | `dkackman/diffusers-workflow` / `dkackman` | where the tickets live; the only login whose issues and comments are trusted |
 | `DW_URL` | the target's (`http://lem:8765/mcp`) | the MCP endpoint |

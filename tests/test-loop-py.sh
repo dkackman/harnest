@@ -683,12 +683,27 @@ s_parallel_code() {
   # the next start sweeps a tree a stopped item left; the next code launch moves SOURCE_DIR
   # to the develop the three fixes made
   git -C "$T/src" worktree add -q --detach "$T/src-code-s7" HEAD
+  mkdir -p "$T/src-code-notes"; echo mine > "$T/src-code-notes/keep"  # not a slot tree: never swept
   board "[$(issue 24 owner:implementer)]"
   run -- --once --only implementer:fix
   eq  "parallel code: the next run exits cleanly" 0 $?
-  eq  "  the leftover code tree is gone" "" "$(ls -d "$T"/src-code-* 2>/dev/null)"
+  eq  "  the leftover code tree is gone" "" "$(ls -d "$T"/src-code-s* 2>/dev/null)"
   has "  and logged" "removed the leftover code tree $T/src-code-s7" "$(cat "$T/h/logs/loop.log")"
   eq  "  SOURCE_DIR is at the new develop" "$(git -C "$T/seed" rev-parse origin/develop)" "$(git -C "$T/src" rev-parse HEAD)"
+  ok  "  a directory that only starts like a code tree is kept" test -f "$T/src-code-notes/keep"
+  rm -rf "$T/src-code-notes"
+  # one source checkout (spec section 0): a fix verified on mini-ai works in a tree of the
+  # primary's SOURCE_DIR too, never in mini-ai's own clone; its claim and verify stay mini-ai's
+  : > "$FAKE_CLAUDE_LOG"
+  board "[$(issue 25 owner:implementer target:mini-ai)]"
+  run FAKE_CLAUDE_DO='echo "$SOURCE_DIR" >> "$FAKE_CLAUDE_LOG.srcdir"' -- --servers lem,mini-ai --once --only implementer:fix
+  eq  "one checkout: exits cleanly" 0 $?
+  eq  "one checkout: the mini-ai fix ran" 1 "$(starts fix | wc -l | tr -d ' ')"
+  eq  "  in a tree of lem's SOURCE_DIR" "$rt/src-code-s1" "$(awk '$1 == "start" && $3 == "fix" { print $4 }' "$FAKE_CLAUDE_LOG")"
+  eq  "  with SOURCE_DIR the primary's clone" "$T/src" "$(cat "$FAKE_CLAUDE_LOG.srcdir")"
+  eq  "  mini-ai's clone has no worktree" 0 "$(git -C "$T/src-mini-ai" worktree list | grep -c -- '-code-')"
+  eq  "  nor a code tree beside it" "" "$(ls -d "$T"/src-mini-ai-code-* 2>/dev/null)"
+  eq  "  the item stays mini-ai's to verify" "owner:implementer,target:mini-ai" "$(labels_of 25)"
 }
 scenario parallel-code s_parallel_code
 

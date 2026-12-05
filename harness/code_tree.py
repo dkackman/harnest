@@ -7,6 +7,7 @@ Tree.base is the origin/<branch> sha the tree started from (HARNEST_BASE_COMMIT)
 """
 
 import os
+import re
 import shutil
 from typing import NamedTuple
 
@@ -24,6 +25,12 @@ class CodeTree(NamedTuple):
 
 def tree_path(source_dir, slot):
     return f"{str(source_dir).rstrip(os.sep)}-code-{slot}"
+
+
+def is_slot_tree(source_dir, path):
+    """True for <source_dir>-code-s<digits> exactly: what the driver makes, and the only name its
+    startup sweep may remove (never an unrelated directory that starts the same)."""
+    return re.fullmatch(re.escape(tree_path(source_dir, "")) + r"s\d+", str(path)) is not None
 
 
 def make(source_dir, slot, branch="develop", timeout=None, say=print):

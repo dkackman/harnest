@@ -112,6 +112,10 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongsi
 - **Per-target state.** Logs and state files carry a `.mini-ai` suffix (`loop.mini-ai.log`,
   `progress.mini-ai.tsv`, …), and the clones here a `-mini-ai` one (`dw-agent-mini-ai`,
   `dw-agent-plugin-mini-ai`, `dw-agent-lead-mini-ai`), so two loops never share a tree.
+  `dw-agent-mini-ai` is no longer a code base: every code item, whichever server verifies it,
+  gets a worktree of lem's `SOURCE_DIR` (`<SOURCE_DIR>-code-<slot>`), and the driver follows
+  develop and maintains the ratchet's venv there alone. mini-ai's clone is what its plugin
+  tree and its develop and deploy-change reads are made from.
 - **Which loop works which issue:** two label families, read by `lib/classify.jq` with
   the snapshot's `target`.
   - `backend:shared|cuda|mps` says what the bug is about.

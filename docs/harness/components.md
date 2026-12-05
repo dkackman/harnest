@@ -247,7 +247,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   The loop driver gives every code item its own worktree, `<SOURCE_DIR>-code-<slot>` at
   `origin/develop` (`harness/code_tree.py`, `venv` and `ui/node_modules` linked in), and removes it
   when the item ends (a stopped item's is kept until its slot's next code item, and the next startup
-  removes any `<SOURCE_DIR>-code-*` left). It makes the tree, moves `SOURCE_DIR` (nobody's work tree
+  removes any `<SOURCE_DIR>-code-s<N>` left). `SOURCE_DIR` here is always lem's, the primary's, for an item verified on any server. It makes the tree, moves `SOURCE_DIR` (nobody's work tree
   now) detached to the same `origin/develop` unless it has local changes, and runs
   `ensure_arch_tools` (`harness/arch_tools.py`, the ratchet's tools in `SOURCE_DIR`'s venv) under its
   git lock, which every fetch the driver makes into a source checkout also holds (all on the main

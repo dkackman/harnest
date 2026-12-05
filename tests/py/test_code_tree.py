@@ -93,5 +93,21 @@ class Tree(unittest.TestCase):
         code_tree.remove(self.tmp + "/not-a-repo", self.tmp + "/not-a-repo-code-x")
 
 
+class SlotName(unittest.TestCase):
+    def test_only_slot_trees_match(self):
+        ok = code_tree.is_slot_tree
+        self.assertTrue(ok("/a/src", "/a/src-code-s1"))
+        self.assertTrue(ok("/a/src/", "/a/src-code-s12"))
+        for p in (
+            "/a/src-code-notes",
+            "/a/src-code-s",
+            "/a/src-code-s1x",
+            "/a/src-code-s1/sub",
+            "/a/src-mini-ai-code-s1",
+            "/a/src-code-",
+        ):
+            self.assertFalse(ok("/a/src", p), p)
+
+
 if __name__ == "__main__":
     unittest.main()
