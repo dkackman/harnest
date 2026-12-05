@@ -122,6 +122,49 @@ class LoopStateTests(unittest.TestCase):
         self.assertEqual((g["slot_busy"], g["worker_busy"]), (30, 0))
         self.assertIsNone(g["series"][-1]["worker"])
 
+    def test_the_24h_series_is_five_minute_buckets_of_means(self):
+        self.clock.t = 3000.0  # a bucket start: 3000 = 10 * 300
+        self.st.gpu_sample("lem", True, True)
+        self.clock.t = 3030.0
+        self.st.gpu_sample("lem", False, True)
+        self.clock.t = 3060.0
+        self.st.gpu_sample("lem", False, None)
+        self.clock.t = 3300.0
+        self.st.gpu_sample("lem", True, None)
+        g = self.read()["gpu"]["lem"]["series_24h"]
+        self.assertEqual(g[0], [3000, 1 / 3, 1.0])  # worker: mean of the known samples only
+        self.assertEqual(g[1], [3300, 1.0, None])
+        self.assertEqual(len(g), 2)
+
+    def test_the_pool_24h_series_means_per_bucket(self):
+        for t, c, f in ((3000.0, 1, 4), (3100.0, 3, 2), (3400.0, 0, 0)):
+            self.clock.t = t
+            self.st.sample_pools(c, f)
+        d = self.read()
+        self.assertEqual(d["code"]["series_24h"], [[3000, 2.0], [3300, 0.0]])
+        self.assertEqual(d["shared"]["series_24h"], [[3000, 3.0], [3300, 0.0]])
+
+    def test_the_24h_series_drops_buckets_older_than_a_day_and_stays_bounded(self):
+        for i in range(0, 2 * 24 * 3600, 30):  # two days at the health cadence
+            self.clock.t = 1000.0 + i
+            self.st.gpu_sample("lem", i % 60 == 0, True)
+            self.st.sample_pools(1, 1)
+        d = self.read()
+        for s in (d["gpu"]["lem"]["series_24h"], d["code"]["series_24h"], d["shared"]["series_24h"]):
+            self.assertLessEqual(len(s), 289)
+            self.assertGreater(len(s), 280)
+            self.assertGreater(s[0][0], self.clock.t - ls.DAY - 300)
+            self.assertEqual(s[-1][0], self.clock.t // 300 * 300)
+        self.assertEqual(len(d["gpu"]["lem"]["series"]), ls.SERIES_MAX)  # the fine series is as before
+
+    def test_a_restart_shows_a_short_24h_series(self):
+        self.clock.t = 6000.0
+        self.st.gpu_sample("lem", True, True)
+        self.clock.t = 6000.0 + 2 * 3600
+        self.st.gpu_sample("lem", True, True)
+        s = self.read()["gpu"]["lem"]["series_24h"]
+        self.assertEqual((s[0][0], s[-1][0]), (6000, 6000 + 7200))
+
     def test_gpu_series_capped(self):
         for _ in range(800):
             self.st.gpu_sample("lem", True, True)

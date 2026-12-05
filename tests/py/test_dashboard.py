@@ -379,10 +379,51 @@ class LoopCardRender(unittest.TestCase):
         self.assertRegex(t, r"#1465 landed(?! after)")
         self.assertIn("#1467", t[t.index("held") :])
 
-    def test_gpu_24h_line_per_server(self):
+    def test_gpu_line_per_server_names_the_span_it_covers(self):
         t = self.text(self.render("code-pool"))
-        self.assertRegex(t, r"GPU 24h: slot \d+%, card \d+%, verify wait median 4 min, deploys 95 s")  # lem
-        self.assertRegex(t, r"GPU 24h: slot \d+%, verify wait median –, deploys 140 s")  # mini-ai: no card
+        # the fixture's coarse series covers 6 h 5 m: the label says so, not "24h"
+        self.assertRegex(
+            t, r"GPU 6h 5m: slot \d+%.*?, card \d+%, verify wait median \(24h\) 4 min, deploys 95 s of GPU"
+        )  # lem
+        self.assertRegex(
+            t, r"GPU 6h 5m: slot \d+%.*?, verify wait median \(24h\) –, deploys 140 s of GPU"
+        )  # mini-ai: no card
+        self.assertRegex(t, r"pools 6h 5m")
+        self.assertNotIn("GPU 24h", t)
+
+    def test_a_full_day_is_labelled_24h_and_the_figures_come_from_the_coarse_series(self):
+        def day(d):
+            for g in d["gpu"].values():
+                g["series"] = [
+                    {"t": d["heartbeat"] - 30 * i, "slot": 0, "worker": 0} for i in range(20)
+                ]  # the fine one says 0
+                g["series_24h"] = [[d["heartbeat"] - 300 * (287 - i), 0.5, 0.25] for i in range(288)]
+            d["code"]["series_24h"] = [[d["heartbeat"] - 300 * (287 - i), 2.0] for i in range(288)]
+            d["shared"]["series_24h"] = [[d["heartbeat"] - 300 * (287 - i), 1.0] for i in range(288)]
+
+        t = self.text(self.render("code-pool", day))
+        self.assertIn("GPU 24h: slot 50%", t)
+        self.assertIn("card 25%", t)
+        self.assertIn("pools 24h", t)
+        self.assertIn("code in use 2.0 of 4", t)
+        self.assertIn("free in use 1.0", t)
+
+    def test_the_baseline_sits_beside_the_live_slot_figure(self):
+        t = self.text(self.render("code-pool"))
+        self.assertRegex(t, r"GPU 6h 5m: slot \d+% \(baseline 16\.6%\)")  # lem
+        self.assertRegex(t, r"GPU 6h 5m: slot \d+% \(baseline 8\.4%\)")  # mini-ai
+
+    def test_a_server_with_no_baseline_shows_none(self):
+        def rename(d):
+            d["servers"]["other"] = d["servers"].pop("mini-ai")
+            d["gpu"]["other"] = d["gpu"].pop("mini-ai")
+
+        t = self.text(self.render("code-pool", rename))
+        self.assertEqual(1, t.count("baseline"), t)
+
+    def test_the_deploys_figure_does_not_wrap_mid_figure(self):
+        html = self.render("code-pool")
+        self.assertRegex(html, r'class="nw">deploys 95 s of GPU<')
 
     def test_pool_use_averages_from_the_series(self):
         t = self.text(self.render("code-pool"))

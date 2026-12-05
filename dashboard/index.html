@@ -49,6 +49,7 @@ main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1500px; margin: 
 .chip b { font-weight: 600; }
 .chip.warn { border-color: var(--warn); color: var(--warn); }
 .muted { color: var(--muted); }
+.nw { white-space: nowrap; }
 .mono { font-family: var(--mono); font-size: 12.5px; }
 .now { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin-bottom: 12px; }
 .now dt { color: var(--muted); }
@@ -599,21 +600,28 @@ function landingsHTML(lp, st) {
     <span class="num">${ago(st.now - l.at)} ago</span></div>`).join("");
 }
 const heldHTML = (lp) => (lp.held || []).map((h) => `${issueLink(lp, h.issue)} <span class="m muted">until develop moves from ${esc(shortSha(h.until_develop_moves_from))}</span>`).join("<br>");
-function poolUse(lp, key, cap) { // the mean of the pool's series: units in use, beside its size when known
-  const m = mean(((lp[key] || {}).series || []).map((p) => p[1]));
+// the coarse 24 h series (5-minute buckets: [start, value...]); its label says the span it covers until it covers a day
+const BUCKET_SECS = 300, DAY_SECS = 86400;
+const coarseSpan = (pts) => !pts || !pts.length ? null : pts[pts.length - 1][0] - pts[0][0] + BUCKET_SECS;
+const spanLabel = (pts) => { const sp = coarseSpan(pts); return sp == null ? "" : sp >= DAY_SECS - 2 * BUCKET_SECS ? "24h" : ago(sp); };
+// the GPU-slot busy share before R17 1b, per server (spec "Why"): the live figure is read against it
+const SLOT_BASELINE = { lem: 16.6, "mini-ai": 8.4 };
+function poolUse(lp, key, cap) { // the mean of the pool's 24 h series: units in use, beside its size when known
+  const m = mean(((lp[key] || {}).series_24h || []).map((p) => p[1]).filter((v) => v != null));
   return m == null ? "" : `${m.toFixed(1)}${cap ? ` of ${cap}` : ""}`;
 }
-// the GPU line's 24 h figures: the loop's slot and the card's busy share from its samples, and what the server reports of verify wait and deploys
-function gpu24(g) {
+// the GPU line's figures: the loop's slot and the card's busy share from the coarse series (labelled with the span it covers),
+// and what the server reports of verify wait and deploys (true 24 h)
+function gpu24(g, name) {
   if (!g) return "";
-  const series = g.series || [], pct = (v) => Math.round(100 * v) + "%";
-  const slot = mean(series.map((x) => x.slot)), card = mean(series.map((x) => x.worker).filter((v) => v != null));
-  const parts = [];
-  if (slot != null) parts.push(`slot ${pct(slot)}`);
+  const series = g.series_24h || [], pct = (v) => Math.round(100 * v) + "%";
+  const slot = mean(series.map((x) => x[1]).filter((v) => v != null)), card = mean(series.map((x) => x[2]).filter((v) => v != null));
+  const parts = [], base = SLOT_BASELINE[name];
+  if (slot != null) parts.push(`slot ${pct(slot)}${base != null ? ` (baseline ${base}%)` : ""}`);
   if (card != null) parts.push(`card ${pct(card)}`);
-  parts.push(`verify wait median ${g.verify_wait_median_secs == null ? "–" : minutes(g.verify_wait_median_secs)}`);
-  if (g.deploy_secs_24h != null) parts.push(`deploys ${Math.round(g.deploy_secs_24h)} s`);
-  return `GPU 24h: ${parts.join(", ")}`;
+  parts.push(`verify wait median (24h) ${g.verify_wait_median_secs == null ? "–" : minutes(g.verify_wait_median_secs)}`);
+  if (g.deploy_secs_24h != null) parts.push(`<span class="nw">deploys ${Math.round(g.deploy_secs_24h)} s of GPU</span>`);
+  return `GPU ${spanLabel(series) ? spanLabel(series) + ":" : "(no samples):"} ${parts.join(", ")}`;
 }
 
 function deployLine(lp, st, srv) {
@@ -657,7 +665,7 @@ function serverCard(lp, st, name, srv, freeKeys) {
       <div class="k">deploy</div><div class="v">${deployLine(lp, st, srv)}</div>
       <div class="k">queues</div><div class="v">${queues}</div>
       <div class="k">GPU busy</div><div class="v">${gpuLine((lp.gpu || {})[name])}
-        ${(lp.gpu || {})[name] && (lp.gpu[name].series || []).length ? `<br><span class="m" title="from the loop's own samples; it keeps the last 6 h">${gpu24(lp.gpu[name])}</span>` : ""}</div>
+        ${(lp.gpu || {})[name] && (lp.gpu[name].series_24h || []).length ? `<br><span class="m" title="slot and card from the loop's own samples, in 5-minute buckets for up to a day; verify wait and deploys are true 24 h">${gpu24(lp.gpu[name], name)}</span>` : ""}</div>
       ${workers ? `<div class="k">cards</div><div class="v">${workers}</div>` : ""}
       ${probs.length ? `<div class="k lwarn">landing</div><div class="v">${probs.map(landing(lp, st)).join("<br>")}</div>` : ""}
     </div></div>`;
@@ -721,7 +729,7 @@ function renderLoop(st0) {
         : '<span class="muted">○ no session of its own</span>'}${alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""}</div>
       ${landed ? `<div class="k">landings</div><div class="v">${landed}</div>` : ""}
       ${held ? `<div class="k lwarn">held</div><div class="v">${held}</div>` : ""}
-      ${codeUse || freeUse ? `<div class="k">pools 24h</div><div class="v m">${codeUse ? `code in use ${codeUse}` : ""}${codeUse && freeUse ? " · " : ""}${freeUse ? `free in use ${freeUse}` : ""}</div>` : ""}
+      ${codeUse || freeUse ? `<div class="k">pools ${esc(spanLabel(((code || {}).series_24h || []).length ? code.series_24h : (lp.shared || {}).series_24h))}</div><div class="v m">${codeUse ? `code in use ${codeUse}` : ""}${codeUse && freeUse ? " · " : ""}${freeUse ? `free in use ${freeUse}` : ""}</div>` : ""}
       ${strayProbs.length ? `<div class="k lwarn">landing</div><div class="v">${strayProbs.map(landing(lp, st)).join("<br>")}</div>` : ""}
     </div></div>
     <div class="ltotals"><span><b>${t.sessions || 0}</b> sessions</span><span><b>$${(t.cost || 0).toFixed(2)}</b> spent</span>

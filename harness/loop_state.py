@@ -25,6 +25,8 @@ CODE_QUEUES = frozenset({"implementer:fix", "lead:build", "lead:closeout"})
 DAY = 24 * 3600
 
 SERIES_MAX = 720  # 6 h of samples at 30 s
+BUCKET = 300  # the coarse series: five-minute buckets...
+BUCKETS_MAX = DAY // BUCKET  # ...for a day (288, plus the one filling)
 SUITE_MAX = 50  # suite landings kept for Don
 LANDINGS_MAX = 20  # code sessions' landings kept
 # status_board's mark on a parked issue's title, after the "[<loop>] " claim mark when it has one
@@ -33,6 +35,30 @@ AGENT_OWNERS = frozenset({"owner:implementer", "owner:tester", "owner:reviewer",
 # "stopped" is the last word of a driver that exited cleanly; the dashboard
 # tells it from a dead one (a stale heartbeat with another status).
 STATUSES = ("running", "draining", "stopping", "paused-rate-limit", "paused-day-budget", "stopped")
+
+
+class Coarse:
+    """A day of samples in five-minute buckets: [bucket start, mean of channel 1, ...], a channel's mean
+    None when it had no value. Memory is bounded by the day, whatever the sample cadence."""
+
+    def __init__(self, channels):
+        self.n = channels
+        self._b = []  # [start, [sum, count] per channel], oldest first
+
+    def add(self, now, *values):
+        start = int(now // BUCKET * BUCKET)
+        if not self._b or self._b[-1][0] < start:
+            self._b.append([start, [[0, 0] for _ in range(self.n)]])
+        cur = self._b[-1][1]
+        for acc, v in zip(cur, values, strict=True):
+            if v is not None:
+                acc[0] += v
+                acc[1] += 1
+        while self._b and self._b[0][0] <= now - DAY:
+            self._b.pop(0)
+
+    def points(self):
+        return [[start] + [a / c if c else None for a, c in accs] for start, accs in self._b]
 
 
 def workers_busy(health):
@@ -94,6 +120,8 @@ class LoopState:
         self._landings = []  # code sessions ended: what reached develop
         self._held = {}  # issue -> the develop sha it is held at
         self._pools = {"code": [], "free": []}  # [t, units in use], capped like the gpu series
+        self._pools_24h = {"code": Coarse(1), "free": Coarse(1)}
+        self._gpu_24h = {}  # server -> Coarse(slot, worker)
         self._first_offer = {}  # item key -> (item, t first offered and not yet started)
         self._verify_waits = {}  # server -> [(started at, secs a ready verify waited)]
         self._deploys = {}  # server -> [(at, secs)], one per deploy
@@ -277,6 +305,9 @@ class LoopState:
                 }
             )
             del g["series"][:-SERIES_MAX]
+            self._gpu_24h.setdefault(server, Coarse(2)).add(
+                now, int(bool(slot_busy)), None if worker_busy is None else int(bool(worker_busy))
+            )
 
     def sample_pools(self, code_in_use, free_in_use):
         """Units of the shared code and free pools in use, on the gpu series' cadence."""
@@ -285,6 +316,7 @@ class LoopState:
             for name, n in (("code", code_in_use), ("free", free_in_use)):
                 self._pools[name].append([now, n])
                 del self._pools[name][:-SERIES_MAX]
+                self._pools_24h[name].add(now, n)
 
     # -- output -----------------------------------------------------------
     def _slots(self, server):
@@ -325,6 +357,7 @@ class LoopState:
             for name in self._servers:
                 g = gpu.setdefault(name, {"wall": 0, "slot_busy": 0, "worker_busy": 0, "series": []})
                 waits = sorted(w for t, w in self._verify_waits.get(name, ()) if now - t <= DAY)
+                g["series_24h"] = self._gpu_24h[name].points() if name in self._gpu_24h else []
                 g["verify_wait_median_secs"] = _median(waits)
                 g["deploy_secs_24h"] = sum(secs for at, secs in self._deploys.get(name, ()) if now - at <= DAY)
             waiting = [
@@ -344,9 +377,14 @@ class LoopState:
                     "cap": self.code_cap,
                     "slots": code,
                     "series": [list(p) for p in self._pools["code"]],
+                    "series_24h": self._pools_24h["code"].points(),
                     "waiting": waiting,
                 },
-                "shared": {"slots": shared, "series": [list(p) for p in self._pools["free"]]},
+                "shared": {
+                    "slots": shared,
+                    "series": [list(p) for p in self._pools["free"]],
+                    "series_24h": self._pools_24h["free"].points(),
+                },
                 "board": {"rows": copy.deepcopy(self._rows), "history": copy.deepcopy(self._history)},
                 "totals": dict(self._totals),
                 "gpu": gpu,
