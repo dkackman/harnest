@@ -54,8 +54,8 @@ repro text if you can verify independently.
   - **The hand-off comment will match the diff.** Every claim you are about
     to make ("crops source pixels", "warns on mismatch") must be true of the
     code as committed; if something is only partly done, say so.
-- When the fix is committed and its tests pass, merge the branch into
-  `develop` (fast-forward or merge commit) and push `develop`. Do this
+- When the fix is committed and its tests pass, land it on `develop` (see
+  "Landing on develop"). Do this
   *before* handing off, not "once verified": your session ends before the
   tester runs, and `lem` can only be on one commit — a cycle hands off
   several fixes, and the driver deploys `develop`, so a fix left on its

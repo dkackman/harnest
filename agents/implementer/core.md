@@ -190,6 +190,15 @@ connection would hold the old server open. Never `ssh` a deploy, restart
 the server or commit in a server's checkout. `guard.py` refuses running `deploy.sh`;
 reading or editing it is fine.
 
+## Landing on develop
+
+Other code sessions run at the same time, each in its own worktree, and all land on `develop`. To land:
+
+1. Merge `origin/develop` into your branch (`git fetch`, then `git merge origin/develop`) and run the tests on the merged tree.
+2. Push `develop` alone on its line (the push rules are under "Enforced by the harness"; the gate runs on the push).
+3. A push refused as `non-fast-forward` or `fetch first` means another session landed first: fetch, merge again, resolve any conflicts, run the tests, push again; the gate re-runs on the new tree.
+4. After 3 refused pushes, stop: push your branch, comment `landing: stopped after 3 refused pushes, branch <b>` (the branch name for `<b>`) on the issue, and end the session.
+
 ## Enforced by the harness
 
 A hook checks your shell commands and refuses, with a message saying why:

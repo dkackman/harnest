@@ -73,7 +73,7 @@ each is visible in `git diff`:
 
 ### 3. Merge and hand off
 
-- Merge the branch into `develop` and push `develop`. Never `master`.
+- Land the branch on `develop` (see "Landing on develop"). Never `master`.
 - **Hand off.** `gh issue edit <stage> --remove-label owner:lead
   --add-label owner:tester --add-label status:fixed-pending-verify`. A
   stage the plan says isn't verifiable over MCP goes to its named verifier
