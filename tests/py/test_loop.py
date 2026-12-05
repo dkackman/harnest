@@ -189,8 +189,8 @@ class OfferTest(unittest.TestCase):
     def test_free_default_follows_code_slots(self):
         one, two = mk(), mk(servers=("lem", "mini-ai"))
         self.assertEqual((one.code_slots, one.free_slots), (1, 2))
-        self.assertEqual((two.code_slots, two.free_slots), (2, 4))  # a code slot per driven server
-        self.assertEqual(mk(LOOP_CODE_SLOTS=4).free_slots, 6)
+        self.assertEqual((two.code_slots, two.free_slots), (2, 6))  # a code slot per driven server, + 2 lead + 2
+        self.assertEqual(mk(LOOP_CODE_SLOTS=4).free_slots, 8)  # 4 code + 2 lead + 2
         self.assertEqual(mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=1).code_slots, 1)  # an explicit one wins
         self.assertEqual(mk(LOOP_CODE_SLOTS=4, LOOP_FREE_SLOTS=3).free_slots, 3)
 
@@ -321,7 +321,7 @@ class HelpersTest(unittest.TestCase):
             (lp.free_slots, lp.poll, lp.health_secs, lp.retry_secs, lp.task_gap, lp.max_sessions),
             (2, 60, 30, 300, 5400, 0),
         )
-        self.assertEqual(loop.Loop(["--servers", "lem,mini-ai"]).free_slots, 4)
+        self.assertEqual(loop.Loop(["--servers", "lem,mini-ai"]).free_slots, 6)
         self.assertEqual(loop.Loop(["--servers", "lem,mini-ai"]).delegate_slots, 3)
 
     def test_suite_paths(self):

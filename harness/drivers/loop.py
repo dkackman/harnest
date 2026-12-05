@@ -454,7 +454,12 @@ class Loop:
         # Two server-free sessions per driven server (a flat 3 left the second
         # server idle); with more than one code slot, room for every code
         # session plus two beside them.
-        self.free_slots = knob("LOOP_FREE_SLOTS", self.code_slots + 2 if self.code_slots > 1 else 2 * len(loop_servers))
+        # Room for both Mac pools full at once plus two beside them, so a busy code pool never
+        # holds the lead pool to one (a lead needs two idle free units: the reserve).
+        self.free_slots = knob(
+            "LOOP_FREE_SLOTS",
+            self.code_slots + self.lead_slots + 2 if self.code_slots > 1 else 2 * len(loop_servers),
+        )
         # R19: the delegate's own sessions, beside the free slots, never in them
         self.delegate_slots = knob("DELEGATE_SLOTS", 3)
         self.poll = max(1, knob("LOOP_POLL_SECS", 60))

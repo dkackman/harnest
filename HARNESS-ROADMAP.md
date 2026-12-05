@@ -1855,8 +1855,9 @@ the rollback bash loop only, until plan 2.
   server, each item in its slot's own detached tree `<LEAD_TREE>-s<N>` of lem's `SOURCE_DIR`, reset
   by the driver under its git lock before the item starts (`HARNEST_LEAD_TREE`; the pass no longer
   fetches). One session per issue already keeps two off one feature. Each still takes a `free`
-  unit, so with the reserved free slot two run at once only while three free units are idle; raise
-  `LOOP_FREE_SLOTS` if designs queue behind code. The old `dw-agent-lead` and `dw-agent-lead-mini-ai`
+  unit, so the `LOOP_FREE_SLOTS` default became code + lead + 2 at more than one code slot (8 at
+  4 code slots): with the old code + 2, a full code pool left room for one lead, as the reserve
+  needs two idle units. The old `dw-agent-lead` and `dw-agent-lead-mini-ai`
   trees are the rollback bash loop's only.
 - **Plan 2:** after that week, port the remaining passes to Python and delete `run-loop.sh`, `lib/run-item.sh` and the `HARNEST_SERVER_FREE=0`
   switch.
