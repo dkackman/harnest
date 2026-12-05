@@ -398,8 +398,11 @@ class Loop:
         # the guard's push gate reads develop's tip from this URL: Don's HARNEST_DEVELOP_REMOTE, else
         # the ticket repo on GitHub (public: ls-remote needs no credentials). Never a checkout's
         # remote.origin.url, which a session can rewrite (its worktree shares SOURCE_DIR's config).
+        # (TICKET_REPO overrides the profile's, as elsewhere); no ticket repo, no URL: the guard
+        # then falls back to HARNEST_BASE_COMMIT and says so
+        repo = os.environ.get("TICKET_REPO") or self.profile.get("ticket_repo")
         self.develop_remote = os.environ.get("HARNEST_DEVELOP_REMOTE") or (
-            "https://github.com/%s.git" % self.profile.get("ticket_repo")
+            "https://github.com/%s.git" % repo if repo else ""
         )
         loop_servers = [s for s in self.profile.servers if s.loop]
         if a.servers:
@@ -526,7 +529,10 @@ class Loop:
             e["HARNEST_LAST_SESSION"] = last
         # the guard's push gate reads develop's tip from this URL, never from the session's own
         # checkout, whose origin/develop ref and config the session can change
-        e["HARNEST_DEVELOP_REMOTE"] = self.develop_remote
+        if self.develop_remote:
+            e["HARNEST_DEVELOP_REMOTE"] = self.develop_remote
+        else:
+            e.pop("HARNEST_DEVELOP_REMOTE", None)
         # HARNEST_BASE_COMMIT and HARNEST_CODE_TREE are the code passes' knobs: a stale
         # inherited one would skip the fetch or aim every session at one tree
         for k in (

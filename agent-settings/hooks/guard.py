@@ -1115,9 +1115,32 @@ def pushed_develop(words, cwd):
         head = subprocess.run(
             ["git", "-C", top, "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True
         ).stdout.strip()
-        if head == "develop":
+        if head == "develop" or push_lands_on_develop(top, "@{push}"):
             return top, "HEAD"
+    for a in specs:  # `git push <remote> <branch>`: where that branch's push goes (its upstream...)
+        if ":" not in a and a.lstrip("+") not in ("HEAD", "@") and push_lands_on_develop(top, a + "@{push}"):
+            return top, a
     return None
+
+
+def push_lands_on_develop(top, rev):
+    """Whether rev (`@{push}`, `<branch>@{push}`) resolves to <remote>/develop in
+    checkout top: where a push with no `:dst` really goes, which push.default
+    (upstream, tracking) and the branch's upstream or pushRemote decide, not
+    the branch's name. A rev git can't resolve goes nowhere git would push."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", top, "rev-parse", "--abbrev-ref", "--symbolic-full-name", rev],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
+        if not out.endswith("/develop"):
+            return False
+        remotes = subprocess.run(["git", "-C", top, "remote"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(out == r + "/develop" for r in remotes.split())
 
 
 def push_rides_line(words, cwd):
@@ -1136,37 +1159,150 @@ def push_rides_line(words, cwd):
     return not specs or any(a.lstrip("+") in ("HEAD", "@") for a in specs)
 
 
-# git's global options that change what a push sends, from which repository, or where
-GIT_PUSH_OPTS_REFUSED = ("-c", "--config-env", "--git-dir", "--work-tree", "--namespace")
+# the only git global options an implementer push may carry (plus -C <dir>): none of them
+# changes what is pushed, from which repository, or where
+GIT_PUSH_OPTS_OK = (
+    "--no-pager",
+    "-P",
+    "-p",
+    "--paginate",
+    "--literal-pathspecs",
+    "--no-literal-pathspecs",
+    "--glob-pathspecs",
+    "--noglob-pathspecs",
+    "--icase-pathspecs",
+    "--no-optional-locks",
+    "--no-replace-objects",
+)
+ASSIGNMENT = r"[A-Za-z_][A-Za-z0-9_]*=.*"
+ENV_COMMANDS = ("export", "declare", "typeset", "readonly", "local", "unset")
+_GIT_BUILTINS = []
+
+
+def git_builtins():
+    """git's built-in subcommands, which no alias can shadow (read once per hook call)."""
+    if not _GIT_BUILTINS:
+        try:
+            out = subprocess.run(["git", "--list-cmds=builtins"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        _GIT_BUILTINS.append(set(out.split()))
+    return _GIT_BUILTINS[0]
+
+
+def git_alias_opts(words):
+    """The alias.* keys a git command line defines (-c alias.x=..., --config-env alias.x=...)."""
+    sp = git_split(words)
+    if not sp:
+        return []
+    opts, keys = sp[0], []
+    for i, o in enumerate(opts):
+        v = opts[i + 1] if o in ("-c", "--config-env") and i + 1 < len(opts) else ""
+        if o.startswith("--config-env="):
+            v = o[len("--config-env=") :]
+        if v.lower().startswith("alias."):
+            keys.append(v.split("=")[0])
+    return keys
+
+
+def git_alias(words, cwd):
+    """(words with a git alias expanded, the alias's shell text when it is a `!` alias,
+    else None). A subcommand that isn't built in is looked up with `git config --get
+    alias.<sub>` in the command's checkout, as git would, and expanded (chains too),
+    so the push rules see the push an alias hides."""
+    seen = set()
+    for _ in range(10):
+        sp = git_split(words)
+        if not sp:
+            return words, None
+        opts, sub, args, at = sp
+        if sub in seen or sub in git_builtins():
+            return words, None
+        seen.add(sub)
+        top = os.path.join(cwd, at) if at else cwd
+        try:
+            r = subprocess.run(
+                ["git", "-C", top, "config", "--get", "alias." + sub], capture_output=True, text=True, timeout=30
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return words, None
+        val = r.stdout.strip() if r.returncode == 0 else ""
+        if not val:
+            return words, None
+        if val.startswith("!"):
+            return words, val[1:]
+        try:
+            exp = shlex.split(val)
+        except ValueError:
+            exp = val.split()
+        words = [words[0]] + opts + exp + args
+    return words, None
+
+
+def env_changes(segs):
+    """What changes the environment on a line: NAME=value words in command position
+    (before the command, or a line of only assignments), env's assignments and
+    options (-i, -u NAME, ...), and export/declare/readonly/local/unset. Never a
+    quoted argument (`git commit -m "HOME=/x"`)."""
+    out = []
+    for g in segs:
+        i = 0
+        while i < len(g):
+            w, name = g[i], os.path.basename(g[i]).lower()
+            if re.fullmatch(ASSIGNMENT, w):
+                out.append(w.split("=")[0])
+                i += 1
+            elif w in SHELL_KEYWORDS:
+                i += 1
+            elif name in PREFIX_COMMANDS:
+                i += 1
+                while i < len(g) and g[i].startswith("-") and len(g[i]) > 1:
+                    if name == "env":
+                        out.append("env " + g[i])
+                    i += 2 if g[i] in PREFIX_COMMANDS[name] else 1
+            else:
+                break
+        if i < len(g) and os.path.basename(g[i]) in ENV_COMMANDS:
+            out += [a.split("=")[0] for a in g[i + 1 :] if not a.startswith("-")] or [g[i]]
+    return sorted(set(out))
+
+
 # config a push reads that sends it somewhere other than what the command names
 PUSH_CONFIG = r"^(remote\..*\.(push|pushurl|mirror)|url\..*\.(pushinsteadof|insteadof))$"
-PUSH_CONFIG_KEY = re.compile(r"(remote|url|push)\..+|branch\..+\.(pushremote|remote|merge)", re.I)
+PUSH_CONFIG_KEY = re.compile(r"(remote|url|push|alias)\..+|branch\..+\.(pushremote|remote|merge)", re.I)
 
 
 def implementer_push_problem(words, segs, cwd):
     """A push the develop gate can't see through: every branch (--all,
-    --branches) or a glob refspec, either of which may carry develop; a git
-    option (-c, --config-env, --git-dir, --work-tree, --namespace) or a GIT_*
-    variable anywhere on the line (GIT_DIR, GIT_CONFIG_*, GIT_SSH_COMMAND, ...),
-    which change what is pushed or where while the gate reads the checkout the
+    --branches) or a glob refspec, either of which may carry develop; any git
+    option before push but -C and the harmless ones (GIT_PUSH_OPTS_OK), or any
+    environment change on the line (GIT_DIR, GIT_CONFIG_*, HOME,
+    XDG_CONFIG_HOME, env -i, export, ...), which change what is pushed, which
+    config is read or where while the gate reads the checkout and config the
     hook sees; or config in that checkout (any level) that redirects a push:
     a push refspec, push URL, mirror or URL rewrite."""
     pa = git_push_args(words)
     if not pa:
         return None
-    opts = git_split(words)[0]
-    bad = [o.split("=")[0] for o in opts if o.split("=")[0] in GIT_PUSH_OPTS_REFUSED]
-    if bad:
-        return (
-            "no %s on a git push: it can change what is pushed or where, past the push gate. Run a "
-            "plain `git push ...` from the checkout (`git -C <dir> push ...` for another)." % bad[0]
-        )
-    env = sorted({w.split("=")[0] for g in segs for w in g if re.match(r"GIT_[A-Za-z0-9_]*=", w)})
+    opts, i = git_split(words)[0], 0
+    while i < len(opts):
+        if opts[i] == "-C":
+            i += 2
+        elif opts[i] in GIT_PUSH_OPTS_OK:
+            i += 1
+        else:
+            return (
+                "no %s on a git push: only -C <dir> and %s may come before push, since any other git "
+                "option can change what is pushed or where, past the push gate. Run a plain `git push ...` "
+                "from the checkout (`git -C <dir> push ...` for another)."
+                % (opts[i].split("=")[0], ", ".join(GIT_PUSH_OPTS_OK))
+            )
+    env = env_changes(segs)
     if env:
         return (
-            "no GIT_* variable (%s) on a line with a git push: it can change which repository, config "
-            "or transport the push uses, past the push gate. Run a plain `git push ...` as its own "
-            "command." % ", ".join(env)
+            "no environment change (%s) on a line with a git push: it can change which repository, "
+            "config (HOME, XDG_CONFIG_HOME, GIT_*) or transport the push uses, past the push gate. Run "
+            "a plain `git push ...` as its own command." % ", ".join(env)
         )
     if any(a in ("--all", "--branches") for a in pa[1]):
         return "no `git push --all`: push the branch you mean (`git push origin develop`), so the push gate sees it."
@@ -1192,7 +1328,8 @@ def implementer_push_problem(words, segs, cwd):
 
 def config_write_problem(words):
     """A `git config` write (any scope, any form) to a key that decides where a
-    push goes: remote.*, url.*, push.*, branch.*.pushremote/remote/merge.
+    push goes: remote.*, url.*, push.*, branch.*.pushremote/remote/merge; or an
+    alias.*, which can hide a push behind another name.
     Reads, --unset and --remove-section (back to git's defaults) pass."""
     sp = git_split(words)
     if not sp or sp[1] != "config":
@@ -1205,11 +1342,14 @@ def config_write_problem(words):
     if any(a in ("--unset", "--unset-all", "--remove-section") for a in args) or sub in ("unset", "remove-section"):
         return None
     rename = sub == "rename-section" or any(a.startswith("--rename") for a in args)
-    keys = [a for a in pos if PUSH_CONFIG_KEY.fullmatch(a) or (rename and a.lower() in ("remote", "url", "push"))]
+    keys = [
+        a for a in pos if PUSH_CONFIG_KEY.fullmatch(a) or (rename and a.lower() in ("remote", "url", "push", "alias"))
+    ]
     if keys:
         return (
             "no git config write to %s: remote.*, url.*, push.* and branch.*.(push)remote/merge decide "
-            "where a push goes, which the push gate must see on the command line." % keys[0]
+            "where a push goes, and an alias.* can hide a push, which the push gate must see on the "
+            "command line." % keys[0]
         )
     return None
 
@@ -1372,6 +1512,7 @@ def handoff_gate(cwd, base=None, ref="HEAD", push=False):
         return subprocess.run(["git", "-C", at, *a], capture_output=True, text=True).stdout.strip()
 
     top = git("rev-parse", "--show-toplevel")
+    tip_name = "develop's tip" if base else "the gate's base"  # else HARNEST_BASE_COMMIT, the session's start
     base = base or os.environ.get("HARNEST_BASE_COMMIT", "")
     if not top or not base or not git("rev-parse", "--verify", "-q", base + "^{commit}"):
         return  # no baseline to compare against: don't block on a guess
@@ -1390,8 +1531,8 @@ def handoff_gate(cwd, base=None, ref="HEAD", push=False):
         # not a fast-forward of develop: never left to git, since config (remote.*.push=+...) can
         # force it; and a pass against a base this commit lacks proves nothing, so nothing is stamped
         deny(
-            "%s is not a fast-forward of develop (%s lacks develop's tip %s).%s Fetch, merge "
-            "origin/develop, and push again." % (what, ref, base[:10], landed)
+            "%s is not a fast-forward of develop (%s lacks %s %s).%s Fetch, merge "
+            "origin/develop, and push again." % (what, ref, tip_name, base[:10], landed)
         )
     on_head = commit == git("rev-parse", "HEAD")
     if on_head and git("status", "--porcelain", "--untracked-files=no"):
@@ -3736,7 +3877,19 @@ def main():
                 )
             if role != "reviewer" and adds_verified(words):
                 deny("status:verified is the tester's to add, from a real MCP call.")
-        problem = git_push_problem(words)  # a push to master, or a force push, is no role's to make
+        aliases = git_alias_opts(words)
+        if aliases:
+            deny(
+                "no %s on a git command line: an alias defined there can hide a push from the push "
+                "rules. Run the command it stands for directly." % aliases[0]
+            )
+        gw, shell_alias = git_alias(words, cwd) if os.path.basename(words[0]) == "git" else (words, None)
+        if shell_alias is not None and (role == "implementer" or re.search(GIT_PUSH_IN_WORD, shell_alias, re.S)):
+            deny(
+                "`git %s` is a shell alias (!%s), which runs where the guard cannot read it: run the "
+                "command it stands for directly." % (git_split(words)[1], shell_alias)
+            )
+        problem = git_push_problem(gw)  # a push to master, or a force push, is no role's to make
         if problem:
             deny(problem)
         if role == "implementer":
@@ -3750,10 +3903,17 @@ def main():
                     "and the freeze can't see what it adds. Merge it locally and push develop, which they "
                     "check." % ("" if base else " (or its base couldn't be read)")
                 )
-            problem = config_write_problem(words) or implementer_push_problem(words, segs, cwd)
+            problem = config_write_problem(words) or implementer_push_problem(gw, segs, cwd)
             if problem:
                 deny(problem)
-            if len(segs) > 1 and push_rides_line(words, cwd):
+            sp = git_split(words)
+            if sp and sp[1] not in git_builtins() and env_changes(segs):
+                deny(
+                    "no environment change (%s) on a line running `git %s`, which isn't built in: "
+                    "an alias can come from the environment (GIT_CONFIG_*) and hide a push. Run it "
+                    "without them." % (", ".join(env_changes(segs)), sp[1])
+                )
+            if len(segs) > 1 and push_rides_line(gw, cwd):
                 deny(
                     "a push of develop (or of the current branch) runs as its own command, with nothing "
                     "before or after it on the line (no &&, ;, | or cd): the push gate checks the commit "
@@ -3762,7 +3922,7 @@ def main():
                     "another checkout)."
                 )
             issue = os.environ.get("HARNEST_ISSUE", "")
-            push = pushed_develop(words, cwd)
+            push = pushed_develop(gw, cwd)
             if push:  # the hot zone and ratchet need no issue; the waiver and new surface do
                 arch_gate(
                     push[0],

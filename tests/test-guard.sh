@@ -188,6 +188,53 @@ row 0 implementer "" $none 'git config --get-regexp ^remote'
 row 0 implementer "" $none 'git config user.email t@t'
 row 0 implementer "" $none 'git config --list'
 row 0 implementer "" $none 'git config branch.feature.description x'
+# review round 3. H1: an alias hides a push from every rule: no -c/--config-env alias.* for any
+# role, no implementer write of alias.*
+for r in implementer lead; do
+  row 2 $r "" $none 'git -c alias.p=push p --force origin master'
+  row 2 $r "" $none 'git -c alias.p=push p origin feature:develop'
+  row 2 $r "" $none 'git --config-env=alias.p=E p origin feature'
+  row 2 $r "" $none 'git --config-env alias.p=E p origin feature'
+  row 2 $r "" $none 'git -c Alias.P=push status'
+done
+row 2 implementer "" $none 'git config alias.p push'
+row 2 implementer "" $none "git config --global alias.s '!git push origin x:develop'"
+row 2 implementer "" $none 'git config set Alias.p push'
+row 2 implementer "" $none 'git config --rename-section alias.x alias.p'
+row 0 implementer "" $none 'git config --get alias.p'
+row 0 implementer "" $none 'git config --unset alias.p'
+# H2: only harmless global options before an implementer push; every role's push is still found
+row 2 implementer "" $none 'git --exec-path=/x push origin feature'
+row 2 implementer "" $none 'git --super-prefix=x/ push origin feature'
+row 2 implementer "" $none 'git --bare push origin feature'
+row 2 implementer "" $none 'git --list-cmds=main push origin feature'
+row 2 implementer "" $none 'git --attr-source HEAD push origin feature'
+row 0 implementer "" $none 'git --paginate --no-optional-locks --literal-pathspecs push origin feature'
+row 0 implementer "" $none 'git -P --no-replace-objects --icase-pathspecs push origin feature'
+row 2 lead "" $none 'git --exec-path=/x push --force origin master'
+row 2 lead "" $none 'git --super-prefix=x/ push origin master'
+# H3: no environment change of any kind on an implementer push line (HOME, XDG_CONFIG_HOME swap
+# the global config the push reads); only real assignments count, never a quoted argument
+row 2 implementer "" $none 'HOME=/tmp/h git push origin feature'
+row 2 implementer "" $none 'XDG_CONFIG_HOME=/tmp/x git push origin feature'
+row 2 implementer "" $none 'env -i git push origin feature'
+row 2 implementer "" $none 'env PATH=/x git push origin feature'
+row 2 implementer "" $none 'env -u HOME git push origin feature'
+row 2 implementer "" $none 'export HOME=/tmp/h; git push origin feature'
+row 2 implementer "" $none 'HOME=/tmp/h; git push origin feature'
+row 2 implementer "" $none 'unset HOME; git push origin feature'
+row 0 implementer "" $none 'git commit -m "GIT_FOO=bar" && git push origin feature'
+row 0 implementer "" $none 'git commit -m "HOME=/x" && git push origin feature'
+row 0 implementer "" $none 'HOME=/x git log -1'
+row 0 implementer "" $none 'GIT_PAGER=cat git log -1'
+# the normal flow still passes
+row 0 implementer "" $none 'git fetch origin develop'
+row 0 implementer "" $none 'git merge origin/develop'
+row 0 implementer "" $none 'git push origin feature'
+row 0 implementer "" $none 'git push -u origin feature'
+row 0 implementer "" $none 'git -C /tmp push origin feature'
+row 0 implementer "" $none 'git --no-pager log'
+row 0 implementer "" $none 'git status'
 # consumer: verifying needs an MCP call; a handoff may close but not verify
 row 2 consumer verify $none 'gh issue close 5 --reason completed'
 row 0 consumer verify "$mcp_transcript" 'gh issue close 5 --reason completed'

@@ -213,6 +213,36 @@ for kv in 'remote.origin.push +HEAD:refs/heads/develop' "remote.origin.pushurl $
   g "$w" config --unset "$k"
 done
 push 0 "config clean again: a push of another branch" 'git push origin fixed'
+# round 3, H1: an alias set in the checkout is resolved, its expansion judged as the push it is
+g "$w" config alias.p push
+push 2 "an alias to push, to develop: gated" 'git p origin red-test:develop'
+has "  names the test" "tests/test_new.py::test_it" "$err"
+push 2 "an alias to push, force to master" 'git p --force origin master'
+push 0 "an alias to push, another branch" 'git p origin fixed'
+g "$w" config alias.q '-c remote.origin.push=HEAD:refs/heads/develop push'
+push 2 "an alias carrying -c before push" 'git q origin'
+g "$w" config alias.s '!git push origin red-test:develop'
+push 2 "a shell alias" 'git s'
+has "  says to run the command directly" "directly" "$err"
+g "$w" config --remove-section alias
+# H3: HOME swaps the global config git reads; the push-time config check reads the hook's
+push 2 "HOME= on the push line" "HOME=$T/home2 git push origin fixed:develop"
+push 2 "XDG_CONFIG_HOME= on the push line" "XDG_CONFIG_HOME=$T/home2 git push origin fixed"
+# H4: a bare push's real destination (upstream/tracking: the branch's upstream) is resolved
+g "$w" checkout -q -B feat red-test; g "$w" branch -q -u origin/develop
+for pd in upstream tracking; do
+  g "$w" config push.default "$pd"
+  push 2 "push.default=$pd, upstream develop: a bare git push is gated" 'git push'
+  has "  names the test" "tests/test_new.py::test_it" "$err"
+done
+push 2 "  git push origin" 'git push origin'
+push 2 "  git push origin HEAD" 'git push origin HEAD'
+push 2 "  git push origin feat (feat@{push} is develop)" 'git push origin feat'
+g "$w" config --unset push.default
+g "$w" push -q origin fixed; g "$w" checkout -q fixed; g "$w" branch -q -u origin/fixed
+push 0 "a bare push from a branch whose upstream is origin/fixed" 'git push'
+eq "  no pytest run" 0 "$(wc -l < "$PY_LOG" | tr -d ' ')"
+push 0 "  git push origin fixed" 'git push origin fixed'
 # a fast-forward alone on its line is still gated, and passes when green
 echo ff > "$w/dw/ff.txt"; g "$w" add -A; g "$w" commit -m ff
 push 0 "a green fast-forward, alone: gated and allowed" 'git push origin HEAD:develop'
@@ -255,6 +285,11 @@ g "$s" push origin develop; g "$w" fetch -q origin
 push 2 "a non-fast-forward push: refused, not left to git (config can force it)" 'git push origin HEAD:develop'
 has "  says to merge origin/develop" "not a fast-forward of develop" "$err"
 eq "  no pytest run" 0 "$(wc -l < "$PY_LOG" | tr -d ' ')"
+has "  names develop's tip" "lacks develop's tip" "$err"
+keep="$start"; start="$(git -C "$T/origin.git" rev-parse develop)"
+remote="" push 2 "  the same against the fallback base (no develop URL)" 'git push origin HEAD:develop'
+has "  names the gate's base, not develop's tip" "lacks the gate's base" "$err"
+start="$keep"
 : > "$PY_LOG"; base="$start2"
 hand 2 "the label gate after it: x is new relative to the session's start"
 has "  names the test" "tests/test_x.py::test_x" "$err"

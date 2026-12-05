@@ -183,6 +183,28 @@ class HelpersTest(unittest.TestCase):
         lp = mk(HARNEST_DEVELOP_REMOTE="https://example.invalid/fork.git")
         self.assertEqual(lp.env_for(lp.srv["lem"])["HARNEST_DEVELOP_REMOTE"], "https://example.invalid/fork.git")
 
+    def test_develop_remote_honors_ticket_repo(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("HARNEST_DEVELOP_REMOTE", None)
+            lp = mk(TICKET_REPO="someone/fork")
+        self.assertEqual(lp.env_for(lp.srv["lem"])["HARNEST_DEVELOP_REMOTE"], "https://github.com/someone/fork.git")
+
+    def test_no_ticket_repo_sets_no_develop_remote(self):
+        real = loop.load
+
+        def load_without_ticket_repo(*a, **k):
+            prof = real(*a, **k)
+            get = prof.get
+            prof.get = lambda key, default=None: None if key == "ticket_repo" else get(key, default)
+            return prof
+
+        with mock.patch.dict(os.environ), mock.patch.object(loop, "load", load_without_ticket_repo):
+            os.environ.pop("HARNEST_DEVELOP_REMOTE", None)
+            os.environ.pop("TICKET_REPO", None)
+            lp = mk()
+        with mock.patch.dict(os.environ, {"HARNEST_DEVELOP_REMOTE": "/stale.git"}):
+            self.assertNotIn("HARNEST_DEVELOP_REMOTE", lp.env_for(lp.srv["lem"]))
+
     def test_label(self):
         self.assertEqual(loop.label_of(Item("tester:verify", 4, "lem")), "tester:#4")
         self.assertEqual(loop.label_of(Item("curator", 9, "lem")), "curator:harnest#9")
