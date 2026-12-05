@@ -135,14 +135,15 @@ class Pool:
         beside a stage of its own feature, and (with three code units or more)
         never into the last free one, so a fix can always start. At two units
         that rule would let a build start only when no fix is ready (a fix
-        outranks a build), so a build may take one unit beside one other session."""
+        outranks a build), so a build may take one unit beside one other session,
+        but only one build runs: two would hold both units and starve every fix."""
         cap = self.cap["code"]
         if cap >= 3 and cap - self._used("code") < 2:
             return False
         building = {_feature(h) for h, _ in self._holders.get("code", ()) if h.queue == "lead:build"}
         if _feature(item) in building:
             return False
-        return len(building) < MAX_BUILDS
+        return len(building) < min(MAX_BUILDS, max(1, cap - 1))
 
     def take(self, item: Item, server: str | None) -> bool:
         if not self.can_take(item, server):

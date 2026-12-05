@@ -262,6 +262,15 @@ class SchedulerTest(unittest.TestCase):
         s.offer([b])
         self.assertEqual(s.next_dispatches(), [(b, "lem")])
 
+    def test_at_two_code_units_one_build_leaves_a_unit_for_a_fix(self):
+        """Two builds at two units would hold both and starve every fix (R19): one build at a time."""
+        s, _ = mk(code=2, free=6)
+        b1, b2, f = it("lead:build", 10), it("lead:build", 20), it("implementer:fix", 1)
+        s.offer([b1, b2])
+        self.assertEqual(s.next_dispatches(), [(b1, "lem")])
+        s.offer([f])
+        self.assertEqual(s.next_dispatches(), [(f, "lem")])
+
     def test_the_build_cap_counts_features_by_parent(self):
         p = Pool({"lem": 1}, free_slots=8, code_slots=4)
         self.assertTrue(p.take(Item("lead:build", 11, "lem", parent=10), "lem"))
