@@ -518,7 +518,16 @@ class Loop:
             e.pop("HARNEST_DW_FROZEN", None)
         if last:
             e["HARNEST_LAST_SESSION"] = last
-        for k in ("HARNEST_SESSION_TREE", "HARNEST_SESSION_BASE", "HARNEST_HELD_LOCK", "HARNEST_ITEM"):
+        # HARNEST_BASE_COMMIT and HARNEST_CODE_TREE are the code passes' knobs: a stale
+        # inherited one would skip the fetch or aim every session at one tree
+        for k in (
+            "HARNEST_SESSION_TREE",
+            "HARNEST_SESSION_BASE",
+            "HARNEST_HELD_LOCK",
+            "HARNEST_ITEM",
+            "HARNEST_BASE_COMMIT",
+            "HARNEST_CODE_TREE",
+        ):
             e.pop(k, None)
         return e
 

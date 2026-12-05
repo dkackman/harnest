@@ -140,7 +140,7 @@ class Ctx:
         self.tag = "." + (name[len(".last-session.") :] if name.startswith(".last-session.") else name)  # PROMPT_TAG
         self.log = Log(g("HARNEST_LOOP_LOG") or str(self.logs / f"loop{self.sfx}.log"))
         # set_base_commit's value, or the driver's: None until either is known
-        self.base_commit = e.get("HARNEST_BASE_COMMIT")
+        self.base_commit = e.get("HARNEST_BASE_COMMIT") or None  # empty is unset, as bash's ${:-}
         self._deployed = e.get("DEPLOYED_HEAD") or None
         self._frozen = e.get("HARNEST_DW_FROZEN") if e.get("HARNEST_DW_FROZEN") in ("0", "1") else None
         self._health = None
@@ -464,7 +464,7 @@ def set_base_commit(c):
     """set_base_commit: HARNEST_BASE_COMMIT is origin/develop as of now, for
     the hand-off gate (guard.py), unless the driver passed one; then the
     ratchet's tools, between sessions."""
-    if c.env.get("HARNEST_BASE_COMMIT") is not None:
+    if c.env.get("HARNEST_BASE_COMMIT"):
         c.base_commit = c.env["HARNEST_BASE_COMMIT"]
         return
     subprocess.run(["git", "-C", c.source_dir, "fetch", "-q", "origin", "develop"], capture_output=True)

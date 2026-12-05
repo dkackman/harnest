@@ -159,6 +159,13 @@ class PauseTest(unittest.TestCase):
 
 
 class HelpersTest(unittest.TestCase):
+    def test_env_for_never_inherits_the_code_knobs(self):
+        lp = mk()
+        with mock.patch.dict(os.environ, {"HARNEST_BASE_COMMIT": "a" * 40, "HARNEST_CODE_TREE": "/stale"}):
+            e = lp.env_for(lp.srv["lem"])
+        self.assertNotIn("HARNEST_BASE_COMMIT", e)
+        self.assertNotIn("HARNEST_CODE_TREE", e)
+
     def test_label(self):
         self.assertEqual(loop.label_of(Item("tester:verify", 4, "lem")), "tester:#4")
         self.assertEqual(loop.label_of(Item("curator", 9, "lem")), "curator:harnest#9")

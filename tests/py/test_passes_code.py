@@ -237,6 +237,18 @@ class Fix(InProcess):
         p = self.h / "logs" / "loop.log"
         return p.read_text() if p.exists() else ""
 
+    def test_an_empty_base_commit_is_unset(self):
+        # bash's ${HARNEST_BASE_COMMIT:-} test: empty means fetch, and warn when origin/develop is unreadable
+        self.write_board([issue(5, ["owner:implementer"])])
+        nogit = self.t / "nogit"
+        nogit.mkdir()
+        c = self.ctx(HARNEST_BASE_COMMIT="", SOURCE_DIR=str(nogit))
+        self.assertIsNone(c.base_commit)
+        with mock.patch.object(code, "ensure_arch_tools"):
+            code.set_base_commit(c)
+        self.assertFalse(c.base_commit)
+        self.assertIn("could not read origin/develop", self.loop_log())
+
 
 class Item(InProcess):
     def test_a_stranded_issue_gets_triage_only(self):
