@@ -29,7 +29,8 @@ implementer:
     ruff clean on the changed files, the UI's check/lint/test passing when
     ui/ changed, no Playwright e2e failure that isn't also failing on the
     base when ui/ changed (harnest#298), and no pytest failure that isn't also failing on
-    HARNEST_BASE_COMMIT (see handoff_gate)
+    HARNEST_BASE_COMMIT (see handoff_gate); the same gate on any push that
+    updates develop, on the pushed commit, against the origin/develop it lands on
   - dw's architecture, at a hand-off and at any push of develop, on the
     work's own commits (three dots from origin/develop). See arch_gate.
     Each switch is a file on origin/develop, read by lib/:
@@ -1189,150 +1190,210 @@ def e2e_lock():
     )
 
 
-def handoff_gate(cwd):
-    """No new pytest failures and no new ruff findings on HEAD, relative to
-    HARNEST_BASE_COMMIT (origin/develop when the driver started the session).
+def develop_tip(checkout):
+    """The push gate's base: the origin/develop a push of develop lands on, which a
+    fast-forward has as an ancestor, so failures already there (Don's pushes, PR merges)
+    are not this session's. None, said on stderr, when the checkout can't read it (no
+    fetch yet): handoff_gate then falls back to HARNEST_BASE_COMMIT, the session's start."""
+    tip = subprocess.run(
+        ["git", "-C", checkout, "rev-parse", "--verify", "-q", "refs/remotes/origin/develop^{commit}"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if not tip:
+        print(
+            "harness guard: origin/develop is unreadable in %s, so the push gate compares against "
+            "HARNEST_BASE_COMMIT (the session's start)." % checkout,
+            file=sys.stderr,
+        )
+    return tip or None
+
+
+def write_atomic(path, text):
+    """A cache file another hand-off may read at the same moment: never half-written."""
+    tmp = "%s.%d" % (path, os.getpid())
+    with open(tmp, "w") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
+def handoff_gate(cwd, base=None, ref="HEAD", push=False):
+    """No new pytest failures and no new ruff findings on ref, relative to
+    base: HARNEST_BASE_COMMIT (origin/develop when the driver started the
+    session) at the hand-off label; the origin/develop it lands on at a push
+    of develop (push=True: a denial says nothing landed).
 
     Relative, not absolute, because develop is not always green: on
     2026-09-22 it failed two tests and ruff after a run of hand-offs each
     added a little, and an absolute gate would block every later hand-off
-    for failures that issue didn't cause. Results are stamped per tree
-    (HEAD's) and per base commit in the checkout's .git, so a repeated
-    hand-off or a batch costs one run.
+    for failures that issue didn't cause. ref is gated as committed: HEAD in
+    the working tree (which must be clean), any other commit in a temporary
+    worktree of it. The base's results are kept per base commit in the
+    checkout's common git dir, shared by its worktrees (one base run per
+    develop head); a pass is stamped per tree in this worktree's git dir, and
+    counts for any base the stamped one descends from, so a hand-off after
+    the push that landed the same tree costs nothing.
     """
 
     def git(*a, at=cwd):
         return subprocess.run(["git", "-C", at, *a], capture_output=True, text=True).stdout.strip()
 
     top = git("rev-parse", "--show-toplevel")
-    base = os.environ.get("HARNEST_BASE_COMMIT", "")
+    base = base or os.environ.get("HARNEST_BASE_COMMIT", "")
     if not top or not base or not git("rev-parse", "--verify", "-q", base + "^{commit}"):
         return  # no baseline to compare against: don't block on a guess
-    if git("status", "--porcelain", "--untracked-files=no"):
+    commit = git("rev-parse", "--verify", "-q", ref + "^{commit}")
+    if not commit:
+        return  # git refuses to push what doesn't resolve
+    what, landed = ("this push", " Nothing landed.") if push else ("this hand-off", "")
+    on_head = commit == git("rev-parse", "HEAD")
+    if on_head and git("status", "--porcelain", "--untracked-files=no"):
         deny(
-            "hand-off with uncommitted changes to tracked files. Commit (and merge/push develop) "
-            "first, so what the tester verifies is what was tested."
+            "%s has uncommitted changes to tracked files.%s Commit (and merge/push develop) "
+            "first, so what the tester verifies is what was tested." % (what, landed)
         )
-    tree = git("rev-parse", "HEAD^{tree}")
+    tree = git("rev-parse", commit + "^{tree}")
     gitdir = git("rev-parse", "--absolute-git-dir")
+    common = os.path.join(top, git("rev-parse", "--git-common-dir", at=top))
     stamp = os.path.join(gitdir, "harnest-handoff-ok")
-    if os.path.exists(stamp) and open(stamp).read().split() == [tree, base]:
-        return
+    if os.path.exists(stamp):
+        done = open(stamp).read().split()
+        if (
+            len(done) == 2
+            and done[0] == tree
+            and (
+                done[1] == base
+                or subprocess.run(
+                    ["git", "-C", top, "merge-base", "--is-ancestor", base, done[1]], capture_output=True
+                ).returncode
+                == 0
+            )
+        ):
+            return
     py = os.path.join(top, "venv", "bin", "python")
+    if not os.access(py, os.X_OK):  # fails closed, as a crash here would
+        deny("%s can't be gated: %s has no venv/bin/python to run pytest.%s" % (what, top, landed))
 
-    # ruff, on the .py files this work changed only.
-    changed = [
-        f
-        for f in git("diff", "--name-only", "--diff-filter=d", base, "HEAD", "--", "*.py").splitlines()
-        if f.startswith(("dw/", "dw_mcp/", "tests/"))
-    ]
-    if changed:
-        for args in (["check"], ["format", "--check"]):
-            r = subprocess.run([py, "-m", "ruff", *args, *changed], cwd=top, capture_output=True, text=True)
-            if r.returncode != 0 and "No module named ruff" not in r.stderr:
-                deny(
-                    "`ruff %s` fails on files this work changed, as CI would:\n%s"
-                    % (" ".join(args), (r.stdout + r.stderr)[-2000:])
-                )
-
-    # The UI's own checks, when this work touched ui/: CI runs them, and
-    # before R14 nothing did between a hand-off and the release PR. Type
-    # check, lint and unit tests - about 15 s. The build and e2e run after pytest, below.
-    # Absolute rather than relative to the base, unlike pytest: they are
-    # green on develop by CI's standard, and there is no per-test list to
-    # compare. Skipped, not refused, where the checkout can't run them.
-    ui_changed = git("diff", "--name-only", "--diff-filter=d", base, "HEAD", "--", "ui/")
-    ui_dir = os.path.join(top, "ui")
-    ui_ready = os.path.isdir(os.path.join(ui_dir, "node_modules")) and bool(shutil.which("npm"))
-    if ui_changed and ui_ready:
-        for script in ("check", "lint", "test"):
-            r = subprocess.run(["npm", "run", "--silent", script], cwd=ui_dir, capture_output=True, text=True)
-            if r.returncode != 0:
-                deny(
-                    "`npm run %s` fails in ui/ on files this work changed, as CI would:\n%s"
-                    % (script, (r.stdout + r.stderr)[-2000:])
-                )
-
-    def failures(root):
-        r = subprocess.run(
-            [py, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            env=dict(os.environ, PYTHONPATH=root),
-        )
-        return set(re.findall(r"^(?:FAILED|ERROR) (\S+)", r.stdout, re.M)), r
-
-    base_file = os.path.join(gitdir, "harnest-base-failures-" + base)
-    if not os.path.exists(base_file):
-        wt = os.path.join(gitdir, "harnest-base-tree")
+    def worktree(wt, at):
+        """A detached worktree of at, with the checkout's venv and ui/node_modules linked in."""
         subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
-        subprocess.run(["git", "-C", top, "worktree", "add", "--detach", wt, base], capture_output=True, check=True)
-        try:
-            os.symlink(os.path.join(top, "venv"), os.path.join(wt, "venv"))
-            base_failed, _ = failures(wt)
-        finally:
-            subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
-        with open(base_file, "w") as fh:
-            fh.write("\n".join(sorted(base_failed)) + "\n")
-    base_failed = {l.strip() for l in open(base_file) if l.strip()}
-    head_failed, r = failures(top)
-    if r.returncode not in (0, 1):  # 2+ = interrupted, usage or collection error
-        deny("pytest did not complete on HEAD (exit %d):\n%s" % (r.returncode, r.stdout[-2000:]))
-    new = sorted(head_failed - base_failed)
-    if new:
-        deny(
-            "tests that pass on %s fail on HEAD, so this hand-off would cost the tester a cycle. "
-            "Fix them first (a flaky one can be retried: rerun the hand-off command):\n%s"
-            % (base[:10], "\n".join(new[:30]))
-        )
+        subprocess.run(["git", "-C", top, "worktree", "add", "--detach", wt, at], capture_output=True, check=True)
+        os.symlink(os.path.join(top, "venv"), os.path.join(wt, "venv"))
+        modules = os.path.join(top, "ui", "node_modules")
+        if os.path.isdir(os.path.join(wt, "ui")) and os.path.isdir(modules):
+            os.symlink(modules, os.path.join(wt, "ui", "node_modules"))
 
-    # The UI's Playwright e2e (harnest#298), when this work touched ui/: until now only the
-    # release PR's CI ran it, so a hand-off that broke a browser journey surfaced weeks and
-    # many tickets later. Relative to the base, like pytest (one fixture server, real
-    # browser; develop need not be green), the base run only when HEAD fails something,
-    # then kept per base commit. A base
-    # that cannot run it at all (no Chromium, an old tree with no e2e) skips it, as the
-    # checks above skip a checkout that can't run them; a HEAD that can't is refused.
-    if ui_changed and ui_ready and os.path.isfile(os.path.join(ui_dir, "playwright.config.ts")):
-        report = os.path.join(gitdir, "harnest-e2e-report.json")
-        e2e_base = os.path.join(gitdir, "harnest-base-e2e-" + base)
-        lock = e2e_lock()
-        try:
-            # HEAD first: on a green base (the usual case) one run is the whole cost, and the
-            # base, about 5 minutes more, runs only when HEAD has a failure to compare.
-            head_e2e, why = e2e_failures(top, report)
-            if head_e2e is None or head_e2e:
-                if not os.path.exists(e2e_base):
-                    wt = os.path.join(gitdir, "harnest-base-tree")
-                    subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
-                    subprocess.run(
-                        ["git", "-C", top, "worktree", "add", "--detach", wt, base], capture_output=True, check=True
+    def unworktree(wt):
+        subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
+
+    root = top if on_head else os.path.join(gitdir, "harnest-ref-tree")
+    if not on_head:
+        worktree(root, commit)
+    try:
+        # ruff, on the .py files this work changed only.
+        changed = [
+            f
+            for f in git("diff", "--name-only", "--diff-filter=d", base, commit, "--", "*.py").splitlines()
+            if f.startswith(("dw/", "dw_mcp/", "tests/"))
+        ]
+        if changed:
+            for args in (["check"], ["format", "--check"]):
+                r = subprocess.run([py, "-m", "ruff", *args, *changed], cwd=root, capture_output=True, text=True)
+                if r.returncode != 0 and "No module named ruff" not in r.stderr:
+                    deny(
+                        "`ruff %s` fails on files this work changed, as CI would.%s\n%s"
+                        % (" ".join(args), landed, (r.stdout + r.stderr)[-2000:])
                     )
-                    try:
-                        os.symlink(os.path.join(top, "venv"), os.path.join(wt, "venv"))
-                        if os.path.isdir(os.path.join(wt, "ui")):
-                            os.symlink(os.path.join(ui_dir, "node_modules"), os.path.join(wt, "ui", "node_modules"))
-                            failed, _ = e2e_failures(wt, report)
-                        else:
-                            failed = None
-                    finally:
-                        subprocess.run(["git", "-C", top, "worktree", "remove", "--force", wt], capture_output=True)
-                    with open(e2e_base, "w") as fh:
-                        fh.write("UNRUNNABLE\n" if failed is None else "\n".join(sorted(failed)) + "\n")
-                base_lines = {l.strip() for l in open(e2e_base) if l.strip()}
-                if "UNRUNNABLE" not in base_lines:
-                    if head_e2e is None:
-                        deny("the UI's e2e ran on %s but not on HEAD: %s" % (base[:10], why))
-                    new_e2e = sorted(head_e2e - base_lines)
-                    if new_e2e:
-                        deny(
-                            "Playwright e2e tests that pass on %s fail on HEAD (`npm run e2e` in ui/ shows "
-                            "each; a flaky one can be retried: rerun the hand-off command):\n%s"
-                            % (base[:10], "\n".join(new_e2e[:30]))
-                        )
-        finally:
-            lock.close()
+
+        # The UI's own checks, when this work touched ui/: CI runs them, and
+        # before R14 nothing did between a hand-off and the release PR. Type
+        # check, lint and unit tests - about 15 s. The build and e2e run after pytest, below.
+        # Absolute rather than relative to the base, unlike pytest: they are
+        # green on develop by CI's standard, and there is no per-test list to
+        # compare. Skipped, not refused, where the checkout can't run them.
+        ui_changed = git("diff", "--name-only", "--diff-filter=d", base, commit, "--", "ui/")
+        ui_dir = os.path.join(root, "ui")
+        ui_ready = os.path.isdir(os.path.join(ui_dir, "node_modules")) and bool(shutil.which("npm"))
+        if ui_changed and ui_ready:
+            for script in ("check", "lint", "test"):
+                r = subprocess.run(["npm", "run", "--silent", script], cwd=ui_dir, capture_output=True, text=True)
+                if r.returncode != 0:
+                    deny(
+                        "`npm run %s` fails in ui/ on files this work changed, as CI would.%s\n%s"
+                        % (script, landed, (r.stdout + r.stderr)[-2000:])
+                    )
+
+        def failures(at):
+            r = subprocess.run(
+                [py, "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider"],
+                cwd=at,
+                capture_output=True,
+                text=True,
+                env=dict(os.environ, PYTHONPATH=at),
+            )
+            return set(re.findall(r"^(?:FAILED|ERROR) (\S+)", r.stdout, re.M)), r
+
+        base_file = os.path.join(common, "harnest-base-failures-" + base)
+        if not os.path.exists(base_file):
+            wt = os.path.join(gitdir, "harnest-base-tree")
+            worktree(wt, base)
+            try:
+                base_failed, _ = failures(wt)
+            finally:
+                unworktree(wt)
+            write_atomic(base_file, "\n".join(sorted(base_failed)) + "\n")
+        base_failed = {l.strip() for l in open(base_file) if l.strip()}
+        head_failed, r = failures(root)
+        if r.returncode not in (0, 1):  # 2+ = interrupted, usage or collection error
+            deny("pytest did not complete on %s (exit %d).%s\n%s" % (ref, r.returncode, landed, r.stdout[-2000:]))
+        new = sorted(head_failed - base_failed)
+        if new:
+            deny(
+                "tests that pass on %s fail on %s, so %s would cost the tester a cycle.%s "
+                "Fix them first (a flaky one can be retried: rerun the command):\n%s"
+                % (base[:10], ref, what, landed, "\n".join(new[:30]))
+            )
+
+        # The UI's Playwright e2e (harnest#298), when this work touched ui/: until now only the
+        # release PR's CI ran it, so a hand-off that broke a browser journey surfaced weeks and
+        # many tickets later. Relative to the base, like pytest (one fixture server, real
+        # browser; develop need not be green), the base run only when HEAD fails something,
+        # then kept per base commit. A base
+        # that cannot run it at all (no Chromium, an old tree with no e2e) skips it, as the
+        # checks above skip a checkout that can't run them; a HEAD that can't is refused.
+        if ui_changed and ui_ready and os.path.isfile(os.path.join(ui_dir, "playwright.config.ts")):
+            report = os.path.join(gitdir, "harnest-e2e-report.json")
+            e2e_base = os.path.join(common, "harnest-base-e2e-" + base)
+            lock = e2e_lock()
+            try:
+                # HEAD first: on a green base (the usual case) one run is the whole cost, and the
+                # base, about 5 minutes more, runs only when HEAD has a failure to compare.
+                head_e2e, why = e2e_failures(root, report)
+                if head_e2e is None or head_e2e:
+                    if not os.path.exists(e2e_base):
+                        wt = os.path.join(gitdir, "harnest-base-tree")
+                        worktree(wt, base)
+                        try:
+                            failed = e2e_failures(wt, report)[0] if os.path.isdir(os.path.join(wt, "ui")) else None
+                        finally:
+                            unworktree(wt)
+                        write_atomic(e2e_base, "UNRUNNABLE\n" if failed is None else "\n".join(sorted(failed)) + "\n")
+                    base_lines = {l.strip() for l in open(e2e_base) if l.strip()}
+                    if "UNRUNNABLE" not in base_lines:
+                        if head_e2e is None:
+                            deny("the UI's e2e ran on %s but not on %s.%s %s" % (base[:10], ref, landed, why))
+                        new_e2e = sorted(head_e2e - base_lines)
+                        if new_e2e:
+                            deny(
+                                "Playwright e2e tests that pass on %s fail on %s.%s (`npm run e2e` in ui/ shows "
+                                "each; a flaky one can be retried: rerun the command):\n%s"
+                                % (base[:10], ref, landed, "\n".join(new_e2e[:30]))
+                            )
+            finally:
+                lock.close()
+    finally:
+        if not on_head:
+            unworktree(root)
     with open(stamp, "w") as fh:
         fh.write(tree + " " + base + "\n")
 
@@ -3562,6 +3623,7 @@ def main():
                     if issue
                     else None,
                 )
+                handoff_gate(push[0], base=develop_tip(push[0]), ref=push[1], push=True)
         elif role == "consumer":
             # A tester HANDOFF session applies a harness-side edit the
             # implementer asked for and closes the issue as done: nothing

@@ -68,7 +68,11 @@ Seventeen files:
   and the venv's python stubbed: the UI's Playwright e2e on a `ui/` change (HEAD built and run
   once, the base only when HEAD fails and then kept per base commit, the stamp skipping a rerun), a new failure
   refused by name, a red base's own failure let through, no e2e without a `ui/` change, a HEAD
-  that can't run or build refused, an unrunnable base skipped, and the port lock waited on.
+  that can't run or build refused, an unrunnable base skipped, and the port lock waited on. The
+  same gate on a push to `develop`: each refspec spelling refused on a red commit, the pushed ref
+  gated rather than the working tree, the `origin/develop` tip as the base (its own failure let
+  through, the later label free), one base run shared by two worktrees, and the fallback to
+  `HARNEST_BASE_COMMIT` when `origin/develop` can't be read.
 - `test-ui-check.sh`: `tools/ui-check/ui-check.mjs` against a fixture page on 127.0.0.1:
   steps, mocks built from the real answer (and a status), stubs (POST on write routes only, GET
   anywhere on the origin), abort, the rerun route allowed and restart-batch blocked, inspect's

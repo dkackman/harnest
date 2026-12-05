@@ -454,6 +454,9 @@ echo a > "$T/seed/dw/realize.py"; echo a > "$T/seed/dw/runner.py"; echo a > "$T/
 g "$T/seed" add -A; g "$T/seed" commit -m base; g "$T/seed" remote add origin "$T/origin.git"; g "$T/seed" push origin develop
 git clone -q -b develop "$T/origin.git" "$T/work"
 w="$T/work"
+# a push of develop runs the hand-off gate too (test-handoff-gate.sh): a venv whose pytest passes
+mkdir -p "$w/venv/bin"; printf '#!/bin/bash\nexit 0\n' > "$w/venv/bin/python"; chmod +x "$w/venv/bin/python"
+echo venv/ >> "$w/.git/info/exclude"
 # branch <name> <file> <content>: a branch off origin/develop with one commit
 branch() { g "$w" checkout -q -B "$1" origin/develop; mkdir -p "$w/$(dirname "$2")"; echo "$3" > "$w/$2"; g "$w" add -A; g "$w" commit -m "$1"; }
 # hrow <expect> <issue> <label>: the hand-off, from the checkout's HEAD

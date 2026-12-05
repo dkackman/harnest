@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The implementer's hand-off gate (guard.py handoff_gate) on a fixture dw checkout: the
-# UI's Playwright e2e (harnest#298), relative to the session's base commit like pytest.
+# UI's Playwright e2e (harnest#298), relative to the session's base commit like pytest, and
+# the same gate on a push to develop, relative to the develop it lands on (R17 1b).
 # npm and the venv's python are stubs: npm's e2e writes the JSON report Playwright would,
 # failing the titles listed in the tree's own ui/e2e-fails, so base and HEAD differ by
 # what each commit holds. No browser, no server.
@@ -54,12 +55,21 @@ g "$s" remote add origin "$T/origin.git"; g "$s" push origin develop
 w="$T/work"
 git clone -q -b develop "$T/origin.git" "$w"
 mkdir -p "$w/venv/bin" "$w/ui/node_modules"
-printf '#!/bin/bash\nexit 0\n' > "$w/venv/bin/python"; chmod +x "$w/venv/bin/python"
+# the venv python: pytest logs "pytest <tree dir>" to $PY_LOG and fails the ids listed in the
+# tree's own pytest-fails; ruff passes
+cat > "$w/venv/bin/python" <<'EOF'
+#!/bin/bash
+[ "$1 $2" = "-m pytest" ] || exit 0
+echo "pytest $(basename "$PWD")" >> "$PY_LOG"
+[ -s pytest-fails ] || exit 0
+sed 's/^/FAILED /' pytest-fails; exit 1
+EOF
+chmod +x "$w/venv/bin/python"; export PY_LOG="$T/py.log"
 base="$(git -C "$w" rev-parse HEAD)"
 gitdir="$(git -C "$w" rev-parse --absolute-git-dir)"
 
 # change <branch> <file> <content>: a commit on a branch off the base
-change() { g "$w" checkout -q -B "$1" "$base"; printf '%s\n' "$3" > "$w/$2"; g "$w" add -A; g "$w" commit -m "$1"; }
+change() { g "$w" checkout -q -B "$1" "$base"; mkdir -p "$(dirname "$w/$2")"; printf '%s\n' "$3" > "$w/$2"; g "$w" add -A; g "$w" commit -m "$1"; }
 # hand <expect> <what>: the hand-off, from the checkout's HEAD; its stderr in $err
 hand() {
   : > "$NPM_LOG"
@@ -130,4 +140,97 @@ t0=$(date +%s)
 hand 0 "waits for another hand-off's e2e to finish"
 ok "  it waited" test $(( $(date +%s) - t0 )) -ge 2
 wait "$holder" 2>/dev/null
+# --- the gate on the push to develop (R17 1b): the tree that lands, against origin/develop
+start="$base"  # the session's start: HARNEST_BASE_COMMIT
+# push <expect> <what> <command> [cwd]: an implementer push; its stderr in $err
+push() {
+  : > "$PY_LOG"
+  err="$(jq -n --arg c "$3" --arg d "${4:-$w}" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' \
+    | HARNEST_BASE_COMMIT="$start" python3 "$guard" implementer 2>&1 >/dev/null)"
+  eq "push: $2" "$1" $?
+}
+pyruns() { grep -c "^pytest $1\$" "$PY_LOG"; }
+change red-test tests/test_new.py "def test_it(): assert 0"
+printf 'tests/test_new.py::test_it\n' > "$w/pytest-fails"; g "$w" add -A; g "$w" commit -m "red test"
+push 2 "a commit that adds a failing test" 'git push origin HEAD:develop'
+has "  names the test" "tests/test_new.py::test_it" "$err"
+has "  says nothing landed" "Nothing landed" "$err"
+push 2 "  the same tree again: refused again" 'git push origin HEAD:develop'
+g "$w" checkout -q -B develop red-test
+push 2 "git push (on develop)" 'git push'
+push 2 "git push origin develop" 'git push origin develop'
+push 2 "git push origin HEAD:refs/heads/develop" 'git push origin HEAD:refs/heads/develop'
+push 2 "git push origin +HEAD:refs/heads/develop" 'git push origin +HEAD:refs/heads/develop'
+has "  (a force push, refused before any gate)" "force" "$err"
+push 2 "git -C <tree> push origin develop" "git -C $w push origin develop" "$T"
+push 0 "a push of another branch: no gate" 'git push origin red-test'
+eq "  no pytest run" 0 "$(wc -l < "$PY_LOG" | tr -d ' ')"
+# the ref pushed is what is gated, not the working tree
+change green-head dw/x.txt green
+push 2 "a red ref pushed from a green HEAD" 'git push origin red-test:develop'
+has "  names the test" "tests/test_new.py::test_it" "$err"
+eq "  run in a tree of the ref, gone after" "1 0" "$(pyruns harnest-ref-tree) $(test -e "$gitdir/harnest-ref-tree" && echo 1 || echo 0)"
+g "$w" checkout -q red-test
+push 0 "a green ref pushed from a red HEAD" 'git push origin green-head:develop'
+g "$w" checkout -q -B fixed red-test; g "$w" rm -q pytest-fails; g "$w" commit -m fixed
+push 0 "the push after fixing the test" 'git push origin HEAD:develop'
+echo dirty >> "$w/dw/x.txt"
+push 2 "HEAD with uncommitted changes" 'git push origin HEAD:develop'
+g "$w" checkout -q -- dw/x.txt
+
+# a failure already on origin/develop (Don's push) is not this session's: the base is the tip
+g "$s" checkout -q develop; printf 'tests/test_old.py::test_red\n' > "$s/pytest-fails"; g "$s" add -A; g "$s" commit -m "red develop"
+g "$s" push origin develop; g "$w" fetch -q origin
+base="$(git -C "$w" rev-parse origin/develop)"
+change on-red dw/x.txt red-base
+push 0 "a failure already on origin/develop, still in HEAD" 'git push origin HEAD:develop'
+eq "  the develop tip's base run, then HEAD's" "1 1" "$(pyruns harnest-base-tree) $(pyruns work)"
+ok "  the base's failures kept in the common git dir" test -f "$gitdir/harnest-base-failures-$base"
+: > "$PY_LOG"
+hand 0 "the label gate on the pushed tree (base: the session's start)"
+eq "  free: the tree passed on a develop holding that start" 0 "$(wc -l < "$PY_LOG" | tr -d ' ')"
+
+# worktrees of the checkout share the base run: one per develop head, not per session
+g "$s" checkout -q develop; echo n > "$s/dw/n.txt"; g "$s" add -A; g "$s" commit -m "newer develop"
+g "$s" push origin develop; g "$w" fetch -q origin
+base="$(git -C "$w" rev-parse origin/develop)"
+for t in wt1 wt2; do
+  g "$w" worktree add -q -b "$t" "$T/$t" origin/develop
+  ln -s "$w/venv" "$T/$t/venv"
+  echo "$t" > "$T/$t/dw/$t.txt"; g "$T/$t" add -A; g "$T/$t" commit -m "$t"
+done
+push 0 "from worktree 1" 'git push origin HEAD:develop' "$T/wt1"
+eq "  the base run, then the worktree's" "1 1" "$(pyruns harnest-base-tree) $(pyruns wt1)"
+push 0 "from worktree 2, same origin/develop" 'git push origin HEAD:develop' "$T/wt2"
+eq "  no second base run" "0 1" "$(pyruns harnest-base-tree) $(pyruns wt2)"
+ok "  the cache is in the common git dir" test -f "$gitdir/harnest-base-failures-$base"
+
+# origin/develop unreadable (no fetch yet, offline): never a guess. End to end the arch gate,
+# which fetches first, refuses the push; the push gate's own fallback, called on its own, is
+# the session's start, and says so.
+g "$w" remote set-url origin "$T/offline.git"; g "$w" update-ref -d refs/remotes/origin/develop
+base="$start"; change no-origin dw/x.txt no-origin  # off the start: develop's later red test is not in it
+push 2 "no origin/develop, offline: refused (the arch gate fails closed)" 'git push origin HEAD:develop'
+has "  says the baseline can't be read" "baseline could not be read" "$err"
+# gate <cwd>: handoff_gate(cwd, base=develop_tip(cwd), push=True), guard.py loaded without main()
+gate() {
+  : > "$PY_LOG"
+  err="$(HARNEST_BASE_COMMIT="$start" python3 - "$guard" "$1" 2>&1 >/dev/null <<'PY'
+import sys
+path, cwd = sys.argv[1], sys.argv[2]
+src = open(path).read().rsplit("\ntry:\n    main()", 1)[0]
+ns = {"__file__": path, "__name__": "guard"}
+exec(compile(src, path, "exec"), ns)
+ns["handoff_gate"](cwd, base=ns["develop_tip"](cwd), push=True)
+PY
+)"
+}
+gate "$w"
+eq "push gate, no origin/develop: a clean push passes" 0 $?
+has "  names the fallback" "HARNEST_BASE_COMMIT" "$err"
+eq "  HEAD run against the start's kept failures" "0 1" "$(pyruns harnest-base-tree) $(pyruns work)"
+printf 'tests/test_new.py::test_it\n' > "$w/pytest-fails"; g "$w" add -A; g "$w" commit -m red
+gate "$w"
+eq "push gate, no origin/develop: a red push still refused" 2 $?
+has "  says nothing landed" "Nothing landed" "$err"
 finish

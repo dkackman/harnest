@@ -85,7 +85,15 @@ build and about 5 minutes of e2e. A base that can't run e2e at all (no Chromium,
 skips it; a HEAD that can't where the base could is refused. The implementer's hook timeout
 is 1800 s for it, so the gate does not time out mid-run. The fixture server's fixed port (8971) means two hand-offs on one box
 take turns on `/tmp/harnest-dw-e2e.lock`, and one that waits over 300 s is refused, to be
-retried. The result is stamped per tree in the checkout's `.git`.
+retried. The result is stamped per tree in the worktree's git dir, and a stamp counts for any base
+the stamped one descends from. The base's pytest and e2e failures are kept per base commit in the
+checkout's common git dir (`git rev-parse --git-common-dir`), so its worktrees share one base run.
+The same gate runs on every push that updates `develop` (any refspec spelling; R17 1b), on the
+commit being pushed (in a temporary worktree when it isn't HEAD) and against the `origin/develop`
+it lands on, not the session's start: a failure already on `develop` is not this session's. A
+denial says nothing landed. A push that already passed makes the later hand-off label free. When
+`origin/develop` can't be read the push gate falls back to `HARNEST_BASE_COMMIT` and says so on
+stderr; in practice `arch_gate`'s fetch fails closed first.
 `HARNEST_HOOKS` (exported by `providers.sh`) is how the settings files find the script.
 The role prompts' cores carry each guard rule as one line under "Enforced by the harness".
 `arch_gate` also refuses a hand-off or a push of `develop` whose own commits touch dw's hot zone or worsen a

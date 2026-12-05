@@ -41,6 +41,11 @@ mk() {  # mk <dir> <with-script 0|1>: origin + seed + clone, develop at one comp
   [ "$2" = 1 ] && script v1 "" > "$1/seed/scripts/arch_metrics.py"
   g "$1/seed" add -A; g "$1/seed" commit -m base; g "$1/seed" remote add origin "$1/origin.git"; g "$1/seed" push origin develop
   git clone -q -b develop "$1/origin.git" "$1/work"
+  # a push of develop runs the hand-off gate too (test-handoff-gate.sh): a venv whose pytest
+  # passes, and which is python3 for anything else (the ratchet runs the metrics on it)
+  mkdir -p "$1/work/venv/bin"; echo venv/ >> "$1/work/.git/info/exclude"
+  printf '#!/bin/bash\n[ "$1 $2" = "-m pytest" ] && exit 0\nexec python3 "$@"\n' > "$1/work/venv/bin/python"
+  chmod +x "$1/work/venv/bin/python"
 }
 mkdir "$T/a" "$T/b"; mk "$T/a" 1; mk "$T/b" 0
 w="$T/a/work"; s="$T/a/seed"
