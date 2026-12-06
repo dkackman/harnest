@@ -29408,7 +29408,6 @@ cleanup: `delete_output(job_id=<step 4's job>)`.
 metrics: none.
 
 ### C-F1579 — `composite_masked` is listed with `image`, `generated`, `mask`, `feather` 8 and `dilate` 0, and the guide routes repainting through it
-pending: #1859
 source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
 Free, read-only. #1856 adds an image task that pastes a repaint back onto its source: the output is at the source's
 size, the repainted region comes from `generated`, and everything more than `feather` px outside the (grown) mask is
@@ -29430,7 +29429,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1580 — `composite_masked` on a 768×512 source with a 768×768 mask and a 1024×1024 `generated` returns 768×512: the source outside the mask, `generated` inside
-pending: #1859
 source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
 Workspace `regression-complete`. Fixtures `asset:qa-cast/priya-portrait.jpg` (768×768; a small framed picture on
 the wall at about x 260–370, y 100–260, a green couch bottom left) and `asset:bench/t26-stranger.jpg` (a different
@@ -29472,7 +29470,6 @@ cleanup: `delete_output(job_id=…)` on both jobs. Never delete the shared asset
 metrics: none.
 
 ### C-F1581 — `feather` stops exactly at its width, `feather: 0` gives a hard edge, and `dilate` grows the mask by its px
-pending: #1859
 source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
 Workspace `regression-complete`, fixtures as C-F1580. W is C-F1580's W with three composite steps in place of `out`,
 each a copy of `out` with its own `file_base_name`: `f8` (no `feather`/`dilate`: the defaults), `f0` (`"feather": 0`),
@@ -29498,7 +29495,6 @@ cleanup: `delete_output(job_id=…)`. Never delete the shared assets.
 metrics: none.
 
 ### C-F1582 — an all-black mask returns the source byte-identical and logs it; an all-white mask returns `generated` at the source's size
-pending: #1859
 source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
 Workspace `regression-complete`, fixtures as C-F1580. W is C-F1580's W with the `mask` step changed to `"prompt":
 "giraffe", "threshold": 0.95` (C-F512's empty mask), plus a step `mask_full`: the same `segment` call with `"invert":
@@ -29521,7 +29517,6 @@ cleanup: `delete_output(job_id=…)`. Never delete the shared assets.
 metrics: none.
 
 ### C-F1583 — `composite_masked` refuses a negative or fractional `feather` or `dilate` and a missing input at validate, naming the argument, and queues nothing
-pending: #1859
 source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
 Free (validate only, unless a probe queues something). Carrier: C-F1580's W, `workspace="regression-complete"`.
 Change only the `out` step's arguments, one probe per `validate_workflow` call:
@@ -29546,7 +29541,6 @@ cleanup: none (nothing should run). If a probe queued a job, `cancel_job` and `d
 metrics: none.
 
 ### C-F1584 — `segment-and-inpaint`, `templates/inpaint` and `z-image-inpaint` end in a `composite` step that is the only `final` output, fed the same image and mask as the inpaint
-pending: #1859
 source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
 Free (validate and discovery only, so no Fill run and no download). Workspace `regression-complete`. For each of
 `templates/segment-and-inpaint`, `templates/inpaint` and `models/z-image-inpaint`, read its variables from the

@@ -2421,7 +2421,6 @@ existing message lists. That is a boundary escape: never file it as an issue. Fi
 cleanup: none (cancel and `delete_output` a job if 2 queued one).
 
 ### SE-F087 — `composite_masked`'s `image`, `generated` and `mask` hold the media path gate
-pending: #1859
 source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
 #1856 adds a task that takes three media arguments. Each must refuse what SE-F058 refuses. Workspace
 `regression-security`. Carrier: a one-step workflow `{"id": "se-f087", "steps": [{"name": "out", "task": {"command":

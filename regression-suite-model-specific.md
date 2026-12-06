@@ -9578,7 +9578,6 @@ cleanup: the step-3 run's output, if one was made (deleted in step 3).
 metrics: none.
 
 ### M-F516 — `segment-and-inpaint` on FLUX.1 Fill returns its final output at the source's size, with the source's bytes far from the mask
-pending: #1859
 source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
 Runs **only if FLUX.1 Fill is already cached** on the server (#1856 Q1: no Fill download for this). Workspace
 `regression-complete`.
