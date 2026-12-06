@@ -13833,7 +13833,7 @@ metrics: none.
 source: tester, spec for #978 from #975's plan v2 (claude-opus-5-5 via anthropic)
 Free (validate only). `get_task("crop_face_track")` and `get_task("interpolate_frames")` for arguments;
 use `asset:qa-cast/ep6-cold-open.mp4` as the clip/video. One-step workflows at defaults; then
-`crop_face_track` with `detector_repo: "qa-spec/c-f533-975"` (SE-F041 names the argument).
+`crop_face_track` with `detector_repo: "qa-spec/c-f533-975"` (SE-F050 names the argument).
 expected:
 - At defaults, each task's file is listed iff uncached on this box: YuNet with `filename` and a
   40-character `revision`; RIFE with `filename`. On a box that has run either task, its entry is absent.
@@ -19659,7 +19659,7 @@ metrics: none.
 source: tester, verified in #1410 (claude-opus-5-5 via anthropic)
 Validate-only, free. Run it only where `get_server_info` reports `trust_workflows: false`; a trusted server accepts
 these keys by design, so skip the case there. Workspace `regression-complete`. Validate each inline workflow below.
-The run-side refusal is SE-F005/SE-F006; this case checks that validate agrees with it.
+The run-side refusal is SE-F005; this case checks that validate agrees with it.
 a. `{"id":"p","steps":[{"name":"pe","pipeline":{"configuration":{"component_type":"ModularPipeline"},
    "from_pretrained_arguments":{"model_name":"MiniMaxAI/MiniMax-H3-Image","trust_remote_code":true},
    "arguments":{"prompt":"x"}}}]}`
@@ -20607,7 +20607,7 @@ metrics: none.
 
 ### C-F1038 — the run page states a grid rule and its reason under each field it binds, and nothing under the rest
 source: tester, spec for #1469 from #1447's plan v1 (claude-opus-5-5 via anthropic)
-Free, no job. **Web UI, black-box.** Setup shared by C-F1038–C-F1052, SE-F070 and SE-F071: a headless Chromium
+Free, no job. **Web UI, black-box.** Setup shared by C-F1038–C-F1052, SE-F069 (Arm D) and SE-F071: a headless Chromium
 Playwright script as in C-F1028 (found by visible text and role, never by selectors read from the UI source). Where a
 case mocks a definition, it routes the request the run page or editor makes for the workflow
 (`**/api/workflows/<name>`, not the `/variables` route), `route.fetch()`es the real answer, overwrites only the named

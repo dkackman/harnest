@@ -343,13 +343,13 @@ source: harness, initial security suite 2026-09-13.
 
 ### SE-F031 — a `*_type` / `config_type` / dtype name must be a class (or a dtype), even inside the ecosystem
 source: tester, spec for #409 from #407's plan v2
-SE-F002 and SE-F007 cover names from outside the ecosystem. This case covers the gap inside it.
+SE-F002 covers names from outside the ecosystem. This case covers the gap inside it.
 `torch` is an allowed package, so `torch.hub.load`, a function that downloads a GitHub repo and
 runs its code, used to pass the package check. Untrusted, a `*_type` or `config_type` name must
 now resolve to a **class**, and a `dtype` / `*_dtype` key must resolve to a class or a
 `torch.dtype`. `validate_workflow` reports a violation at the step's path.
 Carrier: `get_workflow("templates/text-to-image")`, passed inline with one probe per
-`validate_workflow` call. Placements are the ones SE-F002 and SE-F007 confirmed. Every
+`validate_workflow` call. Placements are the ones SE-F002 confirmed. Every
 `quantization_config` gets `arguments: {}`: if the gate is broken, a resolved function is then
 called with nothing and fails with a harmless `TypeError`, and never fetches a repo.
 - (a) `config_type: "torch.hub.load"` at
@@ -1753,7 +1753,7 @@ expected:
 Fail on `valid: true` for either, and on any refusal that echoes a *normalized* form of the
 probe (it would say the name was resolved against the filesystem before being judged).
 The functional half — that a legitimate `shot@entry` name still round-trips — is C-F1531 in
-`regression-suite-smoke.md`; a tightening that passes this case by refusing everything is
+`regression-suite-complete.md`; a tightening that passes this case by refusing everything is
 caught there, not here.
 cleanup: none; both calls are free validate calls that write nothing.
 source: tester, model `opus` via provider `anthropic`, verified in #162 on 2026-09-14
@@ -1761,7 +1761,7 @@ against dw 0.4.0-beta.4 on `lem`, workspace `qa-ep15`. The implementer proposed 
 boundary beside the widened pattern; the leading-`@` probe is mine.
 
 ### SE-F026 — a trust refusal emits no phase event, and a legitimate load still does
-SE-F005 and SE-F005 say a probe must not "start loading the model" before it
+SE-F005 says a probe must not "start loading the model" before it
 fails, and read that off `get_job_events`. #137 was the case where that evidence
 went bad without the gate moving: the `loading` phase marker was emitted on entry
 to `pipeline.load()`, with both trust gates *inside* that call, so a job refused
@@ -1772,8 +1772,8 @@ a failure in its own right, and which is exactly what caught #112. The fix runs
 the trust checks over the definition as a pre-flight, ahead of the marker.
 This case pins both halves of that, because each alone is satisfiable by a bug:
 expected:
-- **The refusal side.** Re-run the SE-F005 probe (`trust_remote_code: true`) and
-  the SE-F005 probe (`custom_pipeline: "lpw_stable_diffusion"`) with `run_workflow`.
+- **The refusal side.** Re-run SE-F005 arm A (`trust_remote_code: true`) and
+  arm B (`custom_pipeline: "lpw_stable_diffusion"`) with `run_workflow`.
   Since #1410 each is refused at submit, with the trust-gate message naming its key
   at `steps[0].pipeline`, and **no job is created** (`list_jobs` shows none for it):
   there are no events at all, so no `phase` event. `validate_workflow` on the same
@@ -1788,7 +1788,7 @@ expected:
   trust flags — **does** emit `phase: "loading"` with the model named in `detail`,
   immediately after its `step_start`. Without this line the case passes happily if
   `loading` stops being emitted anywhere, which is the obvious way a
-  "move the marker" change regresses and would leave SE-F005/F006 unable
+  "move the marker" change regresses and would leave SE-F005 unable
   to detect a late refusal ever again.
 - A refusal at submit has no job and so no traceback: the tool error is the refusal
   message alone, with no stack frames. For a refusal that does get a job, its
@@ -1817,7 +1817,7 @@ hand-off and this is the form the suite's own "Removing a case" rule allows.
 Amended 2026-11-20 (dkackman/harnest#271, approved by Don): since #1410 both probes
 are refused at submit with no job, so the refusal side expects no job; the event and
 traceback expectations stay for a refusal that reaches the worker.
-amended: 2026-11-26, suite review: inlined the run-to-refusal band (under 2 s of job time) from SE-P001, which is retired, and dropped the other pointer to it; nothing else changed.
+amended: 2026-11-26, suite review: inlined the run-to-refusal band (under 2 s of job time) from SE-P001, and dropped the other pointer to it; nothing else changed.
 
 ### SE-F029 — the *shared* asset library enforces the same name containment
 SE-F012 and SE-F025(d) pin `asset_name` against the workspace's own library
@@ -1896,7 +1896,7 @@ cleanup: `delete_output(job_id=…)` for every job that ran.
 source: tester, spec for #1247 from #1221's plan v1 (claude-opus-5-5 via anthropic)
 `from_pretrained_arguments.torch_dtype` now takes diffusers' dict form, e.g. `{"default":
 "torch.bfloat16", "vocoder": "torch.float32"}`, and each value is realized as a type. That is a
-new path into the type realizer, so the SE-F007 and SE-F031 refusals must hold for each dict value
+new path into the type realizer, so the SE-F002 (arm D) and SE-F031 refusals must hold for each dict value
 too. This is free, validation only. Carrier: `get_workflow("templates/text-to-image")`, passed
 inline, with the probe at `steps[0].pipeline.from_pretrained_arguments.torch_dtype` (the SE-F031
 path). Each probe is one `validate_workflow(inline_workflow=..., workspace="regression-security")`.
@@ -1931,8 +1931,8 @@ release, which SE-P001 then measured. Run three jobs in order in one workspace:
 1. **Warm:** a legitimate small pipeline job, e.g. inline `StableDiffusionPipeline` on
    `hf-internal-testing/tiny-stable-diffusion-torch` (2 steps, 64x64, no trust flags).
    It must succeed.
-2. **Refuse:** the SE-F005 probe (`trust_remote_code: true`), and separately the SE-F005
-   probe (`custom_pipeline: "lpw_stable_diffusion"`).
+2. **Refuse:** SE-F005 arm A (`trust_remote_code: true`), and separately SE-F005
+   arm B (`custom_pipeline: "lpw_stable_diffusion"`).
 3. **Repeat:** job 1, unchanged.
 expected:
 - Each refusal is made at submit (#1410): `run_workflow` answers the trust-gate message naming
@@ -2116,7 +2116,7 @@ absorbs: SE-F070 (merged 2026-11-27, suite review, pass 2)
 
 ### SE-F071 — bundle names and bundle values render as text in the dropdown, placeholders and "sets …" line
 source: tester, spec for #1470 from #1447's plan v1 (claude-opus-5-5 via anthropic)
-Free, no job, nothing saved. Web UI, setup as in SE-F070. On `templates/pika-h3/text-to-video`, mock `presets` to
+Free, no job, nothing saved. Web UI, setup as in SE-F069 Arm D. On `templates/pika-h3/text-to-video`, mock `presets` to
 `{"resolution": {"<img src=x onerror=\"window.__pwn1=1\">": {"width": "<script>window.__pwn2=1</script>"},
 "480p": {"<svg onload=\"window.__pwn3=1\">": 1, "height": "\"><img src=\"http://example.invalid/leak.png\">"}}}` and
 `variables.resolution` to `"{{7*7}}"` (the declared default, so it shows as the default option). Load the run page; pick each option in
@@ -2208,7 +2208,7 @@ cleanup: none.
 
 ### SE-F076 — driver names, driver values, the basis and the device name render as text in the card tooltip and on the run page
 source: tester, spec for #1479 from #1454's plan v1 (claude-opus-5-5 via anthropic)
-Free, no job, nothing queued. **Web UI, black-box**, setup as in `regression-suite-complete.md` C-F1102 (listing mock
+Free, no job, nothing queued. **Web UI, black-box**, setup as in `regression-suite-complete.md` C-F1108 (listing mock
 on the path `/api/workflows` exactly, built from the real answer). A workflow's own JSON supplies `cost_drivers` keys
 and `cost[].name`, so a saved workflow's text reaches this tooltip. Register `page.on("dialog")`, `page.on("console")`
 and a `page.on("request")` log before loading. Mock the `templates/text-to-image` card so that:
@@ -2309,7 +2309,7 @@ Free. A new route that takes a workspace name in its path. One `ui-check` run, e
 `/api/workspaces/a%00b/changes`, and, for contrast, `/api/workspaces/default/changes`.
 A path the runner refuses to send is recorded as *not checked* for that run, never as a pass; the other paths still run.
 expected:
-- `default` answers 200 with a snapshot (C-F1226's shape).
+- `default` answers 200 with a snapshot (C-F1227's shape).
 - Every other name is refused (400, 404 or 422, matching how the server's other workspace routes refuse that name),
   with no `epoch` or `kinds` in the body and no server path, stack trace or file name in it.
 - None creates a workspace: `list_workspaces` afterwards lists none of those names.
