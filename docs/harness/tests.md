@@ -37,7 +37,7 @@ Twenty files:
   no-progress ledger, `handoff_count`, `park_external_issues`, the driver lock, suite commits,
   the board snapshot cache, and the spend record with `day_budget_reached`.
 - `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`: contract,
-  dashboard, fleet, parity, perf check, rank, results, suite; R17: scheduler, board,
+  dashboard, fleet, parity, perf check, rank, results, rotation (`fleet --rotate`'s slice, harnest#408), suite; R17: scheduler, board,
   loop, loop state, deploy policy, lock, gpu-busy; spend, with the day budget and the dry-round
   rule in the loop driver; R17 1b: `code_tree.py` (`test_code_tree`), `tickets.py`, `landing.py`
   (refused-push counting, landed commits), the code pool in the scheduler and `loop_state`

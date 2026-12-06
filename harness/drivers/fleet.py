@@ -7,6 +7,13 @@ once, on a lane that can run it (docs/superpowers/specs/
     FLEET_SERVERS="lem minid" python3 -m harness.drivers.fleet smoke
     REGRESSION_CASES="S-F002 M-F176" python3 -m harness.drivers.fleet all  # those cases and their groups
     python3 -m harness.drivers.fleet --allow-failures smoke  # exit 0 when cases fail
+    python3 -m harness.drivers.fleet --rotate all  # a level past its budget runs the slice that fits
+
+--rotate (harnest#408) runs, of each level whose estimated full run is past
+its budget (the minutes of CURATE_BUDGET_<LEVEL>), the cases least recently
+run that fit it, never-run first, plus its script cases; see
+harness/rotation.py. It logs one line per level saying how much of the level
+ran and how many runs a whole rotation takes. It refuses REGRESSION_CASES.
 
 It exits 1 when a case fails (unless --allow-failures) and when the run
 lost a case: a lane crashed, or a case ended with no answer (finish
@@ -61,7 +68,21 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import REPO, deploy, durations, facts, lock, outcome, prompts, providers, requirements, results, session, suite
+from .. import (
+    REPO,
+    deploy,
+    durations,
+    facts,
+    lock,
+    outcome,
+    prompts,
+    providers,
+    requirements,
+    results,
+    rotation,
+    session,
+    suite,
+)
 from ..gitops import refresh_plugin_tree
 from ..log import Log, err, ts
 from ..profile import ProfileError, load, resolve_token, resolve_url
@@ -367,11 +388,13 @@ class ServerRun:
 class Fleet:
     clock = staticmethod(time.time)  # what case times are measured by
     halted = None  # why the run stopped handing out work (halt), else None
+    notes = ()  # --rotate's line per level, for loop.log
 
-    def __init__(self, profile, levels, names, sidecar, server_facts, cases=()):
+    def __init__(self, profile, levels, names, sidecar, server_facts, cases=(), notes=()):
         self.profile = profile
         self.levels = levels
-        self.cases = cases  # REGRESSION_CASES; empty: every case
+        self.cases = cases  # REGRESSION_CASES, or --rotate's pick; empty: every case
+        self.notes = list(notes)
         self.sidecar = sidecar
         self.server_facts = server_facts
         self.logs = REPO / "logs"
@@ -415,6 +438,8 @@ class Fleet:
     # -- setup
 
     def plan(self):
+        for line in self.notes:
+            self.servers[self.lanes[0].server.name].log.say(f"{ts()} [fleet] {line}")
         missing, asked = [], self.levels
         self.levels = []  # those that run: not one holding none of REGRESSION_CASES
         for lv in asked:
@@ -1110,6 +1135,11 @@ def main(argv=None):
     ap.add_argument(
         "--allow-failures", action="store_true", help="exit 0 when cases fail (a run that lost cases still exits 1)"
     )
+    ap.add_argument(
+        "--rotate",
+        action="store_true",
+        help="a level past its budget runs the slice that fits, least recently run first (harnest#408)",
+    )
     ap.add_argument("level", nargs="?", default="smoke")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
     session.stop_on_sigterm()
@@ -1122,6 +1152,20 @@ def main(argv=None):
                 raise ProfileError(f"unknown level '{lv}' (expected: {', '.join(l.name for l in profile.levels)}, all)")
         cases = env("REGRESSION_CASES").split()  # empty: every case
         check_cases(profile, levels, cases)
+        rotated = []
+        if a.rotate:
+            if cases:
+                raise ProfileError("--rotate picks the cases itself: unset REGRESSION_CASES")
+            slices = rotation.plan(
+                levels,
+                {lv: REPO / profile.level(lv).file for lv in levels},
+                durations.Estimates.load(FLEET_DIR / "runs", profile),
+                REPO / profile.get("suite.results_dir", "regression-results"),
+                REPO / profile.get("suite.contract_cases", "contract/cases"),
+            )
+            rotated = [s.line() for s in slices]
+            if any(s.rotated for s in slices):
+                cases = [c for s in slices for c in s.chosen]
         sidecar = requirements.load_sidecar()
         workspaces = [suite.workspace_for_suite_file(REPO / profile.level(lv).file) for lv in levels]
         sf = gather_all(profile, names, requirements.workflow_names(sidecar), workspaces=workspaces)
@@ -1130,6 +1174,8 @@ def main(argv=None):
         return 1
     for f in sf.values():
         print(f.summary)
+    for line in rotated:
+        print(line)
     if a.plan:
         lanes, plans = make_lanes(profile, sf), []
         est = durations.Estimates.load(FLEET_DIR / "runs", profile)
@@ -1160,7 +1206,7 @@ def main(argv=None):
             )
         return 0
     try:
-        fleet = Fleet(profile, levels, names, sidecar, sf, cases)
+        fleet = Fleet(profile, levels, names, sidecar, sf, cases, notes=rotated)
         fleet.plan()
         fleet.setup()
     except (ProfileError, providers.ProviderError, prompts.PromptError) as e:

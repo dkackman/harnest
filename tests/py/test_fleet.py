@@ -795,7 +795,7 @@ class Outcomes(unittest.TestCase):
             f.plan = f.setup = lambda: None
             f.run = lambda f=f, status=status: f.finish(status)
             with (
-                mock.patch.object(fleet, "Fleet", lambda *a, f=f: f),
+                mock.patch.object(fleet, "Fleet", lambda *a, f=f, **k: f),
                 mock.patch.object(fleet, "gather_all", lambda *a, **k: {}),
                 mock.patch.object(fleet.requirements, "load_sidecar", lambda: {}),
                 mock.patch.object(fleet.session, "stop_on_sigterm", lambda: None),
