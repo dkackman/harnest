@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from .outcome import RESULT_RE, SKIP_RE
+from .outcome import RESULT_RE, SKIP_RE, account_refused_text
 
 KEYS = ("ts", "level", "case", "outcome", "issue", "secs", "session", "head", "model", "server")
 
@@ -49,8 +49,9 @@ def session_outcomes(text, cases=()):
     """[(case, outcome, issue)] for one session's rendered log: each
     REGRESSION-RESULT line's outcome (the last for a case named twice), else
     `skip` for a REGRESSION-SKIP line, else, for a case the session was
-    handed (<cases>), `not run` when it died before its usage line or
-    reported its server unreachable (REGRESSION-ABORT), and
+    handed (<cases>), `not run` when it died before its usage line,
+    reported its server unreachable (REGRESSION-ABORT) or was turned away
+    by the account (an expired login, a spend limit: harnest#407), and
     `unreported` when it ended without answering. Handed cases first, in
     order, then any other case the log answered for."""
     said = {}
@@ -61,8 +62,9 @@ def session_outcomes(text, cases=()):
     lines = text.splitlines()
     died = not any(line.startswith("usage: ") for line in lines)
     aborted = any(line.startswith("REGRESSION-ABORT:") for line in lines)  # its server is unreachable
+    refused = account_refused_text(text) is not None
     order = list(dict.fromkeys([*cases, *said]))
-    return [(c, *said.get(c, ("not run" if died or aborted else "unreported", None))) for c in order]
+    return [(c, *said.get(c, ("not run" if died or aborted or refused else "unreported", None))) for c in order]
 
 
 def record_session(results_dir, server, level, label, head, model, text, cases=(), secs=None):

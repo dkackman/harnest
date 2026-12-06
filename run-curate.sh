@@ -73,14 +73,26 @@ ts() { date '+%H:%M:%S'; }
 # chunk_table <level> <runs>
 # From loop.log: for the last <runs> runs of <level>, one row per session —
 # run, session, cost, wall seconds, turns, and the case IDs it ran. Cost is
-# only known per session, so it stays per chunk.
+# only known per session, so it stays per chunk. A fleet run whose levels=
+# include <level> is a run of its own (harnest#407: its lane sessions were
+# booked to the level's last chunked run); its sessions list no cases here,
+# since loop.log does not name them. A session turned away before any work
+# (one turn, $0, no tokens: an expired login or a spend limit) is no chunk:
+# each run's total line counts them, as cases handed out but never run.
 chunk_table() {
   awk -v L="$1" '
-    index($0, "regression run (") && index($0, "level=" L ",") { run++ }
-    $0 ~ "^--- [0-9:]+ " L " session [0-9]+: " {
+    function isl(s,   a, n, i) {   # does a fleet header name level L?
+      sub(/.*levels=/, "", s); sub(/, [0-9]+ cases.*/, "", s)
+      n = split(s, a, ","); for (i = 1; i <= n; i++) if (a[i] == L) return 1
+      return 0
+    }
+    index($0, "regression run (") && index($0, "level=" L ",") { run++; fleet[run] = 0 }
+    index($0, "regression fleet run (") && isl($0) { run++; fleet[run] = 1 }
+    # "session 3: ..." (older logs) or "session 3 of 9: ...": keyed as the usage label is
+    $0 ~ "^--- [0-9:]+ " L " session [0-9]+( of [0-9]+)?: " {
       s = $0; sub("^--- [0-9:]+ " L " session ", "", s)
       n = s; sub(":.*", "", n)
-      ids = s; sub("^[0-9]+: ", "", ids); sub(" ---$", "", ids)
+      ids = s; sub("^[0-9]+( of [0-9]+)?: ", "", ids); sub(" ---$", "", ids)
       chunk[run "," n] = ids
     }
     index($0, "[regression:" L ".") == 1 && index($0, "] usage:") {
@@ -88,13 +100,20 @@ chunk_table() {
       c = $0; sub(".* cost=\\$", "", c); sub(" .*", "", c)
       d = $0; sub(".* duration=", "", d); sub("s .*", "", d)
       t = $0; sub(".* turns=", "", t); sub(" .*", "", t)
-      print run "\t" k "\t" c "\t" d "\t" t "\t" (k == "sweep" ? "(final sweep)" : chunk[run "," k])
+      if (t == 1 && c + 0 == 0 && index($0, " in=0 ") && index($0, " out=0")) { print run "\t-\tAWAY"; next }
+      cases = (k ~ /sweep$/ ? "(final sweep)" : fleet[run] ? "(fleet lane)" : chunk[run "," k])
+      print run "\t" k "\t" c "\t" d "\t" t "\t" cases "\t" fleet[run]
     }' "$LOGS/loop.log" 2>/dev/null \
   | awk -F'\t' -v keep="$2" '{ rows[NR] = $0; r[NR] = $1; last = $1 } END {
       for (i = 1; i <= NR; i++) if (r[i] > last - keep) print rows[i] }' \
   | awk -F'\t' 'BEGIN { print "run\tsession\tcost_usd\twall_s\tturns\tcases" }
-      { print; tot[$1] += $3; wall[$1] += $4 }
-      END { for (k in tot) printf "run %s total: $%.2f, %d min (sessions run back to back)\n", k, tot[k], wall[k] / 60 }'
+      { if (lo == "" || $1 < lo) lo = $1; if ($1 > hi) hi = $1; seen[$1] = 1 }
+      $3 == "AWAY" { away[$1]++; next }
+      { print $1 "\t" $2 "\t" $3 "\t" $4 "\t" $5 "\t" $6; tot[$1] += $3; wall[$1] += $4; isf[$1] = $7 }
+      END { for (k = lo; k <= hi; k++) { if (!(k in seen)) continue
+        printf "run %s%s total: $%.2f, %d min (sessions run back to back)", k, (isf[k] ? " (fleet)" : ""), tot[k], wall[k] / 60
+        if (away[k]) printf "; %d session(s) turned away before any work (an expired login or a spend limit): their cases never ran, so this run is not the level'"'"'s full cost", away[k]
+        printf "\n" } }'
 }
 
 run_level() {

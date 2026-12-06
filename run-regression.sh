@@ -295,6 +295,16 @@ session_aborted() {
   grep -q '^REGRESSION-ABORT:' "$LAST_SESSION" 2>/dev/null
 }
 
+# session_refused
+# Prints the provider's message when the account turned the session just
+# run away: an expired login, a spend or credit limit (harnest#407; the same
+# test as harness/outcome.py account_refused). Every later session would
+# fail the same way, so the run stops instead of draining its chunks.
+session_refused() {
+  sed -nE 's/^result: api_error (.*(Failed to authenticate|spend limit|credit balance is too low|Invalid API key).*)$/\1/p' \
+    "$LAST_SESSION" 2>/dev/null | head -n 1
+}
+
 # script_cases <suite_file>
 # IDs of the cases whose prose block carries a `runner: script` line and that
 # have a contract/cases/<ID>.json: those run through contract/run.py (R6), a
@@ -333,7 +343,7 @@ check_cases() {
 }
 
 run_level() {
-  local level="$1" suite_arg="$2" suite_file workspace
+  local level="$1" suite_arg="$2" suite_file workspace refused
 
   suite_file="$(suite_file_for "$level" "$suite_arg")"
   [ -f "$suite_file" ] || { echo "suite file not found: $suite_file" >&2; exit 1; }
@@ -435,9 +445,14 @@ $text
           echo "[$RPFX:$level] session $session aborted (MCP unreachable); skipping the rest of this level and the sweep" | tee -a "$LOOP_LOG"
           break
         fi
+        refused="$(session_refused)"
+        if [ -n "$refused" ]; then
+          echo "[$RPFX:$level] session $session: the account turned it away ($refused); skipping the rest of this level and the sweep" | tee -a "$LOOP_LOG"
+          break
+        fi
       fi
     done
-    if ! session_aborted; then
+    if ! session_aborted && [ -z "$(session_refused)" ]; then
       echo "--- $(ts) $tag session $((session + 1)): final sweep ---" | tee -a "$LOOP_LOG"
       text="$("$REPO/scripts/case-text.sh" "$suite_file" "$level")"   # no ids: the Fixtures section (and a level's opening)
       run_session "$level" "$suite_file" "$workspace" ".sweep" sweep \
@@ -457,6 +472,11 @@ $text
   # An unreachable server fails every later level the same way.
   if session_aborted; then
     echo "[$RPFX] stopping: MCP unreachable" | tee -a "$LOOP_LOG"
+    exit 1
+  fi
+  refused="$(session_refused)"
+  if [ -n "$refused" ]; then
+    echo "[$RPFX] stopping: the account turned a session away: $refused" | tee -a "$LOOP_LOG"
     exit 1
   fi
 }

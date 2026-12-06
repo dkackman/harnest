@@ -658,6 +658,31 @@ class Outcomes(unittest.TestCase):
         self.assertEqual([], f.queues["lem-1"], "not back on the server that went away")
         self.assertEqual("mac", f.state.data["cases"]["S-F002"]["server"])
 
+    def test_an_account_refusal_marks_the_batch_not_run_without_a_retry(self):
+        f = fleet_with_cases({"S-F001": "running", "S-F002": "next"})
+        batch = [fleet.Item(level="smoke", case=c, gid=f"smoke:{c}", exclusive=False) for c in ("S-F001", "S-F002")]
+        refused = "usage: turns=1 duration=0s cost=$0\nresult: api_error Failed to authenticate: login expired\n"
+        self._settle(f, batch, "", refused)
+        cases = f.state.data["cases"]
+        self.assertEqual(("not run", "not run"), (cases["S-F001"]["outcome"], cases["S-F002"]["outcome"]))
+        self.assertEqual([], f.queues["lem-1"], "no retry: the next session would be turned away too")
+        ledger = {p.stem: json.loads(p.read_text().splitlines()[-1])["outcome"] for p in f.results_root.glob("*.jsonl")}
+        self.assertEqual({"S-F001": "not run", "S-F002": "not run"}, ledger)
+
+    def test_halt_stops_every_lane_and_strands_the_queue_as_not_run(self):
+        f = fleet_with_cases({c: "queued" for c in ("S-F001", "S-F002", "S-F003")})
+        f.queues["lem-1"] = [
+            fleet.Item(level="smoke", case=c, gid=f"smoke:{c}", exclusive=False) for c in ("S-F002", "S-F003")
+        ]
+        f.halt("[regression:smoke.lem-1.1] the account turned the session away: Failed to authenticate")
+        self.assertEqual([], f.queues["lem-1"])
+        self.assertEqual("not run", f.state.data["cases"]["S-F003"]["outcome"])
+        self.assertIsNone(f.take(f.lanes[0]), "no lane takes another batch")
+        self.assertTrue(any("stopping:" in l for l in f.said), f.said)
+        f.halt("a second reason")
+        self.assertIn("Failed to authenticate", f.halted, "the first reason stands")
+        self.assertEqual("failed", f.finish("done"))
+
     def test_a_stealing_lane_seeds_the_level_it_steals(self):
         """A lane planned no case of a level gets one by stealing: it seeds
         that level's workspace before its first session there, once."""

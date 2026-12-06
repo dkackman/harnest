@@ -31,7 +31,11 @@ evidence the driver collected:
   wall time and turns. Use it for what the rank table lacks: the level's
   real cost, and a chunk's. Cost per case is only known per chunk there;
   say "the chunk holding X cost $Y", never a per-case figure you divided
-  out yourself;
+  out yourself. A run marked `(fleet)` is a fleet run that included this
+  level; its lane sessions list no cases. A total line that counts
+  sessions turned away before any work (an expired login, a spend
+  limit) is a partial run: its cases never ran, so its total is not the
+  level's cost. Say so rather than budget from it;
 - the sibling suite files' paths, for overlap across levels.
 
 `gh issue list/view --repo <ticket repo> --state all --search "<case id>"`

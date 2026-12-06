@@ -69,6 +69,18 @@ class Stream(unittest.TestCase):
                 "usage": {"input_tokens": 999, "output_tokens": 1950},
                 "modelUsage": {"m1": {"inputTokens": 1, "costUSD": 0.5}, "m2": {"outputTokens": 1500, "costUSD": 0.25}},
             },
+            {
+                "type": "result",
+                "subtype": "success",
+                "is_error": True,
+                "terminal_reason": "api_error",
+                "num_turns": 1,
+                "total_cost_usd": 0,
+                "usage": {"input_tokens": 0, "output_tokens": 0},
+                "result": "Failed to authenticate: this login reached its time limit and cannot be renewed.",
+            },
+            {"type": "result", "subtype": "success", "is_error": True, "num_turns": 2, "result": None},
+            {"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "result": "fine"},
             123,
             "null",
             [1],
@@ -99,6 +111,9 @@ class Outcome(unittest.TestCase):
         "budget": "usage: turns=1 duration=1s cost=$0\nresult: error_max_budget_usd x\n",
         "rejected": "rate-limit: status=rejected type=five_hour overage=false resets=x resets_epoch=100\nusage: turns=1\n",
         "died": "model: m\n> Bash {}\n",
+        "auth": "usage: turns=1 duration=0s cost=$0\nresult: api_error Failed to authenticate: this login reached its time limit\n",
+        "spend": "usage: turns=16 duration=90s cost=$1.2\nresult: api_error You've hit your monthly spend limit · raise it\n",
+        "overloaded": "usage: turns=4 duration=9s cost=$0.1\nresult: api_error Overloaded\n",
         "abort": "usage: turns=1\nREGRESSION-ABORT: unreachable\n- REGRESSION-SKIP: S-F001 fixture x\n"
         "`REGRESSION-SKIP: none\nREGRESSION-DIFFERS: C-F002 basis: expected a got b\n",
     }
@@ -111,6 +126,17 @@ class Outcome(unittest.TestCase):
                 want = bash(f'session_{fn} "{f.name}" && echo y || echo n').strip() == "y"
                 self.assertEqual(want, getattr(outcome, fn)(f.name), f"{fn} on {name}")
             os.unlink(f.name)
+
+    def test_account_refused(self):
+        for name, want in (("auth", True), ("spend", True), ("overloaded", False), ("ok", False), ("budget", False)):
+            with tempfile.NamedTemporaryFile("w", delete=False) as f:
+                f.write(self.CASES[name])
+            self.assertEqual(want, bool(outcome.account_refused(f.name)), name)
+            os.unlink(f.name)
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write(self.CASES["auth"])
+        self.assertIn("Failed to authenticate", outcome.account_refused(f.name))
+        os.unlink(f.name)
 
     def test_regression_lines(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:

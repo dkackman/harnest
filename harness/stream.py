@@ -262,6 +262,13 @@ class Renderer:
                 out.append(
                     f"result: {_tostring(_idx(j, 'subtype'))} {_trunc(_tostring(_alt(_idx(j, 'result'), '')), 300)}"
                 )
+            elif _idx(j, "is_error") is True:
+                # "success" with is_error: the CLI's api_error end (an expired login, a spend
+                # limit), which must not read as a clean session
+                out.append(
+                    f"result: {_tostring(_alt(_idx(j, 'terminal_reason'), 'error'))} "
+                    f"{_trunc(_tostring(_alt(_idx(j, 'result'), '')), 300)}"
+                )
             mu = _alt(_idx(j, "modelUsage"), {})
             if isinstance(mu, dict) and len(mu) > 1:
                 for name, v in mu.items():

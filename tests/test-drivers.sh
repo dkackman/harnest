@@ -892,6 +892,18 @@ has "regression waits on the mini-ai loop" "waiting for '$$ run-loop'" "$(cat "$
 rm -rf "$T/h/logs/.driver.lock.mini-ai"; rm -f "$T/bin/curl"
 
 # --- 8. run-curate: a forced audit of one level runs one session
+# the chunk table: a chunked run, then a fleet run of smoke and complete, with a session turned away
+cat >> "$T/h/logs/loop.log" <<'EOL'
+=== 10:00:00 regression run (anthropic/x, level=smoke, suite=s, workspace=w, target=lem, head=h, 2 cases in sessions of 1) ===
+--- 10:00:01 smoke session 1 of 2: S-F001 ---
+[regression:smoke.1 of 2] usage: turns=5 duration=60s cost=$0.50 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
+--- 10:01:01 smoke session 2 of 2: S-F002 ---
+[regression:smoke.2 of 2] usage: turns=1 duration=0s cost=$0 ctx_peak=0 in=0 cache_read=0 cache_write=0 out=0
+result: api_error Failed to authenticate: this login reached its time limit
+=== 11:00:00 regression fleet run (anthropic/x, levels=complete,smoke, 2 cases on 1 lanes, server=lem, head=h, id=1) ===
+[regression:smoke.lem-1.1] usage: turns=9 duration=120s cost=$1.50 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
+[regression:complete.lem-1.2] usage: turns=9 duration=90s cost=$9.00 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
+EOL
 : > "$FAKE_CLAUDE_LOG.argv"
 : > "$FAKE_CLAUDE_LOG"
 (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r CURATE_FORCE=1 \
@@ -900,6 +912,13 @@ eq  "curate: exits cleanly" 0 $?
 eq  "curate: one audit session" 1 "$(grep -c 'AUDIT session' "$FAKE_CLAUDE_LOG")"
 has "curate: the prompt carries the per-case evidence" "Per-case evidence" "$(cat "$FAKE_CLAUDE_LOG.argv")"
 has "curate: from rank-cases.py, not a failure" "no case has run" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+argv="$(cat "$FAKE_CLAUDE_LOG.argv")"
+has "curate: a chunk row names its cases" "1 of 2	0.50	60	5	S-F001" "$argv"
+has "curate: a turned-away session is no chunk, but is counted" "total: \$0.50, 1 min (sessions run back to back); 1 session(s) turned away before any work" "$argv"
+fails "  nor listed as one" grep -qP "\t2 of 2\t0\t0\t1\t" <<< "$argv"
+has "curate: a fleet run naming the level is a run of its own" "(fleet) total: \$1.50, 2 min" "$argv"
+has "  its lane sessions listed as such" "lem-1.1	1.50	120	9	(fleet lane)" "$argv"
+fails "curate: another level's fleet session is not booked here" grep -q "lem-1.2	9.00" <<< "$argv"
 
 # --- 9. run-retro: one session over the evidence
 : > "$FAKE_CLAUDE_LOG"

@@ -366,6 +366,7 @@ class ServerRun:
 
 class Fleet:
     clock = staticmethod(time.time)  # what case times are measured by
+    halted = None  # why the run stopped handing out work (halt), else None
 
     def __init__(self, profile, levels, names, sidecar, server_facts, cases=()):
         self.profile = profile
@@ -632,6 +633,9 @@ class Fleet:
         with self.cv:
             marked = False
             while True:
+                if self.halted:
+                    self.cv.notify_all()
+                    return None
                 batch = self._take(lane)
                 if batch:
                     self.busy += 1
@@ -737,6 +741,25 @@ class Fleet:
             if not self.requeue(it, from_lane):
                 self.case_state(it.case, outcome="not run", note=f"{server_name} went down; no other server may run it")
 
+    def halt(self, why):
+        """The account turned a session away (an expired login, a spend limit):
+        every later session would too, so no lane takes another batch, no sweep
+        runs, and every case still queued is not run (harnest#407)."""
+        with self.mu:
+            if self.halted:
+                return
+            self.halted = why
+            stranded = []
+            for l in self.lanes:
+                stranded += self.queues[l.name]
+                self.queues[l.name] = []
+        with self.cv:
+            self.cv.notify_all()
+        self.servers[self.lanes[0].server.name].log.say(f"[fleet] stopping: {why}")
+        self.event(f"stopping: {why}; {len(stranded)} queued case(s) not run")
+        for it in stranded:
+            self.case_state(it.case, outcome="not run", note="the account turned a session away")
+
     # -- a lane
 
     def run_session(self, lane, kind, level, instructions, label, on_line=None):
@@ -781,7 +804,7 @@ class Fleet:
     def lane_main(self, lane):
         s = self.servers[lane.server.name]
         n = 0
-        while not s.down:
+        while not s.down and not self.halted:
             batch = self.take(lane)
             if not batch:
                 break
@@ -853,6 +876,10 @@ class Fleet:
             s.gate.leave(excl)
         model = resolved_model(self.logs / f"regression.fleet.{lane.name}.jsonl", self.model)
         self.settle(lane, batch, text, cost, last, secs, label, model)
+        refused = outcome.account_refused(last)
+        if refused:
+            self.halt(f"[{label}] the account turned the session away: {refused}")
+            return True
         if outcome.aborted(last):
             self.server_down(lane.server.name)
             return True
@@ -883,8 +910,13 @@ class Fleet:
         answers = {c: (o, issue) for c, o, issue in outcome.RESULT_RE.findall(text)}
         skipped = set(outcome.SKIP_RE.findall(text))
         died, aborted = outcome.died(last), outcome.aborted(last)
+        refused = outcome.account_refused(last)
         for it in batch:
             o, issue = answers.get(it.case, (None, ""))
+            if o is None and refused:
+                # every session after it fails the same way: no retry, no requeue (harnest#407)
+                self.case_state(it.case, outcome="not run", note="the account turned the session away")
+                continue
             if it.case in skipped or o == "skip":
                 if not self.requeue(it, lane):
                     self.case_state(it.case, outcome="skip")
@@ -916,7 +948,7 @@ class Fleet:
 
     def sweep_main(self, lane, notes):
         s = self.servers[lane.server.name]
-        if s.down:
+        if s.down or self.halted:
             return
         levels = sorted({it_level for it_level in self.levels_run.get(lane.name, ())})
         for level in levels:

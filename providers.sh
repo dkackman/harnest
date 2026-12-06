@@ -1332,7 +1332,9 @@ _STREAM_RENDER_JQ='
             else empty end)
       elif $j.type == "result" then
         "usage: turns=\($j.num_turns) duration=\(($j.duration_ms // 0) / 1000 | round)s cost=$\($j.total_cost_usd | usd) ctx_peak=\(.max | k) in=\($j.usage.input_tokens | k) cache_read=\($j.usage.cache_read_input_tokens | k) cache_write=\($j.usage.cache_creation_input_tokens | k) out=\($j.usage.output_tokens | k)",
-        (if $j.subtype != "success" then "result: \($j.subtype) \($j.result // "" | tostring | trunc(300))" else empty end),
+        (if $j.subtype != "success" then "result: \($j.subtype) \($j.result // "" | tostring | trunc(300))"
+         elif $j.is_error == true then "result: \($j.terminal_reason // "error" | tostring) \($j.result // "" | tostring | trunc(300))"
+         else empty end),
         ($j.modelUsage // {} | select(length > 1) | to_entries[]
           | "  \(.key): in=\(.value.inputTokens | k) cache_read=\(.value.cacheReadInputTokens | k) cache_write=\(.value.cacheCreationInputTokens | k) out=\(.value.outputTokens | k) cost=$\(.value.costUSD | usd)")
       else empty end) catch "render-error: \(.)")
@@ -1378,7 +1380,8 @@ session_ran() {
 
 # session_ok <rendered-session-log>
 # True when the session ran to its own end: a usage line, no non-success
-# result (a budget cut-off, max turns, an error), and no rejected rate
+# result (a budget cut-off, max turns, an error, or an is_error result such
+# as an expired login, rendered "result: api_error ..."), and no rejected rate
 # limit. A driver that records "this was handled" (mark_closures_seen) does
 # so only on this, never just because a session was launched.
 session_ok() {

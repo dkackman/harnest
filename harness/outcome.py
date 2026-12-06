@@ -57,6 +57,28 @@ def ok(path):
     )
 
 
+# An api_error result the account itself caused: an expired login, a spend or credit
+# limit. Every session after it fails the same way until a human acts, so a driver
+# stops handing out work rather than draining its queue through it (harnest#407).
+# A rate limit with a reset is not here: sleep_if_rate_limited waits that out.
+_ACCOUNT_RE = re.compile(
+    r"^result: api_error (.*(?:Failed to authenticate|spend limit|credit balance is too low|Invalid API key).*)$",
+    re.M,
+)
+
+
+def account_refused_text(text):
+    """The provider's message when the account turned the session away (see
+    _ACCOUNT_RE) in a rendered log's <text>, else None."""
+    m = _ACCOUNT_RE.search(text or "")
+    return m.group(1) if m else None
+
+
+def account_refused(path):
+    """account_refused_text on the rendered log at <path>."""
+    return account_refused_text(_read(path))
+
+
 def aborted(path):
     """The regression role prompt's abort line: the MCP server is unreachable."""
     t = _read(path)

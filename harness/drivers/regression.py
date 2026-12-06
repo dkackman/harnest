@@ -474,7 +474,14 @@ class Regression:
                         "skipping the rest of this level and the sweep"
                     )
                     break
-            if not outcome.aborted(self.last):
+                refused = outcome.account_refused(self.last)
+                if refused:
+                    self.log.say(
+                        f"[{self.rpfx}:{level}] session {session_no}: the account turned it away ({refused}); "
+                        "skipping the rest of this level and the sweep"
+                    )
+                    break
+            if not outcome.aborted(self.last) and not outcome.account_refused(self.last):
                 self.log.say(f"--- {ts()} {tag} session {session_no + 1}: final sweep ---")
                 self.run_session(
                     level,
@@ -500,6 +507,11 @@ class Regression:
         )
         if outcome.aborted(self.last):
             self.log.say(f"[{self.rpfx}] stopping: MCP unreachable")
+            raise Abort(1)
+        refused = outcome.account_refused(self.last)
+        if refused:
+            # every later session, at any level, would be turned away the same way (harnest#407)
+            self.log.say(f"[{self.rpfx}] stopping: the account turned a session away: {refused}")
             raise Abort(1)
 
     def commit(self, msg, name, email):

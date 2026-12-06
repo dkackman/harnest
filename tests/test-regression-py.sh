@@ -57,7 +57,9 @@ cat > "$T/bin/claude" <<'EOS'
 echo "claude $*" | cut -c1-200 >> "$FAKE_CLAUDE_LOG"
 [ -z "${FAKE_CLAUDE_DO:-}" ] || eval "$FAKE_CLAUDE_DO" >/dev/null
 echo '{"type":"system","subtype":"init","model":"claude-fake"}'
+if [ -n "${FAKE_CLAUDE_RESULT:-}" ]; then echo "$FAKE_CLAUDE_RESULT"; else
 echo '{"type":"result","subtype":"success","num_turns":2,"duration_ms":1000,"total_cost_usd":0.01,"usage":{"input_tokens":1,"cache_read_input_tokens":1,"cache_creation_input_tokens":1,"output_tokens":1}}'
+fi
 EOS
 chmod +x "$T/bin/ssh" "$T/bin/claude"
 export FAKE_CLAUDE_LOG="$T/claude-calls" FAKE_GH_LOG="$T/gh-calls"
@@ -149,6 +151,19 @@ for impl in bash py; do
   eq  "$impl cases: an unknown case is refused" 1 $?
   has "  naming it" "REGRESSION_CASES: S-F404 is in none of this run's suite files" "$(cat "$T/$impl/selbad.out")"
   eq  "  before any session" 0 "$(calls)"
+
+  # --- an expired login: the first chunk is turned away and the run stops (harnest#407)
+  : > "$FAKE_CLAUDE_LOG"; : > "$T/h/logs/loop.log"
+  reg "$impl" refused.out PLUGIN_TREE="$T/plugin" CASES_PER_SESSION=1 \
+      FAKE_CLAUDE_RESULT='{"type":"result","subtype":"success","is_error":true,"terminal_reason":"api_error","num_turns":1,"duration_ms":0,"total_cost_usd":0,"usage":{"input_tokens":0,"cache_read_input_tokens":0,"cache_creation_input_tokens":0,"output_tokens":0},"result":"Failed to authenticate: this login reached its time limit"}' \
+      -- smoke regression-suite-tiny.md
+  eq  "$impl refused: the run stops" 1 $?
+  eq  "$impl refused: one session: no second chunk, no sweep" 1 "$(calls)"
+  has "$impl refused: says why" "session 1: the account turned it away (Failed to authenticate: this login reached its time limit); skipping the rest of this level and the sweep" "$(cat "$T/h/logs/loop.log")"
+  has "$impl refused: and stops" "stopping: the account turned a session away: Failed to authenticate" "$(cat "$T/h/logs/loop.log")"
+  has "$impl refused: the log shows the error result" "result: api_error Failed to authenticate" "$(cat "$T/$impl/refused.out")"
+  eq  "$impl refused: its case is not run, not unreported" "not run" "$(tail -1 "$T/h/regression-results/S-F001.jsonl" | jq -r .outcome)"
+  cp "$T/h/logs/loop.log" "$T/$impl/refused.loop.log"
 
   # --- mini-ai: one whole-level session, with lem's lock held
   mini_health
@@ -263,7 +278,7 @@ $T/plugin-mini/plugins/dw" "$(cat "$T/$impl/mini-prompt.args")"
 done
 
 # --- the same output, line for line
-for f in lem.out lem.loop.log lem.calls lem.prompt.chunk.md lem.results mini.out mini.loop.log mini.args mini.prompt.whole.md \
+for f in refused.loop.log lem.out lem.loop.log lem.calls lem.prompt.chunk.md lem.results mini.out mini.loop.log mini.args mini.prompt.whole.md \
          mem.out bad.loop.log down.out wrong.out level.out model.out chunk.out token.out ptok.args ftok.args etok.args \
          sel.out sel.loop.log selall.loop.log selbad.out; do
   d="$(diff <(norm "$T/bash/$f") <(norm "$T/py/$f") | head -10)"
