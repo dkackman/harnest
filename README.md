@@ -1032,8 +1032,8 @@ raw events.
   number, status, owner and title. The title is marked `[lem]` or `[mini-ai]` with the loop
   that holds the issue (its own claim, else its feature's) and `(parked) ` on a parked issue.
 - `python3 dashboard/serve.py` (port 8780, or `--port`/`DASHBOARD_PORT`), then open
-  http://127.0.0.1:8780. It's a local, read-only page, served from this machine only, that
-  refreshes every few seconds. `--host 0.0.0.0` shares it on the LAN
+  http://127.0.0.1:8780. It's a local page, served from this machine only, that
+  refreshes every few seconds. It only reads, except for its Controls card (below). `--host 0.0.0.0` shares it on the LAN
   (`http://<this-mac>.local:8780`). Whatever it binds to, it answers only loopback,
   private-range and link-local clients, and only an IP, `localhost` or `.local` in the
   `Host` header, so a port-forward can't publish it and a web page can't reach it through
@@ -1054,9 +1054,23 @@ raw events.
     shows only while a driver holds its lock;
   - the recent sessions, with their cost;
   - a release's gate log, while one is running;
-  - a live tail of any file in `logs/`, with a filter.
+  - a live tail of any file in `logs/`, with a filter;
+  - Controls (on both pages): start the loop (which servers, drain) and stop it (graceful
+    or now), through `scripts/loop.zsh`; start a regression fleet run (level, servers,
+    rotate, or a list of case IDs) and stop it with `kill -TERM`. A fleet run refuses to start
+    while another regression run is up or another driver holds a chosen server's lock.
 
-  It reads files and `ps`, plus read-only `gh` for that list: no ssh, no lock.
+  It reads files and `ps`, plus read-only `gh` for that list: no ssh, no lock. The
+  controls (`dashboard/control.py`) are the one part that acts, and only for a browser
+  on this Mac: a loopback client using `127.0.0.1`, `[::1]` or `localhost`. A LAN viewer
+  never sees them. Each POST must carry the page's per-process token,
+  `Content-Type: application/json` and a same-origin `Origin`, so another web page can't
+  forge one (CSRF). Every option is checked against `targets/dw/profile.toml` (server and
+  level names, the case-ID pattern) before a fixed argv runs, with no shell. Stop signals
+  only drivers in this checkout that the dashboard's own scan found. The page refuses to
+  be framed. Every action, refusals included, is a line in `logs/dashboard-control.log`;
+  a fleet run's output goes to `logs/fleet.stdout`. A dashboard started before this
+  change has no controls until it is restarted.
 
   <img width="965" height="832" alt="The dashboard during the 0.5.0 release gates: the release and regression drivers running, lem's current regression session, the Mac loop idle, and the gate log" src="https://github.com/user-attachments/assets/f5ad647f-b65c-48b3-8e7b-cd1de3d57441" />
 
@@ -1071,7 +1085,7 @@ run-bench.sh                        replay benchmark of the implementer (offline
 run-curate.sh                       suite curation audit: one proposal issue per level
 run-retro.sh                        retro: evidenced harness proposals, filed on this repo
 run-digest.sh                       one-line-per-issue digest of the owner:don queue
-dashboard/                          local read-only dashboard of running drivers and logs (serve.py)
+dashboard/                          local dashboard of running drivers and logs (serve.py), with loop and fleet controls (control.py)
 contract/                           script-run regression cases and their MCP client
 bench/                              benchmark cases, replay note, results (see bench/README.md)
 providers.sh                        provider table and shared helpers (isolation, permissions, logging, audits, queues)

@@ -1,0 +1,268 @@
+"""The dashboard's controls (dashboard/control.py): who may ask, what may be
+asked, and the argv each ask becomes. Nothing here starts a driver: the
+runner is stubbed."""
+
+import http.client
+import importlib.util
+import json
+import os
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("dash_serve_control", HERE / "dashboard" / "serve.py")
+serve = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(serve)
+control = serve.control
+
+GOOD = {
+    "Host": "127.0.0.1:8780",
+    "Origin": "http://127.0.0.1:8780",
+    "Content-Type": "application/json",
+    "Sec-Fetch-Site": "same-origin",
+    "X-Harnest-Control": control.TOKEN,
+}
+
+
+def proc(pid, driver, parent=None):
+    return {"pid": pid, "driver": driver, "parent": parent}
+
+
+class Check(unittest.TestCase):
+    def refused(self, code, peer="127.0.0.1", **over):
+        h = {k: v for k, v in {**GOOD, **over}.items() if v is not None}
+        with self.assertRaises(control.Refused) as cm:
+            control.check(peer, h)
+        self.assertEqual(cm.exception.code, code)
+
+    def test_this_pages_request_passes(self):
+        control.check("127.0.0.1", GOOD)
+        control.check("::ffff:127.0.0.1", GOOD)
+        control.check("::1", {**GOOD, "Host": "[::1]:8780", "Origin": "http://[::1]:8780"})
+        control.check("127.0.0.1", {**GOOD, "Host": "localhost:8780", "Origin": "http://localhost:8780"})
+
+    def test_a_lan_peer_is_refused(self):
+        self.refused(403, peer="192.168.1.20")
+
+    def test_only_a_loopback_host(self):
+        # DNS rebinding, an mDNS name, a LAN address: none may act
+        for host in ("evil.example:8780", "mac.local:8780", "192.168.1.5:8780"):
+            self.refused(403, Host=host, Origin="http://" + host)
+
+    def test_cross_site_requests_are_refused(self):
+        self.refused(403, Origin="http://evil.example")
+        self.refused(403, Origin=None)
+        self.refused(403, **{"Sec-Fetch-Site": "cross-site"})
+        self.refused(403, **{"Sec-Fetch-Site": "same-site"})
+
+    def test_a_simple_request_content_type_is_refused(self):
+        # text/plain and form posts need no preflight: never accepted
+        self.refused(415, **{"Content-Type": "text/plain"})
+        self.refused(415, **{"Content-Type": "application/x-www-form-urlencoded"})
+
+    def test_the_token_is_required(self):
+        self.refused(403, **{"X-Harnest-Control": None})
+        self.refused(403, **{"X-Harnest-Control": "x" * 43})
+
+
+class Plan(unittest.TestCase):
+    def setUp(self):
+        self.profile = serve.control.load()
+        self.logs = Path(tempfile.mkdtemp())
+        self.loop_servers = [s.name for s in self.profile.servers if s.loop]
+
+    def plan(self, body, procs=()):
+        return control.plan(body, list(procs), self.profile, self.logs)
+
+    def refused(self, code, body, procs=()):
+        with self.assertRaises(control.Refused) as cm:
+            self.plan(body, procs)
+        self.assertEqual(cm.exception.code, code, cm.exception.msg)
+        return cm.exception.msg
+
+    def test_unknown_or_malformed_asks(self):
+        self.refused(400, {"action": "shell"})
+        with self.assertRaises(control.Refused):
+            control.plan(["loop.start"], [], self.profile, self.logs)
+
+    def test_loop_start_every_server(self):
+        c = self.plan({"action": "loop.start", "servers": self.loop_servers})
+        self.assertEqual(c.argv, ["/bin/zsh", str(control.LOOP_ZSH), "start"])
+        self.assertEqual(c.env, {"DRAIN": None})
+        self.assertFalse(c.detach)
+
+    def test_loop_start_one_server_and_drain(self):
+        c = self.plan({"action": "loop.start", "servers": [self.loop_servers[-1]], "drain": True})
+        self.assertEqual(c.argv[-2:], ["--servers", self.loop_servers[-1]])
+        self.assertEqual(c.env, {"DRAIN": "1"})
+
+    def test_loop_start_checks_its_values(self):
+        self.refused(400, {"action": "loop.start", "servers": ["lem,evil"]})
+        self.refused(400, {"action": "loop.start", "servers": ["--only=x"]})
+        self.refused(400, {"action": "loop.start", "servers": "lem"})
+        self.refused(400, {"action": "loop.start", "drain": "yes"})
+        # a regression-only server is no loop server
+        regression_only = [s.name for s in self.profile.servers if not s.loop]
+        if regression_only:
+            self.refused(400, {"action": "loop.start", "servers": regression_only})
+
+    def test_loop_start_and_stop_follow_whats_running(self):
+        self.refused(409, {"action": "loop.start"}, [proc(7, "loop")])
+        self.refused(409, {"action": "loop.stop"})
+        c = self.plan({"action": "loop.stop"}, [proc(7, "loop")])
+        self.assertEqual(c.argv[-1], "stop")
+        self.assertTrue(c.detach)
+        c = self.plan({"action": "loop.stop", "now": True}, [proc(7, "loop")])
+        self.assertEqual(c.argv[-2:], ["stop", "--now"])
+
+    def test_regression_start(self):
+        c = self.plan({"action": "regression.start", "level": "smoke"})
+        self.assertEqual(c.argv[1:], ["-m", "harness.drivers.fleet", "smoke"])
+        self.assertEqual(c.env, {"FLEET_SERVERS": None, "REGRESSION_CASES": None})
+        self.assertTrue(c.detach)
+        c = self.plan(
+            {"action": "regression.start", "level": "all", "servers": ["mini-ai"], "cases": "C-F1538, SE-F085 C-F1538"}
+        )
+        self.assertEqual(c.argv[-1], "all")
+        self.assertEqual(c.env, {"FLEET_SERVERS": "mini-ai", "REGRESSION_CASES": "C-F1538 SE-F085"})
+        c = self.plan({"action": "regression.start", "level": "security", "rotate": True})
+        self.assertEqual(c.argv[-2:], ["--rotate", "security"])
+
+    def test_regression_start_checks_its_values(self):
+        self.refused(400, {"action": "regression.start", "level": "smoke; rm -rf ~"})
+        self.refused(400, {"action": "regression.start", "level": "--plan"})
+        self.refused(400, {"action": "regression.start"})
+        self.refused(400, {"action": "regression.start", "level": "smoke", "servers": ["http://169.254.169.254"]})
+        self.refused(400, {"action": "regression.start", "level": "smoke", "cases": "C-F1 $(id)"})
+        self.refused(400, {"action": "regression.start", "level": "smoke", "cases": "--plan"})
+        self.refused(400, {"action": "regression.start", "level": "smoke", "cases": ["C-F1"]})
+        self.refused(
+            400, {"action": "regression.start", "level": "smoke", "cases": " ".join(f"C-F{i}" for i in range(400))}
+        )
+        self.refused(400, {"action": "regression.start", "level": "smoke", "rotate": True, "cases": "C-F1"})
+
+    def test_regression_start_refuses_while_one_runs(self):
+        self.refused(409, {"action": "regression.start", "level": "smoke"}, [proc(9, "fleet")])
+        self.refused(409, {"action": "regression.start", "level": "smoke"}, [proc(9, "regression")])
+        # a release gate's regression run is the release's, not a stand-alone run
+        self.plan({"action": "regression.start", "level": "smoke"}, [proc(9, "regression", parent=3)])
+
+    def test_regression_start_refuses_a_server_another_driver_holds(self):
+        primary = next(s for s in self.profile.servers if s.primary)
+        lock = self.logs / f".driver.lock{primary.suffix}"
+        lock.mkdir()
+        (lock / "owner").write_text(f"{os.getpid()} run-loop\n")
+        msg = self.refused(409, {"action": "regression.start", "level": "smoke"})
+        self.assertIn(primary.name, msg)
+        others = [s.name for s in self.profile.servers if s.name != primary.name]
+        self.plan({"action": "regression.start", "level": "smoke", "servers": others})
+        # a dead holder's lock is stale: the fleet takes it over
+        (lock / "owner").write_text("999999 run-loop\n")
+        self.plan({"action": "regression.start", "level": "smoke"})
+
+    def test_regression_stop_signals_only_scanned_drivers(self):
+        self.refused(409, {"action": "regression.stop", "pid": 1})
+        c = self.plan(
+            {"action": "regression.stop", "pid": 1},
+            [proc(9, "fleet"), proc(10, "regression"), proc(11, "regression", parent=3), proc(12, "loop")],
+        )
+        self.assertEqual(c.argv, ["9", "10"])
+
+
+class Http(unittest.TestCase):
+    """The handler end to end, on loopback, with the runner stubbed."""
+
+    def setUp(self):
+        self.ran = []
+        self.audit = Path(tempfile.mkdtemp()) / "control.log"
+        patches = [
+            mock.patch.object(serve, "processes", lambda: ([], 0)),
+            mock.patch.object(
+                control, "execute", lambda cmd, v=None: self.ran.append(cmd) or {"ok": True, "message": "ran"}
+            ),
+            mock.patch.object(control, "AUDIT", self.audit),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+        self.host = f"127.0.0.1:{self.srv.server_address[1]}"
+
+    def req(self, method, path, body=None, **headers):
+        c = http.client.HTTPConnection(self.host, timeout=10)
+        h = {"Host": self.host, **headers}
+        c.request(method, path, body=body, headers={k: v for k, v in h.items() if v is not None})
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r, data
+
+    def post(self, body, **over):
+        h = {
+            "Origin": "http://" + self.host,
+            "Content-Type": "application/json",
+            "X-Harnest-Control": control.TOKEN,
+            **over,
+        }
+        return self.req("POST", "/api/control", json.dumps(body).encode(), **h)
+
+    def test_the_page_gets_the_token_and_the_choices(self):
+        r, data = self.req("GET", "/api/control")
+        o = json.loads(data)
+        self.assertTrue(o["enabled"])
+        self.assertEqual(o["token"], control.TOKEN)
+        self.assertIn("smoke", o["levels"])
+        self.assertEqual(r.getheader("X-Frame-Options"), "DENY")
+        self.assertIsNone(r.getheader("Access-Control-Allow-Origin"))
+
+    def test_a_foreign_origin_gets_neither(self):
+        r, data = self.req("GET", "/api/control", Origin="http://evil.example")
+        self.assertNotIn(control.TOKEN, data.decode())
+        r, data = self.req("GET", "/api/control", Host="evil.example")
+        self.assertEqual(r.status, 403)
+
+    def test_a_good_post_runs_the_planned_command(self):
+        r, data = self.post({"action": "loop.start", "drain": True})
+        self.assertEqual(r.status, 200, data)
+        self.assertEqual(json.loads(data), {"ok": True, "message": "ran"})
+        self.assertEqual(self.ran[0].argv[-1], "start")
+        line = json.loads(self.audit.read_text().splitlines()[-1])
+        self.assertEqual(line["ask"]["action"], "loop.start")
+        self.assertEqual(line["peer"], "127.0.0.1")
+
+    def test_forged_posts_run_nothing(self):
+        self.assertEqual(self.post({"action": "loop.start"}, **{"X-Harnest-Control": None})[0].status, 403)
+        self.assertEqual(self.post({"action": "loop.start"}, Origin="http://evil.example")[0].status, 403)
+        self.assertEqual(self.post({"action": "loop.start"}, **{"Content-Type": "text/plain"})[0].status, 415)
+        self.assertEqual(self.post({"action": "loop.start"}, Host="evil.example")[0].status, 403)
+        r, _ = self.req(
+            "POST",
+            "/api/control",
+            b"x" * (control.MAX_BODY + 1),
+            Origin="http://" + self.host,
+            **{"Content-Type": "application/json", "X-Harnest-Control": control.TOKEN},
+        )
+        self.assertEqual(r.status, 413)
+        self.assertEqual(self.ran, [])
+        self.assertTrue(all("refused" in json.loads(l)["result"] for l in self.audit.read_text().splitlines()[1:]))
+
+    def test_no_cors_preflight_is_answered(self):
+        r, _ = self.req("OPTIONS", "/api/control", Origin="http://evil.example")
+        self.assertNotEqual(r.status, 200)
+        self.assertIsNone(r.getheader("Access-Control-Allow-Origin"))
+
+    def test_the_script_is_served(self):
+        r, data = self.req("GET", "/control.js")
+        self.assertEqual(r.status, 200)
+        self.assertIn(b"/api/control", data)
+
+
+if __name__ == "__main__":
+    unittest.main()

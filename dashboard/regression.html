@@ -133,6 +133,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   <span class="stamp" id="stamp" title="last state read"></span>
 </header>
 <main>
+  <section class="card" id="control" hidden aria-label="controls"></section>
   <section class="card" id="fleet-card">
     <h2><span class="dot" id="fdot"></span>Fleet run <span class="muted mono" id="fid"></span>
       <span class="r muted" id="fmeta"></span></h2>
@@ -185,6 +186,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     </section>
   </div>
 </main>
+<script src="/control.js" defer></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

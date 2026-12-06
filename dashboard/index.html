@@ -255,6 +255,7 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
   </details>
 
   <section class="card" id="loop" hidden></section>
+  <section class="card" id="control" hidden aria-label="controls"></section>
 
   <div class="row">
     <section class="card">
@@ -284,6 +285,7 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
     <div id="log"></div>
   </section>
 </main>
+<script src="/control.js" defer></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

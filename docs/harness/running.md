@@ -35,6 +35,8 @@ jq . logs/loop/state.json                             # slots, deploy state, boa
 `logs/loop.stdout`; refuses while a driver or a bash loop runs, and brings the dashboard up if
 none is running), `stop` (graceful: the stop flags, then waits), `stop --now` (`kill -TERM`),
 `restart`, `status`, `log` and `dashboard`. Knobs pass through: `DRAIN=1 scripts/loop.zsh start`.
+The dashboard's Controls card runs the same `start`/`stop`, and starts or stops a regression
+fleet run, for a browser on this Mac only (README, the dashboard).
 
 One process runs both servers: it takes `.driver.lock` / `.driver.lock.mini-ai` (owner name
 `run-loop`, so the bash passes and `lem_loop_running` see it), keeps server-free sessions

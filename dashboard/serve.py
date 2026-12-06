@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A local, read-only dashboard of what the harness drivers are doing.
+"""A local dashboard of what the harness drivers are doing.
 
     python3 dashboard/serve.py [--port 8780]     # then open http://127.0.0.1:8780
     python3 dashboard/serve.py --host 0.0.0.0    # also from the LAN, never beyond it
@@ -8,8 +8,10 @@ Standard library only. It reads what the drivers already write - the
 processes, the driver locks, the `=== ... ===` session headers and `[tag]`
 lines in logs/loop.log, logs/loop.mini-ai.log and logs/loop.minid.log, the
 `usage:` line that closes each session, a release's gates.out, and the
-regression fleet's logs/fleet/state.json (the /regression page) - and never writes, calls
-ssh, or touches a lock. Its one outside call is read-only `gh` for what
+regression fleet's logs/fleet/state.json (the /regression page) - and never calls
+ssh or touches a lock. Its controls (start and stop the loop and a regression
+fleet run) are dashboard/control.py's, offered only to a viewer on this
+machine; everything else only reads. Its one outside call is read-only `gh` for what
 waits on Don (Attention), made once the loops settle after a session
 starts or ends, no more than once a minute, and at least every
 ATTN_MAX_SECS. The page polls /api/state and
@@ -32,12 +34,14 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:  # run as a script, from anywhere
     sys.path.insert(0, str(ROOT))
+from dashboard import control  # noqa: E402 - the one part that acts
 from harness.outcome import RESULT_RE, SKIP_RE  # noqa: E402 - the one copy of the agent's lines
 from harness.scheduler import GPU_QUEUES  # noqa: E402 - the queues that hold a server's GPU
 
 LOGS = ROOT / "logs"
 PAGE = Path(__file__).resolve().parent / "index.html"
 REGRESSION_PAGE = Path(__file__).resolve().parent / "regression.html"
+CONTROL_JS = Path(__file__).resolve().parent / "control.js"
 FLEET = LOGS / "fleet"
 
 # The script must be what runs (`bash ./run-loop.sh …` or `./run-loop.sh …`),
@@ -1116,6 +1120,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
+        # never framed (a page can't overlay the controls to steer a click),
+        # never sniffed as another type
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -1161,6 +1170,10 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/attention":
                 ATTENTION.poke(_loop_key(), force=True)
                 self._json(ATTENTION.snapshot())
+            elif u.path == "/control.js":
+                self._send(200, CONTROL_JS.read_bytes(), "text/javascript; charset=utf-8")
+            elif u.path == "/api/control":
+                self._control_get()
             elif u.path == "/api/logs":
                 self._json(log_files())
             elif u.path == "/api/log":
@@ -1171,8 +1184,60 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def _peer(self):
+        return self.client_address[0]
+
+    def _control_get(self):
+        """The controls' choices and token, to a viewer on this machine; to
+        anyone else only that there are none. Another origin can't read this
+        response (no CORS headers), so it can't learn the token."""
+        if not control.local_viewer(self._peer(), self.headers):
+            return self._json({"enabled": False, "why": "controls answer only on this machine (http://127.0.0.1)"})
+        try:
+            control.check(self._peer(), self.headers, method="GET")
+        except control.Refused as e:
+            return self._json({"enabled": False, "why": e.msg}, e.code)
+        self._json({"enabled": True, "token": control.TOKEN, **control.options(processes()[0])})
+
+    def do_POST(self):
+        # Read a bounded body first, so a refusal is an answer rather than a
+        # reset; a longer one is never read, and the connection closes.
+        try:
+            n = int(self.headers.get("Content-Length") or "-1")
+        except ValueError:
+            n = -1
+        raw = self.rfile.read(n) if 0 < n <= control.MAX_BODY else None
+        if raw is None:
+            self.close_connection = True
+        if not self._local_only():
+            return
+        try:
+            if urlparse(self.path).path != "/api/control":
+                return self._send(404, b"not found", "text/plain")
+            body = None
+            try:
+                control.check(self._peer(), self.headers)
+                if raw is None:
+                    raise control.Refused(413, f"body: 1 to {control.MAX_BODY} bytes")
+                try:
+                    body = json.loads(raw)
+                except ValueError:
+                    raise control.Refused(400, "body: not JSON") from None
+                self._json(control.act(self._peer(), body, processes()[0], verify_pid=_still_regression))
+            except control.Refused as e:
+                if body is None:
+                    control.audit(self._peer(), {}, f"refused {e.code}: {e.msg}")
+                self._json({"ok": False, "message": e.msg}, e.code)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def log_message(self, *args):
         pass
+
+
+def _still_regression(pid):
+    """Re-checked just before a TERM: the pid is still a regression driver of this checkout."""
+    return any(p["pid"] == pid and p["driver"] in ("fleet", "regression") for p in processes()[0])
 
 
 def main():
