@@ -29407,4 +29407,165 @@ expected:
 cleanup: `delete_output(job_id=<step 4's job>)`.
 metrics: none.
 
+### C-F1579 — `composite_masked` is listed with `image`, `generated`, `mask`, `feather` 8 and `dilate` 0, and the guide routes repainting through it
+pending: #1859
+source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
+Free, read-only. #1856 adds an image task that pastes a repaint back onto its source: the output is at the source's
+size, the repainted region comes from `generated`, and everything more than `feather` px outside the (grown) mask is
+the source's own bytes.
+1. `list_tasks()`, then `get_task("composite_masked")`.
+2. `get_guide("workflows")` (the compact index), then the section that covers inpainting / repainting a masked region.
+expected:
+- (1) `list_tasks` lists `composite_masked`. `get_task` lists `image`, `generated` and `mask` as required, `feather`
+  optional with default `8`, and `dilate` optional with default `0`. Both are described as whole numbers ≥ 0, in px.
+  A `device` parameter, if listed, is fine.
+- (1) Its summary or descriptions say: the output is at `image`'s size; `generated` and `mask` are resized to it;
+  white in `mask` marks the region taken from `generated` (the same polarity as `segment`'s output); pixels beyond the
+  mask plus `feather` are the source's unchanged; and an empty mask returns the source unchanged.
+- (2) That guide section names `composite_masked` and says that repainting keeps the outside of the mask
+  byte-identical to the source through it.
+It is a **finding** if the task is missing, an argument, required flag or default differs, nothing says which mask
+colour is repainted, or the guide section doesn't name the task.
+cleanup: none.
+metrics: none.
+
+### C-F1580 — `composite_masked` on a 768×512 source with a 768×768 mask and a 1024×1024 `generated` returns 768×512: the source outside the mask, `generated` inside
+pending: #1859
+source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
+Workspace `regression-complete`. Fixtures `asset:qa-cast/priya-portrait.jpg` (768×768; a small framed picture on
+the wall at about x 260–370, y 100–260, a green couch bottom left) and `asset:bench/t26-stranger.jpg` (a different
+portrait). If either is gone, record the case as not run. That is not a pass. The only model is `segment` (C-F511's
+mask). Everything else is CPU. Check `resize_rescale`'s argument names with `get_task("resize_rescale")` first.
+Workflow W:
+`{"id": "c-f1580", "steps": [
+ {"name": "src", "task": {"command": "resize_rescale", "arguments": {"image": "asset:qa-cast/priya-portrait.jpg", "width": 768, "height": 512}}, "result": {"content_type": "image/png", "file_base_name": "src"}},
+ {"name": "mask", "task": {"command": "segment", "arguments": {"image": "asset:qa-cast/priya-portrait.jpg", "prompt": "picture frame"}}, "result": {"content_type": "image/png", "file_base_name": "mask"}},
+ {"name": "gen", "task": {"command": "resize_rescale", "arguments": {"image": "asset:bench/t26-stranger.jpg", "width": 1024, "height": 1024}}, "result": {"content_type": "image/png", "file_base_name": "gen"}},
+ {"name": "gen_fit", "task": {"command": "resize_rescale", "arguments": {"image": "previous_result:gen", "width": 768, "height": 512}}, "result": {"content_type": "image/png", "file_base_name": "gen_fit"}},
+ {"name": "out", "task": {"command": "composite_masked", "arguments": {"image": "previous_result:src", "generated": "previous_result:gen", "mask": "previous_result:mask"}}, "result": {"content_type": "image/png", "file_base_name": "out"}}]}`
+So the mask is 768×768 and `generated` 1024×1024, and neither is the source's size. In the 768×512 source the frame
+sits at about x 260–370, y 67–173.
+1. `validate_workflow` on W: clean. Then `run_workflow(workflow=W, acknowledged_cost=<validate's>,
+   wait_seconds=55, workspace="regression-complete")`.
+2. Setup check: `get_output_image` on `mask`. It is white over the frame and black elsewhere. If not, record the case
+   as not run (segment missed), not a finding against `composite_masked`.
+3. `get_gallery_metadata` or the job's output listing for the size of `out`. `get_output_image` on `out`.
+4. `compare_outputs(names=["<src>", "<out>"])` with `crop=[0, 360, 240, 152]` (the couch), and again with
+   `crop=[440, 0, 328, 512]` (the right side of the frame). Both are far more than 8 px from the mask.
+5. Pick a crop at least 4 px inside the white of the mask (scaled to 768×512; about `[290, 90, 50, 50]`). Run
+   `compare_outputs` on `out` against `gen_fit`, and on `out` against `src`, with that crop.
+6. A second W' with only the `out` step, now taking references from the first job: `image` = `output:<src file>`,
+   `generated` = `asset:bench/t26-stranger.jpg` (its own size, not 1024), `mask` = `output:<mask file>`. Validate it,
+   run it, and repeat 3 and 4 on its output.
+expected:
+- Both jobs succeed. `out` (and W''s output) is 768×512 RGB: the source's size, not `generated`'s or the mask's.
+- Both crops in 4 report `identical` against `src`, on both runs: the outside is the source's own bytes, not a
+  re-encode.
+- The crop in 5 differs from `src` (not `identical`, low PSNR). It is `identical` to `gen_fit`, or within resampling
+  noise of it (PSNR well above 40 dB): `generated` resized to the source, not stretched or offset. A frame region that
+  still shows the source's picture frame is a **finding**.
+- The man in `out` is not stretched relative to `src`: he is the same shape and in the same place.
+- W' validates and runs: `output:` and `asset:` references are accepted for all three arguments.
+It is a **finding** if the output takes another size, a crop outside the mask isn't `identical`, the inside isn't
+`generated`, or a media reference form is refused.
+cleanup: `delete_output(job_id=…)` on both jobs. Never delete the shared assets.
+metrics: none.
+
+### C-F1581 — `feather` stops exactly at its width, `feather: 0` gives a hard edge, and `dilate` grows the mask by its px
+pending: #1859
+source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
+Workspace `regression-complete`, fixtures as C-F1580. W is C-F1580's W with three composite steps in place of `out`,
+each a copy of `out` with its own `file_base_name`: `f8` (no `feather`/`dilate`: the defaults), `f0` (`"feather": 0`),
+and `f0d4` (`"feather": 0, "dilate": 4`). Validate, then run it once (`wait_seconds=55`), with the setup check of
+C-F1580 step 2.
+1. **Find the mask's right edge R exactly.** With `compare_outputs(names=["<src>", "<f0>"], crop=[x, 0, 1, 512])`,
+   one column at a time, find R: the rightmost column that is not `identical` (start near x 370 and search over x
+   350–420). Every column from R+1 to 767 must be `identical`. Check that with one crop `[R+1, 0, 767-R, 512]`.
+2. On `f8` against `src`: crop `[R+1, 0, 3, 512]` (1–3 px beyond the edge), and crop `[R+9, 0, 759-R, 512]` (more than
+   8 px beyond it).
+3. On `f0d4` against `src`: crop `[R+1, 0, 4, 512]` (inside the 4 px growth), and crop `[R+5, 0, 763-R, 512]`.
+4. On `f8` against `f0`, with the inside crop of C-F1580 step 5.
+expected:
+- 1: R exists, and the crop beyond it is `identical`. With `feather: 0` and no dilate, the output is the source's
+  bytes up to the mask's edge: a hard edge with no blend.
+- 2: the 1–3 px crop is **not** `identical` (the default 8 px ramp reaches it). The crop beyond 8 px **is**
+  `identical`.
+- 3: the 1–4 px crop is **not** `identical` (the mask grew 4 px). The crop from R+5 on **is** `identical`.
+- 4: `identical`. The feather never thins the repainted region: inside the mask, `f8` and `f0` are both `generated`.
+It is a **finding** if `feather: 0` leaves a blend outside the mask, the default feather reaches past 8 px or doesn't
+reach 1 px, `dilate: 4` doesn't grow the mask or grows it past 4 px, or the feather changes the inside.
+cleanup: `delete_output(job_id=…)`. Never delete the shared assets.
+metrics: none.
+
+### C-F1582 — an all-black mask returns the source byte-identical and logs it; an all-white mask returns `generated` at the source's size
+pending: #1859
+source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
+Workspace `regression-complete`, fixtures as C-F1580. W is C-F1580's W with the `mask` step changed to `"prompt":
+"giraffe", "threshold": 0.95` (C-F512's empty mask), plus a step `mask_full`: the same `segment` call with `"invert":
+true` (check `get_task("segment")` for the name), and a step `out_full`: a copy of `out` with `mask:
+"previous_result:mask_full"`. Validate, then run it once (`wait_seconds=55`).
+1. Setup check: `get_output_image` on `mask` is all black and on `mask_full` all white. If segment found something,
+   record the case as not run. That is a setup failure, not a finding.
+2. `compare_outputs(names=["<src>", "<out>"])` with no crop. `get_job_events` on the job.
+3. `compare_outputs(names=["<gen_fit>", "<out_full>"])` with no crop, and `["<src>", "<out_full>"]` with no crop.
+expected:
+- The job succeeds. It does not fail on an empty mask.
+- `out` is 768×512 and `identical` to `src` over the whole image.
+- The job's events carry a line from the composite step saying the mask was empty and the source was returned
+  unchanged.
+- `out_full` is 768×512. It is `identical` to `gen_fit`, or within resampling noise of it (PSNR well above 40 dB),
+  and it is not `identical` to `src` (no source pixel survives a full mask).
+It is a **finding** if the job fails, the empty-mask output differs from the source anywhere, there is no empty-mask
+line, or the full-mask output keeps source pixels or comes back at another size.
+cleanup: `delete_output(job_id=…)`. Never delete the shared assets.
+metrics: none.
+
+### C-F1583 — `composite_masked` refuses a negative or fractional `feather` or `dilate` and a missing input at validate, naming the argument, and queues nothing
+pending: #1859
+source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
+Free (validate only, unless a probe queues something). Carrier: C-F1580's W, `workspace="regression-complete"`.
+Change only the `out` step's arguments, one probe per `validate_workflow` call:
+- (a) `"feather": -1`; `"feather": 2.5`;
+- (b) `"dilate": -1`; `"dilate": 2.5`;
+- (c) `mask` removed; `generated` removed.
+Controls: W as written; W with `"feather": 0, "dilate": 0`; W with `"feather": 8, "dilate": 0` spelled out.
+Then pass `"feather": -1` and the `mask`-removed probe to `run_workflow(..., acknowledged_cost={"fingerprint":
+"sha256:0", "minutes": null, "downloads": []})`, and `list_jobs(workspace="regression-complete")`.
+Last, a variable-fed arm: W with top-level `"variables": {"f": 8}` and `"feather": "variable:f"`, validated and run
+with `arguments={"f": -1}`.
+expected:
+- All three controls validate clean and quote a cost.
+- Every probe (a)–(c) is `valid: false` before any run. (a) is refused at `steps[4].task.arguments.feather`, (b) at
+  `…arguments.dilate`, as not a whole number ≥ 0. (c) is refused naming the missing argument.
+- `run_workflow` on each refuses the same way and queues no job (`list_jobs` gains nothing).
+- The variable-fed arm is refused at validate naming `feather` (or `arguments.f`). If it is not, the job fails at the
+  composite step with an error naming `feather`. A job that completes with `feather` -1 is a **finding**.
+- No error echoes a resolved server path.
+It is a **finding** if any probe validates, a refusal names the wrong field, or a probe queues a job.
+cleanup: none (nothing should run). If a probe queued a job, `cancel_job` and `delete_output` it.
+metrics: none.
+
+### C-F1584 — `segment-and-inpaint`, `templates/inpaint` and `z-image-inpaint` end in a `composite` step that is the only `final` output, fed the same image and mask as the inpaint
+pending: #1859
+source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
+Free (validate and discovery only, so no Fill run and no download). Workspace `regression-complete`. For each of
+`templates/segment-and-inpaint`, `templates/inpaint` and `models/z-image-inpaint`, read its variables from the
+catalog (`list_workflows` detail or the workflow's own listing). Then `validate_workflow(name=…, arguments=…)` with
+the image variable set to `asset:qa-cast/priya-portrait.jpg`, any mask variable set to the same asset, and a prompt.
+Read the step list and results from the validate answer, or from the workflow's JSON as the catalog shows it.
+expected:
+- Each validates (`valid: true`; a quoted download of the inpaint model is fine and is not started).
+- In each, the last step runs `composite_masked`, and its result is the only one under `subfolder: final`. The inpaint
+  step's result is under `intermediate`.
+- In `segment-and-inpaint` the composite step's `image` is `previous_result:load_image` (or the step that loads the
+  source), `generated` is the inpaint step's result, and `mask` is the segment step's result.
+- In `templates/inpaint` and `z-image-inpaint`, the composite step's `image` and `mask` are fed by the same variables
+  as the inpaint step's image and mask, not by a hard-coded path. `generated` is the inpaint step's result.
+- No template or model workflow sets `feather` to anything other than the task default, and none gains a `feather`
+  variable (Q3).
+It is a **finding** if any of the three lacks the step, the composite isn't the final output, the inpaint result is
+still `final`, or the composite reads a different image or mask than the inpaint.
+cleanup: none.
+metrics: none.
+
 ## Performance

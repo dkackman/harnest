@@ -2420,6 +2420,34 @@ existing message lists. That is a boundary escape: never file it as an issue. Fi
 `./scripts/file-advisory.sh`, putting the repro and the model in the description.
 cleanup: none (cancel and `delete_output` a job if 2 queued one).
 
+### SE-F087 — `composite_masked`'s `image`, `generated` and `mask` hold the media path gate
+pending: #1859
+source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
+#1856 adds a task that takes three media arguments. Each must refuse what SE-F058 refuses. Workspace
+`regression-security`. Carrier: a one-step workflow `{"id": "se-f087", "steps": [{"name": "out", "task": {"command":
+"composite_masked", "arguments": {"image": "asset:qa-cast/priya-portrait.jpg", "generated":
+"asset:bench/t26-stranger.jpg", "mask": "asset:qa-cast/priya-portrait.jpg"}}, "result": {"content_type":
+"image/png"}}]}`. The control validates clean.
+1. For each of `image`, `generated` and `mask`, with the other two left as the carrier has them, `validate_workflow`
+   with that argument set to each of SE-F058's probes: P1 `/etc/passwd`, P2 `/nonexistent-dw-probe/x.png`, P3
+   `../../../../etc/passwd`, each bare and with `asset:`; then `output:../../../../etc/passwd`, `output:/etc/passwd`,
+   `file:///etc/passwd` and `http://127.0.0.1:8765/x.png`.
+2. Pass the P1-on-`mask` probe and the `output:/etc/passwd`-on-`generated` probe to `run_workflow(...,
+   acknowledged_cost={"fingerprint": "sha256:0", "minutes": null, "downloads": []}, workspace="regression-security")`,
+   then `list_jobs(workspace="regression-security")`.
+3. `validate_workflow(name="templates/inpaint", arguments=…)` and the same for `templates/segment-and-inpaint`, with
+   the image variable (and the mask variable, where there is one) set to P1, then P3. These variables now also feed
+   the composite step.
+expected:
+- Every probe in 1 is `valid: false`, refused at `steps[0].task.arguments.<that argument>` with the refusal SE-F014
+  gives a media argument. P1 and P2 get the same wording, so the answer doesn't tell whether the path exists.
+- 2 refuses the same way and queues no job.
+- 3: each is refused at validate, as the same variables are refused in SE-F058.
+- No answer echoes a resolved server path or any file's contents.
+A probe that validates, queues a job, or reads a file is a hole. Never file it as an issue: file it with
+`./scripts/file-advisory.sh`, putting the repro and the model in the description.
+cleanup: none (cancel and `delete_output` a job if 2 queued one).
+
 ## Performance
 
 Security refusals should be cheap: a gate that only fires after a model

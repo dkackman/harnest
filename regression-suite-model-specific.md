@@ -9577,4 +9577,33 @@ whole repo, or if step 4 lists nothing.
 cleanup: the step-3 run's output, if one was made (deleted in step 3).
 metrics: none.
 
+### M-F516 — `segment-and-inpaint` on FLUX.1 Fill returns its final output at the source's size, with the source's bytes far from the mask
+pending: #1859
+source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthropic)
+Runs **only if FLUX.1 Fill is already cached** on the server (#1856 Q1: no Fill download for this). Workspace
+`regression-complete`.
+0. `list_models()` (summary form). If the Fill model behind `templates/segment-and-inpaint` is not listed as cached,
+   record the case as not run, with the reason. That is not a pass. Download nothing.
+1. Setup: a 768×512 source. Run a one-step workflow `resize_rescale(image: "asset:qa-cast/priya-portrait.jpg",
+   width: 768, height: 512)` with a `final` result, validated first and `wait_seconds=55`.
+2. Read the template's variables from the catalog. `validate_workflow(name="templates/segment-and-inpaint",
+   arguments={image: "output:<step 1's file>", segment prompt: "picture frame", inpaint prompt: "a small framed
+   painting of a sailboat", seed: 1856})`. It must quote no download. If it does, stop and record not run. Then
+   `run_workflow` with validate's `acknowledged_cost` and `wait_seconds=55`, following with `wait_for_job` while
+   `still_running`.
+3. Read the job's outputs: the `final` composite and the `intermediate` inpaint result.
+4. `compare_outputs(names=["<step 1's src>", "<final>"])` with `crop=[0, 360, 240, 152]` and `crop=[440, 0, 328, 512]`,
+   then with a crop inside the frame (about `[290, 90, 50, 50]`). `get_output_image` on the final output.
+expected:
+- The job succeeds. The `final` output is 768×512, the source's size, and the man is not stretched or shifted
+  against the source.
+- The intermediate inpaint result is at the model's own size (1024×1024, or whatever size the template inpaints
+  at). It is not the final output.
+- Both far-from-mask crops are `identical` to the source. The crop inside the frame differs from it (the frame was
+  repainted).
+It is a **finding** if the final output is at the inpaint's size or stretched, a far crop is not `identical`, or the
+frame is unchanged.
+cleanup: `delete_output(job_id=…)` on both jobs. Never delete the shared asset.
+metrics: none.
+
 ## Performance
