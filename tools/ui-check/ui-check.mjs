@@ -76,16 +76,26 @@
 //   screenshot  {name}  -> <os.tmpdir()>/dw-ui-shots-XXXXXX/<name>.png, name
 //               [A-Za-z0-9_-]{1,64}; the dir is this run's own (mkdtemp, 0700),
 //               the file is created new (O_EXCL, O_NOFOLLOW, 0600)
-//   fetch       {path, method?: GET | HEAD (default GET)}  -> {status, content_type,
-//               body, truncated, bytes, location?, json_error?, timed_out?}: a direct
+//   fetch       {path, method?: GET | HEAD | PUT | DELETE (default GET), json?,
+//               if_match?}  -> {status, content_type, etag?, body, truncated, bytes,
+//               location?, json_error?, timed_out?}: a direct
 //               read of one path on the base origin (starts with /, not //, no
 //               backslash or control char; resolved, it must land on the base origin
 //               and be /api/... or exactly /openapi.json, with no dot segment even
 //               encoded: never the UI bundle, which is dw source), for a JSON or
 //               OpenAPI answer the page never shows. Sent from this process, not
 //               the page: mocks, stubs and aborts do not apply to it, and it neither
-//               needs nor changes the page. GET or HEAD only, no body, no headers of
-//               the spec's; the session's token goes as Authorization: Bearer. A 3xx
+//               needs nor changes the page. GET or HEAD, with no body and no headers
+//               of the spec's; or one of FETCH_WRITES, the only writes this runner
+//               sends itself (dw#1861): PUT /api/workspaces/<ws>/requests/<id> (a
+//               request save as the user, by:"user", which MCP cannot send) and PUT
+//               or DELETE /api/preferences[/<key>] (the overlay, which has no MCP
+//               set tool). Checked at validation on the resolved pathname and its
+//               decoded form, so no encoded / reaches another route. PUT needs json,
+//               sent as the application/json body; if_match (one line, at most 200
+//               chars) goes as If-Match on a PUT or DELETE; GET, HEAD and DELETE take
+//               no json. etag is the answer's ETag, when it has one. The page's own
+//               writes stay locked as below. The session's token goes as Authorization: Bearer. A 3xx
 //               is never followed: its status comes back with location (path and
 //               query when on the base origin, else "<off-origin>"). At most 256 KB
 //               of the body is read (bytes; truncated when there was more). body is
@@ -139,6 +149,27 @@ const RUN_MS = 300000;
 // all the tester's). Not /rerun-restart-batch, /export, /move.
 const POST_ALLOWED = [/^\/api\/validate$/, /^\/api\/jobs$/, /^\/api\/jobs\/[^/]+\/(?:cancel|rerun)$/];
 const READ_METHODS = new Set(["GET", "HEAD"]);
+// The only writes the fetch step sends (dw#1861; never the page's): a request save as the
+// user (C-F1384-C-F1387's U-PUT) and the preferences overlay (C-F1418-C-F1422, SE-F085;
+// approved on dw#1723, harnest#319), each with its methods. Matched on the resolved
+// pathname and again on its decoded form.
+const FETCH_WRITES = [
+  { re: /^\/api\/workspaces\/[^/]+\/requests\/[^/]+$/, methods: ["PUT"] },
+  { re: /^\/api\/preferences(?:\/[^/]*)?$/, methods: ["PUT", "DELETE"] },
+];
+const FETCH_METHODS = new Set(["GET", "HEAD", "PUT", "DELETE"]);
+// null when fetch may send <method> to <pathname>, else why not.
+function fetchWriteRefusal(method, pathname) {
+  if (READ_METHODS.has(method)) return null;
+  let dec;
+  try {
+    dec = decodeURIComponent(pathname);
+  } catch {
+    return "must be a path that decodes";
+  }
+  const ok = FETCH_WRITES.some((w) => w.methods.includes(method) && w.re.test(pathname) && w.re.test(dec));
+  return ok ? null : "is not a write fetch sends (PUT /api/workspaces/<ws>/requests/<id>; PUT or DELETE /api/preferences[/<key>])";
+}
 // What a stub may answer: a read, or a same-origin write of exactly its method. A write
 // stub fulfils and never fetches, so the request never reaches the server.
 const STUB_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
@@ -299,7 +330,7 @@ const SHAPES = {
   screenshot: { name: "name" },
   dup_ids: {},
   window_flag: { name: "flag" },
-  fetch: { path: "origin_path", method: "read_method" },
+  fetch: { path: "origin_path", method: "fetch_method", json: "json", if_match: "if_match" },
 };
 
 function pathSegments(dotted) {
@@ -341,8 +372,11 @@ function checkValue(kind, v, where) {
     case "method":
       if (!STUB_METHODS.has(v)) invalid(where + " must be GET, POST, PUT, PATCH or DELETE");
       return;
-    case "read_method":
-      if (!READ_METHODS.has(v)) invalid(where + " must be GET or HEAD (fetch only reads)");
+    case "fetch_method":
+      if (!FETCH_METHODS.has(v)) invalid(where + " must be GET, HEAD, PUT or DELETE (fetch writes only its FETCH_WRITES routes)");
+      return;
+    case "if_match":
+      if (typeof v !== "string" || !/^[^\u0000-\u001f\u007f]{1,200}$/.test(v)) invalid(where + " must be one line of 1 to 200 chars (an ETag)");
       return;
     case "origin_path":
       // A path on the base origin, nothing that could name another: no scheme (it starts
@@ -466,9 +500,15 @@ function validate(spec) {
       case "viewport":
         need(has("width") && has("height"), "needs width and height");
         break;
-      case "fetch":
+      case "fetch": {
         need(has("path"), "needs path");
+        const m = s.method || "GET";
+        const why = fetchWriteRefusal(m, new URL(s.path, "http://h/").pathname);
+        need(!why, m + " " + short(s.path, 200) + " " + why);
+        need(m === "PUT" ? has("json") : !has("json"), m === "PUT" ? "a PUT needs json (its body)" : "json goes with PUT only");
+        need(!has("if_match") || m === "PUT" || m === "DELETE", "if_match goes with PUT or DELETE only");
         break;
+      }
       case "abort":
       case "unmock":
       case "record":
@@ -1041,7 +1081,7 @@ async function main() {
   return finish();
 }
 
-// The fetch step: one GET or HEAD of a base-origin path from this process (never the page,
+// The fetch step: one GET or HEAD, or one FETCH_WRITES write, of a base-origin path from this process (never the page,
 // so no mock, stub or abort sees it), redirects not followed, at most MAX_FETCH bytes read.
 // The output is scrubbed of the token at emit, as everything is.
 async function fetchPath(s, base, token) {
@@ -1050,6 +1090,15 @@ async function fetchPath(s, base, token) {
   const why = fetchRefusal(url.pathname);
   if (why) throw new Error("refused: fetch " + short(url.pathname, 200) + " " + why);
   const method = s.method || "GET";
+  const wwhy = fetchWriteRefusal(method, url.pathname);
+  if (wwhy) throw new Error("refused: " + method + " " + short(url.pathname, 200) + " " + wwhy);
+  const headers = token !== null ? { Authorization: "Bearer " + token } : {};
+  if (s.if_match !== undefined) headers["If-Match"] = s.if_match;
+  let body;
+  if (method === "PUT") {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(s.json);
+  }
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), STEP_MS);
   try {
@@ -1058,7 +1107,8 @@ async function fetchPath(s, base, token) {
       resp = await fetch(url.href, {
         method,
         redirect: "manual",
-        headers: token !== null ? { Authorization: "Bearer " + token } : {},
+        headers,
+        body,
         signal: ctl.signal,
       });
     } catch (e) {
@@ -1067,6 +1117,8 @@ async function fetchPath(s, base, token) {
     }
     const type = resp.headers.get("content-type") || "";
     const result = { status: resp.status, content_type: short(type, 200) };
+    const etag = resp.headers.get("etag");
+    if (etag !== null) result.etag = short(scrub(etag), 200);
     if (resp.status >= 300 && resp.status < 400) {
       const loc = resp.headers.get("location");
       let where = null;

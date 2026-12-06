@@ -686,11 +686,52 @@ for p in '//localhost:'$port'/' 'http://localhost:'$port'/' 'https://127.0.0.1:'
   run '{"steps": [{"step": "fetch", "path": "'"$p"'"}]}'
   eq "fetch path $p is an invalid spec" 2 "$rc"
 done
-for m in POST DELETE PUT get '"x"' 1 null; do
+for m in POST PATCH get '"x"' 1 null; do
   case "$m" in '"'*|1|null) mv="$m" ;; *) mv="\"$m\"" ;; esac
   run '{"steps": [{"step": "fetch", "path": "/api/fetch/json", "method": '"$mv"'}]}'
   eq "fetch method $m is an invalid spec" 2 "$rc"
 done
+# fetch's only writes (dw#1861): PUT a request as the user, PUT or DELETE a preferences key
+run '{"steps": [
+  {"step": "fetch", "path": "/api/preferences/etag"},
+  {"step": "fetch", "path": "/api/workspaces/cf-ws/requests/demo", "method": "PUT", "json": {"by": "user", "state": "done", "revision": 1}},
+  {"step": "fetch", "path": "/api/preferences/qa_ladder", "method": "PUT", "json": {"best": ["models/z-image"]}, "if_match": "\"v1\""},
+  {"step": "fetch", "path": "/api/preferences/qa_ladder", "method": "DELETE", "if_match": "\"v2\""},
+  {"step": "fetch", "path": "/api/preferences/", "method": "PUT", "json": {}}
+]}'
+eq "fetch writes ok" true "$(j .ok)"
+eq "a GET returns the ETag" '"v1"' "$(j '.steps[0].result.etag')"
+eq "a request PUT is sent as PUT" PUT "$(j '.steps[1].result.body.method')"
+eq "to its path" /api/workspaces/cf-ws/requests/demo "$(j '.steps[1].result.body.path')"
+eq "with the json as its body" user "$(j '.steps[1].result.body.body.by')"
+eq "as application/json" application/json "$(j '.steps[1].result.body.content_type')"
+eq "and no If-Match unless given" null "$(j '.steps[1].result.body.if_match')"
+eq "the write's ETag comes back" '"v2"' "$(j '.steps[1].result.etag')"
+eq "a preferences PUT carries If-Match" '"v1"' "$(j '.steps[2].result.body.if_match')"
+eq "a preferences DELETE is sent" DELETE "$(j '.steps[3].result.body.method')"
+eq "with no body" null "$(j '.steps[3].result.body.body')"
+eq "an empty key reaches the server (its 405 is the case's to judge)" /api/preferences/ "$(j '.steps[4].result.body.path')"
+for w in 'POST /api/workspaces/w/requests/r' 'DELETE /api/workspaces/w/requests/r' 'PUT /api/workspaces/w/requests' 'PUT /api/workspaces/w/requests/r/items' 'PUT /api/workspaces/w' 'PUT /api/workspaces/w%2Fx/requests/r' 'PUT /api/workspaces/w/requests/r%2Fy' 'PUT /api/preferences/a/b' 'PUT /api/preferences/a%2Fb' 'PUT /api/models' 'DELETE /api/models/x' 'PUT /api/validate' 'PUT /api/preferences/../models/x' 'PUT /api/x/../preferences/k%2F..%2F..%2Fmodels'; do
+  run '{"steps": [{"step": "fetch", "path": "'"${w#* }"'", "method": "'"${w%% *}"'", "json": {}}]}'
+  eq "fetch write $w is refused" 2 "$rc"
+done
+run '{"steps": [{"step": "fetch", "path": "/api/preferences/k", "method": "DELETE", "json": {}}]}'
+eq "a DELETE takes no json" 2 "$rc"
+run '{"steps": [{"step": "fetch", "path": "/api/preferences/k", "method": "PUT"}]}'
+eq "a PUT needs json" 2 "$rc"
+run '{"steps": [{"step": "fetch", "path": "/api/fetch/json", "json": {}}]}'
+eq "a GET takes no json" 2 "$rc"
+run '{"steps": [{"step": "fetch", "path": "/api/fetch/json", "if_match": "\"v1\""}]}'
+eq "a GET takes no if_match" 2 "$rc"
+run '{"steps": [{"step": "fetch", "path": "/api/preferences/k", "method": "DELETE", "if_match": "a\nb"}]}'
+eq "an if_match with a newline is refused" 2 "$rc"
+run '{"steps": [
+  {"step": "goto", "path": "/"},
+  {"step": "record", "url_glob": "**/api/preferences/**"},
+  {"step": "fetch", "path": "/api/preferences/k", "method": "PUT", "json": {"x": 1}},
+  {"step": "recorded", "url_glob": "**/api/preferences/**"}
+]}'
+eq "a fetch write is not the page's: never in recorded" 0 "$(j '.steps[3].result.count')"
 run '{"steps": [{"step": "fetch", "path": "/api/fetch/json", "headers": {"X": "1"}}]}'
 eq "fetch takes no headers" 2 "$rc"
 run '{"steps": [{"step": "fetch", "path": "/api/fetch/json", "body": "x"}]}'

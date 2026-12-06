@@ -212,6 +212,13 @@ exactly the command line your Runtime note gives (`node <abs>/tools/ui-check/ui-
   never that the server stored it.** A fix whose bug is in what the server stores is not
   verifiable by stub: it keeps the verifier its design named, so say so on the issue
   rather than pass it.
+- `fetch {path, method, json, if_match}` is sent from the runner, never the page: a GET or
+  HEAD of `/api/...` or `/openapi.json` (its result carries `etag` when the answer has one),
+  or one of only two writes: `PUT /api/workspaces/<ws>/requests/<id>` (a request save as the
+  user, `by: "user"`, the cases' U-PUT) and `PUT`/`DELETE /api/preferences/<key>` (the
+  overlay). A `PUT` needs `json` (the body); `if_match` sends `If-Match`. Every other write
+  is refused at validation. These change the server for real: write only in the workspace or
+  key the case names, and run its restore.
 - `abort {url_glob}` fails matching GETs as a network error (the server unreachable).
 - `viewport {width, height}` (320-3840 by 240-2160) sizes the page from that step on; a run
   starts at 1280x720. A case at a phone width (390x844) sets it before its `goto`.

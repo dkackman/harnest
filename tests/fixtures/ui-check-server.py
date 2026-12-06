@@ -8,7 +8,10 @@ redirect (302 to /api/fetch/json?from=redirect), redirect-off (302 to localhost)
 plain (text), deep (JSON nested past JSON.stringify), drip (a body that never ends),
 stream (a chunked body with no end in sight), and, with a token, cut-token (the token
 where the 256 KB cap cuts it) and leaky (the token in Location and the content type).
-/openapi.json is built too.
+/openapi.json is built too. The fetch step's writes land on PUT
+/api/workspaces/<ws>/requests/<id> and PUT/DELETE /api/preferences[/<key>], which echo the
+method, path, If-Match, Content-Type and parsed body with an ETag; GET /api/preferences/etag
+answers with an ETag too.
 
     python3 -u ui-check-server.py <dir> [token]
 """
@@ -31,13 +34,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_error(401, "no or wrong bearer token")
         return False
 
-    def answer(self, status, ctype, body, location=None):
+    def answer(self, status, ctype, body, location=None, etag=None):
         data = body.encode()
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         if location:
             self.send_header("Location", location)
+        if etag:
+            self.send_header("ETag", etag)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -85,6 +90,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.answer(200, "application/json", '{"items": [1, 2')
         elif route == "/api/fetch/big":
             self.answer(200, "application/json", json.dumps({"pad": "a" * 300000}))
+        elif route == "/api/preferences/etag":
+            self.answer(200, "application/json", json.dumps({"key": "etag"}), etag='"v1"')
         elif route == "/api/fetch/echo":
             got = self.headers.get("Authorization", "")
             self.answer(200, "application/json", json.dumps({"you_sent": got}))
@@ -106,8 +113,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().do_HEAD()
 
     def write(self):
-        if self.authorized():
-            self.send_error(501, "unsupported method")
+        if not self.authorized():
+            return
+        route = self.path.split("?")[0]
+        if route.startswith("/api/workspaces/") or route.startswith("/api/preferences"):
+            n = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(n).decode() if n else ""
+            got = {
+                "method": self.command,
+                "path": self.path,
+                "if_match": self.headers.get("If-Match"),
+                "content_type": self.headers.get("Content-Type"),
+                "body": json.loads(raw) if raw else None,
+            }
+            self.answer(200, "application/json", json.dumps(got), etag='"v2"')
+            return
+        self.send_error(501, "unsupported method")
 
     do_POST = do_PUT = do_PATCH = do_DELETE = write
 

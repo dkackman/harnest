@@ -429,7 +429,13 @@ not parse or is too deeply nested to print). A body still coming when the 30 s s
 fires (an event stream) returns what was read, `truncated` and `timed_out`. Text is scrubbed
 of the token before any cut, and a cut's trailing token prefix is scrubbed too. This is more
 than the page can do (`goto` refuses non-HTML and carries no bearer token), hence the path
-allowlist. Globs are matched by the runner's own linear matcher
+allowlist. `fetch` also sends exactly two kinds of write, and no others (`FETCH_WRITES`,
+dw#1861): `PUT /api/workspaces/<ws>/requests/<id>`, a request save as the user (`by:
+"user"`), which MCP cannot send, and `PUT`/`DELETE /api/preferences[/<key>]`, the overlay,
+which has no MCP set tool (approved on dw#1723, harnest#319). They are checked at validation and again at
+send, on the resolved pathname and on its decoded form, so an encoded `/` reaches no other
+route. A `PUT` carries the spec's `json` as its body, `if_match` goes as `If-Match`, and
+every answer's `ETag` comes back as `etag`. The page's own writes stay locked. Globs are matched by the runner's own linear matcher
 (also handed to Playwright's routes as a predicate), and `expect_text`'s regex runs in the
 page, so a tester's backtracking pattern hangs the page, not the runner: the step cap, the run
 cap and SIGTERM (which closes the browser and prints the partial result; one JSON document
