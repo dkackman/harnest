@@ -28709,7 +28709,7 @@ expected:
    identical to step 1's. A different still, or 42 on either child, is a **finding**: the run's record doesn't
    reproduce it.
 3. Step 3: the two stills are identical, so the literal 5 won over the parent's 9. A difference is a **finding**. This
-   arm judges pixels only: the literal run's embedded seed is tracked in #1765.
+   arm judges pixels only: the literal run's embedded seed is C-F1543's check (#1765, verified).
 cleanup: `delete_output(job_id=<id>)` for all four jobs.
 metrics: none.
 
