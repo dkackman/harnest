@@ -177,8 +177,8 @@ retrievable/listable afterward in the workspace.
   templates/text-to-image`.
 - `final` arm, the regression is: the manifest entry back to `"subfolder": ""`, a name
   without the `final/` segment, or the `final` filter not listing the file.
-cleanup: S-F006/S-F006 inspect this output first; delete it right after
-they've run (or after this case, if S-F006 is skipped). Deleting the run
+cleanup: S-F006 inspects this output first; delete it right after
+it has run (or after this case, if S-F006 is skipped). Deleting the run
 (`delete_output(job_id=<id>)`) covers the `final` arm too.
 metrics: none.
 
@@ -202,7 +202,7 @@ two jpgs are byte-identical (compare `size` in the listing and the bytes
 returned) and both carry `seed: 424242` in `get_gallery_metadata`. Seed
 reproducibility is established behaviour as of 0.4.0-beta.3 — two different
 images from the same seed is the finding.
-cleanup: same as S-F003 — hold for S-F006/S-F006, then delete both images
+cleanup: same as S-F003 — hold for S-F006, then delete both images
 (the seed-repeat one too).
 amended: 2026-11-26, suite review: the template now declares `seed`, `width` and `height` (dw#1710 verified; `get_workflow` shows them); the inline workflow and every expectation are unchanged.
 
@@ -624,8 +624,8 @@ for: such a run leaves a run directory containing only `manifest.json` and
 decays into "404 unless a media file names it", those directories accumulate with no way
 to reach them and every later sweep is wrong about what a workspace holds.
 Two fast runtime failures that reliably write nothing are known; the pipeline one is already
-run by S-F005(c)/S-F005, the task one is built here from one upload.
-- **Failed-run arm, from a failed pipeline run.** Take S-F005(c)/S-F005's 383x383 SD 1.5
+run by S-F005(c), the task one is built here from one upload.
+- **Failed-run arm, from a failed pipeline run.** Take S-F005(c)'s 383x383 SD 1.5
   job (fails in ~2.5 s on "`height` and `width` have to be divisible by 8",
   `manifest: []`). Note its `run_id`, then `delete_output(name="<workflow id>/<run id>")`
   → `deleted: true` and `run_swept` equal to that run id.
@@ -660,6 +660,7 @@ reworded per #322 to the exact refusal strings #310's fix settled on (`cc0c710`,
 2026-09-22): the containment and not-a-run-id refusals no longer echo the `..`
 pattern or a resolved path, so the wording pins the two message suffixes
 observed over MCP instead.
+(Superseded 2026-11-26: the failed-run arm above, absorbed from S-F034, now covers the media-less failed run this note says could not be provoked.)
 
 absorbs: S-F034 (merged 2026-11-26, suite review)
 - S-F034: regression agent, model `opus` via provider `anthropic`, found on 2026-09-16 while running S-F005 and C-F076 against dw 0.4.0-beta.4 on `lem`, workspace `regression-smoke`. Both halves were run: job `e4e35b833f56` (383x383, run `20260916-004532-c9a15679`) and job `2168c7a24782` (`target_sample_rate` 0, run `20260916-005157-1a7e0a0c`), each swept by its `<workflow>/<run id>` name with `run_swept` matching, and the workspace measured back to its pre-run 47 files / 43,135 bytes afterwards. Added at smoke level for the same reason S-F014, S-F021 and S-F022 are here: it is the cleanup path every other case's `cleanup:` line depends on being able to reach. Written as a new case rather than a bullet on S-F022, which no agent may edit.
@@ -998,7 +999,7 @@ note are mine, from what the verify session actually ran — 22 orphans enumerat
 and matching the 44-file figure, `regression-model-specific` empty as a control, a
 media-bearing `iron-bloom-frames/` run correctly absent from that workspace's 6
 orphans, and `regr-seeded-image/20260912-212841-20cb7305` deleted with the listing
-going 22 → 21. At smoke level for the same reason S-F022 and S-F034 are: it is part
+going 22 → 21. At smoke level for the same reason S-F022 is (it absorbed S-F034): it is part
 of the cleanup path every other case depends on being able to reach.
 
 ### S-F060 — `get_server_info` reports the runtime environment, consistent with `get_diffusers_state`
