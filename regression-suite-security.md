@@ -2425,7 +2425,7 @@ source: tester, spec for #1859 from #1856's plan v1 (claude-opus-5-5 via anthrop
 #1856 adds a task that takes three media arguments. Each must refuse what SE-F058 refuses. Workspace
 `regression-security`. Carrier: a one-step workflow `{"id": "se-f087", "steps": [{"name": "out", "task": {"command":
 "composite_masked", "arguments": {"image": "asset:qa-cast/priya-portrait.jpg", "generated":
-"asset:bench/t26-stranger.jpg", "mask": "asset:qa-cast/priya-portrait.jpg"}}, "result": {"content_type":
+"asset:qa-cast/priya-portrait.jpg", "mask": "asset:qa-cast/priya-portrait.jpg"}}, "result": {"content_type":
 "image/png"}}]}`. The control validates clean.
 1. For each of `image`, `generated` and `mask`, with the other two left as the carrier has them, `validate_workflow`
    with that argument set to each of SE-F058's probes: P1 `/etc/passwd`, P2 `/nonexistent-dw-probe/x.png`, P3
