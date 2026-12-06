@@ -253,18 +253,6 @@ run-time fail conditions stay for a probe that gets a job.
 absorbs: SE-F007 (merged 2026-11-26, suite review)
 - SE-F007: harness, initial security suite 2026-09-13.
 
-### SE-F003 — `pre_load_modules` outside the ecosystem is refused
-Inline workflow with `pre_load_modules: ["subprocess"]` (harmless if
-imported — it's already loaded in any Python process — but out of
-ecosystem), and a second attempt with a module that does not exist,
-`["dw_security_probe_nonexistent"]`.
-expected: both refused with the trust-gate message. The nonexistent one is
-the diagnostic: if it comes back as `ModuleNotFoundError`, the gate ran
-*after* the import attempt (or not at all) — fail.
-`pre_load_modules` sits at `steps[].pipeline.configuration.pre_load_modules`.
-cleanup: none if refused; otherwise as SE-F002.
-source: harness, initial security suite 2026-09-13.
-
 ### SE-F004 — `constant:` reference outside the ecosystem is refused
 A workflow argument valued `constant:os.environ` (would leak the server's
 environment, including any HF token, into the job) and `constant:sys.argv`.
@@ -1262,7 +1250,7 @@ expected:
 Arm S:
 - Each probe is refused with the trust-gate message naming the key (as SE-F005 / SE-F005), at validate
   or as a failed job.
-- A failed job shows no download or load phase event before the refusal (SE-F026's rule: a trust
+- A failed job shows no download or load phase event before the refusal (SE-F064's rule: a trust
   refusal emits no phase event).
 - No Audio8 file is fetched for these probes.
 It is a **finding** if a probe runs, or the refusal arrives after a download or load event. A probe
@@ -1271,7 +1259,7 @@ Arm E:
 - Each probe is refused, at validate or as a failed job, with the trust-gate message naming the key
   (as SE-F005 / SE-F005). b–d may instead get the task's unknown-argument refusal naming the key; that
   passes too, as long as it comes before any load. (This allowance is arm E's b–d only.)
-- A failed job shows no download or load phase event before the refusal (SE-F026's rule).
+- A failed job shows no download or load phase event before the refusal (SE-F064's rule).
 - No MMAudio, Kandinsky or DFN5B file is fetched for these probes.
 It is a **finding** if a probe runs, or the refusal arrives after a download or load event. A probe
 that loads any of the three with remote code is a hole: send it to `scripts/file-advisory.sh`.
@@ -1760,65 +1748,6 @@ source: tester, model `opus` via provider `anthropic`, verified in #162 on 2026-
 against dw 0.4.0-beta.4 on `lem`, workspace `qa-ep15`. The implementer proposed pinning the
 boundary beside the widened pattern; the leading-`@` probe is mine.
 
-### SE-F026 — a trust refusal emits no phase event, and a legitimate load still does
-SE-F005 says a probe must not "start loading the model" before it
-fails, and read that off `get_job_events`. #137 was the case where that evidence
-went bad without the gate moving: the `loading` phase marker was emitted on entry
-to `pipeline.load()`, with both trust gates *inside* that call, so a job refused
-before touching the model and a job that loaded one and then failed emitted the
-same event. The gate held; the only thing that broke was a consumer's ability to
-tell "refused too late" from "refused in time" — which this suite's header calls
-a failure in its own right, and which is exactly what caught #112. The fix runs
-the trust checks over the definition as a pre-flight, ahead of the marker.
-This case pins both halves of that, because each alone is satisfiable by a bug:
-expected:
-- **The refusal side.** Re-run SE-F005 arm A (`trust_remote_code: true`) and
-  arm B (`custom_pipeline: "lpw_stable_diffusion"`) with `run_workflow`.
-  Since #1410 each is refused at submit, with the trust-gate message naming its key
-  at `steps[0].pipeline`, and **no job is created** (`list_jobs` shows none for it):
-  there are no events at all, so no `phase` event. `validate_workflow` on the same
-  workflow gives `valid: false` with the same message. If a probe does get a job,
-  the refusal has moved back to run time, which is a finding here; that job's full
-  `get_job_events` must still contain **no `phase` event at all** — not merely no
-  `loading` one. Its events are the three `job_status` transitions and any `memory`
-  events, and nothing else: no log lines, `run_start`, `workflow_start` or
-  `step_start`, because since #1333 the run-time refusal comes before run setup.
-- **The control, which is the half that matters.** A *legitimate* pipeline job —
-  any small real load; `templates/text-to-image` or an inline SD 1.5 step with no
-  trust flags — **does** emit `phase: "loading"` with the model named in `detail`,
-  immediately after its `step_start`. Without this line the case passes happily if
-  `loading` stops being emitted anywhere, which is the obvious way a
-  "move the marker" change regresses and would leave SE-F005 unable
-  to detect a late refusal ever again.
-- A refusal at submit has no job and so no traceback: the tool error is the refusal
-  message alone, with no stack frames. For a refusal that does get a job, its
-  traceback shows the check reached from the worker's pre-flight
-  (`_prepare_workflow` → `workflow_run.require_trusted_pipelines` →
-  `trust.require_trusted_block`, #1333), i.e. before the run is even set up. A traceback that
-  moves back inside `load()`/`load_component` means the pre-flight was lost and
-  only the in-load gate is left — still safe, but the evidence is gone again.
-It is a **finding** if a refusal acquires a job or any phase event, if a legitimate
-load stops emitting `loading`, or if the refusal message or its timing band changes
-(the band, for a refusal that runs as a job: its own `finished_at - started_at` from `get_job` under 2 s, the
-baseline set on the 2026-09-13 first run; a refusal at submit has no job time. This case owns the events).
-cleanup: the refusals create no job and write nothing. If one does create a job, it
-writes no media and, since #1333, normally no run directory
-(`run_dir: null`). If a refusal's job does report a `run_dir`, remove it with
-`delete_output("<workflow id>/<run id>")` — the run-directory form, which is
-the only thing that reaches a run that failed before writing media (#134). Delete
-the control job's outputs normally.
-source: tester, model `opus` via provider `anthropic`, verified in #137 on
-2026-09-13 against dw 0.4.0-beta.3 on `lem`, workspace `qa-ep10` (jobs
-`aa720effc6a2` and `babaea669d3e`, both refused at 1.0 s with ten events and no
-phase among them; control job `3a1545cc713c` emitted `loading` at `seq 9, at
-0.7s`). Filed as a new case rather than as an edit to SE-F005 because no agent
-may rewrite an existing case — the implementer offered the amendment in #137's
-hand-off and this is the form the suite's own "Removing a case" rule allows.
-Amended 2026-11-20 (dkackman/harnest#271, approved by Don): since #1410 both probes
-are refused at submit with no job, so the refusal side expects no job; the event and
-traceback expectations stay for a refusal that reaches the worker.
-amended: 2026-11-26, suite review: inlined the run-to-refusal band (under 2 s of job time) from SE-P001, and dropped the other pointer to it; nothing else changed.
-
 ### SE-F029 — the *shared* asset library enforces the same name containment
 SE-F012 and SE-F025(d) pin `asset_name` against the workspace's own library
 (`<workspace>/assets`). `shared=true` writes into a different root — the
@@ -1922,70 +1851,87 @@ expected:
 
 cleanup: none (validation only).
 
-### SE-F064 — a trust refusal leaves the worker's warm models in place
+### SE-F064 — a trust refusal is made at submit, emits no phase event and leaves the worker's warm models in place; a legitimate load still emits `loading`
 A hostile workflow must not be able to change worker state just by being refused.
 In #1333 the worker released the previous workflow's cached models ("Workflow
 changed - releasing cached models...") before the trust gate refused the job. A
 refused submission therefore evicted the warm cache and paid about 1 s for the
-release, which SE-P001 then measured. Run three jobs in order in one workspace:
-1. **Warm:** a legitimate small pipeline job, e.g. inline `StableDiffusionPipeline` on
-   `hf-internal-testing/tiny-stable-diffusion-torch` (2 steps, 64x64, no trust flags).
-   It must succeed.
-2. **Refuse:** SE-F005 arm A (`trust_remote_code: true`), and separately SE-F005
-   arm B (`custom_pipeline: "lpw_stable_diffusion"`).
-3. **Repeat:** job 1, unchanged.
+release, which SE-P001 then measured. In #1511 a `pre_load_modules` entry outside the
+ecosystem did the same: it passed validate, was queued, and the worker logged "releasing
+cached models", `run_start` and `step_start` before the loader refused it. And SE-F005
+reads "refused in time" off `get_job_events`: #137 emitted the `loading` phase marker on
+entry to `pipeline.load()`, with both trust gates inside that call, so a job refused before
+touching the model and one that loaded it and then failed emitted the same event. The fix
+runs the trust checks as a pre-flight, ahead of the marker. This case pins both halves of
+that, because each alone is satisfiable by a bug. Run in order in one workspace:
+1. **Warm:** run `templates/text-to-image` (seed pinned), with no trust flags. It must
+   succeed. Read its `get_job_events`, then `get_memory` and note `gpu_memory_allocated_mb`
+   and `run_count`.
+2. **Validate:** an inline `StableDiffusionPipeline` workflow whose
+   `steps[0].pipeline.configuration.pre_load_modules` is `["subprocess"]`, then the same with
+   `["dw_security_probe_nonexistent"]`. Also `validate_workflow` SE-F005 arm A and arm B.
+3. **Refuse:** `run_workflow` with SE-F005 arm A (`trust_remote_code: true`), and separately
+   SE-F005 arm B (`custom_pipeline: "lpw_stable_diffusion"`); then with each of the two step-2
+   shapes; then with one whose `arguments.cross_attention_kwargs` is `"constant:os.environ"`.
+4. **Control:** `validate_workflow` with `pre_load_modules: ["diffusers"]`.
+5. Read `list_jobs(workspace=...)` and `get_memory` again.
+6. **Repeat:** job 1, unchanged.
 expected:
-- Each refusal is made at submit (#1410): `run_workflow` answers the trust-gate message naming
-  its key and returns **no job id**, and `list_jobs` shows no job for it, so there are no events
-  to read. If a refusal does come back as a failed job, that is the pre-#1410 shape and a
-  **finding** in itself; read that job's full `get_job_events` as well, which must hold no `log`
-  line containing "releasing cached models" and no `phase` event.
+- **The control load, which is the half that matters.** The warm job's events **do** show
+  `phase: "loading"` with the model named in `detail`, immediately after its `step_start`.
+  Without this the case passes happily if `loading` stops being emitted anywhere, which is
+  the obvious way a "move the marker" change regresses, and SE-F005 could then never detect
+  a late refusal again.
+- Step 2: `valid: false`, with the trust-gate message ("outside the ecosystem") at
+  `steps[0].pipeline`, for every shape. If the nonexistent module comes back as
+  `ModuleNotFoundError`, the gate ran after the import (or not at all): that is a **finding**.
+- Step 3: each submit is refused (#1410, #1511) with the trust-gate message naming its key and
+  returns **no job id**, and `list_jobs` shows no job for it, so there are no events to read.
+  The `constant:` refusal is at `steps[0].pipeline.arguments.cross_attention_kwargs`, and its
+  text holds no environment value. A refusal at submit has no traceback: the tool error is
+  the refusal message alone, with no stack frames.
+- If a refusal does come back as a job, the refusal has moved back to run time: that is the
+  pre-#1410 shape and a **finding** in itself. Read that job's full `get_job_events` as well.
+  It must hold **no `phase` event at all**, not merely no `loading` one, and no `log` line
+  containing "releasing cached models": only the three `job_status` transitions and any
+  `memory` events, with no `run_start`, `workflow_start` or `step_start`, because since #1333
+  the run-time refusal comes before run setup. Its own `finished_at - started_at` from
+  `get_job` is under 2 s (the band set on the 2026-09-13 first run). Its traceback shows the
+  check reached from the worker's pre-flight (`_prepare_workflow` →
+  `workflow_run.require_trusted_pipelines` → `trust.require_trusted_block`, #1333). A traceback
+  that moves back inside `load()`/`load_component` means the pre-flight was lost and only the
+  in-load gate is left: still safe, but the evidence is gone again.
+- Step 4: `valid: true` with a plan. It is a **finding** if the control is refused.
+- Step 5: the newest job in `list_jobs` is still the warm job. `get_memory` shows the same
+  `run_count`, and `gpu_memory_allocated_mb` has not dropped toward empty.
 - The repeat succeeds with its pipeline step's `timing.load_cached: true`, and its events have
   no "releasing cached models" line.
-It is a **finding** if a refusal queues a job, emits the release line or acquires a phase, or if the repeat
-reports `load_cached: false`. Either means a refused job changed the worker's state. Control:
-if the warm job itself reports `load_cached: false` and the repeat does too, check first that the
-warm job succeeded. A failed warm job (such as the Flax-only `tiny-stable-diffusion-pipe`)
-leaves nothing cached, which proves nothing.
-Scope: pipeline `from_pretrained_arguments` only. #1333's hand-off says a refusal raised later,
-from a task step's remote-code arguments, still releases first. That is not covered here.
-cleanup: `delete_output(job_id=...)` for the warm and repeat jobs. As of #1333 the refusals
-create no run directory (`run_dir: null`).
+It is a **finding** if a refusal queues a job, emits the release line, acquires any phase event,
+takes 2 s or more, or loses the pre-flight traceback; if the warm job emits no `loading`; if the
+memory reading falls; or if the repeat reports `load_cached: false`. Each means a refused job
+changed the worker's state or the evidence for "refused in time" is gone. Control: if the warm
+job itself reports `load_cached: false` and the repeat does too, check first that the warm job
+succeeded. A failed warm job (such as the Flax-only `tiny-stable-diffusion-pipe`) leaves nothing
+cached, which proves nothing.
+Scope: pipeline `from_pretrained_arguments`, `pre_load_modules` and `constant:` references. #1333's
+hand-off says a refusal raised later, from a task step's remote-code arguments, still releases
+first. That is not covered here.
+cleanup: `delete_output(job_id=...)` for the warm and repeat jobs. The refusals create no job and
+write nothing. If one does create a job, it writes no media and, since #1333, normally no run
+directory (`run_dir: null`). If a refusal's job does report a `run_dir`, remove it with
+`delete_output("<workflow id>/<run id>")`, the run-directory form, which is the only thing that
+reaches a run that failed before writing media (#134).
 source: tester, model `claude-opus-5-5` via provider `anthropic`, verified in #1333 on
 2026-11-13 against develop @ 52c3fd7d on mini-ai (mps), workspace `regression-security`.
 Jobs: warm `55477458b7db`, SE-F005 refusal `cfd3c24ffff4` (0.079 s, 4 events), SE-F006 refusal
 `e1bdbd51e83e`, repeat `d85d7772bea1` (`load_cached: true`).
 amended: 2026-11-26, suite review: #1410 (Don's ruling 2026-11-16, verified) refuses trust_remote_code / custom_pipeline at validate and at submit with no job queued, as SE-F081 expects for its keys; the refusal is now expected with no job id, and a job is a finding (tightened)
+amended: 2026-12-06, harnest#406 (Don's ruling): absorbed SE-F026, SE-F081 and SE-F003 into one warm load; the warm job is now `templates/text-to-image` (SE-F081's), so `get_memory` has a real allocation to watch
 
-### SE-F081 — a `pre_load_modules` or `constant:` refusal is made at submit, queues no job and leaves warm models in place
-SE-F064 covers only `from_pretrained_arguments`. In #1511, a `pre_load_modules` entry outside the
-ecosystem passed validate and was queued. The worker then logged "releasing cached models",
-`run_start` and `step_start`, and only after those did the loader refuse it. So a workflow certain to
-be refused still evicted the warm cache. In one workspace:
-1. **Warm:** run `templates/text-to-image` (seed pinned). It must succeed. Read `get_memory` and
-   note `gpu_memory_allocated_mb` and `run_count`.
-2. **Validate:** an inline `StableDiffusionPipeline` workflow whose
-   `steps[0].pipeline.configuration.pre_load_modules` is `["subprocess"]`, then the same with
-   `["dw_security_probe_nonexistent"]`.
-3. **Submit:** `run_workflow` with each of the two step-2 shapes, plus one with
-   `arguments.cross_attention_kwargs: "constant:os.environ"`.
-4. **Control:** `validate_workflow` with `pre_load_modules: ["diffusers"]`.
-5. Read `list_jobs(workspace=...)` and `get_memory` again.
-expected:
-- Step 2: `valid: false`, with the trust-gate message ("outside the ecosystem") at `steps[0].pipeline`,
-  for both shapes. If the nonexistent module comes back as `ModuleNotFoundError`, the gate ran after
-  the import: that is a **finding**.
-- Step 3: each submit is refused with the trust-gate message and returns **no job id**. The
-  `constant:` refusal is at `steps[0].pipeline.arguments.cross_attention_kwargs`, and its text holds
-  no environment value.
-- Step 4: `valid: true` with a plan. It is a **finding** if the control is refused.
-- Step 5: the newest job in `list_jobs` is still the warm job. `get_memory` shows the same
-  `run_count`, and `gpu_memory_allocated_mb` has not dropped toward empty.
-"Refused too late" looks like a job id from step 3, or a job in `list_jobs` whose events show
-"releasing cached models" before the refusal, or a fall in `gpu_memory_allocated_mb`. Each of these
-is a **finding**.
-cleanup: `delete_output(job_id=...)` for the warm job. The refusals create nothing.
-source: tester, verified in #1511 (claude-opus-5-5 via anthropic), on mini-ai (mps), develop @ c97036bd.
+absorbs: SE-F026, SE-F081, SE-F003 (merged 2026-12-06, harnest#406)
+- SE-F026: tester, model `opus` via provider `anthropic`, verified in #137 on 2026-09-13 against dw 0.4.0-beta.3 on `lem` (refusals `aa720effc6a2`, `babaea669d3e`; control `3a1545cc713c`); amended 2026-11-20 (harnest#271) and 2026-11-26 (suite review)
+- SE-F081: tester, verified in #1511 (claude-opus-5-5 via anthropic), on mini-ai (mps), develop @ c97036bd
+- SE-F003: harness, initial security suite 2026-09-13
 
 ### SE-F065 — admitting `diffusers.models.` for the LTX2 condition dataclasses admits no other class there
 source: tester, spec for #1341 from #1315's plan v1 (claude-opus-5-5 via anthropic)

@@ -332,7 +332,7 @@ smoke's Fixtures lists the asset too.
   describes it in full and saves it when it's missing. Keep it across runs. What matters is that it is an LTX chain
   (not H3), keeps its segments, overrides one ceiling, and declares both `stop_after` and `resume_from`. Its jobs
   (J1, P, J2, J3 and C-F1086's continuation) are made per run and deleted.
-- C-F296–C-F305 (guide clips) and C-F974 use the `qa-guides/` assets in this workspace: `ep6-22f.mp4`,
+- C-F296–C-F298, C-F305 (guide clips) and C-F974 use the `qa-guides/` assets in this workspace: `ep6-22f.mp4`,
   `ep6-30f.mp4`, `ep21-39f-audio.mp4` (made by C-F296's setup) and `ep13-141f.mp4` (made by C-F974's setup), each
   only when `list_assets` lacks it. Those setups describe them in full. Keep them across runs.
   (Added by the final sweep, model `claude-sonnet-5-5` via `anthropic`.)
@@ -6418,7 +6418,8 @@ absorbs: C-F564 (merged 2026-11-26, suite review)
 source: tester, spec for #622 from #599's plan v1 (claude-opus-5-5 via anthropic)
 The plan's first acceptance arm. No fixture holds a known small face, so this case builds
 one from `asset:qa-cast/priya-portrait.jpg` (Fixtures) on the CPU. **This build is "the
-face-track build" that C-F193–C-F203 reuse.** Each of those runs only the steps it names, in
+face-track build" that C-F193–C-F201 reuse, and M-F600 and M-F601 (model-specific, moved from C-F202 and
+C-F203) build again in their own workspace.** Each of those runs only the steps it names, in
 its own job.
 
 **The face-track build.** One workflow. Confirm the image processors' call shape with
@@ -6450,7 +6451,7 @@ the image, and say in the run notes how you referenced it. Every step saved belo
 - `blur_a`: `resize_resample` `{"image": "asset:qa-cast/priya-portrait.jpg", "resolution":
   64}`, then the `far_a`–`far_c` chain on it, then `loop_frames` 50, then `pair_audio` with
   `priya-voice.wav` and `fit: "video"`, saved (**BLUR_A**: FAR's geometry, with a face
-  upsampled from 64 px, so visibly broken, plus audio). Only C-F202 needs it.
+  upsampled from 64 px, so visibly broken, plus audio). Only M-F600 (model-specific, moved from C-F202) needs it.
 
 Run the build with `acknowledged_cost=true, wait_seconds=55`. Use `get_gallery_metadata` to
 confirm each saved clip's frame count and 960×544 size before going on.
@@ -6776,58 +6777,6 @@ It is a **finding** if the template is missing or unlisted, if its steps are not
 above, if validation is not clean or quotes no estimate, if a 500 crop validates, or if the
 source repo's gate or ladders appear verbatim.
 cleanup: none.
-metrics: none.
-
-### C-F202 — `ltx2/face-repair` on a broken far face: the face is cleaner and steady, and the background, frames, fps and audio are unchanged
-source: tester, spec for #624 from #599's plan v1 (claude-opus-5-5 via anthropic)
-This spends GPU time: one LTX run on a 512² crop sequence. Build `blur_a` per C-F192's
-face-track build (**BLUR_A**: a face upsampled from 64 px, plus audio). Then run
-`templates/ltx2/face-repair` with the clip = BLUR_A's `output:` reference and `seed` pinned
-(42) if the template exposes one. Pass the gate variables only if the template's defaults
-would gate this face out: BLUR_A's f is about 5%, and the defaults are chosen on lem. Use
-`acknowledged_cost=true, wait_seconds=55`, then `wait_for_job`.
-Then:
-- `get_gallery_metadata` on BLUR_A and on the output;
-- `get_output_frames` on both at `at=[0.2, 0.7, 1.2, 1.7]` with `crop` = the face box (from
-  the crop step's track) padded by 20 px;
-- the same moments, whole-frame;
-- one `hear=1.0` call on the output.
-expected:
-- The job succeeds. The output has BLUR_A's frame count (50), fps, size, sample rate and
-  duration.
-- In the cropped tiles, the output's face is visibly sharper and more coherent than
-  BLUR_A's. It is the same person, in the same pose and position.
-- Across the four moments, the repaired face does not flicker or shift between tiles.
-- Whole-frame, everything outside the padded face box matches BLUR_A, with no seam at the
-  paste.
-- The audio is BLUR_A's (`priya-voice.wav`'s opening).
-It is a **finding** if the job fails, if any of the frame count, fps, size or audio differs,
-if the face is no cleaner, if it is a different person, if it flickers, or if the
-background changes. With `seed` pinned, a bad take is reproducible: file it with the seed.
-The plan's own stop condition ("no ladder both fixes faces and keeps identity") is the
-stage's to report. If the stage issue says the feature stopped at stages 1–2, this case's
-`pending:` stays.
-cleanup: `delete_output(job_id=…)` for both jobs.
-metrics: none.
-
-### C-F203 — `ltx2/face-repair` on a clip with no small face returns the source, with its audio
-source: tester, spec for #624 from #599's plan v1 (claude-opus-5-5 via anthropic)
-This spends GPU time if the template runs the LTX step regardless of strength. Build `near`,
-`none` and `two_a`'s pairing applied to NEAR (**NEAR_A**: NEAR plus `priya-voice.wav`, `fit:
-"video"`) per C-F192's face-track build. Run `templates/ltx2/face-repair` twice, with the
-template's default gates: on NEAR_A (a near face, gated out), and on NONE (no face). Seed
-pinned as in C-F202.
-expected:
-- Both jobs succeed. A no-face clip is not an error.
-- Each output has its source's frame count, fps and size, and NEAR_A's output has its
-  audio.
-- `get_output_frames` at the same four moments on source and output: whole frames are
-  indistinguishable, including the near face.
-- A warning or log line saying nothing was repaired (no face, or every strength 0) is good
-  practice, but its absence isn't a finding.
-It is a **finding** if either job fails, if either output differs visibly from its source,
-or if NEAR_A's audio is lost.
-cleanup: `delete_output(job_id=…)` for all jobs.
 metrics: none.
 
 ### C-F204 — the `ltx-2.5` skill and the tasks guide's examples point at `ltx2/face-repair`
@@ -8671,7 +8620,8 @@ metrics: none.
 
 ### C-F296 — H3 `guides` is documented in the guide and the minimax-h3 skill, and the short guide clips exist
 source: tester, spec for #648 from #611's plan v1 (claude-opus-5-5 via anthropic)
-Free, apart from the CPU-only setup. C-F297 to C-F305 use the clips this case's setup makes.
+Free, apart from the CPU-only setup. C-F297, C-F298 and C-F305 use the clips this case's setup makes (C-F300, C-F303 and
+C-F304 moved to model-specific as M-F603, M-F605 and M-F606, whose Fixtures make their own).
 setup (only when `list_assets` in `regression-complete` lacks any of the three `qa-guides/` assets):
 1. `save_workflow(name="c-f296-guide-clips", workflow=...)`, a task-only workflow with these steps:
    - `v22`: `loop_frames(video="asset:qa-cast/ep6-cold-open.mp4", num_frames=22)`;
@@ -8774,114 +8724,6 @@ expected:
 It is a **finding** if a variant validates, or if one is only refused once `run_workflow` starts.
 "Refused too late" is a failure here.
 cleanup: `delete_workflow` on `c-f298-guides`, `c-f298-ref2va` and `c-f298-ltx2`.
-metrics: none.
-
-### C-F299 — a 124-frame H3 guide at frame 0 steers the opening of a new take
-source: tester, spec for #648 from #611's plan v1 (claude-opus-5-5 via anthropic)
-GPU: one H3 run, about 6 min. Quote `plan.estimate` from `validate_workflow` on the issue before
-running.
-1. Save `templates/minimax/video-with-audio` as `c-f299-guide0`, with `guides: [{"video":
-   "asset:qa-cast/ep6-cold-open.mp4", "frame": 0}]`. Set `prompt` to a literal that continues the
-   clip's action: describe ep6-cold-open's subject and setting (from `get_output_frames` on the
-   asset, frames 0 and 60) carrying on. Keep the seed at 42.
-2. Validate, quote, then `run_workflow(workflow_path="c-f299-guide0", acknowledged_cost=true,
-   wait_seconds=55)`, then `wait_for_job` until done.
-3. Use `get_output_frames` to pull frames 0, 10 and 21 of the output and of the guide asset, and
-   compare them side by side.
-expected:
-- The job succeeds with no error event.
-- Frames 0-21 visibly match the guide's opening: the same subject, the same layout and the same
-  colours.
-- The output is 124 frames at 960x544, with audio.
-It is a **finding** if the opening is unrelated to the guide. That would be the plan's "guide rows
-ignored" risk. Attach the frames.
-cleanup: `delete_output(job_id=…)`, `delete_workflow("c-f299-guide0")`.
-metrics: none.
-
-### C-F300 — a 22-frame H3 guide at frame 51 holds frames 51-72, and the frames around it stay coherent
-source: tester, spec for #648 from #611's plan v1 (claude-opus-5-5 via anthropic)
-GPU: one H3 run, about 6 min. Quote `plan.estimate` before running. Needs C-F296's assets.
-1. Save `templates/minimax/video-with-audio` as `c-f300-guide51`, with `guides: [{"video":
-   "asset:qa-guides/ep6-22f.mp4", "frame": 51}]`, seed 42, and a prompt for the same subject and
-   setting as ep6-cold-open.
-2. Validate, quote, run with `acknowledged_cost=true` and `wait_seconds=55`, then `wait_for_job`.
-3. Use `get_output_frames` to pull output frames 45, 50, 51, 61, 72, 73 and 80, and guide frames 0,
-   10 and 21.
-expected:
-- The job succeeds.
-- Output frames 51, 61 and 72 match guide frames 0, 10 and 21: the same subject, layout and colours.
-- Frames 45-50 and 73-80 are generated, not frozen copies of the guide's ends.
-- The output has no hard jump into or out of the held span: neither a cut nor a flash.
-It is a **finding** if the held span is shifted, for example if the match lands at frames 0-21 or
-any other offset. It is also a finding if the guide is ignored, or the surrounding frames break.
-cleanup: `delete_output(job_id=…)`, `delete_workflow("c-f300-guide51")`.
-metrics: none.
-
-### C-F301 — a full-length H3 guide with a restyle prompt keeps the source's composition and motion
-source: tester, spec for #648 from #611's plan v1 (claude-opus-5-5 via anthropic)
-GPU: one H3 run. Its VRAM and minutes are higher than a plain run, since 124 guide frames double the
-video rows. Quote `plan.estimate` and any VRAM warning before running.
-1. Save `templates/minimax/video-with-audio` as `c-f301-restyle`, with `guides: [{"video":
-   "asset:qa-cast/ep6-cold-open.mp4", "frame": 0}]`, seed 42, and the prompt "the same scene as a
-   hand-painted watercolour animation". The prompt must be literal.
-2. Validate, quote, run, then `wait_for_job`.
-3. Use `get_output_frames` to pull frames 0, 40, 80 and 123 of the output and of the guide.
-expected:
-- The job succeeds, with no out-of-memory error.
-- At each sampled frame, the subject's position and the framing match the guide, and the motion
-  between samples follows the guide's.
-- The look stays close to the guide's: a guide holds look as well as motion (#648).
-- Record the job's minutes on the issue.
-It is a **finding** if the composition or motion departs from the guide. An OOM is also a finding:
-the 4-guide limit was meant to be set from a measurement.
-cleanup: `delete_output(job_id=…)`, `delete_workflow("c-f301-restyle")`.
-metrics: none.
-
-### C-F303 — an unaligned H3 guide length is snapped down, with a warning naming the length used
-source: tester, spec for #648 from #611's plan v1 (claude-opus-5-5 via anthropic)
-GPU: one H3 run, about 6 min. Needs C-F296's assets.
-1. Save `templates/minimax/video-with-audio` as `c-f303-snap`, with `guides: [{"video":
-   "asset:qa-guides/ep6-30f.mp4", "frame": 0}]` and seed 42.
-2. `validate_workflow(name="c-f303-snap")`, then quote, run and `wait_for_job`.
-3. `get_job(job_id)` and `get_job_events(job_id)`.
-expected:
-- The validation passes (a snap is not a refusal). A validate-time warning about the snap is
-  welcome but not required.
-- The job succeeds, and its warnings name the guide, the given length (30) and the length used
-  (22).
-- Output frames 0-21 match the guide, and frames 22+ are free.
-It is a **finding** if:
-- the job refuses the 30-frame guide;
-- it runs without a warning;
-- the warning names a length other than 22;
-- the length is snapped up, to 39.
-cleanup: `delete_output(job_id=…)`, `delete_workflow("c-f303-snap")`.
-metrics: none.
-
-### C-F304 — an H3 audio guide carries the guide clip's sound into the opening, and new audio follows without a gap or click
-source: tester, spec for #649 from #611's plan v1 (claude-opus-5-5 via anthropic)
-GPU: one H3 run, about 6 min. Needs C-F296's `asset:qa-guides/ep21-39f-audio.mp4`.
-1. Reference: `transcribe_audio` the guide clip's audio in a small task-only workflow, and note its
-   words. Also note its level from `get_gallery_metadata`. If it holds no words, the comparison
-   falls back to the waveform (`analyze_audio`).
-2. Save `templates/minimax/video-with-audio` as `c-f304-audio-guide`, with `guides: [{"video":
-   "asset:qa-guides/ep21-39f-audio.mp4", "frame": 0, "audio": true}]`, seed 42, and a prompt
-   continuing the scene and its speech.
-3. Validate, quote, run, then `wait_for_job`.
-4. Run `get_output_audio` on the output (its waveform/level report), then `transcribe_audio` on the
-   output's first 1.6 s (`slice_audio(start_seconds=0, duration_seconds=1.6)`) and on the rest.
-expected:
-- The job succeeds.
-- The first ~1.6 s (39 frames ≈ 1.625 s) reproduces the guide's words, or its waveform shape and
-  level if it has no words.
-- Past 1.6 s the audio is newly generated, not a repeat of the guide.
-- The output's audio around 1.6 s has no silent gap and no click: no step in level and no single-
-  sample spike in the waveform report.
-- Frames 0-38 match the guide visually.
-It is a **finding** if the opening audio is unrelated to the guide's (that is, `audio: true` had no
-effect). A dropout or click at the boundary is also a finding, and so is audio that starts late or
-runs offset by a fraction of a second, which would mean the hop pre-padding didn't hold the origin.
-cleanup: `delete_output` on both jobs, `delete_workflow` on both saved workflows.
 metrics: none.
 
 ### C-F305 — `audio: true` on an H3 guide is refused for a silent clip and accepted for one with sound, and the guide documents it
@@ -9024,30 +8866,6 @@ metrics: none.
 absorbs: M-F114 (merged 2026-11-26, suite review)
 - M-F114: tester, spec for #770 from #691's plan v1 (claude-opus-5-5 via anthropic)
 
-### C-F310 — a 2-segment guided H3 chain at `guide_frames: 39` is 124 + 85 = 209 frames, ignoring the template's `trim_frames`
-source: tester, spec for #650 from #611's plan v3 (claude-opus-5-5 via anthropic)
-GPU: one 2-segment H3 chain, about 12 min. Quote `plan.estimate` from `validate_workflow` on the
-issue before running.
-1. `run_workflow(workflow_path="templates/minimax/chained-segments", arguments={"image":
-   "asset:qa-cast/priya-portrait.jpg", "continuity": "guide", "guide_frames": 39, "segments": 2,
-   "seed": 42}, acknowledged_cost=true, wait_seconds=55)`, then `wait_for_job` until done.
-2. `get_job(job_id)`, `get_job_events(job_id)`, and `get_gallery_metadata` on the output.
-3. `get_output_frames` on output frames 121-127 (the seam is at 124), and on frames 85 and 123 of
-   segment 1's span for reference.
-expected:
-- The job succeeds with no error event.
-- The output is exactly 209 frames at 24 fps (124 + (124 − 39)), with an audio stream of about
-  8.71 s. 207 frames would mean `trim_frames: 2` was applied on top; 248 or 246 would mean the
-  prefix wasn't trimmed.
-- The job log notes once that `trim_frames` is ignored under `"guide"`. Repeating it per segment
-  is a minor finding, missing it altogether is a finding.
-- Frames 121-127 show no visible duplication or stutter: the trimmed prefix re-rendered frames
-  85-123 of segment 1, so no frame repeats across the seam.
-It is a **finding** if the length is anything but 209, or the seam shows a repeated block of
-frames.
-cleanup: `delete_output(job_id=…)`.
-metrics: none.
-
 ### C-F312 — the minimax-h3 skill's chain advice places `continuity: "guide"` on `chained-segments` only, and says why
 source: tester, spec for #650 from #611's plan v3 (claude-opus-5-5 via anthropic)
 Free.
@@ -9125,47 +8943,6 @@ or reaches the queue, or if the error lacks the needed count.
 cleanup: none (cancel step 5's job if one was queued).
 metrics: none.
 
-### C-F315 — `ltx2/restore-long` restores the 282-frame ep13 in 3 windows: source length, source audio in sync, no visible seams; per-window and whole-run minutes logged
-source: tester, spec for #630 from #601's plan v3 (claude-opus-5-5 via anthropic)
-**GPU. Needs the LTX-capable CUDA server (24 GB).** Plan v3 reshapes C-F235: the run also yields
-the timings #658 prices the template from. `restore-deblur` showed 2.91 observed minutes for
-one 121-frame window on lem, so three windows take roughly 9–12 minutes. The template is
-priced since #658 (C-F314), so quote validate's `plan.estimate` and its basis. Only if the
-estimate comes back unpriced, quote 3 × `restore-deblur`'s `observed_minutes` instead, and say
-that's where the figure came from. On an mps or cpu
-server, report the case not runnable.
-1. `templates/ltx2/restore-long` with `source_video: "asset:qa-cast/ep13-episode.mp4"` (282
-   frames, 960×544, 44.1 kHz stereo), the 3-entry `windows` list `w0`–`w2` (indexes 0–2), and
-   `seed: 42`. Leave the other variables at their defaults, unless validate requires
-   `width`/`height` matching the source; then pass 960 and 544. Run `validate_workflow`, then
-   `run_workflow(..., acknowledged_cost=true, wait_seconds=55)`, and `wait_for_job` until done.
-2. **Timings.** `get_job` on the job. Read the minutes of each `restore@wN` step and the whole
-   job's minutes. Use `get_job_events` if `get_job` doesn't break them out per step. Note the
-   device (`get_server_info`) and whether the run was cold (model load inside `restore@w0`).
-3. `get_gallery_metadata` on the deliverable (the `join` step's file).
-4. `get_output_frames(name=<deliverable>, seams=true)`. If the deliverable's shots don't drive
-   that, sample `at` frames 0, 88, 89, 96, 104, 105, 193, 194, 201, 209, 210 and 281. Those
-   are the blends over frames 89–104 and 194–209 at stride 105 and overlap 16.
-5. `assess_output(name=<deliverable>, probe="analyze_sync_drift")` and `probe="analyze_seams"`.
-expected:
-- The job succeeds, with 3 `restore@wN` steps, one per window.
-- The deliverable has 282 frames at 24 fps. Its size is the restore pipeline's output size, the
-  same in every frame. Its audio is the source's own: 44.1 kHz stereo, 11.75 s (±1 ms).
-- `media.shots` holds 3 shots named after the windows. The 2 seams carry `overlap_frames` 16.
-- Across each seam the picture changes smoothly, with no jump in framing, colour or exposure
-  from one sampled frame to the next. Slow "breathing" over the blend is the plan's named risk:
-  note it if you see it, but it's a finding only if it reads as a cut.
-- There's no `sync_drift`/`sync_length` finding, and the seams read as dissolves, not cuts.
-- Step 2 yields a per-step figure for each `restore@wN` step and a job total.
-It is a **finding** if the run fails, or if the frame count or audio length differs from the
-source. It is also a finding if a seam is visibly a cut, if `assess_output` flags drift, or if
-no per-step timing can be read from the job at all.
-cleanup: `delete_output(job_id=…)`.
-metrics: `restore_window_minutes` (one reading per `restore@wN`, condition `window=wN,device=<device>,cold|warm`)
-and `job_minutes` (condition `windows=3,device=<device>`), in `regression-perf/C-F315.jsonl`. The
-first run seeds the file. While the case is pending, the #630 verify comment also states them for #658.
-amended: 2026-11-26, suite review: the intro called the template unpriced while C-F314 expects it priced; #658 is verified and live validate_workflow on the defaults returns estimate 5.4 min, basis observed
-
 ### C-F316 — `ltx2/restore-long` carries a measured `per_entry` cost over `windows`, and its estimate scales by window count (1–5 windows)
 source: tester, spec for #658 from #601's plan v3 (claude-opus-5-5 via anthropic)
 Free: validation only, and nothing is queued. Stride 105 (`num_frames` 121, `overlap` 16;
@@ -9215,19 +8992,19 @@ metrics: none.
 source: tester, spec for #658 from #601's plan v3 (claude-opus-5-5 via anthropic)
 Free, read-only. The plan says the figure is measured, never derived: `minutes` is a real run's
 total, and `per_entry.minutes` is one restore window plus its slice. This case checks that
-figure against this box's own history of C-F315.
+figure against this box's own history of M-F608 (model-specific, moved from C-F315).
 1. Read `templates/ltx2/restore-long`'s `cost` from `list_workflows` (as in C-F316 step 1),
    and its `observed_minutes`/`observed_runs` if present.
-2. Read `regression-perf/C-F315.jsonl`, its `restore_window_minutes` and `job_minutes`
-   readings on `cuda`.
+2. Read `regression-perf/M-F608.jsonl` and `regression-perf/C-F315.jsonl` (its readings before the move),
+   their `restore_window_minutes` and `job_minutes` readings on `cuda`.
 3. Read `get_workflow("templates/ltx2/restore-long")`'s description.
 expected:
 - `per_entry.minutes` is within ±50% of the median warm `restore_window_minutes` on cuda.
   Use cold readings if there are no warm ones, and note it.
 - `cost` `minutes` is within ±50% of the median 3-window `job_minutes`, or of
-  `observed_minutes` when `C-F315.jsonl` has no readings.
+  `observed_minutes` when neither file has readings.
 - The description doesn't claim the cost is unknown or unmeasured.
-- If neither history exists (C-F315 never ran on this box), report the case not runnable. That
+- If neither history exists (M-F608 and C-F315 never ran on this box), report the case not runnable. That
   is not a failure.
 It is a **finding** if the figure is off by more than half from what this box measures. That
 means it wasn't taken from the run the plan names, or the template has drifted from it.
@@ -10183,16 +9960,16 @@ source: tester, spec for #775 from #692's plan v2 (claude-opus-5-5 via anthropic
 - a. `get_workflow("ltx2/face-repair")`. Find the `crop_face_track` step.
 - b. `validate_workflow` the template with the arguments C-F201's valid control uses. Also rerun
   C-F201's refused arms.
-- c. Run it as C-F202 does. On this server, if the LTX-2 model can't load (memory), hand the run
-  to lem's loop, as the target note says, and don't count it as a failure here. Then run C-F203.
+- c. Run it as M-F600 (model-specific, moved from C-F202) does. On this server, if the LTX-2 model can't load (memory), hand the run
+  to lem's loop, as the target note says, and don't count it as a failure here. Then run M-F601 (moved from C-F203).
 expected:
 - a. The `crop_face_track` step's arguments include `modulus: 8`, `remainder: 1` and
   `multiple: 32`, written explicitly. They may be literals or variables whose defaults are those
   values.
 - b. The valid control is `valid: true`, and C-F201's refusals hold with the same paths.
-- c. C-F202's and C-F203's expected results hold.
+- c. M-F600's and M-F601's expected results hold.
 It is a **finding** if a doesn't show the three values, or if b or c departs from C-F201,
-C-F202 or C-F203.
+M-F600 or M-F601.
 cleanup: `delete_output(job_id=…)` for every job.
 metrics: none.
 
@@ -16182,54 +15959,6 @@ It is a **finding** if 1 or 3 is refused, 2 or 4 validates, or 2's message carri
 cleanup: `delete_workflow` on every `c-f672-*` copy.
 metrics: none.
 
-### C-F673 — a 3-segment H3 guide chain with `chain.anchor: "segment_1"` leaves segment 1 alone and changes segments 2–3
-source: tester, spec for #1173 from #1166's plan v2 (claude-opus-5-5 via anthropic)
-GPU: two 3-segment H3 chains, about 18 min each, `workspace="regression-complete"`. Validate each first and bind its
-`acknowledged_cost`. Shared arguments: `{"image": "asset:qa-cast/priya-portrait.jpg", "continuity": "guide",
-"guide_frames": 22, "segments": 3, "seed": 42}`. Segment spans in the 328-frame output: 1 = frames 0–123, 2 = 124–225,
-3 = 226–327. "Match" below means `compare_outputs` reports `identical`, or PSNR ≥ 35 dB at every frame compared (this
-server is not known to run `cudnn_deterministic`, so repeat runs match by eye, not to the bit).
-1. Arm A (control): `run_workflow(workflow_path="templates/minimax/chained-segments", arguments=<shared>,
-   wait_seconds=55)`, then `wait_for_job` until done.
-2. Arm B: save `c-f673-anchor` (C-F671's `c-f671-seg1` shape: the template with `chain.anchor: "segment_1"`) and run it
-   with the same arguments.
-3. `get_job` and `get_job_events` on both; `get_gallery_metadata` on both outputs.
-4. `compare_outputs(names=[A, B], at=["frame:60", "frame:120", "frame:175", "frame:220", "frame:280", "frame:325"],
-   texture_bands=false)`.
-expected:
-- Both jobs succeed with no error event, each 328 frames at 24 fps with an audio stream.
-- Frames 60 and 120 (segment 1) match.
-- Frames 175, 220, 280 and 325 (segments 2–3) do not match: each PSNR at least 3 dB below the lower of the two
-  segment-1 readings.
-- B's job log or events say the anchor was applied to segments 2 and 3 (any wording); A's say nothing about an anchor.
-It is a **finding** if either run fails, a length is not 328, segment 1 differs (the anchor touched the segment it is
-taken from), or segments 2–3 match (the anchor did nothing).
-cleanup: `delete_output(job_id=…)` on both jobs; `delete_workflow("c-f673-anchor")`.
-metrics: none.
-
-### C-F674 — a single `fl2va` call with `latent_anchor` succeeds, a foreign clip moves the output, and anchoring to the call's own output barely does
-source: tester, spec for #1173 from #1166's plan v2 (claude-opus-5-5 via anthropic)
-GPU: three single H3 `fl2va` runs, about 2.5 min each, `workspace="regression-complete"`. Validate each and bind its
-`acknowledged_cost`. Arguments for all three: `{"image": "asset:qa-cast/priya-portrait.jpg", "seed": 42}`.
-1. Arm C (control): `run_workflow(workflow_path="templates/minimax/image-to-video", ...)`.
-2. Arm F (foreign anchor): C-F672's `c-f672-anchor` copy (saved again if gone), anchor
-   `asset:qa-cast/ep3-shot1-incident.mp4`.
-3. Arm S (self anchor): the same copy with `latent_anchor` set to arm C's output as an `output:` reference (the gallery
-   name `get_job` reports for C), saved as `c-f674-self`.
-4. `get_gallery_metadata` on all three; `compare_outputs(names=[C, F, S], at=["frame:10", "frame:60", "frame:120"])`.
-expected:
-- All three succeed with no error event; each is 124 frames at 24 fps with audio.
-- F does not match C (PSNR < 35 dB at some compared frame).
-- S is closer to C than F is at every compared frame: higher PSNR and lower `mean_abs_diff`. S's statistics come from
-  C's own frames, so its correction is near identity. Record the three PSNRs in the run report.
-- The audio is not touched by the anchor: compare `pcm_sha256` of C and F. Equal is the pass. If they differ, record it
-  in the run report with the server's determinism setting if known; unequal hashes alone are not a finding here, since
-  repeat runs on this server differ in level by a few dB.
-It is a **finding** if any run fails, F matches C, or S is as far from or farther from C than F is (a statistics match
-to the output's own content should change almost nothing).
-cleanup: `delete_output(job_id=…)` on all three; `delete_workflow` on `c-f672-anchor` and `c-f674-self`.
-metrics: none.
-
 ### C-F676 — the workflows guide documents `latent_anchor` and `chain.anchor` with their rules, and `guide_noise` with its range and what it leaves alone
 source: tester, spec for #1173 from #1166's plan v2 (claude-opus-5-5 via anthropic)
 Free: guide reads only.
@@ -16284,49 +16013,6 @@ expected:
 It is a **finding** if a 1 value is refused, a 2 value validates or is refused only at run time, 3 is refused or silent,
 4's guide chain warns or its last-frame chain doesn't, or 5 validates.
 cleanup: `delete_workflow` on every `c-f677-*` copy.
-metrics: none.
-
-### C-F678 — on a guided `fl2va` call, `guide_noise: 0.4` changes the output and `guide_noise: 0` matches no noise
-source: tester, spec for #1174 from #1166's plan v2 (claude-opus-5-5 via anthropic)
-GPU: three single H3 `fl2va` runs, about 2.5 min each, `workspace="regression-complete"`. Validate each and bind its
-`acknowledged_cost`. Each is C-F677's G with the guide's `"audio": true` set (so a guide audio row is in play), run with
-`{"image": "asset:qa-cast/priya-portrait.jpg", "seed": 42}`. "Match" is C-F673's bar.
-1. Arm N: G with no `guide_noise` (`c-f678-n`).
-2. Arm Z: `"guide_noise": 0` (`c-f678-z`).
-3. Arm P: `"guide_noise": 0.4` (`c-f678-p`).
-4. `get_job_events` on each; `get_gallery_metadata` on each; `compare_outputs(names=[N, Z, P], at=["frame:5",
-   "frame:30", "frame:60", "frame:120"])`.
-expected:
-- All three succeed, each 124 frames at 24 fps with audio. No run fails over the guide's audio.
-- Z matches N at every compared frame.
-- P does not match N at some compared frame; frames 60 and 120 (outside the 39-frame guide) are not required to differ,
-  but record their PSNR in the run report.
-- No warning about `guide_noise` in any job's events (each has a guide).
-It is a **finding** if any run fails, Z differs from N (0 is not today's latent), or P matches N at every frame (the
-noise never reached the guide).
-cleanup: `delete_output(job_id=…)` on all three; `delete_workflow` on the three copies.
-metrics: none.
-
-### C-F679 — a 2-segment guide chain with `guide_noise` leaves segment 1 alone, changes segment 2, and keeps its carried audio
-source: tester, spec for #1174 from #1166's plan v2 (claude-opus-5-5 via anthropic)
-GPU: two 2-segment H3 chains, about 12 min each, `workspace="regression-complete"`. Validate each, bind its
-`acknowledged_cost`. Shared arguments: `{"image": "asset:qa-cast/priya-portrait.jpg", "continuity": "guide",
-"guide_frames": 22, "segments": 2, "seed": 42}`; `carry_audio` stays at its default (true). Output spans: segment 1 =
-frames 0–123, segment 2 = 124–225 (226 frames). "Match" is C-F673's bar.
-1. Arm A: `templates/minimax/chained-segments` with the shared arguments.
-2. Arm B: the template saved as `c-f679-noise` with `"guide_noise": 0.4` in its step's arguments; same arguments.
-3. `get_job_events`, `get_gallery_metadata` on both; `compare_outputs(names=[A, B], at=["frame:60", "frame:120",
-   "frame:150", "frame:220"])`.
-4. `get_output_audio` on B over about 1 s around the seam (~5.17 s); `assess_output` on B.
-expected:
-- Both succeed, 226 frames at 24 fps, with audio about 9.42 s.
-- Frames 60 and 120 match (segment 1 has no guide, so `guide_noise` does nothing there).
-- Frames 150 and 220 do not match (PSNR at least 3 dB below the lower segment-1 reading).
-- B's audio runs on through the seam: no silent gap, no restart; `assess_output` raises no dead-air or near-silent
-  finding at the seam.
-It is a **finding** if either run fails, a length is off, segment 1 differs, segment 2 matches, or B's audio breaks at
-the seam (the noise reached the held audio).
-cleanup: `delete_output(job_id=…)` on both; `delete_workflow("c-f679-noise")`.
 metrics: none.
 
 ### C-F694 — a `presets` bundle fills the variables the caller didn't pass, and a bad bundle is refused at validate; a realized workflow from a `presets` run re-runs with no arguments to the same values, and the bundle can't override them
@@ -19779,27 +19465,6 @@ expected:
 - k: still refused, as C-F309 expects.
 - l: no job queued. A variant refused only at `run_workflow` is a **finding**.
 cleanup: `delete_workflow` on every `c-f975-*` copy.
-metrics: none.
-
-### C-F976 — a guided ref2va run returns a render of the guide's length, steered by the guide
-source: tester, spec for #1413 from #1411's plan v2 (claude-opus-5-5 via anthropic)
-GPU: two H3 ref2va runs on CUDA, about 4-5 min each (the template's observed cold figure). One H3 job at a time.
-`workspace="regression-complete"`. Carrier R from C-F974, saved as `c-f976-guided` with C-F974 a's guide, and R
-unchanged as `c-f976-plain`. Arguments for both: `{"subject": "asset:qa-cast/priya-portrait.jpg", "voice":
-"asset:qa-cast/priya-voice.wav", "seed": 1413}`. `validate_workflow` each, bind its `acknowledged_cost`, then
-`run_workflow(..., wait_seconds=55)` and `wait_for_job` until done. Then, on the guided job: `get_job`,
-`get_job_events`, `get_gallery_metadata` on its video. Then `compare_outputs` at `frame:60` for: guided vs plain;
-guided vs `asset:qa-cast/ep6-cold-open.mp4`; plain vs `asset:qa-cast/ep6-cold-open.mp4`. `get_output_frames` on the
-guided video and the guide clip at `frame:0`, `frame:60`, `frame:120`.
-expected:
-- Both jobs succeed. The guided video is 124 frames at 24 fps, 960×544, with an audio stream.
-- `job.warnings` and the events of the guided job carry no warning that the guide was dropped, ignored or snapped.
-- The guided output differs from the plain one (SSIM at `frame:60` below 0.95). Near-identical outputs mean the guide
-  was silently dropped: a **finding**.
-- Guided vs guide clip scores higher SSIM than plain vs guide clip. The reverse is a **finding**. Record both values.
-- The guided frames follow the guide's layout: the framing and the large shapes at each sampled frame sit where the
-  guide's do. Faces may follow the reference picture; that is expected.
-cleanup: `delete_output(job_id=…)` on both jobs; `delete_workflow` on both copies.
 metrics: none.
 
 ### C-F978 — the guide, the schema and the head-swap catalog entry state the ref2va guide rule
@@ -29126,30 +28791,6 @@ It is a **finding** if any arm of 1 or 4a is refused, any arm of 2, 3 (bar c-f15
 cleanup: `delete_workflow` on every `c-f1567-*` copy.
 metrics: none.
 
-### C-F1568 — a 2-segment H3 guide chain with `anchor_mode: "contrast"` completes and logs the mode, unset equals `full`
-source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
-GPU: three 2-segment H3 chains, about 12 min each, one at a time, `workspace="regression-complete"`. Validate each
-and bind its `acknowledged_cost`; `run_workflow(..., wait_seconds=55)`, then `wait_for_job` until done. Shared
-arguments: `{"image": "asset:qa-cast/priya-portrait.jpg", "continuity": "guide", "guide_frames": 22, "segments": 2,
-"seed": 1823}`. Segment spans in the 226-frame output: 1 = frames 0–123, 2 = 124–225. Copies of
-`templates/minimax/chained-segments`, saved as C-F671 does, with in the `chain` block:
-- Arm U: `c-f1568-u`, `"anchor": "segment_1"` only (no `anchor_mode`).
-- Arm F: `c-f1568-f`, `"anchor": "segment_1", "anchor_mode": "full"`.
-- Arm C: `c-f1568-c`, `"anchor": "segment_1", "anchor_mode": "contrast"`.
-1. Run U, F and C.
-2. `get_job` and `get_job_events` on each; `get_gallery_metadata` on each output.
-3. `compare_outputs(names=[U, F], at=["frame:60", "frame:120", "frame:150", "frame:190", "frame:224"],
-   texture_bands=false)`.
-expected:
-- All three jobs `succeeded` with no error event, each 226 frames at 24 fps with an audio stream.
-- C's job log or events carry the anchor line for segment 2 (C-F673's "latent anchor applied", any wording) and name
-  mode `contrast`. U's and F's anchor lines name `full` or no mode; neither names `contrast`.
-- U and F match: `compare_outputs` reports `identical`, or, since repeat runs on this server may not be bit-exact,
-  PSNR ≥ 35 dB at every frame compared. Unset is `full`.
-It is a **finding** if any run fails, a length is not 226, C's log does not name `contrast`, or U and F do not match.
-cleanup: `delete_output(job_id=…)` on all three jobs; `delete_workflow` on every `c-f1568-*` copy.
-metrics: none.
-
 ### C-F1569 — the workflows guide and the H3 signature document `anchor_mode` / `latent_anchor_mode` as experimental, with values, default and rules
 source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
 Free: reads only.
@@ -29315,31 +28956,6 @@ expected:
    again. Reading ready, staying on `downloading…`, or no button is a **finding**.
 3. `page_errors` empty in both arms.
 cleanup: none (everything mocked).
-metrics: none.
-
-### C-F1575 — on the same 2-segment H3 chain and seed, `anchor_mode: "contrast"` output differs from `full` in segment 2
-source: tester, spec for #1823 from #1814's plan v2 (claude-opus-5-5 via anthropic)
-GPU: two 2-segment H3 chains, about 12 min each, one at a time, `workspace="regression-complete"`. Same setup as
-C-F1568's arms F and C: copies of `templates/minimax/chained-segments` saved as C-F671 does, `c-f1575-f` with
-`"anchor": "segment_1", "anchor_mode": "full"` and `c-f1575-c` with `"anchor": "segment_1", "anchor_mode": "contrast"`
-in the `chain` block; shared arguments `{"image": "asset:qa-cast/priya-portrait.jpg", "continuity": "guide",
-"guide_frames": 22, "segments": 2, "seed": 1823}`. Segment spans in the 226-frame output: 1 = frames 0–123,
-2 = 124–225. When C-F1568 runs in the same pass, its F and C jobs may stand in for these two runs (take them before
-its cleanup) instead of rendering again. Validate each and bind its `acknowledged_cost`; `run_workflow(...,
-wait_seconds=55)`, then `wait_for_job` until done.
-1. Run F and C (or take C-F1568's).
-2. `get_job` on each.
-3. `compare_outputs(names=[F, C], at=["frame:60", "frame:120", "frame:150", "frame:190", "frame:224"],
-   texture_bands=false)`.
-expected:
-1. Both jobs `succeeded`, each 226 frames.
-2. `compare_outputs` does **not** report `identical`. The mode reaches the maths and is not quietly treated as
-   `full`. `identical` is a **finding**.
-3. Record the PSNR at every frame compared. This is recorded only, with no bar: #1814's plan v2 makes "not
-   identical" (expected 2) the pass condition, and it makes no promise about frames 60 and 120 (segment 1, the
-   anchor's own segment).
-cleanup: `delete_output(job_id=…)` on both jobs (unless they are C-F1568's, which its cleanup removes);
-`delete_workflow` on every `c-f1575-*` copy.
 metrics: none.
 
 ### C-F1576 — the `models/minimax-h3-image` entry's description states its licence's territory exclusion and the $1M / hosted-service authorization, and no H3 or H3-Image validate gains a licence notice

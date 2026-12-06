@@ -2273,7 +2273,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F202": {
+  "M-F600": {
    "workflows": [
     "templates/ltx2/face-repair"
    ],
@@ -2291,7 +2291,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F203": {
+  "M-F601": {
    "workflows": [
     "templates/ltx2/face-repair"
    ],
@@ -3329,7 +3329,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F299": {
+  "M-F602": {
    "workflows": [
     "templates/minimax/video-with-audio"
    ],
@@ -3345,7 +3345,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F300": {
+  "M-F603": {
    "workflows": [
     "templates/minimax/video-with-audio"
    ],
@@ -3362,7 +3362,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F301": {
+  "M-F604": {
    "workflows": [
     "templates/minimax/video-with-audio"
    ],
@@ -3395,7 +3395,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F303": {
+  "M-F605": {
    "workflows": [
     "templates/minimax/video-with-audio"
    ],
@@ -3411,7 +3411,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F304": {
+  "M-F606": {
    "workflows": [
     "templates/minimax/video-with-audio"
    ],
@@ -3486,7 +3486,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F310": {
+  "M-F607": {
    "workflows": [
     "templates/minimax/chained-segments"
    ],
@@ -3555,7 +3555,7 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F315": {
+  "M-F608": {
    "workflows": [
     "templates/ltx2/restore-long"
    ],
