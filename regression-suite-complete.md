@@ -28663,7 +28663,6 @@ metrics: none.
 amended: 2026-11-27, suite review: landed from a suite-conflict branch where it was written as C-F1533; that number went to another case
 
 ### C-F1564 — a seedless compose-workflows run hands its drawn seed to the image child, and a rerun at that recorded seed makes the same still
-pending: #1725
 source: tester, spec for #1725 from #1642's plan v2 (claude-opus-5-5 via anthropic)
 GPU: two compose runs (z-image still + MiniMax H3 image-to-video each). Workspace `regression-complete`. Plan v2's
 acceptance 7. Before the stage a seedless parent's `"seed": "variable:seed"` was dropped (it resolved to null), so
@@ -28690,7 +28689,6 @@ metrics: none.
 amended: 2026-11-27, suite review: landed from a suite-conflict branch where it was written as C-F1466; that number went to another case
 
 ### C-F1565 — the null-seed hand-down applies only to a `seed` authored as a reference: a literal seed and an omitted seed keep their old behaviour
-pending: #1725
 source: tester, spec for #1725 from #1642's plan v2 (claude-opus-5-5 via anthropic)
 GPU: z-image only, four 512x320 4-step stills per job, three jobs (one a rerun). Workspace `regression-complete`.
 Plan v2's Q5 engine change in `_sub_workflow_action`: a `workflow` step whose authored `arguments.seed` is a reference
