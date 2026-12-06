@@ -25533,7 +25533,6 @@ cleanup: `delete_workspace(name="cf1389-banner", acknowledged_cost=true)`.
 metrics: none.
 
 ### C-F1393 — a stale revision on Close shows the existing conflict message, not a silent failure
-pending: #1717
 source: tester, spec for #1717 from #1604's plan v2 (claude-opus-5-5 via anthropic)
 **Web UI, black-box** (`ui-check`). Free. Setup as in C-F1389. The PUT must answer 409 `stale_revision` with
 `current_revision` (the server's real answer to a stale write; C-F1122 pins its shape): a `stub` of the request PUT
@@ -26174,7 +26173,6 @@ cleanup: `delete_output(job_id=<job 2>)`; `delete_asset` the two `qa-1722/` asse
 metrics: none.
 
 ### C-F1417 — `get_preferences` lists the merged ladder, its source and default tier, and this host's pick per tier
-pending: #1723
 source: tester, spec for #1723 from #1626's plan v2 (claude-opus-5-5 via anthropic)
 Free. With no overlay key set (run after C-F1420's cleanup if both run).
 1. `get_preferences()`; then `get_preferences(key="text_to_image")`; then `get_preferences(key="no_such_key")`.
