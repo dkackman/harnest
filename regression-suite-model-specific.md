@@ -5003,7 +5003,7 @@ expected:
 It is a **finding** if the run fails (an OOM at the 1080p decode is a finding for the plan, filed
 against #1043, not a stage bounce), the size, frame count, fps or audio differ, more than one audio
 track comes out, the events show a decode per tile, or a seam shows.
-cleanup: `delete_output(job_id=...)` unless the gate (#1049) cites the job.
+cleanup: `delete_output(job_id=...)`.
 metrics: `wall_minutes` and the decode's peak VRAM if the events report it, to
 `regression-perf/M-F176.jsonl` on each run.
 
@@ -7100,7 +7100,7 @@ follow/override comparison, cleanup and metrics) stand unchanged, are judged on 
 the case; their "in colour" clauses are judged as this case defines them. The second is plan v12's
 amendment of the first (Q12 (a)): the plan v10 clauses "In colour, as named", "No bleed, with colour
 present" and "Fallback" (kept below under "Plan v10 clauses") are judged as the colour record below records
-them; grey is not a finding once #1114 has verified. M-F292 (the 24 fps 16:9 fixture) is untouched: grey
+them; grey is not a finding (#1114, verified 2026-11-01). M-F292 (the 24 fps 16:9 fixture) is untouched: grey
 there is still a finding, because the documented limit says colour is reliable on that kind of source.
 Setup: `B8` = `asset:ic-colorize/src-bw-960x544-97f-8fps.mp4` and `BP` =
 `asset:ic-colorize/src-bw-384x544-97f.mp4` (Fixtures). Make them if missing.
@@ -7140,8 +7140,7 @@ expected:
   so the documented limit may be broader than the behaviour (a note, not a finding).
 - **If the M-F257 arm is grey**, its no-bleed point can't be judged for colour; record "no-bleed: not
   judgeable (grey)". The no-band point is still judged and still fails the case.
-- **Plan v10 clauses**, judged as the colour record above records them; until #1114 has verified they
-  apply as written:
+- **Plan v10 clauses**, judged as the colour record above records them (since #1114 verified, a final that stays grey is recorded, not a finding):
   - **In colour, as named.** On both M-F256 finals and the M-F257 final, at the frames those cases
     sample: plainly non-grey, natural colour, with the named objects carrying roughly the named colours,
     as M-F292 judges it.
@@ -7149,13 +7148,12 @@ expected:
     continuous with the centre. This is only meaningful once the frame is in colour, which is why the
     arm is re-run with `P_P`.
   - **Fallback.** A fixture still grey with its matched prompt is recorded on #1080 as "loadable,
-    prompt-sensitive; not good at 24 GB on <fixture>", with the prompt and job id, and is a finding
-    here.
+    prompt-sensitive; not good at 24 GB on <fixture>", with the prompt and job id; it is not a finding
+    here on its own.
 It is a **finding** if any run fails or warns, any rate, frame count, size, band or follow/override
 expectation fails (any M-F256 or M-F257 expectation other than its colour clause, on these runs), an arm
 that colours takes a cast, unlike colours or edge bleed, or the two M-F256 arms didn't receive the same
-prompt. Grey alone is never a finding here once #1114 has verified; until then a final that stays grey is
-a finding, as the plan v10 clauses say.
+prompt. Grey alone is never a finding here (#1114, verified 2026-11-01).
 cleanup: as M-F256 and M-F257: `delete_output(job_id=<id>, workspace="regression-model-specific")` for
 each job. Keep the fixtures.
 metrics: as M-F256 and M-F257, to their own `regression-perf/` files, with `-matched-prompt` appended to
@@ -8478,8 +8476,7 @@ expected, arm T (plain stills go to FLUX 3 Klein):
   description and not `minimax-h3-image`'s.
 - Step 4 (when run): the session loads `dw:flux3-klein` and runs a `templates/flux3/` template; no H3-Image job.
 In arm T it is a **finding** if `minimax-h3-image`'s trigger covers plain stills, or a plain-stills drill runs on H3-Image.
-cleanup: if a drill ran, its jobs are the record: leave them until #1425 closes, then `delete_output(job_id=...)` on
-each; else none.
+cleanup: if a drill ran, `delete_output(job_id=...)` on each; else none.
 metrics: none.
 
 absorbs: M-F415, M-F422 (merged 2026-11-26, suite review)
