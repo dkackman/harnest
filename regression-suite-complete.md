@@ -26521,7 +26521,7 @@ metrics: none.
 
 ### C-F1435 — compose-workflows hands the parent's seed to its image child, and makes one still by default
 source: tester, spec for #1725 from #1642's plan v1 (claude-opus-5-5 via anthropic)
-GPU: one compose run (z-image still + MiniMax H3 image-to-video), plus four z-image-only inline compositions.
+GPU: one compose run (z-image still + MiniMax H3 image-to-video), plus three z-image-only inline compositions.
 Workspace `regression-complete`. Before the stage `models/z-image` declared `seed: 42`, and compose-workflows passed it
 no seed, so the child ran at 42 whatever the parent's seed was.
 Arguments S(s) = `{"seed": s, "width": 512, "height": 320, "image_num_inference_steps": 4,
@@ -26530,20 +26530,18 @@ Arguments S(s) = `{"seed": s, "width": 512, "height": 320, "image_num_inference_
 arguments first and pass its `acknowledged_cost`; `run_workflow(workflow_path="templates/compose-workflows", ...,
 wait_seconds=1500, workspace="regression-complete")`.
 1. Run S(7) once through compose-workflows; `get_job`, `get_job_workflow`, and the still from the image step.
-2. Run step 4's inline parent three times, with `"variables": {"seed": 7}`, `{"seed": 7}` and `{"seed": 8}` (wait_seconds=55 each, validate first); `get_job` and `get_job_workflow` for each, and its still.
+2. Run an inline parent with `"seed": "variable:seed"` whose one step composes `models/z-image` with `{"prompt": "a
+   lighthouse", "seed": "variable:seed", "num_images_per_prompt": 1, "num_inference_steps": 4, "width": 512, "height":
+   320}` three times, with `"variables": {"seed": 7}`, `{"seed": 7}` and `{"seed": 8}` (wait_seconds=55 each, validate first); `get_job` and `get_job_workflow` for each, and its still.
 3. `compare_outputs` step 2's first seed-7 still against its second, and against the seed-8 still.
-4. `validate_workflow` then `run_workflow` an inline parent with `"seed": "variable:seed"` and `"variables": {"seed":
-   null}` whose one step composes `models/z-image` with `{"prompt": "a lighthouse", "seed": "variable:seed",
-   "num_images_per_prompt": 1, "num_inference_steps": 4, "width": 512, "height": 320}` (wait_seconds=55); `get_job`.
 expected:
 - 1: the image child reports seed 7; seed 42 anywhere on the image child is a **finding**. It makes exactly **one** still (Q3); four means z-image's own default leaked through.
 - 2: the three children report seed 7, 7 and 8; 42 is a **finding**.
 - 3: step 2's two seed-7 runs give the same still (identical, or a match `compare_outputs` scores as the same image; if run 2 came
   from the step cache, its events say so, and that is acceptable). The seed-8 still differs.
-- 4: the job's seed is a drawn value, not null and not 42, and the child reports the same value as the parent (the
-  plan's "seed hand-down" risk: `variable:seed` handing down `None`).
-cleanup: `delete_output(job_id=<id>)` for all five jobs.
+cleanup: `delete_output(job_id=<id>)` for all four jobs.
 metrics: none.
+amended: 2026-12-06, harnest#404 (Don's ruling): dropped step 4, the seedless hand-down, which C-F1565's J1 `by_ref` arm checks; step 2 now defines the inline parent it used
 
 ### C-F1436 — the workflow guide's composition section states the pass-through convention
 source: tester, spec for #1726 from #1642's plan v1 (claude-opus-5-5 via anthropic)
@@ -28350,32 +28348,6 @@ so the implementer confirms it.
 cleanup: none. Nothing is queued.
 metrics: none.
 
-### C-F1538 — a seedless parent's drawn seed reruns to the same child still, and a literal child seed still wins
-source: tester, verified in #1642 (plan v2 acceptance 7 and Q5; claude-opus-5-5 via anthropic)
-GPU: four short z-image jobs, about 30 s each. Workspace `regression-complete`. `models/z-image` declares `seed: 42`.
-Before #1642's Q5 engine change, a null parent seed handed the child nothing, so it ran at 42, and a rerun at the
-recorded seed made a different still. Each inline run is validated first, and `acknowledged_cost` is taken from that
-validate. Every run uses `wait_seconds=55`. Z(seed) = one step `{"name": "img", "workflow": {"path":
-"models/z-image.json", "arguments": {"prompt": "a lighthouse", "seed": seed, "num_images_per_prompt": 1,
-"num_inference_steps": 4, "width": 512, "height": 320}}, "result": {"content_type": "image/jpeg", "embed_metadata":
-true}}`.
-1. Seedless run: `run_workflow(inline_workflow={"id": "zz-seed-a", "seed": "variable:seed", "variables": {"seed": null},
-   "steps": [Z("variable:seed")]})`. Then `get_job_workflow` it to get the drawn seed S, and `get_gallery_metadata` its
-   still.
-2. `rerun_job(<step 1 job>, acknowledged_cost=...)`. The first call's refusal names the fingerprint to re-acknowledge,
-   because the rerun pins S. Then call `get_gallery_metadata` on the still, and `compare_outputs` it against step 1's.
-3. Literal child seed: an inline parent with `"variables": {"seed": 9}` and step Z(5). Control: an inline parent with
-   `"variables": {"seed": 5}` and step Z("variable:seed"). `compare_outputs` the two stills.
-expected:
-1. Step 1: `get_job_workflow` shows the drawn seed S, which is not null and not 42. The still's embedded `seed` is S.
-2. Step 2: the rerun's `arguments` carry `seed: S`. Its still's embedded seed is S, and `compare_outputs` scores it
-   identical to step 1's. A different still, or 42 on either child, is a **finding**: the run's record doesn't
-   reproduce it.
-3. Step 3: the two stills are identical, so the literal 5 won over the parent's 9. A difference is a **finding**. This
-   arm judges pixels only: the literal run's embedded seed is C-F1543's check (#1765, verified).
-cleanup: `delete_output(job_id=<id>)` for all four jobs.
-metrics: none.
-
 ### C-F1539 — `get_server_info` carries a `storage` block: job history's real row count, size and date span, and the log file's size and backups
 source: tester, spec for #1766 from #1457's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job. Before #1766, no tool or route reported the job-history database's size or row count, or anything
@@ -28450,7 +28422,7 @@ metrics: none.
 
 ### C-F1542 — `storage.job_history.rows` and `newest` move with each admitted job, in step with `list_jobs`' `total`
 source: tester, spec for #1766 from #1457's plan v2 (claude-opus-5-5 via anthropic)
-GPU: one short z-image job (C-F1538's Z(seed) run, about 30 s on lem; any fixture-free run the server admits will
+GPU: one short z-image job (C-F1543's Z(seed) run, about 30 s on lem; any fixture-free run the server admits will
 do, named in the record). Workspace `regression-complete`. Nothing else may be queued or running during the case:
 check `list_jobs(status="queued,running")` first and wait for another session's job to finish before starting.
 1. `get_server_info()`: note `storage.job_history.rows` R0, `newest` N0, `size_bytes`. `list_jobs(limit=1)`: note
@@ -28477,7 +28449,10 @@ source: tester, verified in #1765 (claude-opus-5-5 via anthropic)
 GPU: three short z-image jobs, about 30 s each. Workspace `regression-complete`. Before #1765, an image from a
 sub-workflow step with a literal child seed embedded the parent's seed, so re-running from the metadata gave a
 different still. Each inline run is validated first, and `acknowledged_cost` is taken from that validate. Every run
-uses `wait_seconds=55`. Z(seed) is C-F1538's sub-workflow step. Call `get_gallery_metadata(include_workflow=false)` on
+uses `wait_seconds=55`. Z(seed) = one step `{"name": "img", "workflow": {"path":
+"models/z-image.json", "arguments": {"prompt": "a lighthouse", "seed": seed, "num_images_per_prompt": 1,
+"num_inference_steps": 4, "width": 512, "height": 320}}, "result": {"content_type": "image/jpeg", "embed_metadata":
+true}}` (C-F1542 borrows it). Call `get_gallery_metadata(include_workflow=false)` on
 each still.
 1. Literal child seed: an inline parent `{"seed": "variable:seed", "variables": {"seed": 9}}` with step Z(5).
 2. Control: an inline parent with `"variables": {"seed": 5}` and step Z("variable:seed").
@@ -28701,23 +28676,32 @@ accepts for a catalog model from an inline parent, e.g. `../models/z-image.json`
 - `literal`: X = `{"seed": 5}`;
 - `omitted`: X = `{}`.
 1. `validate_workflow(workflow=P, workspace="regression-complete")`, then `run_workflow` P with its
-   `acknowledged_cost`, `wait_seconds=55`. Call it J1; `get_job(J1)` (recorded seed R), `get_job_workflow(J1)`.
+   `acknowledged_cost`, `wait_seconds=55`. Call it J1; `get_job(J1)` (recorded seed R), `get_job_workflow(J1)`,
+   and `get_gallery_metadata` on each still.
 2. `validate_workflow` P with `arguments={"seed": R}`; `rerun_job(job_id=J1, arguments={"seed": R},
-   acknowledged_cost=...)`. Call it J2.
+   acknowledged_cost=...)`. The first call's refusal names the fingerprint to re-acknowledge, because the rerun
+   pins R. Call it J2; `get_gallery_metadata` on its `by_ref` still.
 3. `validate_workflow` P with `arguments={"seed": 9}`; `run_workflow` P with the same arguments. Call it J3.
-4. `compare_outputs` J1's `by_ref` still against J2's, and J1's `by_ref` against J3's.
+4. `compare_outputs` J1's `by_ref` still against J2's, J1's `by_ref` against J3's, and J1's `literal` against J3's.
 expected (each child's seed as the realized workflow or the manifest records it):
 - J1: `by_ref` R; `other_ref` R; `literal` 5; `omitted` 42. `by_ref` or `other_ref` at 42 is a **finding** (the
   hand-down missed); `literal` at R or `omitted` at R is a **finding** (the change reached past a reference, against the
   plan's "narrow").
 - J2: the same four seeds as J1; its `by_ref` still matches J1's (identical, or scored as a match; step-cache reuse named
-  in its events is acceptable).
+  in its events is acceptable). The embedded seed of J1's and J2's `by_ref` stills is R. A different still, or 42 on
+  either, is a **finding**: the run's record doesn't reproduce it.
 - J3: `by_ref` 9; `other_ref` 9 (its own reference is still null, so the parent's seed goes down); `literal` 5;
   `omitted` 42. J3's `by_ref` still differs from J1's (unless R happened to be 9: then rerun step 3 with 10).
+- J1's and J3's `literal` stills are identical: the literal 5 won over the parent's R and 9. A difference is a
+  **finding**. This arm judges pixels only: the literal run's embedded seed is C-F1543's check (#1765, verified).
 - No job errors, and no `declares no variable` warning in `job.warnings` or `get_job_events`.
 cleanup: `delete_output(job_id=...)` for J1, J2 and J3.
 metrics: none.
 amended: 2026-11-27, suite review: landed from a suite-conflict branch where it was written as C-F1467; that number went to another case
+amended: 2026-12-06, harnest#404 (Don's ruling, after dkackman/diffusers-workflow#1860 verified this case): absorbed C-F1538's gallery-seed, rerun-fingerprint and literal-pixel checks
+
+absorbs: C-F1538 (merged 2026-12-06, harnest#404)
+- C-F1538: tester, verified in #1642 (plan v2 acceptance 7 and Q5; claude-opus-5-5 via anthropic)
 
 ### C-F1566 — `replace-performer` warns, without refusing, when a cut is left on the default `prompt`
 source: tester, verified in #1810 (claude-opus-5-5 via anthropic)
