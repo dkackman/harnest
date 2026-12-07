@@ -18,6 +18,10 @@ spec = importlib.util.spec_from_file_location("dash_serve_control", HERE / "dash
 serve = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(serve)
 control = serve.control
+# never the real logs/.dashboard-key
+control.KEY_FILE = Path(tempfile.mkdtemp()) / ".dashboard-key"
+control._key = None
+COOKIE = f"{control.COOKIE}={control.key()}"
 
 GOOD = {
     "Host": "127.0.0.1:8780",
@@ -25,6 +29,7 @@ GOOD = {
     "Content-Type": "application/json",
     "Sec-Fetch-Site": "same-origin",
     "X-Harnest-Control": control.TOKEN,
+    "Cookie": COOKIE,
 }
 
 
@@ -33,10 +38,10 @@ def proc(pid, driver, parent=None):
 
 
 class Check(unittest.TestCase):
-    def refused(self, code, peer="127.0.0.1", **over):
+    def refused(self, code, peer="127.0.0.1", method="POST", **over):
         h = {k: v for k, v in {**GOOD, **over}.items() if v is not None}
         with self.assertRaises(control.Refused) as cm:
-            control.check(peer, h)
+            control.check(peer, h, method)
         self.assertEqual(cm.exception.code, code)
 
     def test_this_pages_request_passes(self):
@@ -67,6 +72,26 @@ class Check(unittest.TestCase):
     def test_the_token_is_required(self):
         self.refused(403, **{"X-Harnest-Control": None})
         self.refused(403, **{"X-Harnest-Control": "x" * 43})
+
+    def test_the_unlock_cookie_is_required(self):
+        # a proxy on this machine makes peer and Host loopback: the cookie is what it lacks
+        self.refused(403, Cookie=None)
+        self.refused(403, Cookie=f"{control.COOKIE}={'x' * 43}")
+        self.refused(403, method="GET", Cookie=None)
+        control.check("127.0.0.1", {**GOOD, "Cookie": f"other=1; {COOKIE}; more=2"})
+
+
+class Key(unittest.TestCase):
+    def test_made_once_private_and_kept(self):
+        path = Path(tempfile.mkdtemp()) / "k"
+        saved = control._key
+        self.addCleanup(setattr, control, "_key", saved)
+        k = control.key(path)
+        self.assertGreaterEqual(len(k), 32)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(control.key(path), k)  # a restart reads the same key
+        path.write_text("short\n")
+        self.assertNotEqual(control.key(path), "short")  # a weak key is replaced
 
 
 class Plan(unittest.TestCase):
@@ -197,7 +222,7 @@ class Http(unittest.TestCase):
 
     def req(self, method, path, body=None, **headers):
         c = http.client.HTTPConnection(self.host, timeout=10)
-        h = {"Host": self.host, **headers}
+        h = {"Host": self.host, "Cookie": COOKIE, **headers}
         c.request(method, path, body=body, headers={k: v for k, v in h.items() if v is not None})
         r = c.getresponse()
         data = r.read()
@@ -252,6 +277,31 @@ class Http(unittest.TestCase):
         self.assertEqual(r.status, 413)
         self.assertEqual(self.ran, [])
         self.assertTrue(all("refused" in json.loads(l)["result"] for l in self.audit.read_text().splitlines()[1:]))
+
+    def test_locked_without_the_cookie(self):
+        r, data = self.req("GET", "/api/control", Cookie=None)
+        o = json.loads(data)
+        self.assertEqual((o["enabled"], o["locked"]), (False, True))
+        self.assertNotIn(control.TOKEN, data.decode())
+        self.assertEqual(self.post({"action": "loop.start"}, Cookie=None)[0].status, 403)
+        self.assertEqual(self.ran, [])
+
+    def test_the_unlock_link_sets_the_cookie(self):
+        r, _ = self.req("GET", "/unlock?key=" + control.key(), Cookie=None)
+        self.assertEqual(r.status, 303)
+        self.assertEqual(r.getheader("Location"), "/")
+        cookie = r.getheader("Set-Cookie")
+        self.assertTrue(cookie.startswith(COOKIE + ";"))
+        for attr in ("HttpOnly", "SameSite=Strict", "Path=/"):
+            self.assertIn(attr, cookie)
+
+    def test_a_wrong_or_foreign_unlock_sets_nothing(self):
+        r, _ = self.req("GET", "/unlock?key=" + "x" * 43, Cookie=None)
+        self.assertEqual(r.status, 403)
+        self.assertIsNone(r.getheader("Set-Cookie"))
+        r, _ = self.req("GET", "/unlock?key=" + control.key(), Cookie=None, Host="mac.local:8780")
+        self.assertEqual(r.status, 403)
+        self.assertIsNone(r.getheader("Set-Cookie"))
 
     def test_no_cors_preflight_is_answered(self):
         r, _ = self.req("OPTIONS", "/api/control", Origin="http://evil.example")

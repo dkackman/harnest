@@ -1069,7 +1069,14 @@ raw events.
   It reads files and `ps`, plus read-only `gh` for that list: no ssh, no lock. The
   controls (`dashboard/control.py`) are the one part that acts, and only for a browser
   on this Mac: a loopback client using `127.0.0.1`, `[::1]` or `localhost`. A LAN viewer
-  never sees them. Each POST must carry the page's per-process token,
+  never sees them. That browser must also have opened the unlock link once:
+  `scripts/loop.zsh dashboard` and `status` print it from the key file
+  (`http://127.0.0.1:8780/unlock?key=…`). The link sets an HttpOnly, SameSite=Strict
+  cookie. The key is in `logs/.dashboard-key` (0600) and survives restarts; delete the file
+  and restart the dashboard to rotate it, which locks every browser out. The cookie is what
+  stops a proxy or tunnel on this Mac (nginx, ngrok, cloudflared) from handing the controls
+  to whoever reaches it: such a proxy makes every request look local. Without the cookie,
+  the Controls fold says "locked". Each POST must also carry the page's per-process token,
   `Content-Type: application/json` and a same-origin `Origin`, so another web page can't
   forge one (CSRF). Every option is checked against `targets/dw/profile.toml` (server and
   level names, the case-ID pattern) before a fixed argv runs, with no shell. Stop signals

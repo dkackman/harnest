@@ -6,6 +6,14 @@ is fenced harder than the page:
 - Only this machine. A control request must come from a loopback peer with a
   loopback Host (127.0.0.1, ::1 or localhost): a LAN viewer of a
   `--host 0.0.0.0` dashboard sees the page, never the controls.
+- Only a browser that opened the unlock link. A proxy or tunnel on this
+  machine can make a stranger's request look local (peer and Host both
+  loopback), so locality alone is not enough: the controls also need the
+  `harnest_control` cookie, set by GET /unlock?key=<key>. The key lives in
+  logs/.dashboard-key (0600, kept across restarts; delete it to rotate),
+  and serve.py and `scripts/loop.zsh dashboard|status` print the link.
+  The cookie is HttpOnly and SameSite=Strict, so no page script and no
+  other site's request carries it.
 - Only this page. A POST from another web page in the same browser (CSRF)
   is refused four ways: it must carry the per-process token that
   GET /api/control hands out (another origin can't read that response),
@@ -49,6 +57,8 @@ from harness.profile import load  # noqa: E402
 
 LOGS = ROOT / "logs"
 AUDIT = LOGS / "dashboard-control.log"
+KEY_FILE = LOGS / ".dashboard-key"
+COOKIE = "harnest_control"
 LOOP_ZSH = ROOT / "scripts" / "loop.zsh"
 FLEET_OUT = LOGS / "fleet.stdout"
 STOP_OUT = LOGS / "loop.stdout"
@@ -105,10 +115,54 @@ def local_viewer(peer, headers):
     return _loopback(peer) and (host == "localhost" or _loopback(host))
 
 
+_key = None
+_key_lock = threading.Lock()
+
+
+def key(path=None):
+    """The unlock key: read from KEY_FILE, or made there (0600) on first use."""
+    global _key
+    with _key_lock:
+        if _key is None or path is not None:
+            path = path or KEY_FILE
+            try:
+                k = path.read_text().strip()
+            except OSError:
+                k = ""
+            if len(k) < 32:
+                k = secrets.token_urlsafe(32)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w") as f:
+                    f.write(k + "\n")
+            os.chmod(path, 0o600)
+            _key = k
+        return _key
+
+
+def key_ok(given):
+    return bool(given) and hmac.compare_digest(given.encode(), key().encode())
+
+
+def unlocked(headers):
+    """True when the request carries the cookie the unlock link set."""
+    for part in (headers.get("Cookie") or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if name == COOKIE and key_ok(value):
+            return True
+    return False
+
+
+def set_cookie():
+    return f"{COOKIE}={key()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000"
+
+
 def check(peer, headers, method="POST"):
     """Raise Refused unless the request is this page's, on this machine."""
     if not local_viewer(peer, headers):
         raise Refused(403, "controls answer only on this machine (http://127.0.0.1:<port>)")
+    if not unlocked(headers):
+        raise Refused(403, "controls are locked: open the link `scripts/loop.zsh status` prints")
     site = (headers.get("Sec-Fetch-Site") or "same-origin").lower()
     if site not in ("same-origin", "none"):
         raise Refused(403, "cross-site request")

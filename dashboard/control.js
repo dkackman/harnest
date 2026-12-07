@@ -1,5 +1,6 @@
 // The controls card (dashboard/control.py): start and stop the loop and a
-// regression fleet run. Shown only to a viewer on this machine; the server
+// regression fleet run. Shown only to a viewer on this machine whose browser
+// opened the unlock link (else a "locked" hint); the server
 // refuses everyone else whatever this script does. Built once, then only its
 // status and buttons update, so a half-filled form survives the polls.
 // Every server-sent string goes in through textContent.
@@ -76,7 +77,7 @@
         el("button", { type: "button", class: "stop", id: "c-reg-stop", text: "Stop" }),
       ]),
     ]);
-    const note = "this machine only · each action is logged to logs/dashboard-control.log";
+    const note = "this machine, unlocked browsers only · each action is logged to logs/dashboard-control.log";
     host.replaceChildren(
       fold ? el("p", { class: "cstate", style: "margin:0 0 10px", text: note })
         : el("h2", {}, ["Controls ", el("span", { class: "cstate", text: note })]),
@@ -145,7 +146,17 @@
     try {
       const r = await fetch("/api/control", { credentials: "same-origin" });
       const o = await r.json();
-      if (!o.enabled) { host.hidden = true; if (fold) fold.hidden = true; opts = null; return; }
+      if (!o.enabled) {
+        opts = null;
+        // on this machine without the unlock cookie: say how to unlock; anyone else sees nothing
+        host.hidden = fold ? false : !o.locked;
+        if (fold) fold.hidden = !o.locked;
+        if (o.locked) {
+          host.replaceChildren(el("p", { class: "cstate", style: "margin:0", text: "locked: " + o.why }));
+          if (sum) sum.textContent = "locked";
+        }
+        return;
+      }
       const first = !opts;
       opts = o; token = o.token;
       if (first) build();

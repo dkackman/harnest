@@ -11,7 +11,7 @@ lines in logs/loop.log, logs/loop.mini-ai.log and logs/loop.minid.log, the
 regression fleet's logs/fleet/state.json (the /regression page) - and never calls
 ssh or touches a lock. Its controls (start and stop the loop and a regression
 fleet run) are dashboard/control.py's, offered only to a viewer on this
-machine; everything else only reads. Its one outside call is read-only `gh` for what
+machine whose browser opened the unlock link; everything else only reads. Its one outside call is read-only `gh` for what
 waits on Don (Attention), made once the loops settle after a session
 starts or ends, no more than once a minute, and at least every
 ATTN_MAX_SECS. The page polls /api/state and
@@ -1116,9 +1116,11 @@ def read_log(name, offset):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code, body, ctype):
+    def _send(self, code, body, ctype, extra=()):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        for k, v in extra:
+            self.send_header(k, v)
         self.send_header("Cache-Control", "no-store")
         # never framed (a page can't overlay the controls to steer a click),
         # never sniffed as another type
@@ -1174,6 +1176,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, CONTROL_JS.read_bytes(), "text/javascript; charset=utf-8")
             elif u.path == "/api/control":
                 self._control_get()
+            elif u.path == "/unlock":
+                self._unlock(q.get("key", [""])[0])
             elif u.path == "/api/logs":
                 self._json(log_files())
             elif u.path == "/api/log":
@@ -1193,11 +1197,27 @@ class Handler(BaseHTTPRequestHandler):
         response (no CORS headers), so it can't learn the token."""
         if not control.local_viewer(self._peer(), self.headers):
             return self._json({"enabled": False, "why": "controls answer only on this machine (http://127.0.0.1)"})
+        if not control.unlocked(self.headers):
+            # on this machine but without the cookie: say how to unlock, nothing more
+            return self._json(
+                {"enabled": False, "locked": True, "why": "open the link `scripts/loop.zsh status` prints"}
+            )
         try:
             control.check(self._peer(), self.headers, method="GET")
         except control.Refused as e:
             return self._json({"enabled": False, "why": e.msg}, e.code)
         self._json({"enabled": True, "token": control.TOKEN, **control.options(processes()[0])})
+
+    def _unlock(self, given):
+        """The unlock link: on this machine, with the right key, set the
+        controls cookie and go to the page (the key leaves the address bar)."""
+        if not control.local_viewer(self._peer(), self.headers):
+            return self._send(403, b"the unlock link works only at http://127.0.0.1:<port>", "text/plain")
+        if not control.key_ok(given):
+            control.audit(self._peer(), {}, "refused 403: bad unlock key")
+            return self._send(403, b"wrong key: use the link `scripts/loop.zsh status` prints", "text/plain")
+        control.audit(self._peer(), {}, "unlocked")
+        self._send(303, b"", "text/plain", (("Set-Cookie", control.set_cookie()), ("Location", "/")))
 
     def do_POST(self):
         # Read a bounded body first, so a refusal is an answer rather than a
@@ -1245,10 +1265,13 @@ def main():
     ap.add_argument("--port", type=int, default=int(os.environ.get("DASHBOARD_PORT", "8780")))
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
+    control.key()  # first, so `scripts/loop.zsh dashboard` finds it to print the link
     for idx in INDEXES.values():
         idx.refresh()
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"harnest dashboard on http://{args.host}:{args.port}  (logs: {LOGS})", flush=True)
+    # never the key itself: this output lands in logs/dashboard.stdout
+    print(f"controls: `scripts/loop.zsh status` prints the unlock link (key in {control.KEY_FILE})", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

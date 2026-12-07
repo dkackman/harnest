@@ -87,10 +87,18 @@ $(bash_loops)"
   say "  follow it:  scripts/loop.zsh log     state:  scripts/loop.zsh status"
 }
 
+# The dashboard controls unlock link: logs/.dashboard-key, made by serve.py.
+unlock_line() {
+  local k
+  [[ -r "$logs/.dashboard-key" ]] && k="$(<"$logs/.dashboard-key")"
+  [[ -n "$k" ]] && say "  controls: open http://127.0.0.1:${DASHBOARD_PORT:-8780}/unlock?key=$k once in your browser"
+  return 0
+}
+
 dashboard() {
   local port="${DASHBOARD_PORT:-8780}" pid
   pid="$(dash_pid)"
-  if [[ -n "$pid" ]]; then say "dashboard: already running (pid $pid)"; return 0; fi
+  if [[ -n "$pid" ]]; then say "dashboard: already running (pid $pid)"; unlock_line; return 0; fi
   mkdir -p "$logs"
   nohup python3 dashboard/serve.py --port "$port" >> "$logs/dashboard.stdout" 2>&1 &!
   sleep 1
@@ -100,6 +108,7 @@ dashboard() {
     return 0
   fi
   say "dashboard: started (pid $pid) at http://127.0.0.1:$port"
+  unlock_line
 }
 
 # stop [--now]: graceful by default. A stop flag per server the driver holds
@@ -152,7 +161,7 @@ status() {
     say "  $(running_line)"
   fi
   local dpid; dpid="$(dash_pid)"
-  if [[ -n "$dpid" ]]; then say "dashboard: running (pid $dpid), http://127.0.0.1:${DASHBOARD_PORT:-8780}"
+  if [[ -n "$dpid" ]]; then say "dashboard: running (pid $dpid), http://127.0.0.1:${DASHBOARD_PORT:-8780}"; unlock_line
   else say "dashboard: not running (scripts/loop.zsh dashboard starts it)"; fi
   local flag
   for flag in "$logs"/stop-after-cycle*(N); do say "stop asked for: ${flag:t}"; done
