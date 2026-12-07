@@ -9982,4 +9982,35 @@ metrics: none.
 absorbs: C-F1575 (merged 2026-12-06, harnest#404)
 - C-F1575: tester, spec for #1823 from #1814's plan v2 (claude-opus-5-5 via anthropic)
 
+### M-F615 — `concat_videos` gives a `match_audio` chain input (narrated-take) its own sample span, and the shot before keeps its own
+source: tester, verified in #1865 (claude-opus-5-5 via anthropic)
+Model: MiniMax H3 through `templates/minimax/narrated-take` (one segment). GPU: about 3 min on a 3090,
+`workspace="regression-model-specific"`. Validate and bind `acknowledged_cost` (`minutes: null` while the basis is
+`unknown`); `run_workflow(..., wait_seconds=1500)`. One inline workflow, top-level `"seed": "variable:seed"` with
+`seed` 42, steps:
+- `voice`: `slice_audio` of `asset:qa-cast/ep458-shot2-watercan.mp4`, `start_frame 0`, `num_frames 124`, fps 24.
+- `still`: `get_last_frame` of the same asset.
+- `opening`: sub-workflow `templates/minimax/narrated-take.json` with `image: previous_result:still`,
+  `narration: previous_result:voice`, `script: "."`, any non-empty `scene`/`speaker`, `shot: dialogue`,
+  `stop_after 1`, `num_frames 124`, `width 960`, `height 544` (the assets' size: `concat_videos` refuses mixed sizes),
+  `num_inference_steps 4`, `retries 0`, `seed: variable:seed`. Result video/mp4, fps 24.
+- `join_a`: `concat_videos([asset:qa-cast/ep458-shot1-seedtray.mp4, previous_result:opening])`, `trim_frames 0`,
+  `match_levels lufs`, fps 24.
+- `join_b`: the same with `asset:qa-cast/ep458-shot2-watercan.mp4` appended (the chain in the middle).
+- `join_c`: `concat_videos([asset:qa-cast/ep458-shot2-watercan.mp4, previous_result:join_a])`, `trim_frames 4`,
+  fps 24 (a nested input placed later, trimmed).
+Then `get_job`.
+expected:
+1. `opening`'s own shot may read `start_sample`/`num_samples` null. That is the chain's own output and not a finding.
+2. In `join_a`, `join_b` and `join_c`, every shot has non-null `start_sample` and `num_samples`, including each shot
+   named `opening`.
+3. Each shot's `num_samples` matches its own `num_frames` at the track rate (32 kHz when written: 1333.33 per frame,
+   so 124 f gives 165333 ±1, 141 f gives 188000 ±1, and 120 f gives 160000 ±1). The shot before `opening` is never
+   credited with the opening's audio (#1865's bug: about twice its own count).
+4. Each shot's `start_sample` equals the previous shot's `start_sample + num_samples` (±1).
+It is a **finding** if any joined shot's sample field is null, or a shot's count is off its own frames by more than
+one frame's worth.
+cleanup: `delete_output(job_id=…)`.
+metrics: none.
+
 ## Performance
