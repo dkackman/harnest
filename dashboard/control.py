@@ -362,6 +362,14 @@ def _env(cmd):
     return env
 
 
+_KEY_IN_TEXT = re.compile(r"(key=)[A-Za-z0-9_-]+")
+
+
+def scrub(text):
+    """No unlock key in what is shown or logged (loop.zsh prints it to a terminal only)."""
+    return _KEY_IN_TEXT.sub(r"\1<redacted>", text)
+
+
 def execute(cmd, verify_pid=None):
     """Run a planned command; return {"ok", "message"}."""
     if cmd.action == "regression.stop":
@@ -388,7 +396,7 @@ def execute(cmd, verify_pid=None):
             )
         except subprocess.TimeoutExpired:
             return {"ok": False, "message": "no answer in 60 s; see logs/loop.stdout"}
-        text = (p.stdout + p.stderr).strip()
+        text = scrub((p.stdout + p.stderr).strip())
         return {"ok": p.returncode == 0, "message": text[-2000:] or f"exit {p.returncode}"}
     cmd.out.parent.mkdir(parents=True, exist_ok=True)
     with open(cmd.out, "ab") as out:
@@ -410,7 +418,7 @@ def execute(cmd, verify_pid=None):
             tail = cmd.out.read_text(errors="replace").splitlines()[-8:]
         except OSError:
             tail = []
-        return {"ok": False, "message": f"exited {p.returncode}:\n" + "\n".join(tail)}
+        return {"ok": False, "message": scrub(f"exited {p.returncode}:\n" + "\n".join(tail))}
     return {"ok": True, "message": f"{cmd.summary}: pid {p.pid}, output in logs/{cmd.out.name}"}
 
 

@@ -88,8 +88,11 @@ $(bash_loops)"
 }
 
 # The dashboard controls unlock link: logs/.dashboard-key, made by serve.py.
+# Only to a terminal: run from the dashboard controls, this output is shown
+# on the page and kept in logs/dashboard-control.log, which the page serves.
 unlock_line() {
   local k
+  [[ -t 1 ]] || return 0
   [[ -r "$logs/.dashboard-key" ]] && k="$(<"$logs/.dashboard-key")"
   [[ -n "$k" ]] && say "  controls: open http://127.0.0.1:${DASHBOARD_PORT:-8780}/unlock?key=$k once in your browser"
   return 0

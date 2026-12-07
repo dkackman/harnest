@@ -1076,7 +1076,10 @@ raw events.
   and restart the dashboard to rotate it, which locks every browser out. The cookie is what
   stops a proxy or tunnel on this Mac (nginx, ngrok, cloudflared) from handing the controls
   to whoever reaches it: such a proxy makes every request look local. Without the cookie,
-  the Controls fold says "locked". Each POST must also carry the page's per-process token,
+  the Controls fold says "locked". The link is printed only to a terminal, never into
+  the controls' own output or log. Browsers send `127.0.0.1` cookies to every port on
+  it, so another local service could see the cookie; it would be running as you, and so
+  could read the key file anyway. Each POST must also carry the page's per-process token,
   `Content-Type: application/json` and a same-origin `Origin`, so another web page can't
   forge one (CSRF). Every option is checked against `targets/dw/profile.toml` (server and
   level names, the case-ID pattern) before a fixed argv runs, with no shell. Stop signals

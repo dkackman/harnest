@@ -82,6 +82,11 @@ class Check(unittest.TestCase):
 
 
 class Key(unittest.TestCase):
+    def test_command_output_never_carries_the_key(self):
+        out = "dashboard: running\n  controls: open http://127.0.0.1:8780/unlock?key=abc_DEF-123 once"
+        self.assertNotIn("abc_DEF-123", control.scrub(out))
+        self.assertIn("key=<redacted>", control.scrub(out))
+
     def test_made_once_private_and_kept(self):
         path = Path(tempfile.mkdtemp()) / "k"
         saved = control._key
