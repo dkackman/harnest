@@ -405,7 +405,7 @@ class LoopCardRender(unittest.TestCase):
 
     def test_the_code_pool_has_a_row_per_unit(self):
         html = self.render("code-pool")
-        shared = html[html.index('class="lshared"') :]
+        shared = html[html.index('lshared"') :]
         rows = re.findall(r'<div class="lslot">.*?</div>', shared, re.S)
         code = [self.text(r) for r in rows if re.search(r"\bcode \d\b", r)]
         self.assertEqual(4, len(code), code)
@@ -504,7 +504,7 @@ class LoopCardRender(unittest.TestCase):
 
     def test_the_lead_pool_has_a_row_per_unit_and_its_waiting(self):
         html = self.render("running")
-        shared = html[html.index('class="lshared"') :]
+        shared = html[html.index('lshared"') :]
         rows = [self.text(r) for r in re.findall(r'<div class="lslot">.*?</div>', shared, re.S)]
         lead = [r for r in rows if re.match(r"lead \d ", r)]
         self.assertEqual(2, len(lead), rows)
@@ -523,7 +523,7 @@ class LoopCardRender(unittest.TestCase):
 
         for mutate in (None, older):
             html = self.render("running", mutate)
-            lem = html[html.index('class="lsrv"') : html.index('class="lshared"')]
+            lem = html[html.index("lsrv") : html.index('lshared"')]
             t = self.text(lem)
             self.assertIn("lem GPU", t)
             self.assertIn("verify 1", t)
@@ -534,13 +534,11 @@ class LoopCardRender(unittest.TestCase):
 
     def test_the_mac_card_says_its_lanes_run_in_parallel(self):
         t = self.text(self.render("running"))
-        self.assertIn(
-            "this Mac · every lane runs in parallel with the others and with the GPUs; none waits on a GPU", t
-        )
+        self.assertIn("this Mac · lanes run in parallel; none waits on a GPU", t)
 
     def test_the_delegate_and_review_lanes(self):
         html = self.render("running")
-        shared = html[html.index('class="lshared"') :]
+        shared = html[html.index('lshared"') :]
         rows = [self.text(r) for r in re.findall(r'<div class="lslot">.*?</div>', shared, re.S)]
         dl = [r for r in rows if re.match(r"delegate \d ", r)]
         self.assertEqual(3, len(dl), rows)
@@ -554,7 +552,7 @@ class LoopCardRender(unittest.TestCase):
 
     def test_a_lead_row_names_the_server_it_feeds(self):
         html = self.render("running")
-        shared = html[html.index('class="lshared"') :]
+        shared = html[html.index('lshared"') :]
         rows = [self.text(r) for r in re.findall(r'<div class="lslot">.*?</div>', shared, re.S)]
         self.assertTrue(any(r.startswith("lead ") and "#1448" in r for r in rows), rows)
 

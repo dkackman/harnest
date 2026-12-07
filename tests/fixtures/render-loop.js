@@ -1,5 +1,5 @@
 // Renders the dashboard's loop card from a state.json-shaped file: node render-loop.js dashboard/index.html <loop.json> [now]
-// Prints the card's HTML. The loop object is what /api/state carries as "loop" (serve.loop_state's output).
+// Prints the Now card's HTML, then the Board card's and the GPU-servers fold's. The loop object is what /api/state carries as "loop" (serve.loop_state's output).
 const fs = require("fs");
 const els = {};
 const el = (id) => (els[id] ??= { id, innerHTML: "", textContent: "", hidden: false, value: "", className: "", checked: false,
@@ -16,4 +16,4 @@ const now = +process.argv[4] || loop.heartbeat + 5;
 const fn = new Function(script + "\nreturn renderLoop;");
 const renderLoop = fn();
 renderLoop({ now, streams: {}, loop });
-process.stdout.write(els.loop.innerHTML);
+process.stdout.write(els.loop.innerHTML + els.board.innerHTML + els.servers.innerHTML);

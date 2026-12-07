@@ -6,6 +6,8 @@
 (() => {
   const host = document.getElementById("control");
   if (!host) return;
+  // inside a fold (the main page) the fold's summary carries the title and the states
+  const fold = host.closest("details"), sum = fold && fold.querySelector(".csum");
   const css = document.createElement("style");
   css.textContent = `
 #control .cgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
@@ -74,8 +76,10 @@
         el("button", { type: "button", class: "stop", id: "c-reg-stop", text: "Stop" }),
       ]),
     ]);
+    const note = "this machine only · each action is logged to logs/dashboard-control.log";
     host.replaceChildren(
-      el("h2", {}, ["Controls ", el("span", { class: "cstate", text: "this machine only · each action is logged to logs/dashboard-control.log" })]),
+      fold ? el("p", { class: "cstate", style: "margin:0 0 10px", text: note })
+        : el("h2", {}, ["Controls ", el("span", { class: "cstate", text: note })]),
       el("div", { class: "cgrid" }, [loopFs, regFs]),
       el("pre", { class: "cmsg", id: "c-msg", "aria-live": "polite" }),
     );
@@ -105,6 +109,7 @@
     ls.className = "cstate" + (loopOn ? " on" : "");
     rs.textContent = regOn ? `running · pid ${opts.regression.join(", ")}` : "not running";
     rs.className = "cstate" + (regOn ? " on" : "");
+    if (sum) sum.textContent = `loop ${loopOn ? "running" : "stopped"} · regression ${regOn ? "running" : "not running"}`;
     const set = (id, off) => { host.querySelector("#" + id).disabled = busy || off; };
     set("c-loop-start", loopOn); set("c-loop-stop", !loopOn); set("c-loop-kill", !loopOn);
     set("c-reg-start", regOn); set("c-reg-stop", !regOn);
@@ -140,11 +145,12 @@
     try {
       const r = await fetch("/api/control", { credentials: "same-origin" });
       const o = await r.json();
-      if (!o.enabled) { host.hidden = true; opts = null; return; }
+      if (!o.enabled) { host.hidden = true; if (fold) fold.hidden = true; opts = null; return; }
       const first = !opts;
       opts = o; token = o.token;
       if (first) build();
       host.hidden = false;
+      if (fold) fold.hidden = false;
       paint();
     } catch {
       /* the page's own polls report a dashboard that is down */

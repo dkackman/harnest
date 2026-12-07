@@ -66,9 +66,9 @@ main { padding: 14px 20px 40px; display: grid; gap: 14px; max-width: 1560px; mar
 .card > .sub { margin: -6px 0 10px; }
 .card > h2 .file { font: 400 12px var(--mono); color: var(--faint); }
 
-/* the running strip: drivers as chips, no card around them */
-.strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
-.strip > .lbl { color: var(--faint); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; }
+/* the drivers, in the header: one small chip each, details in the tooltip */
+#drivers { display: flex; flex-wrap: wrap; gap: 4px; }
+#drivers .chip { padding: 0 8px; font-size: 12px; }
 
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); display: inline-block; flex: none; }
 .dot.ok { background: var(--ok); animation: pulse 1.8s infinite; }
@@ -197,11 +197,11 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
 .kpi span { font-size: 11.5px; color: var(--muted); }
 .lsec { margin: 2px 0 6px; font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
 .lservers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); margin-bottom: 12px; }
-.lsrv, .lshared { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; min-width: 0; }
-.lsrv.released { opacity: .5; }
-.lsrv h3, .lshared h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650;
+.lsrv-d { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; min-width: 0; }
+.lane.released { opacity: .5; }
+.lsrv-d h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650;
   display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
-.lsrv h3 .tag, .lbadge { font-size: 11px; font-weight: 500; border: 1px solid var(--line); border-radius: 999px;
+.lbadge { font-size: 11px; font-weight: 500; border: 1px solid var(--line); border-radius: 999px;
   padding: 0 7px; color: var(--muted); font-family: var(--mono); }
 .lbadge.warn { border-color: var(--warn); color: var(--warn-ink); } .lbadge.bad { border-color: var(--bad); color: var(--bad-ink); }
 .lbadge.ok { border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok-ink); }
@@ -216,7 +216,7 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
 .spark.w { color: var(--ok); }
 .lbusy { color: var(--ok); }
 .lbad { color: var(--bad-ink); } .lwarn { color: var(--warn-ink); }
-.lshared h3 .m, .lsrv h3 .m { font-weight: 400; }
+.lsrv-d h3 .m, .lane-h .m { font-weight: 400; }
 /* this Mac: the lanes side by side, since they run side by side */
 .lanes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); margin-bottom: 8px; }
 .lane { background: var(--sunk); border-radius: 8px; padding: 7px 10px 8px; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
@@ -225,10 +225,41 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
 .lane-b { display: flex; flex-wrap: wrap; gap: 4px; }
 .lane-b > .lslot { flex: 0 0 auto; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 1px 7px; gap: 0 5px; color: var(--faint); }
 .lane-b > .lslot .who { flex: none; }
+.lane-b > .lslot { min-width: 0; max-width: 100%; }
 .lane-b > .lslot:has(.lbusy) { flex: 1 0 100%; border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line));
   background: var(--panel); color: var(--ink); padding: 4px 8px; font-size: 13px; }
 .lane-f { margin-top: auto; }
-.lshared .lgrid { border-top: 1px solid var(--line); padding-top: 8px; }
+/* Now: the GPU lanes and the Mac lanes, side by side on a wide screen */
+.lgroups { display: grid; gap: 10px 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 4fr); }
+@media (max-width: 1100px) { .lgroups { grid-template-columns: minmax(0, 1fr); } }
+.lgroups .lanes { margin-bottom: 0; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
+.lane.idle { background: none; border: 1px dashed var(--line); }
+.lane.idle .lane-h b { color: var(--muted); }
+.lane-f { color: var(--faint); }
+.lane-f b { color: var(--ink); }
+.lane .lbadge { margin-left: 4px; }
+.doing { display: block; flex: 1 0 100%; min-width: 0; width: 100%; font: 11.5px var(--mono); color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.lrecent { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+/* the sessions card: one tab per log */
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; font-weight: 400; }
+.tabs button { font: inherit; font-size: 12.5px; color: var(--muted); background: none; border: 1px solid transparent;
+  border-radius: 6px; padding: 2px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.tabs button:hover { color: var(--ink); background: var(--sunk); }
+.tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--line); background: var(--sunk); font-weight: 600; }
+.tabs .n { color: var(--faint); font-weight: 400; }
+.panel > .sub { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+/* folds: detail that is not work in progress, one line until opened */
+details.fold { padding: 10px 16px; }
+details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
+  font-size: 14px; font-weight: 650; min-width: 0; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: "▸"; color: var(--muted); font-weight: 400; }
+details.fold[open] > summary::before { content: "▾"; }
+details.fold > summary .meta { font-size: 12px; font-weight: 400; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.fold[open] > summary { margin-bottom: 10px; }
+#control { padding: 0; border: 0; box-shadow: none; background: none; }
 @media (max-width: 700px) { header { flex-wrap: wrap; padding: 10px 14px; } #hsummary { order: 9; flex: 1 0 100%; } main { padding: 12px; } }
 </style>
 </head>
@@ -238,24 +269,24 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
   <span id="hsummary">loading…</span>
   <span class="muted mono" id="hcost" title="spent since each running loop began: every session in its log"></span>
   <span class="spacer"></span>
+  <div id="drivers" aria-label="running drivers"></div>
   <nav><a href="/regression">regression →</a></nav>
   <button id="notify" title="Browser notifications when a driver exits or a gate result lands">🔔 notify</button>
   <span class="stamp" id="stamp" title="last state read"></span>
 </header>
 <main>
-  <section class="strip" aria-label="running drivers">
-    <span class="lbl">running</span>
-    <div class="chips" id="drivers"></div>
-  </section>
-
   <details class="card" id="events-card" hidden>
     <summary><span class="lbl">Events</span><span id="events-count">0</span>
       <span id="events-latest"></span><span class="link" id="events-clear">clear</span></summary>
     <div id="events"></div>
   </details>
 
-  <section class="card" id="loop" hidden></section>
-  <section class="card" id="control" hidden aria-label="controls"></section>
+  <section class="card" id="loop" hidden aria-label="now"></section>
+
+  <section class="card" id="release-card" hidden>
+    <h2>Release gates <span class="file" id="release-file"></span></h2>
+    <div class="gates" id="release"></div>
+  </section>
 
   <div class="row">
     <section class="card">
@@ -265,14 +296,23 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
           <span class="link" id="attn-refresh">refresh</span></span></h2>
       <div id="attn"><p class="empty">asking GitHub…</p></div>
     </section>
-
-    <section class="card" id="release-card" hidden>
-      <h2>Release gates <span class="file" id="release-file"></span></h2>
-      <div class="gates" id="release"></div>
-    </section>
+    <section class="card" id="board" hidden aria-label="board"></section>
   </div>
 
-  <div class="row" id="targets"></div>
+  <section class="card" id="sessions-card">
+    <h2>Sessions <div class="tabs" id="tabs" role="tablist"></div></h2>
+    <div id="targets"></div>
+  </section>
+
+  <details class="card fold" id="servers-fold" hidden>
+    <summary>GPU servers &amp; pools <span class="meta" id="servers-sum"></span></summary>
+    <div id="servers"></div>
+  </details>
+
+  <details class="card fold" id="control-fold" hidden>
+    <summary>Controls <span class="meta csum"></span></summary>
+    <section id="control" hidden aria-label="controls"></section>
+  </details>
 
   <section class="card">
     <h2>Log</h2>
@@ -408,6 +448,10 @@ $("notify").addEventListener("click", async () => {
   if (p === "granted") new Notification("harnest", { body: "Notifications on: a driver exiting or a gate result will show here." });
 });
 paintNotify();
+for (const id of ["servers-fold", "control-fold"]) {
+  $(id).open = LS.get(id, "") === "1";
+  $(id).addEventListener("toggle", () => LS.set(id, $(id).open ? "1" : ""));
+}
 
 const attnKey = (i) => i.repo === "advisory" ? i.number : `${i.repo}#${i.number}`;
 // parked, or blocked by an open issue: nothing to act on, so not shown
@@ -477,13 +521,12 @@ $("attn-refresh").addEventListener("click", async () => {
 // review lanes are working on and have done. Running = the loop's state lists its label as a running session.
 function macCard(st) {
   const xs = st.mac_sessions || [];
-  if (!xs.length) return "";
+  if (!xs.length) return null;
   const lp = st.loop, live = new Set(lp && lp.health === "live" ? slotSessions(lp).map((x) => x.label) : []);
   const running = xs.filter((x) => live.has(x.tag) && !x.usage);
   const total = xs.reduce((a, x) => a + (x.usage ? x.usage.cost : 0), 0);
-  return `<section class="card" id="mac-sessions">
-    <h2><span class="dot ${running.length ? "ok" : ""}"></span>this Mac <span class="file">code · lead · review</span></h2>
-    <p class="sub">${running.length ? `<b class="lbusy">${running.length} running in parallel</b>` : "nothing running"} · none waits on a GPU</p>
+  return { key: "this-mac", label: "this Mac", cls: running.length ? "ok" : "", n: running.length ? `${running.length} running` : "",
+    html: `<p class="sub">code · lead · review · delegate: ${running.length ? `<b class="lbusy">${running.length} running in parallel</b>` : "nothing running"} · none waits on a GPU</p>
     <div class="scroll"><table class="sess">
       <tr><th>start</th><th>session</th><th>model</th><th class="num">turns</th><th class="num">time</th><th class="num">ctx peak</th><th class="num">cost</th></tr>
       ${xs.map((x) => { const on = running.includes(x); return `<tr class="${on ? "live" : ""}">
@@ -496,21 +539,40 @@ function macCard(st) {
         <td class="num">${x.usage ? "$" + x.usage.cost.toFixed(2) : "–"}</td></tr>`; }).join("")}
       <tr class="total"><td></td><td class="muted">last ${xs.length} sessions</td><td></td><td></td><td></td><td></td>
         <td class="num"><b>$${total.toFixed(2)}</b></td></tr>
-    </table></div></section>`;
+    </table></div>` };
 }
+
+// the sessions card: one tab per log, the choice kept across visits
+let sessTab = LS.get("sesstab", "");
+function renderTabs(panels) {
+  const keys = panels.map((p) => p.key);
+  const sel = keys.includes(sessTab) ? sessTab : (panels.find((p) => p.cls === "ok") || panels[0] || {}).key;
+  $("tabs").innerHTML = panels.length > 1 ? panels.map((p) => `<button type="button" role="tab" data-tab="${esc(p.key)}"
+    aria-selected="${p.key === sel}"><span class="dot ${p.cls}"></span>${esc(p.label)}${p.n ? ` <span class="n">${esc(p.n)}</span>` : ""}</button>`).join("")
+    : panels.length ? `<span class="muted" style="font-size:12.5px">${esc(panels[0].label)}</span>` : "";
+  keepScroll($("targets"), () => $("targets").innerHTML = panels.length
+    ? panels.map((p) => `<div class="panel" role="tabpanel" data-tab="${esc(p.key)}" ${p.key === sel ? "" : "hidden"}>${p.html}</div>`).join("")
+    : '<p class="empty">no loop or regression run holds a target</p>');
+}
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]"); if (!b) return;
+  sessTab = b.dataset.tab; LS.set("sesstab", sessTab);
+  $("tabs").querySelectorAll("button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  $("targets").querySelectorAll(".panel").forEach((x) => { x.hidden = x.dataset.tab !== sessTab; });
+  document.querySelectorAll(".burn").forEach(drawBurn);
+});
 
 function render(st) {
   events(st);
   renderAttention(st.attention);
   // drivers
   const d = st.drivers;
+  const dname = (x) => String(x.name || `run-${x.driver}.sh`).replace(/^harness\.drivers\./, "");
   $("drivers").innerHTML = d.length ? d.map((x) =>
-    `<span class="chip"><span class="dot ok"></span><b>${esc(x.name || `run-${x.driver}.sh`)}</b> ${esc(x.args)}
-     ${x.local ? '<span class="muted">· mac</span>' : ""}
-     ${x.parent ? `<span class="muted">· under ${x.parent}</span>` : ""}
-     <span class="muted mono">pid ${x.pid} · ${esc(x.elapsed)}</span></span>`).join("")
-    + `<span class="chip"><span class="muted">claude -p sessions</span> <b>${st.claude_sessions}</b></span>`
-    : '<span class="empty">no drivers running</span>';
+    `<span class="chip" title="${esc(`${x.name || `run-${x.driver}.sh`} ${x.args}`.trim())} · pid ${x.pid}${x.local ? " · mac" : ""}${x.parent ? ` · under ${x.parent}` : ""} · up ${x.elapsed}"><span class="dot ok"></span><b>${esc(dname(x))}</b>
+     ${x.args ? `<span class="muted">${esc(x.args)}</span>` : ""}</span>`).join("")
+    + `<span class="chip" title="claude -p sessions running on this Mac"><span class="muted">claude -p</span> <b>${st.claude_sessions}</b></span>`
+    : '<span class="chip muted">no drivers running</span>';
   for (const f of st.stop_flags)
     $("drivers").insertAdjacentHTML("beforeend", `<span class="chip warn">⚑ logs/${esc(f)}</span>`);
 
@@ -518,7 +580,7 @@ function render(st) {
   let anyLive = false, summary = [];
   // a target shows only while a driver holds its lock: a loop, or a regression run
   const active = Object.entries(st.streams).filter(([, s]) => s.lock && s.lock.alive);
-  keepScroll($("targets"), () => $("targets").innerHTML = macCard(st) + (active.length ? active.map(([name, s]) => {
+  const panels = active.map(([name, s]) => {
     const quiet = s.mtime ? st.now - s.mtime : null;
     const held = s.lock && s.lock.alive;
     // this Mac's sessions (code, lead, review) write to a server's log too: they are listed on the Mac's card, not here
@@ -547,10 +609,8 @@ function render(st) {
     }
     const rows = sessions.slice(-25).reverse();
     const total = rows.reduce((a, x) => a + (x.usage ? x.usage.cost : 0), 0);
-    return `<section class="card">
-      <h2><span class="dot ${cls}"></span>${esc(name === "mac" ? "mini-ai" : name)} <span class="file">${esc(s.file)}</span>
-        ${name === "delegate" ? "" : '<span class="meta">GPU sessions</span>'}</h2>
-      <p class="sub">lock ${lockTxt}${s.r17 && st.loop
+    return { key: name, label: name === "mac" ? "mini-ai" : name, cls: running ? "ok" : cls === "ok" ? "" : cls, n: running ? "running" : "",
+      html: `<p class="sub"><span class="mono">${esc(s.file)}</span>${name === "delegate" ? "" : " · GPU sessions"} · lock ${lockTxt}${s.r17 && st.loop
           ? ` · log written ${quiet == null ? "never" : ago(quiet) + " ago"}${running ? "" : " (idle)"}`
           : ` · last write ${quiet == null ? "never" : ago(quiet) + " ago"}`}</p>
       ${now || '<p class="empty">no sessions in this log</p>'}
@@ -567,9 +627,10 @@ function render(st) {
           <td class="num">${x.usage ? "$" + x.usage.cost.toFixed(2) : "–"}</td></tr>`).join("")}
         <tr class="total"><td></td><td class="muted">last ${rows.length} sessions</td><td></td><td></td><td></td><td></td>
           <td class="num"><b>$${total.toFixed(2)}</b></td></tr>
-      </table></div>` : ""}
-    </section>`;
-  }).join("") : st.loop ? "" : '<section class="card"><p class="empty">no loop or regression run holds a target</p></section>'));
+      </table></div>` : ""}` };
+  });
+  const mac = macCard(st);
+  renderTabs(mac ? [mac, ...panels] : panels);
   const lh = renderLoop(st);
   document.querySelectorAll(".burn").forEach(drawBurn);
   const runs = Object.values(st.streams).filter((s) => s.loop_run);
@@ -661,12 +722,19 @@ function slotRows(lp, st, srv, freeKeys) {
     return sessionRow(st, r.s, r.res.concat(freeKeys.has(sessionKey(r.s)) ? ["free"] : []));
   }).join("");
 }
+// the log's latest unfinished session with this label: its last tool call, and what it last said
+function doingOf(st, label) {
+  const all = [...(st.mac_sessions || []), ...Object.values(st.streams || {}).flatMap((s) => s.sessions || [])];
+  return all.filter((x) => x.tag === label && !x.usage).pop();
+}
 function sessionRow(st, x, res, extra = "") {
   const sub = x.kind && x.kind.includes(":") ? x.kind.split(":")[1] : "";
   const what = sub && !String(x.label).includes(sub) ? ` ${sub}` : "";
+  const d = doingOf(st, x.label), act = d && (d.last_tool || d.last_line);
   return `<div class="lslot"><span class="m">${esc(res.join("+"))}</span>
     <span class="who"><span class="lbusy">●</span> ${esc(x.label)}${esc(what)} <span class="m">${esc((x.model || "").replace(/^claude-/, ""))}</span></span>
-    <span class="num">${ago(st.now - x.started)}</span>${x.cost_so_far != null ? `<span class="num">$${(+x.cost_so_far).toFixed(2)}</span>` : ""}${extra}</div>`;
+    <span class="num">${ago(st.now - x.started)}</span>${x.cost_so_far != null ? `<span class="num">$${(+x.cost_so_far).toFixed(2)}</span>` : ""}${extra}${act
+      ? `<span class="doing" title="${esc([d.last_tool, d.last_line].filter(Boolean).join("\n\n"))}">${esc(act)}</span>` : ""}</div>`;
 }
 
 // ---- the code pool: one row per unit, what is waiting for one, landings, held issues ----
@@ -684,24 +752,23 @@ function codeRows(st, code, unit = "code") { // each running session in its unit
 }
 function leadWaiting(lp, st, lead) { // design and decompose items waiting for a lead slot
   const w = lead.waiting || [];
-  if (!w.length) return `<span class="muted" title="${WAIT_TITLE}">nothing waiting for a lead slot</span>`;
+  if (!w.length) return `<span title="${WAIT_TITLE}">nothing waiting for a lead slot</span>`;
   const oldest = Math.max(...w.map((x) => st.now - x.since));
   return `<span title="${WAIT_TITLE}">waiting for a lead slot: <b>${w.length}</b> (oldest ${minutes(oldest)})</span> <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
 }
 function poolWaiting(lp, st, pool, what) {
   const w = (pool || {}).waiting;
   if (w === undefined) return "";
-  if (!w.length) return `<span class="muted" title="${WAIT_TITLE}">nothing waiting for ${what}</span>`;
+  if (!w.length) return `<span title="${WAIT_TITLE}">nothing waiting for ${what}</span>`;
   const oldest = Math.max(...w.map((x) => st.now - x.since));
   return `<span title="${WAIT_TITLE}">waiting for ${what}: <b>${w.length}</b> (oldest ${minutes(oldest)})</span> <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
 }
 const WAIT_TITLE = "counted from first offer, including items held back by the build cap or the busy rules";
 function codeWaiting(lp, st, code) { // what waits now, and the median wait of the code items started in the last 24 h
   const w = code.waiting || [];
-  const med = code.wait_median_secs === undefined ? "" : ` <span class="m">· code-slot wait median (24h) ${code.wait_median_secs == null ? "–" : minutes(code.wait_median_secs)}</span>`;
-  if (!w.length) return `<span class="muted" title="${WAIT_TITLE}">nothing waiting for a code slot</span>${med}`;
+  if (!w.length) return `<span title="${WAIT_TITLE}">nothing waiting for a code slot</span>`;
   const oldest = Math.max(...w.map((x) => st.now - x.since));
-  return `<span title="${WAIT_TITLE}">waiting for a code slot: <b>${w.length}</b> (oldest ${minutes(oldest)})</span>${med} <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
+  return `<span title="${WAIT_TITLE}">waiting for a code slot: <b>${w.length}</b> (oldest ${minutes(oldest)})</span> <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
 }
 function landingsHTML(lp, st) {
   const ls = (lp.landings || []).slice(-5).reverse();
@@ -760,27 +827,38 @@ function gpuLine(g) {
   return h;
 }
 
-function serverCard(lp, st, name, srv, freeKeys) {
+// a GPU server as a lane of Now: its slot, what waits for it, and its deploy only when that is news
+function gpuLane(lp, st, name, srv, freeKeys) {
   if (srv.released)
-    return `<div class="lsrv released"><h3>${esc(name)} <span class="tag">released</span></h3>
-      <div class="m muted">no longer driven by this loop</div></div>`;
-  const qs = Object.entries(srv.queues || {}).filter(([k]) => GPU_QUEUES.has(k));
-  const queues = qs.some(([, v]) => (v || []).length) ? qs.filter(([, v]) => (v || []).length).map(([k, v]) => `<span title="${esc((v || []).map((n) => n == null ? "task" : "#" + n).join(" "))}"
-    class="${(v || []).length ? "" : "muted"}">${esc(k.replace(/^[a-z]+:/, ""))} <b>${(v || []).length}</b></span>`).join(" · ") : '<span class="muted">nothing waiting for this GPU</span>';
-  const ws = srv.workers || [];
-  const workers = ws.length ? ws.map((w) => `${esc(w.device)} ${w.busy ? "<b>busy</b>" : "idle"}`).join(" · ") : "";
+    return `<div class="lane lsrv idle released"><div class="lane-h"><b>${esc(name)}</b><span class="m">released</span></div>
+      <div class="lane-b m muted">no longer driven by this loop</div></div>`;
+  const qs = Object.entries(srv.queues || {}).filter(([k, v]) => GPU_QUEUES.has(k) && (v || []).length);
+  const queues = qs.length ? "next: " + qs.map(([k, v]) => `<span title="${esc(v.map((n) => n == null ? "task" : "#" + n).join(" "))}">${esc(k.replace(/^[a-z]+:/, ""))} <b>${v.length}</b></span>`).join(" · ")
+    : "nothing waiting for this GPU";
   const probs = ((lp.suite || {}).problems || []).filter((p) => p.server === name);
   const busy = (srv.slots || []).some((x) => x.session);
-  return `<div class="lsrv"><h3>${esc(name)} <span class="m">GPU</span>
-      <span class="lbadge ${busy ? "ok" : ""}">${busy ? "● busy" : "○ idle"}</span></h3>
+  const d = srv.deploy || {}, differs = srv.deployed && srv.develop && srv.deployed !== srv.develop;
+  const dcls = d.state === "failed" ? "bad" : "warn";
+  const dep = d.state && d.state !== "idle" ? `<span class="lbadge ${dcls}" title="deploy">deploy ${esc(d.state)}</span>`
+    : differs ? `<span class="lbadge" title="develop ${esc(shortSha(srv.develop))} is not deployed; running ${esc(shortSha(srv.deployed))}">behind develop</span>` : "";
+  return `<div class="lane lsrv${busy ? "" : " idle"}"><div class="lane-h"><b>${esc(name)} <span class="m">GPU</span>${dep}</b>
+      <span class="m">${busy ? '<span class="lbusy">busy</span>' : "idle"}</span></div>
+    <div class="lane-b">${slotRows(lp, st, srv, freeKeys)}</div>
+    ${d.state === "failed" ? '<div class="m lbad">deploy failed: the GPU stays held until a deploy succeeds</div>' : ""}
+    ${probs.length ? `<div class="m">${probs.map(landing(lp, st)).join("<br>")}</div>` : ""}
+    <div class="lane-f m">${queues}</div></div>`;
+}
+// a GPU server's figures, in the fold: what it runs, how busy it has been, its cards
+function serverDetail(lp, st, name, srv) {
+  if (srv.released) return `<div class="lsrv-d"><h3>${esc(name)} <span class="m">released</span></h3></div>`;
+  const ws = srv.workers || [];
+  const workers = ws.length ? ws.map((w) => `${esc(w.device)} ${w.busy ? "<b>busy</b>" : "idle"}`).join(" · ") : "";
+  return `<div class="lsrv-d"><h3>${esc(name)} <span class="m">GPU</span></h3>
     <div class="lgrid">
-      <div class="k">GPU slot</div><div class="v">${slotRows(lp, st, srv, freeKeys)}</div>
       <div class="k">deploy</div><div class="v">${deployLine(lp, st, srv)}</div>
-      <div class="k">next</div><div class="v">${queues}</div>
       <div class="k">GPU busy</div><div class="v">${gpuLine((lp.gpu || {})[name])}
         ${(lp.gpu || {})[name] && (lp.gpu[name].series_24h || []).length ? `<br><span class="m" title="slot and card from the loop's own samples, in 5-minute buckets for up to a day; verify wait and deploys are true 24 h">${gpu24(lp.gpu[name], name)}</span>` : ""}</div>
       ${workers ? `<div class="k">cards</div><div class="v">${workers}</div>` : ""}
-      ${probs.length ? `<div class="k lwarn">landing</div><div class="v">${probs.map(landing(lp, st)).join("<br>")}</div>` : ""}
     </div></div>`;
 }
 const landing = (lp, st) => (p) => `<span class="${p.result === "conflict" ? "lbad" : "lwarn"}"><b>${esc(p.result)}</b></span>
@@ -791,7 +869,7 @@ const kpi = (v, label, tip = "") => `<div class="kpi"${tip ? ` title="${esc(tip)
 // one lane of this Mac's work: its units side by side with the other lanes, busy count in its header
 function lane(name, tip, pool, body, foot) {
   const busy = ((pool || {}).slots || []).filter((x) => x.session || x.s).length, cap = +(pool || {}).cap || 0;
-  return `<div class="lane"><div class="lane-h" title="${esc(tip)}"><b>${esc(name)}</b>
+  return `<div class="lane${busy ? "" : " idle"}"><div class="lane-h" title="${esc(tip)}"><b>${esc(name)}</b>
     <span class="m">${busy ? `<span class="lbusy">${busy} busy</span>` : "idle"}${cap ? ` · ${cap} slot${cap === 1 ? "" : "s"}` : ""}</span></div>
     <div class="lane-b">${body}</div>${foot ? `<div class="lane-f m">${foot}</div>` : ""}</div>`;
 }
@@ -804,8 +882,8 @@ function renderLoop(st0) {
   const st = lp && (lp.health === "stalled" || lp.health === "gone") ? { ...st0, now: lp.heartbeat } : st0;
   burns.loop && delete burns.loop;
   el.classList.remove("unknown"); // a good read ends the "state unknown" mark and its banner (innerHTML is rebuilt below)
-  el.hidden = !lp;
-  if (!lp) { el.innerHTML = ""; return null; }
+  el.hidden = $("board").hidden = $("servers-fold").hidden = !lp;
+  if (!lp) { el.innerHTML = ""; $("board").innerHTML = $("servers").innerHTML = ""; return null; }
   const lh = loopHeader(lp);
   const stalled = lp.health === "stalled" || lp.health === "gone";
   const failedDeploys = Object.entries(lp.servers).filter(([, v]) => v.deploy && v.deploy.state === "failed").map(([k]) => k);
@@ -839,33 +917,45 @@ function renderLoop(st0) {
     : lp.status === "paused-rate-limit" && lp.health === "live" ? `<p class="lbanner">Paused: the account hit its rate limit; sessions resume when it clears.</p>`
     : lp.status === "paused-day-budget" && lp.health === "live" ? `<p class="lbanner">Paused: DAY_BUDGET_USD is spent for today; sessions resume at midnight.</p>`
     : lp.status === "draining" && lp.health === "live" ? `<p class="lbanner" style="color:var(--muted);border-color:var(--line);background:none">Draining: no new sessions start; running ones finish.</p>` : "";
-  el.innerHTML = `<h2><span class="dot ${cls}"></span>Loop <span class="state ${cls}">${esc(label)}</span>
+  const lanes = [
+    code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? lane("code", "implementer sessions: one per issue, each in its own branch", code, codeRows(st, code), codeWaiting(lp, st, code)) : "",
+    lead && (+lead.cap || (lead.slots || []).length || (lead.waiting || []).length) ? lane("lead", "design and decompose", lead, codeRows(st, lead, "lead"), leadWaiting(lp, st, lead)) : "",
+    lane("review", "the free pool: reviews, spec and handoff checks, the curator", { slots: sharedOnly.map((x) => x) },
+      (sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("") : '<span class="muted">○ idle</span>')
+      + (alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown under a GPU as +free)</span>` : ""),
+      (lp.shared || {}).waiting !== undefined ? poolWaiting(lp, st, lp.shared, "a review slot") : ""),
+    dlg && (+dlg.cap || (dlg.slots || []).length || (dlg.waiting || []).length) ? lane("delegate", "rules on Don's asks", dlg, codeRows(st, dlg, "delegate"), poolWaiting(lp, st, dlg, "a delegate slot")) : "",
+  ].join("");
+  // Now: what runs, where, and what waits for it; then what just landed or is held
+  el.innerHTML = `<h2><span class="dot ${cls}"></span>Now <span class="state ${cls}">loop ${esc(label)}</span>
       <span class="spacer" style="flex:1"></span>
       <span class="meta mono">pid ${+lp.pid} · up ${ago(st0.now - lp.started)} · heartbeat ${lp.age == null ? "never" : ago(lp.age) + " ago"}</span></h2>
     ${banner}
     ${lp.board_readable === false ? '<p class="lbanner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
-    <div class="ltotals">${kpi(t.sessions || 0, "sessions")}${kpi("$" + (t.cost || 0).toFixed(2), "spent")}
-      ${kpi(t.closed || 0, "closed")}${kpi(perClose, "per close", "cost / closed issues this run")}
-      ${kpi(((lp.board || {}).rows || []).length, "open on the board")}</div>
-    <div class="lsec">GPU servers · one session at a time each</div>
-    <div class="lservers">${Object.entries(lp.servers).map(([n, v]) => serverCard(lp, st, n, v, freeKeys)).join("")}</div>
-    <div class="lshared"><h3>this Mac <span class="m">· every lane runs in parallel with the others and with the GPUs; none waits on a GPU</span></h3>
-      <div class="lanes">
-      ${code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? lane("code", "implementer sessions: one per issue, each in its own branch", code, codeRows(st, code), codeWaiting(lp, st, code)) : ""}
-      ${lead && (+lead.cap || (lead.slots || []).length || (lead.waiting || []).length) ? lane("lead", "design and decompose", lead, codeRows(st, lead, "lead"), leadWaiting(lp, st, lead)) : ""}
-      ${lane("review", "the free pool: reviews, spec and handoff checks, the curator", { slots: sharedOnly.map((x) => x) },
-        (sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("") : '<span class="muted">○ idle</span>')
-        + (alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown above as +free)</span>` : ""),
-        (lp.shared || {}).waiting !== undefined ? poolWaiting(lp, st, lp.shared, "a review slot") : "")}
-      ${dlg && (+dlg.cap || (dlg.slots || []).length || (dlg.waiting || []).length) ? lane("delegate", "rules on Don's asks", dlg, codeRows(st, dlg, "delegate"), poolWaiting(lp, st, dlg, "a delegate slot")) : ""}
-      </div>
-      ${landed || held || codeUse || freeUse || strayProbs.length ? `<div class="lgrid">
-      ${landed ? `<div class="k">landings</div><div class="v">${landed}</div>` : ""}
+    <div class="lgroups">
+      <div class="lgroup"><div class="lsec">GPU servers · one session each</div>
+        <div class="lanes">${Object.entries(lp.servers).map(([n, v]) => gpuLane(lp, st, n, v, freeKeys)).join("")}</div></div>
+      <div class="lgroup lshared"><div class="lsec">this Mac · lanes run in parallel; none waits on a GPU</div>
+        <div class="lanes">${lanes}</div></div>
+    </div>
+    ${landed || held || strayProbs.length ? `<div class="lgrid lrecent">
+      ${landed ? `<div class="k">landed</div><div class="v">${landed}</div>` : ""}
       ${held ? `<div class="k lwarn">held</div><div class="v">${held}</div>` : ""}
-      ${codeUse || freeUse ? `<div class="k">pools ${esc(spanLabel(((code || {}).series_24h || []).length ? code.series_24h : (lp.shared || {}).series_24h))}</div><div class="v m">${codeUse ? `code in use ${codeUse}` : ""}${codeUse && freeUse ? " · " : ""}${freeUse ? `free in use ${freeUse}` : ""}</div>` : ""}
       ${strayProbs.length ? `<div class="k lwarn">landing</div><div class="v">${strayProbs.map(landing(lp, st)).join("<br>")}</div>` : ""}
-    </div>` : ""}</div>
-    ${loopChart(lp, history)}`;
+    </div>` : ""}`;
+  // Board: this run's totals and the ticket board after each cycle
+  $("board").innerHTML = `<h2>Board <span class="meta">this run</span></h2>
+    <div class="ltotals">${kpi(((lp.board || {}).rows || []).length, "open")}${kpi(t.closed || 0, "closed")}
+      ${kpi("$" + (t.cost || 0).toFixed(2), "spent")}${kpi(perClose, "per close", "cost / closed issues this run")}
+      ${kpi(t.sessions || 0, "sessions")}</div>
+    ${loopChart(lp, history) || '<p class="empty">the chart starts once a cycle logs its board</p>'}`;
+  // the fold: each GPU server's figures, and the Mac pools' use
+  const med = code && code.wait_median_secs !== undefined ? `code-slot wait median (24h) ${code.wait_median_secs == null ? "–" : minutes(code.wait_median_secs)}` : "";
+  const pools = [codeUse ? `code in use ${codeUse}` : "", freeUse ? `free in use ${freeUse}` : "", med].filter(Boolean).join(" · ");
+  $("servers").innerHTML = `<div class="lservers">${Object.entries(lp.servers).map(([n, v]) => serverDetail(lp, st, n, v)).join("")}</div>
+    ${pools ? `<div class="lgrid"><div class="k">pools ${esc(spanLabel(((code || {}).series_24h || []).length ? code.series_24h : (lp.shared || {}).series_24h))}</div><div class="v m">${pools}</div></div>` : ""}`;
+  $("servers-sum").textContent = Object.entries(lp.servers).filter(([, v]) => !v.released)
+    .map(([n, v]) => `${n} ${shortSha(v.deployed)}${v.deploy && v.deploy.state && v.deploy.state !== "idle" ? " (deploy " + v.deploy.state + ")" : ""}`).join(" · ");
   return lh;
 }
 
@@ -874,7 +964,7 @@ function loopChart(lp, history) {
   const pts = history.map((h, i) => ({ ...h, cycle: i + 1, time: new Date(h.time * 1000).toLocaleTimeString([], { hour12: false }) }));
   const last = pts[pts.length - 1];
   burns.loop = { start: pts[0].time, cycle: pts.length, points: pts, repo: lp.repo, unit: "board" };
-  return `<div class="prog" style="margin:10px 0 0"><div class="legend">${legendItems(burns.loop, last)}
+  return `<div class="prog" style="margin:0"><div class="legend">${legendItems(burns.loop, last)}
       <span>· <b>${last.arrived}</b> arrived</span></div>
     <div class="burn" data-stream="loop" role="img" aria-label="${esc(`${pts.length} boards: ${last.closed} closed, ${last.agents} with agents, ${last.don} waiting on you`)}"></div></div>`;
 }

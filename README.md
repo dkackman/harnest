@@ -1037,23 +1037,29 @@ raw events.
   (`http://<this-mac>.local:8780`). Whatever it binds to, it answers only loopback,
   private-range and link-local clients, and only an IP, `localhost` or `.local` in the
   `Host` header, so a port-forward can't publish it and a web page can't reach it through
-  DNS rebinding. It shows:
-  - the drivers running, with the lock each target holds;
+  DNS rebinding. It shows, most current first:
+  - in the header, the loop's one-line state, this run's cost and a chip per running driver
+    (pid, args and uptime in its tooltip), plus any stop flag;
+  - **Now**: every place work runs, as lanes: each GPU server's slot beside this Mac's code,
+    lead, review and delegate lanes. A busy slot names its session, model, time, cost so far
+    and its last tool call (what it last said in the tooltip); each lane's foot says what waits
+    for it. A GPU lane shows its deploy only when that is news (deploying, failed, behind
+    develop). Below them, recent landings and held issues;
   - what needs you, each linked to GitHub: `owner:don` issues on both repos, `harness`
     proposals awaiting approval, and draft security advisories. It re-checks once the loops
     have been quiet 20 s after a session starts or ends (at most once a minute, at least every
     5 min), backs off 15 min if GitHub answers with a rate limit, and a new item shows in
     Events. Grouped by repo, urgent labels first; parked issues and those waiting on an
     open blocker are hidden behind a "show" link;
-  - what the current session on lem (`loop.log`) and on the Mac (`loop.mini-ai.log`) is doing:
-    turns, context, last tool call;
-  - while `run-loop.sh` holds a target's lock, that run's progress from the status board after
-    each cycle: a burn-up of the tickets this loop has claimed, closed (or handed to the other
-    loop) since the run began, under those still open (with agents, with you, parked), so
-    tickets claimed mid-run raise the column, plus the run's sessions and cost. A target
-    shows only while a driver holds its lock;
-  - the recent sessions, with their cost;
+  - beside it, the **Board**: this run's open, closed, spend, cost per close and sessions,
+    and a burn-up of the ticket board after each cycle;
   - a release's gate log, while one is running;
+  - **Sessions**, one tab per log (this Mac, then each target a driver holds): recent
+    sessions with their cost; a GPU target's tab adds its current or last session's turns,
+    context and last tool call, and, while `run-loop.sh` holds its lock, that run's burn-up;
+  - folded, one line until opened (the choice is remembered): **GPU servers & pools**
+    (deployed and develop SHAs, deploy history, GPU busy sparklines and 24 h figures, cards,
+    pool use) and **Controls**;
   - a live tail of any file in `logs/`, with a filter;
   - Controls (on both pages): start the loop (which servers, drain) and stop it (graceful
     or now), through `scripts/loop.zsh`; start a regression fleet run (level, servers,
