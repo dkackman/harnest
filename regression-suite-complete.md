@@ -29158,4 +29158,115 @@ still `final`, or the composite reads a different image or mask than the inpaint
 cleanup: none.
 metrics: none.
 
+### C-F1585 — an mp4 saved with `embed_metadata` carries its recipe: `get_gallery_metadata` reads it back from the output, from a kept asset, and after the run is gone
+pending: #1880
+source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
+Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
+`workspace="regression-complete"`. Before #1880, `embed_metadata` was collected for a video result and then dropped, so
+a kept mp4 asset "carried no provenance" (#384). W = the inline workflow
+`{"id": "c-f1585", "seed": 1234, "variables": {"hold": 1.5}, "steps": [{"name": "clip", "task": {"command":
+"stills_to_video", "arguments": {"images": ["asset:qa-cast/priya-portrait.jpg", "asset:qa-cast/priya-portrait.jpg"],
+"durations": "variable:hold", "fps": 24}}, "result": {"content_type": "video/mp4", "embed_metadata": true}}]}`
+(`hold`'s default must stay a float: an integer default refuses 0.5).
+1. `validate_workflow(workflow=W, arguments={"hold": 0.5})`, then `run_workflow(inline_workflow=W, arguments={"hold":
+   0.5}, acknowledged_cost=<from the validate; minutes null when its basis is unknown>, wait_seconds=55)`. Note the job
+   id and the mp4's gallery name.
+2. `get_gallery_metadata(name=<mp4>)`.
+3. `get_gallery_metadata(name=<mp4>, include_workflow=false)`.
+4. `keep_output(name=<mp4>, asset_name="regress/c-f1585-kept.mp4", shared=true)` and `keep_output(name=<mp4>,
+   asset_name="c-f1585-local.mp4")`; then `get_gallery_metadata` on `asset:regress/c-f1585-kept.mp4` and on
+   `asset:c-f1585-local.mp4`.
+5. `delete_output(job_id=<id>)`, then `get_gallery_metadata(name="asset:regress/c-f1585-kept.mp4")` again.
+expected:
+1. The job succeeds with one mp4.
+2. Step 2: `metadata` is an object, not null, with `step_name` `"clip"`, `seed` 1234, `arguments` holding the realized
+   values (`durations` 0.5 and `fps` 24, not `"variable:hold"` and not the default 1.5) and `workflow` equal to W as
+   submitted: its `id`, `seed`, `variables` and `steps` match W (keys the server adds are fine, a changed or missing
+   submitted value is not). `media` still reads the clip: `kind` video, `fps` 24, `frame_count` 24.
+3. Step 3: the same `step_name`, `seed` and `arguments`, `workflow_omitted: true` and no `workflow` key, as an image
+   answers (S-F019 (e)).
+4. Step 4: both asset reads return the same `metadata` as step 2 (`source: "asset"`).
+5. Step 5: with the run deleted, the shared asset still returns the same `metadata`. The recipe travels in the file.
+It is a **finding** if any read answers `metadata: null` for this file, if `workflow` differs from what was submitted,
+if `arguments` shows the unbound variable or the default, or if the tagged file's `media` loses its fps or frame count.
+Not checkable over MCP: the short readable `comment` line the plan also writes; the verify session reports it if a tool
+shows it.
+cleanup: `delete_asset("regress/c-f1585-kept.mp4")`, `delete_asset("c-f1585-local.mp4",
+workspace="regression-complete")`. The run was deleted in step 5.
+metrics: none.
+
+### C-F1586 — an mp4 saved without `embed_metadata` reads back `metadata: null`, and the hint says why and where the recipe is
+pending: #1880
+source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
+Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
+`workspace="regression-complete"`. W0 = C-F1585's W with `"embed_metadata"` removed from the result; W1 = C-F1585's W
+with `"embed_metadata": false`. Embedding stays opt-in (#1879 Q2), so an unflagged video must not start carrying a
+recipe.
+1. Validate and run W0 and W1, each with `arguments={"hold": 0.5}` and `wait_seconds=55`, binding each validate's
+   `acknowledged_cost`. Note each job id and mp4.
+2. `get_gallery_metadata(name=<mp4>)` on each.
+3. `keep_output(name=<W0's mp4>, asset_name="c-f1586-local.mp4")`, then
+   `get_gallery_metadata(name="asset:c-f1586-local.mp4")`.
+4. `get_gallery_metadata(name="asset:qa-cast/ep6-cold-open.mp4")` (a fixture mp4 written before #1880, with no tag).
+5. Read the `get_gallery_metadata` tool description from the server's tool list.
+expected:
+1. Both jobs succeed.
+2. Step 2, both: `metadata: null`, `media` present (fps 24, frame_count 24), and `next` names
+   `get_job_workflow(job_id="<that job's id>")` and says the file was not saved with `embed_metadata`.
+3. Step 3: `metadata: null`; `next` names `get_job_workflow` with W0's job id.
+4. Step 4: `metadata: null`, `media` present, and no error: an untagged mp4 is read quietly.
+5. Step 5: the description no longer says that only an image embeds metadata or that it is always null for audio and
+   video; it says video carries it when saved with `embed_metadata`.
+It is a **finding** if an unflagged or `false` mp4 returns a non-null `metadata`, if `next` still says audio and video
+never carry it "by design", if `next` loses the `get_job_workflow` pointer, or if step 4 errors.
+cleanup: `delete_asset("c-f1586-local.mp4", workspace="regression-complete")`, then `delete_output(job_id=<id>)` for
+both jobs.
+metrics: none.
+
+### C-F1587 — a re-encoding join step's mp4 carries the join step's own recipe, and only when the join's result asks for it
+pending: #1880
+source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
+Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
+`workspace="regression-complete"`. The plan writes the tags at the one remux every saved mp4 passes, whichever writer
+made it, and a join carries its own step's metadata, not its sources' (#1879 non-goals). J(a, b) = the inline workflow
+`{"id": "c-f1587", "seed": 1234, "steps": [{"name": "clip", "task": {"command": "stills_to_video", "arguments":
+{"images": ["asset:qa-cast/priya-portrait.jpg"], "durations": 0.5, "fps": 24}}, "result": {"content_type":
+"video/mp4", "subfolder": "intermediate", "embed_metadata": a}}, {"name": "join", "task": {"command":
+"concat_videos", "arguments": {"videos": ["previous_result:clip", "previous_result:clip"], "fps": 24}}, "result":
+{"content_type": "video/mp4", "subfolder": "final", "embed_metadata": b}}]}`.
+1. Validate and run J(false, true) and J(true, false), `wait_seconds=55`, binding each validate's `acknowledged_cost`.
+2. `get_gallery_metadata(name=<mp4>, include_workflow=false)` on each job's `clip` mp4 and `join` mp4.
+expected:
+1. Both jobs succeed, each with one `intermediate` and one `final` mp4.
+2. J(false, true): the join mp4's `metadata.step_name` is `"join"`, `seed` 1234 and `arguments.fps` 24; the clip mp4's
+   `metadata` is null. J(true, false): the clip mp4's `metadata.step_name` is `"clip"`; the join mp4's `metadata` is
+   null (the join does not inherit its source's recipe). Every join mp4's `media.frame_count` is 24 at `fps` 24.
+It is a **finding** if a flagged join mp4 reads null (the re-encode path was missed), if an unflagged mp4 in either job
+carries metadata, or if the join's recipe names the clip step.
+cleanup: `delete_output(job_id=<id>)` for both jobs.
+metrics: none.
+
+### C-F1588 — a ~30 KB text in a video's recipe round-trips intact and does not break the mux
+pending: #1880
+source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
+Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
+`workspace="regression-complete"`. The ask names an over-long prompt breaking the mux as the size risk. T = the string
+`"C-F1588:"` followed by `"0123456789"` repeated 3000 times (30008 characters). W = C-F1585's W with `"prompt": T` added
+to `variables` (a task-only clip has no prompt argument, so the text rides in the recipe's workflow; validate warns that
+nothing reads `prompt`, which is expected).
+1. Validate and run W with `arguments={"hold": 0.5, "prompt": T}`, `wait_seconds=55`, binding the validate's
+   `acknowledged_cost`.
+2. `get_gallery_metadata(name=<mp4>)`, then again with `include_workflow=false`.
+3. `get_output_frames` on the mp4 (its first frame is enough).
+expected:
+1. The job succeeds; the only warning is the unread-`prompt` one.
+2. `metadata.workflow.variables.prompt` equals T exactly: 30008 characters, starting `C-F1588:0123` and ending `789`,
+   no truncation, no escaping left in. `media` reads fps 24, frame_count 24. The `include_workflow=false` read has
+   `workflow_omitted: true`, no `workflow` key, and is small.
+3. The frame decodes.
+It is a **finding** if the job fails at save, the file goes untagged (`metadata: null`), T comes back shortened or
+altered, or the tagged file no longer decodes or reports its fps and frame count.
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
 ## Performance
