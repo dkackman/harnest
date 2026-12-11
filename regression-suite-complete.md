@@ -28771,7 +28771,7 @@ It is a **finding** if any arm of 1 or 4a is refused, any arm of 2, 3 (bar c-f15
 cleanup: `delete_workflow` on every `c-f1567-*` copy.
 metrics: none.
 
-### C-F1569 — the workflows guide and the H3 signature document `anchor_mode` / `latent_anchor_mode` as experimental, with values, default and rules
+### C-F1569 — the workflows guide and the H3 signature document `anchor_mode` / `latent_anchor_mode` with values, default and rules
 source: tester, spec for #1823 from #1814's plan v1 (claude-opus-5-5 via anthropic)
 Free: reads only.
 1. `get_guide("workflows", section="latent_anchor")` (the anchor section, "Anchoring a chain's colour").
@@ -28779,13 +28779,13 @@ Free: reads only.
    form its schema takes.
 expected:
 - 1: the section names the chain key `anchor_mode` and the step argument `latent_anchor_mode`, with the values
-  `full` and `contrast`, says unset is `full` (today's full match), marks the mode **experimental**, and says it needs
+  `full` and `contrast`, says unset is `full` (today's full match), does not call the mode experimental, and says it needs
   `anchor: "segment_1"` (or a step's `latent_anchor`). It describes `contrast` as keeping the latent's own mean, only
   ever shrinking std toward the anchor's, and damping high-frequency energy, blended by `latent_anchor_strength`. The
   rules table carries an `anchor_mode` row. The existing C-F676 rules are still there.
 - 2: the signature lists `latent_anchor_mode` beside `latent_anchor` and `latent_anchor_strength`.
-It is a **finding** if either name is missing, the values or default are absent or differ, `experimental` is not
-said, or the guide still says the anchor always matches the mean with no mode.
+It is a **finding** if either name is missing, the values or default are absent or differ, the mode is still
+called experimental, or the guide still says the anchor always matches the mean with no mode.
 cleanup: none.
 metrics: none.
 
