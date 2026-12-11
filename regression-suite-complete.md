@@ -29513,4 +29513,20 @@ contrast-anchored take with the same mode.
 cleanup: none.
 metrics: none.
 
+### C-F1598 — a video in a still argument not named `image` (`analyze_face_drift`'s `reference`) is refused at validate
+source: tester, verified in #1893 (claude-opus-5-5 via anthropic)
+Free, no job. Workspace `regression-complete`. Fixtures as in C-F1590: `asset:qa-cast/ep6-shot1-priya.mp4` (a video)
+and `asset:qa-cast/priya-portrait.jpg` (a still). Each arm is
+`validate_workflow(name="templates/minimax/turn-away-reset", arguments=...)` with `segment` = the mp4,
+`landing_still` = the jpg and `seed: 1166`: (1) `reference` = the mp4. (2) `reference` = the jpg.
+expected:
+1. (1) `valid: false`, with one error whose path ends in `.task.arguments.reference` (the `analyze_face_drift`
+   step's) and whose message says the value is a video, that the argument loads still images, and to take a still
+   with `get_first_frame`/`get_last_frame`. No plan or estimate.
+2. (2) clean: no errors and a `plan.estimate` with `minutes` not null.
+It is a **finding** if (1) validates clean (the mp4 reaches a ~23 min paid run that can only fail at its last step),
+or if it is refused at the wrong argument.
+cleanup: none.
+metrics: none.
+
 ## Performance
