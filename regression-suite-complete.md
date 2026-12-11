@@ -29415,7 +29415,6 @@ cleanup: `delete_output(job_id=<id>)` for each job that ran.
 metrics: none.
 
 ### C-F1595 — narrated-take's `dialogue` shot anchors at contrast 0.7, declares the off-switch keys and documents them; chained-segments' presets are untouched
-pending: #1886
 source: tester, spec for #1886 from #1814's plan v5 (claude-opus-5-5 via anthropic)
 Read-only, no GPU. Workspace `regression-complete`.
 1. `get_workflow("templates/minimax/narrated-take")` (full form, so `presets`, `variables`, `cost_drivers` and the
@@ -29445,7 +29444,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1596 — narrated-take's anchor keys validate: the default and `dialogue` anchor, the three-key off-switch passes, a partial off-switch and a stray mode are refused
-pending: #1886
 source: tester, spec for #1886 from #1814's plan v5 (claude-opus-5-5 via anthropic)
 Validate only, no GPU, no job. Workspace `regression-complete`, every call passes `workspace="regression-complete"`.
 B = `{"image": "asset:qa-cast/priya-portrait.jpg", "narration": "asset:qa-cast/priya-voice.wav", "script": "The garden
@@ -29484,7 +29482,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1597 — the docs and pipeline signature describe contrast mode as supported (not experimental) and name the narrated measurement and the 30 s span
-pending: #1886
 source: tester, spec for #1886 from #1814's plan v5 (claude-opus-5-5 via anthropic)
 Read-only, no GPU.
 1. `get_guide("workflows", section="latent_anchor")`.
@@ -29528,7 +29525,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1599 — narrated-take's anchor arms are different runs at validate: default, `full`, `standing`, the off-switch and another strength each get their own `plan.fingerprint`, and a repeat keeps its own
-pending: #1886
 source: tester, spec for #1886 from #1814's plan v6 (claude-opus-5-5 via anthropic)
 Validate only, no GPU, no job. Workspace `regression-complete`, every call passes `workspace="regression-complete"`.
 B is C-F1596's B (priya portrait and voice fixtures, the garden script, `seed: 1886`). Each arm is

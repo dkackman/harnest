@@ -10014,7 +10014,6 @@ cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
 ### M-F616 — a default narrated take runs anchored at contrast 0.7, and repair-segment takes the same mode on it
-pending: #1886
 source: tester, spec for #1886 from #1814's plan v5 (claude-opus-5-5 via anthropic)
 Model: MiniMax H3 through `templates/minimax/narrated-take` (two segments) and `templates/minimax/repair-segment`
 (validate only). GPU: one two-segment take at `tier: standard` and the default steps, tens of minutes on a 3090,
