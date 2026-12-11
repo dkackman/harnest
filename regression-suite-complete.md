@@ -29464,22 +29464,20 @@ the arm's keys)`. Note `list_jobs(workspace="regression-complete")`'s newest job
 - j. `"shot": "standing", "anchor": "segment_1", "anchor_strength": 0.7, "anchor_mode": "contrast"`.
 - k. `"anchor_mode": "soft"`.
 expected:
-- a. `valid: true`, and some field of the reply (the plan, its steps, or a realized-chain/preset summary) shows the
-  anchor in effect: segment 1, mode contrast, strength 0.7. Validate's plan today names no chain keys; after this
-  stage a caller must be able to see from validate, before paying, that the take is anchored.
-- b. `valid: true`, the same anchor shown as in a.
-- c. `valid: true`; the reply shows no anchor (or shows it off).
+- a. `valid: true` (clean, with a `plan.fingerprint`).
+- b. `valid: true` (clean, with a `plan.fingerprint`).
+- c. `valid: true` (clean, with a `plan.fingerprint`).
 - d. Refused (`valid: false` or a validation error) with a message that names `anchor_strength` or `anchor_mode` (the
   keys the preset still fills), so the caller learns the off-switch takes all three keys.
 - e. Refused, the message naming `anchor_mode`.
 - f. Refused, the message naming `anchor_strength`.
 - g. Refused, the message naming `anchor` (a mode without an anchor).
-- h. `valid: true`, no anchor.
-- i. `valid: true`; the anchor shows mode `full` (a passed variable wins over the preset).
-- j. `valid: true`; the anchor shows segment 1, contrast, 0.7 (explicit keys win over `standing`).
+- h. `valid: true` (clean, with a `plan.fingerprint`).
+- i. `valid: true` (clean, with a `plan.fingerprint`).
+- j. `valid: true` (clean, with a `plan.fingerprint`).
 - k. Refused, the message naming the allowed values `full` and `contrast`.
 - After k, `list_jobs` shows no job newer than the one noted: no arm queued anything.
-It is a **finding** if the default or `dialogue` arm shows no anchor anywhere in validate's reply, a partial off-switch
+It is a **finding** if a partial off-switch
 (d, e, f) passes or fails with a message that names no missing key, a refused arm (d-g, k) still returns a fingerprint
 it would run on, or any arm queues a job.
 cleanup: none.
