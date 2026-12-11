@@ -29387,4 +29387,35 @@ expected:
 cleanup: `delete_output(job_id=<id>)` for each of the three jobs.
 metrics: none.
 
+### C-F1594 — with the Hub reachable, a normal load emits no `hub_unreachable_cached` warning on either load path, and a Hub refusal (bad revision) is never treated as an outage
+pending: #1882
+source: tester, spec for #1882 from #1877's plan v3
+CUDA, about 3 min of GPU: one SD 1.5 image, one 4-step Klein image, one short H3 clip, and two loads that fail. Workspace
+`regression-complete`. Run with the box's network up (the normal state). The outage path itself (Hub unreachable)
+can't be produced over MCP. The stage's integration test covers it, not this case. For each run, `validate_workflow` it,
+bind `acknowledged_cost`, then `run_workflow(..., wait_seconds=55)` (follow `still_running` with `wait_for_job`). Read
+each finished job's `get_job` `warnings` and its `get_job_events`.
+a. Standard (non-modular) path: `templates/text-to-image` (SD 1.5) with `num_inference_steps` 4 and a short literal `prompt`.
+b. Modular path, Klein: C-F1593's BASE unchanged (no `revision`).
+c. Modular path, H3: `templates/minimax/video-with-audio` with `num_frames` 124, `num_inference_steps` 8 and a short literal
+   `prompt`. Everything else stays at the defaults.
+d. Hub refusal, modular: C-F1593 arm (a) (`revision: {"vae": "no-such-revision-c-f1594"}` on BASE).
+e. Hub refusal, standard: arm (a)'s workflow with a nonexistent model repo,
+   `stable-diffusion-v1-5/no-such-model-c-f1594`, as the pipeline's model (its `from_pretrained` path).
+expected:
+1. (a), (b) and (c) `succeeded`, each with its output in the manifest. None of the three has a warning of kind
+   `hub_unreachable_cached` in `get_job` `warnings`, and none of their `get_job_events` mentions `hub_unreachable_cached`
+   or "Hub was unreachable". Either one appearing on a network-up load is a **finding**: the fallback fired with no
+   outage, so the load read the cache when it should have read the Hub.
+2. (d) `failed` at `progress.phase` `loading`, as C-F1593 (a) states: the error names `vae`, the revision and the Hub's
+   revision-not-found text. The error never reads "Hub was unreachable", "not fully in the local cache", `NoneType`
+   or `AttributeError`. The job has no `hub_unreachable_cached` warning. A 4xx from the Hub is not unreachability, so
+   reading it as an outage (a retry with `local_files_only`) is a **finding**.
+3. (e) either `validate_workflow` refuses it, naming the repo, and nothing is queued; or the run `failed` at `loading`
+   with the Hub's not-found or unauthorized text naming the repo. Either way, no "Hub was unreachable", no
+   "not fully in the local cache", no `NoneType` and no `hub_unreachable_cached` warning. Treating it as an outage is
+   a **finding**.
+cleanup: `delete_output(job_id=<id>)` for each job that ran.
+metrics: none.
+
 ## Performance
