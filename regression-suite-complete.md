@@ -29364,4 +29364,27 @@ expected:
 cleanup: none.
 metrics: none.
 
+### C-F1593 — a modular component that can't load fails the job at `loading`, naming every failed component; an unselected one is tolerated
+source: tester, verified in #1881 (claude-opus-5-5 via anthropic)
+CUDA, about 30 s of GPU in total: two loads that fail and one 4-step 512x512 run. Workspace `regression-complete`. BASE
+is an inline copy of `templates/flux3/text-to-image` (`get_workflow` it). In it, set the step's `arguments` `width`/`height`
+to 512 and `num_inference_steps` to 4, and give a short literal `prompt`. Keep the template's `load_components.names` (text_encoder, tokenizer,
+transformer, vae) and its `remove_blocks: ["prompt_upsampler"]`. Each arm adds only `load_components.revision`.
+`validate_workflow`, bind `acknowledged_cost`, then `run_workflow(..., wait_seconds=55)`.
+a. `revision: {"vae": "no-such-revision-c-f1593"}`.
+b. `revision: {"vae": "no-such-revision-c-f1593", "text_encoder": "also-missing-c-f1593"}`.
+c. `revision: {"prompt_upsampler": "no-such-revision-c-f1593"}` (a component the selection doesn't load).
+expected:
+1. (a) `failed` within a minute, with `progress.phase` `loading` and `denoise_step` null. The error names `vae`, the
+   source `black-forest-labs/flux-3-image-klein/vae at revision no-such-revision-c-f1593`, and the Hub's
+   revision-not-found text ("not a valid git identifier"). A job that reaches denoise, fails later on a `None` vae,
+   or fails with an error that doesn't name `vae` is a **finding** (the #1881 regression: diffusers swallowed the
+   failure).
+2. (b) `failed` at `loading`, with **one** error that names both `text_encoder` and `vae`, each with its own revision
+   and Hub error. An error that names only one of them is a **finding**.
+3. (c) `succeeded`, with one image in the manifest: a bad revision on a component outside the selection does not
+   fail the load.
+cleanup: `delete_output(job_id=<id>)` for each of the three jobs.
+metrics: none.
+
 ## Performance
