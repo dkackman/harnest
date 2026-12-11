@@ -29267,7 +29267,6 @@ cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
 ### C-F1589 — `templates/minimax/turn-away-reset` is in the shot catalog, describes its three media inputs, and defaults to a left turn at −31 LUFS
-pending: #1888
 source: tester, spec for #1888 from #1645's plan v11 (claude-opus-5-5 via anthropic)
 Free, no job. (1) `list_workflows(shape="shot")`. (2) `get_workflow(name="templates/minimax/turn-away-reset")` (the
 full description) and `get_workflow(name="templates/minimax/turn-away-reset", variables_only=true)`.
@@ -29290,7 +29289,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1590 — `turn-away-reset` validates clean with an estimate, and refuses a missing landing still or a still in the segment's place
-pending: #1888
 source: tester, spec for #1888 from #1645's plan v11 (claude-opus-5-5 via anthropic)
 Free, no job. Variable names SEG, REF, STILL as read in C-F1589. Fixtures: `asset:qa-cast/ep6-shot1-priya.mp4` (an
 H3 shot with a face, 124 frames) and `asset:qa-cast/priya-portrait.jpg`. **ARGS** = `{SEG: "asset:qa-cast/ep6-shot1-
@@ -29313,7 +29311,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1591 — a `turn-away-reset` run gives a silent-opening reset clip at −31 LUFS that lands on the still's face
-pending: #1888
 source: tester, spec for #1888 from #1645's plan v11 (claude-opus-5-5 via anthropic)
 **Paid: one H3 run, about 25 min on a CUDA card.** Variable names and ARGS as in C-F1590 (a cited `output:` H3
 segment and its own speaker still serve as well as the fixtures, if the session has them). (1) `validate_workflow`
