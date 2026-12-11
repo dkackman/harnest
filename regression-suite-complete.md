@@ -29418,4 +29418,103 @@ expected:
 cleanup: `delete_output(job_id=<id>)` for each job that ran.
 metrics: none.
 
+### C-F1595 — narrated-take's `dialogue` shot anchors at contrast 0.7, declares the off-switch keys and documents them; chained-segments' presets are untouched
+pending: #1886
+source: tester, spec for #1886 from #1814's plan v5 (claude-opus-5-5 via anthropic)
+Read-only, no GPU. Workspace `regression-complete`.
+1. `get_workflow("templates/minimax/narrated-take")` (full form, so `presets`, `variables`, `cost_drivers` and the
+   description are all in the reply).
+2. `get_workflow("templates/minimax/chained-segments")`.
+expected:
+1. a. `presets.shot.dialogue` holds `continuity: "guide"`, `anchor: "segment_1"`, `anchor_strength: 0.7` and
+      `anchor_mode: "contrast"`.
+   b. `presets.shot.standing` and `presets.shot.walk_keyframed` (and any other shot preset but `dialogue`) carry no
+      `anchor`, `anchor_strength` or `anchor_mode` key.
+   c. The shot default is still `dialogue`, so a call that names no shot is anchored.
+   d. `variables` declares `anchor` (default `"none"`), `anchor_strength` (default `null`) and `anchor_mode` (default
+      `null`), so a caller can pass each one.
+   e. `cost_drivers` includes `"anchor"`.
+   f. The description (or the template's own notes) says, in words a caller can act on: the default shot anchors on
+      segment 1 at contrast 0.7; a take should stay at or under about 30 s between resets, because past that the face
+      distorts; the anchor slows the saturation drain; the anchor is turned off with all three keys (`anchor: "none"`,
+      `anchor_strength: null`, `anchor_mode: null`) or with `shot: "standing"`; and resuming a take begun before this
+      change (`resume_from`) picks up the new anchor. Each of the five points must be there; the wording is free.
+2. `presets.shot` of chained-segments is unchanged by this stage: `static` = {continuity guide, anchor segment_1,
+   anchor_strength 0.25}, `static_long` = {continuity guide, keystone segment_1, keystone_slot last}, `moving` =
+   {continuity guide}, `dialogue` = {continuity guide}; no chained-segments preset names `anchor_mode` or `contrast`.
+It is a **finding** if the dialogue preset lacks any of the four keys or values, another narrated shot carries an
+anchor, a key the presets set is not a declared variable, any of the five description points is missing, the
+description still calls the anchor or contrast mode "experimental", or a chained-segments preset changed.
+cleanup: none.
+metrics: none.
+
+### C-F1596 — narrated-take's anchor keys validate: the default and `dialogue` anchor, the three-key off-switch passes, a partial off-switch and a stray mode are refused
+pending: #1886
+source: tester, spec for #1886 from #1814's plan v5 (claude-opus-5-5 via anthropic)
+Validate only, no GPU, no job. Workspace `regression-complete`, every call passes `workspace="regression-complete"`.
+B = `{"image": "asset:qa-cast/priya-portrait.jpg", "narration": "asset:qa-cast/priya-voice.wav", "script": "The garden
+wakes before we do.", "scene": "A woman in a park at dawn, medium close-up, speaking to camera.", "speaker": "A calm,
+warm female voice.", "seed": 1886}`. Each arm is `validate_workflow("templates/minimax/narrated-take", arguments=B +
+the arm's keys)`. Note `list_jobs(workspace="regression-complete")`'s newest job id before arm a.
+- a. nothing added (the default shot).
+- b. `"shot": "dialogue"`.
+- c. `"anchor": "none", "anchor_strength": null, "anchor_mode": null`.
+- d. `"anchor": "none"` alone.
+- e. `"anchor": "none", "anchor_strength": null`.
+- f. `"anchor": "none", "anchor_mode": null`.
+- g. `"shot": "standing", "anchor_mode": "contrast"`.
+- h. `"shot": "standing"`.
+- i. `"shot": "dialogue", "anchor_mode": "full"`.
+- j. `"shot": "standing", "anchor": "segment_1", "anchor_strength": 0.7, "anchor_mode": "contrast"`.
+- k. `"anchor_mode": "soft"`.
+expected:
+- a. `valid: true`, and some field of the reply (the plan, its steps, or a realized-chain/preset summary) shows the
+  anchor in effect: segment 1, mode contrast, strength 0.7. Validate's plan today names no chain keys; after this
+  stage a caller must be able to see from validate, before paying, that the take is anchored.
+- b. `valid: true`, the same anchor shown as in a.
+- c. `valid: true`; the reply shows no anchor (or shows it off).
+- d. Refused (`valid: false` or a validation error) with a message that names `anchor_strength` or `anchor_mode` (the
+  keys the preset still fills), so the caller learns the off-switch takes all three keys.
+- e. Refused, the message naming `anchor_mode`.
+- f. Refused, the message naming `anchor_strength`.
+- g. Refused, the message naming `anchor` (a mode without an anchor).
+- h. `valid: true`, no anchor.
+- i. `valid: true`; the anchor shows mode `full` (a passed variable wins over the preset).
+- j. `valid: true`; the anchor shows segment 1, contrast, 0.7 (explicit keys win over `standing`).
+- k. Refused, the message naming the allowed values `full` and `contrast`.
+- After k, `list_jobs` shows no job newer than the one noted: no arm queued anything.
+It is a **finding** if the default or `dialogue` arm shows no anchor anywhere in validate's reply, a partial off-switch
+(d, e, f) passes or fails with a message that names no missing key, a refused arm (d-g, k) still returns a fingerprint
+it would run on, or any arm queues a job.
+cleanup: none.
+metrics: none.
+
+### C-F1597 — the docs and pipeline signature describe contrast mode as supported (not experimental) and name the narrated measurement and the 30 s span
+pending: #1886
+source: tester, spec for #1886 from #1814's plan v5 (claude-opus-5-5 via anthropic)
+Read-only, no GPU.
+1. `get_guide("workflows", section="latent_anchor")`.
+2. `get_pipeline_signature` for the MiniMax H3 first/last-frame video-and-audio pipeline (the one
+   `templates/minimax/chained-segments` and `templates/minimax/narrated-take` run; find its name in either template's
+   steps via `get_workflow`).
+3. `get_schema` on the section that documents a pipeline step's arguments (the one that lists `anchor_mode` /
+   `latent_anchor_mode`; the compact index names it).
+4. `get_workflow("templates/minimax/repair-segment")`.
+expected:
+1. The guide section describes `anchor_mode` `contrast` as a supported mode, without the word "experimental" for it:
+   it keeps the anchor's mean, shrinks only the standard deviation, and damps high-frequency energy. It names the
+   narrated measurement this mode was adopted from (the narrated take's drain held at contrast 0.7) and the limit of
+   about 30 s between resets.
+2. The signature's description of `latent_anchor_mode` (or `anchor_mode`) lists `full` and `contrast`, says what
+   contrast does, and does not call it experimental.
+3. The schema text for the mode does not call it experimental and lists `full` and `contrast`.
+4. repair-segment declares `latent_anchor_mode` (default `null`, meaning full) next to `latent_anchor` and
+   `latent_anchor_strength`, and its description says to pass `contrast` (and strength 0.7) when repairing a take made
+   with the narrated `dialogue` shot.
+It is a **finding** if any of the four still calls contrast mode experimental, a reader can't tell from them what
+contrast does differently from full, the 30 s span is missing from the guide, or repair-segment has no way to repair a
+contrast-anchored take with the same mode.
+cleanup: none.
+metrics: none.
+
 ## Performance

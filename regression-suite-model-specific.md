@@ -10013,4 +10013,36 @@ one frame's worth.
 cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
+### M-F616 — a default narrated take runs anchored at contrast 0.7, and repair-segment takes the same mode on it
+pending: #1886
+source: tester, spec for #1886 from #1814's plan v5 (claude-opus-5-5 via anthropic)
+Model: MiniMax H3 through `templates/minimax/narrated-take` (two segments) and `templates/minimax/repair-segment`
+(validate only). GPU: one two-segment take at `tier: standard` and the default steps, tens of minutes on a 3090,
+`workspace="regression-model-specific"` on every call.
+A = `{"image": "asset:qa-cast/priya-portrait.jpg", "narration": "asset:qa-cast/priya-voice.wav", "script": "The garden
+wakes before we do.", "scene": "A woman in a park at dawn, medium close-up, speaking to camera.", "speaker": "A calm,
+warm female voice.", "tier": "standard", "stop_after": 2, "retries": 0, "seed": 1886}` (no `shot`: the default).
+1. `validate_workflow("templates/minimax/narrated-take", arguments=A)`; bind its `acknowledged_cost` (`minutes: null`
+   when the basis is `unknown`), then `run_workflow(..., wait_seconds=1500)`, following a `still_running` reply with
+   `wait_for_job`.
+2. `get_job` and `get_job_events` on it. Note the take's mp4 and its kept segment-1 file (`keep_segments` defaults on).
+3. `validate_workflow("templates/minimax/repair-segment", arguments={"chain_take": "output:<take mp4>", "segment": 2,
+   "latent_anchor": "output:<segment 1 file>", "latent_anchor_mode": "contrast", "latent_anchor_strength": 0.7, plus
+   the take's prompt variables (`image`, `narration`, `script`, `scene`, `speaker`, as in A) where the template asks
+   for them})`.
+4. The same as 3 without `latent_anchor` (and with `latent_anchor_strength` dropped too), keeping
+   `latent_anchor_mode: "contrast"`.
+5. The same as 3 with `latent_anchor_mode: "soft"`.
+expected:
+1. The job succeeds with two segments.
+2. The job's log or events show the latent anchor applied to segment 2 from segment 1, naming mode `contrast` and
+   strength 0.7 (as M-F614's contrast arm reads it on chained-segments). Segment 1 is not anchored to itself.
+3. `valid: true`; nothing runs.
+4. Refused, the message naming `latent_anchor` (a mode with no anchor).
+5. Refused, the message naming `full` and `contrast`.
+It is a **finding** if the default narrated take runs unanchored or with mode `full` or a strength other than 0.7,
+repair-segment refuses `latent_anchor_mode: "contrast"` on a narrated take, or arms 4 and 5 pass.
+cleanup: `delete_output(job_id=<take job>)`.
+metrics: none.
+
 ## Performance
