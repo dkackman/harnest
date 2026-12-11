@@ -29529,4 +29529,31 @@ or if it is refused at the wrong argument.
 cleanup: none.
 metrics: none.
 
+### C-F1599 — narrated-take's anchor arms are different runs at validate: default, `full`, `standing`, the off-switch and another strength each get their own `plan.fingerprint`, and a repeat keeps its own
+pending: #1886
+source: tester, spec for #1886 from #1814's plan v6 (claude-opus-5-5 via anthropic)
+Validate only, no GPU, no job. Workspace `regression-complete`, every call passes `workspace="regression-complete"`.
+B is C-F1596's B (priya portrait and voice fixtures, the garden script, `seed: 1886`). Each arm is
+`validate_workflow("templates/minimax/narrated-take", arguments=B + the arm's keys)`; record each reply's
+`plan.fingerprint`. Note `list_jobs(workspace="regression-complete")`'s newest job id before arm 1. Plan v6 reads
+the anchor in effect from `get_workflow`'s preset (C-F1595) and a run's job log (M-F616), not from validate's `plan`;
+this case checks only that validate tells the arms apart.
+1. nothing added (the default shot, `dialogue`).
+2. `"anchor_mode": "full"`.
+3. `"shot": "standing"`.
+4. `"anchor": "none", "anchor_strength": null, "anchor_mode": null` (the three-key off-switch).
+5. `"anchor_strength": 0.5` (the default shot at another strength; implied by the intent: a different anchor is a
+   different run).
+6. arm 1 again, the same arguments.
+expected:
+1. Arms 1-5 each `valid: true` with a non-empty `plan.fingerprint`.
+2. The fingerprints of arms 1, 2, 3, 4 and 5 are five different values.
+3. Arm 6's fingerprint equals arm 1's (the fingerprint is stable, so 2 is not just a fresh value per call).
+4. After arm 6, `list_jobs` shows no job newer than the one noted: no arm queued anything.
+It is a **finding** if any two of arms 1-5 share a fingerprint (validate can't tell an anchored take from an unanchored
+or differently anchored one, so the plan's v6 reading has nothing to read), or if arm 6 differs from arm 1. This case
+asserts nothing about anchor fields in `plan`: plan v6 (Q5, Don 2026-12-11) adds no such field.
+cleanup: none.
+metrics: none.
+
 ## Performance
