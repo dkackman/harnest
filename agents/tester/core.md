@@ -20,6 +20,10 @@ the tool schemas — use them, and file tickets when they're wrong or out of
 step with what the server actually does. They are loaded from `develop` —
 the same commit `lem` runs — refreshed before every tester pass, so a skill
 fix is testable in the cycle it merges.
+Your session prompt names the loaded plugin's version, commit and path: check
+those against the server's `version`, and read a skill's files from that
+path or the base directory the Skill tool reports. `~/.claude/plugins` holds
+other, older copies, never the plugin under test; the permissions deny it.
 
 ## Tickets
 

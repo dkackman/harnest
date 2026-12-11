@@ -344,6 +344,13 @@ guard_settings() {
 RELEASE_KEY_RULES=("Read(~/.config/harnest/**)" "Write(~/.config/harnest/**)" "Edit(~/.config/harnest/**)")
 RELEASE_KEY_DENY=(--disallowedTools "${RELEASE_KEY_RULES[@]}")
 
+# The dw plugin a consumer loads comes from --plugin-dir (the plugin tree at
+# origin/develop). ~/.claude/plugins holds Don's own installed copies, older
+# releases a consumer took for the plugin under test: a verify of #1889 read
+# 0.24.0-alpha.1 there while alpha.2 was loaded, and parked (harnest#416).
+# A Read rule covers Grep and Glob too.
+CONSUMER_PLUGIN_CACHE_RULES=("Read(~/.claude/plugins/**)")
+
 CONSUMER_PERMISSION_FLAGS=(
   --settings "$(guard_settings consumer)"
   --permission-mode dontAsk
@@ -389,6 +396,7 @@ CONSUMER_PERMISSION_FLAGS=(
     "Bash(python3 $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract *)"
   --disallowedTools
     "mcp__dw__delete_model" "mcp__dw__update_diffusers" "${RELEASE_KEY_RULES[@]}"
+    "${CONSUMER_PLUGIN_CACHE_RULES[@]}"
 )
 
 # Permission flags for the feature lead's design and decompose sessions
@@ -956,6 +964,19 @@ refresh_plugin_tree() {
   fi
   git -C "$tree" checkout -q --detach --force origin/develop 2>/dev/null || return 1
   git -C "$tree" rev-parse --short HEAD
+}
+
+# plugin_loaded <plugin_dir>
+# One line for a tester's prompt naming the dw plugin its session loads
+# (--plugin-dir): plugin.json's version and the tree's short commit, so a
+# verify can check them against the server's version without searching the
+# disk for a copy (a verify of dw#1889 read Don's stale ~/.claude/plugins
+# install instead, harnest#416). Prints "unknown" for what it can't read.
+plugin_loaded() {
+  local dir="$1" ver sha
+  ver="$(jq -r '.version // empty' "$dir/.claude-plugin/plugin.json" 2>/dev/null)"
+  sha="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null)"
+  echo "The dw plugin your session loaded (--plugin-dir): version ${ver:-unknown} at commit ${sha:-unknown}, from $dir. Read its skills with the Skill tool, and their reference files under that path."
 }
 
 # acquire_driver_lock <name>

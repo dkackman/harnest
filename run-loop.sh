@@ -884,6 +884,7 @@ $(plan_text "$n")" \
       "Tickets are GitHub Issues on $TICKET_REPO; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a VERIFY session for issue #$n only. Do not work the standing task. Then stop.
 
 $SERVER_NAME is running: $DEPLOYED_HEAD (as of $(ts)).
+$(plugin_loaded "$PLUGIN_DIR")
 
 The issue as of $(ts) — start from this rather than fetching it; gh is for acting on it and for anything newer:
 
@@ -905,6 +906,7 @@ $(issue_context "$n")" \
       "Tickets are GitHub Issues on $TICKET_REPO; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a HANDOFF session for issue #$n only - not a verify, nothing to run over MCP. Do not work the standing task. Then stop.
 
 $SERVER_NAME is running: $DEPLOYED_HEAD (as of $(ts)).
+$(plugin_loaded "$PLUGIN_DIR")
 
 The issue as of $(ts) — start from this rather than fetching it; gh is for acting on it and for anything newer:
 
@@ -923,6 +925,7 @@ $(issue_context "$n")" \
       "Tickets are GitHub Issues on $TICKET_REPO; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is an ANSWER session for issue #$n only - the implementer asked a question via status:needs-info. Do not work the standing task. The bible, if you need it, is \`$HARNEST_ROOT/qa-bible.md\` (an absolute path; it is not in your working directory). Then stop.
 
 $SERVER_NAME is running: $DEPLOYED_HEAD (as of $(ts)).
+$(plugin_loaded "$PLUGIN_DIR")
 
 The issue as of $(ts) — start from this rather than fetching it; gh is for acting on it and for anything newer:
 
@@ -1010,6 +1013,8 @@ tester_rest() {
     suite_before="$(task_suite_sum)"
     run_agent tester task "$TESTER_BUDGET_USD" "${HARNEST_SESSION_TREE:-$REPO}" "$TESTER_PROVIDER" "$TESTER_MODEL" "$TESTER_EFFORT" task \
       "Tickets are GitHub Issues on $TICKET_REPO; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own ($clist), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.
+
+$(plugin_loaded "$PLUGIN_DIR")
 
 Your bible is \`$HARNEST_ROOT/qa-bible.md\`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive." \
       "${TESTER_FLAGS[@]}"

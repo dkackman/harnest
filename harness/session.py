@@ -93,6 +93,8 @@ CONSUMER_WRITABLE = (
 
 # No agent reads or replaces the release marker key (lib/release_mac.py, harnest#140).
 RELEASE_KEY_RULES = tuple(f"{tool}(~/.config/harnest/**)" for tool in ("Read", "Write", "Edit"))
+# Don's installed plugin copies: never the plugin under test (providers.sh, harnest#416).
+CONSUMER_PLUGIN_CACHE_RULES = ("Read(~/.claude/plugins/**)",)
 
 
 def consumer_permission_flags(mcp_name="dw", deny=("delete_model", "update_diffusers")):
@@ -128,6 +130,7 @@ def consumer_permission_flags(mcp_name="dw", deny=("delete_model", "update_diffu
         "--disallowedTools",
         *[f"mcp__{mcp_name}__{t}" for t in deny],
         *RELEASE_KEY_RULES,
+        *CONSUMER_PLUGIN_CACHE_RULES,
     ]
 
 

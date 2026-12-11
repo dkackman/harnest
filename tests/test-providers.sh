@@ -92,6 +92,13 @@ has "consumer flags allow the contract runner on the drafts dir (R6)" "\"Bash(py
 eq "consumer flags: no other python" 1 "$(grep -oE '"Bash\(python[^"]*"' <<< "$cflags" | wc -l | tr -d ' ')"
 eq "consumer flags: Write/Edit on nothing else" 19 "$(grep -oE '"(Write|Edit)\([^)]*\)"' <<< "$cflags" | grep -vF '~/.config/harnest/' | wc -l | tr -d ' ')"
 has "consumer flags: the release key is denied" '"Read(~/.config/harnest/**)" "Write(~/.config/harnest/**)" "Edit(~/.config/harnest/**)"' "$cflags"
+has "consumer flags: the installed plugin cache is denied (harnest#416)" '"Read(~/.claude/plugins/**)"' "$cflags"
+
+# --- plugin_loaded: the tester's prompt names the plugin it loaded (harnest#416)
+mkdir -p "$T/plug/p/.claude-plugin"; echo '{"name":"dw","version":"9.8.7-alpha.6"}' > "$T/plug/p/.claude-plugin/plugin.json"
+git -C "$T/plug" init -q && git -C "$T/plug" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x
+has "plugin_loaded: version and commit" "version 9.8.7-alpha.6 at commit $(git -C "$T/plug" rev-parse --short HEAD), from $T/plug/p." "$(plugin_loaded "$T/plug/p")"
+has "plugin_loaded: unreadable reads unknown" "version unknown at commit unknown" "$(plugin_loaded "$T/nope")"
 
 # --- ONLY_ISSUES
 rows=$'5\tq\t-\tr\n7\tq\t12\tr\n9\tq\t-\tr'
