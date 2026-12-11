@@ -29335,7 +29335,6 @@ cleanup: `delete_output(job_id=<id>)` for the run and each task-only run.
 metrics: none.
 
 ### C-F1592 — the plugin's narrated-walk recipe: anchored chains of ~30 s joined by `turn-away-reset`, the hidden cut, and the stationary finding
-pending: #1889
 source: tester, spec for #1889 from #1645's plan v11 (claude-opus-5-5 via anthropic)
 Free: plugin reading (the skills are consumer surface; they load from `develop`), plus two catalog reads. Read
 `dw:long-form`'s `SKILL.md`, `references/run-and-repair.md` and `references/levers.md`; `dw:minimax-h3`'s
