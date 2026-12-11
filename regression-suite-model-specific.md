@@ -10020,7 +10020,7 @@ Model: MiniMax H3 through `templates/minimax/narrated-take` (two segments) and `
 `workspace="regression-model-specific"` on every call.
 A = `{"image": "asset:qa-cast/priya-portrait.jpg", "narration": "asset:qa-cast/priya-voice.wav", "script": "The garden
 wakes before we do.", "scene": "A woman in a park at dawn, medium close-up, speaking to camera.", "speaker": "A calm,
-warm female voice.", "tier": "standard", "stop_after": 2, "retries": 0, "seed": 1886}` (no `shot`: the default).
+warm female voice.", "tier": "standard", "num_frames": 141, "stop_after": 2, "retries": 0, "seed": 1886}` (no `shot`: the default).
 1. `validate_workflow("templates/minimax/narrated-take", arguments=A)`; bind its `acknowledged_cost` (`minutes: null`
    when the basis is `unknown`), then `run_workflow(..., wait_seconds=1500)`, following a `still_running` reply with
    `wait_for_job`.
