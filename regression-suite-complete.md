@@ -29247,15 +29247,16 @@ metrics: none.
 source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
 Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
 `workspace="regression-complete"`. The ask names an over-long prompt breaking the mux as the size risk. T = the string
-`"C-F1588:"` followed by `"0123456789"` repeated 3000 times (30008 characters). W = C-F1585's W with `"prompt": T` added
-to `variables` (a task-only clip has no prompt argument, so the text rides in the recipe's workflow; validate warns that
-nothing reads `prompt`, which is expected).
-1. Validate and run W with `arguments={"hold": 0.5, "prompt": T}`, `wait_seconds=55`, binding the validate's
+`"C-F1588:"` followed by `"0123456789"` repeated 3000 times (30008 characters). W = C-F1585's W with `"seed": 1588` and
+`"prompt": T` added to `variables` (a task-only clip has no prompt argument, so the text rides in the recipe's workflow;
+T stays out of arguments, because dw caps an argument string at 20000 characters). The distinct seed keeps the step
+cache from returning C-F1585's file and recipe.
+1. Validate and run W with `arguments={"hold": 0.5}`, `wait_seconds=55`, binding the validate's
    `acknowledged_cost`.
 2. `get_gallery_metadata(name=<mp4>)`, then again with `include_workflow=false`.
 3. `get_output_frames` on the mp4 (its first frame is enough).
 expected:
-1. The job succeeds; the only warning is the unread-`prompt` one.
+1. The job succeeds; validate returns no warnings.
 2. `metadata.workflow.variables.prompt` equals T exactly: 30008 characters, starting `C-F1588:0123` and ending `789`,
    no truncation, no escaping left in. `media` reads fps 24, frame_count 24. The `include_workflow=false` read has
    `workflow_omitted: true`, no `workflow` key, and is small.
