@@ -29388,7 +29388,6 @@ cleanup: `delete_output(job_id=<id>)` for each of the three jobs.
 metrics: none.
 
 ### C-F1594 — with the Hub reachable, a normal load emits no `hub_unreachable_cached` warning on either load path, and a Hub refusal (bad revision) is never treated as an outage
-pending: #1882
 source: tester, spec for #1882 from #1877's plan v3
 CUDA, about 3 min of GPU: one SD 1.5 image, one 4-step Klein image, one short H3 clip, and two loads that fail. Workspace
 `regression-complete`. Run with the box's network up (the normal state). The outage path itself (Hub unreachable)
