@@ -29265,4 +29265,102 @@ altered, or the tagged file no longer decodes or reports its fps and frame count
 cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
+### C-F1589 — `templates/minimax/turn-away-reset` is in the shot catalog, describes its three media inputs, and defaults to a left turn at −31 LUFS
+pending: #1888
+source: tester, spec for #1888 from #1645's plan v11 (claude-opus-5-5 via anthropic)
+Free, no job. (1) `list_workflows(shape="shot")`. (2) `get_workflow(name="templates/minimax/turn-away-reset")` (the
+full description) and `get_workflow(name="templates/minimax/turn-away-reset", variables_only=true)`.
+Below, **SEG**, **REF** and **STILL** are the variables (2) shows taking the chain's last segment (a video), the
+speaker reference and the landing still; the plan fixes their roles, not their names, so read the names here and use
+them in C-F1590 and C-F1591.
+expected:
+1. (1) lists `templates/minimax/turn-away-reset` with `shape: "shot"`, a `has-audio` trait and a
+   `needs-input-media` trait; its `summary` or description names the chain's last segment and the landing still.
+2. (2)'s variables carry the three media inputs, each with no default (`constraints` says `required: true`), plus
+   `soundscape`, `turn_direction` (default `"left"`), `seed`, and `reset_lufs` (default −31).
+3. The description says the output is the reset clip with its audio paired and levelled, to be joined with
+   `concat_videos` with `match_levels` off, and that the head and the next chain's opening are the caller's own
+   `narrated-take` runs (not part of the template).
+4. The description tells the caller to check the turn (one turn away, no orbit or 360° move) and to re-render on the
+   next seed if it isn't (the plan's risk note).
+The template missing from the `shot` listing, a media input with a default, a default other than left / −31, or a
+description silent on the join's `match_levels` off is a **finding**.
+cleanup: none.
+metrics: none.
+
+### C-F1590 — `turn-away-reset` validates clean with an estimate, and refuses a missing landing still or a still in the segment's place
+pending: #1888
+source: tester, spec for #1888 from #1645's plan v11 (claude-opus-5-5 via anthropic)
+Free, no job. Variable names SEG, REF, STILL as read in C-F1589. Fixtures: `asset:qa-cast/ep6-shot1-priya.mp4` (an
+H3 shot with a face, 124 frames) and `asset:qa-cast/priya-portrait.jpg`. **ARGS** = `{SEG: "asset:qa-cast/ep6-shot1-
+priya.mp4", REF: "asset:qa-cast/priya-portrait.jpg", STILL: "asset:qa-cast/priya-portrait.jpg", "seed": 1166}`.
+Each arm is `validate_workflow(name="templates/minimax/turn-away-reset", arguments=...)`:
+(1) ARGS. (2) ARGS with `turn_direction: "right"`, `reset_lufs: -28` and a `soundscape` sentence. (3) ARGS without
+STILL. (4) ARGS with SEG = `asset:qa-cast/priya-portrait.jpg` (a still where the video goes). (5) ARGS with STILL =
+`asset:qa-cast/ep6-shot1-priya.mp4` (a video where the still goes). (6) ARGS without SEG. (7) ARGS without REF.
+expected:
+1. (1) clean: no errors, a `plan.estimate` with `minutes` not null (the curated reset run is about 25 min) and a
+   cost fingerprint.
+2. (2) clean, the same estimate within rounding (direction and level change no cost).
+3. (3) refused, the error naming STILL as required.
+4. (4) refused at validate, naming SEG and saying it needs a video.
+5. (5) refused at validate, naming STILL and saying it needs an image.
+6. (6) and (7) refused, each naming the missing variable.
+A refusal that only surfaces at run time (after a model load), an error naming the wrong variable, or (1) clean with
+no estimate is a **finding**.
+cleanup: none.
+metrics: none.
+
+### C-F1591 — a `turn-away-reset` run gives a silent-opening reset clip at −31 LUFS that lands on the still's face
+pending: #1888
+source: tester, spec for #1888 from #1645's plan v11 (claude-opus-5-5 via anthropic)
+**Paid: one H3 run, about 25 min on a CUDA card.** Variable names and ARGS as in C-F1590 (a cited `output:` H3
+segment and its own speaker still serve as well as the fixtures, if the session has them). (1) `validate_workflow`
+with ARGS and bind its `acknowledged_cost`; `run_workflow(name="templates/minimax/turn-away-reset", arguments=ARGS,
+acknowledged_cost=<bound>, wait_seconds=55, note="C-F1591 turn-away reset")`, then `wait_for_job` until done; `get_job`.
+Call the video output **R**. (2) `get_gallery_metadata` on R. (3) A task-only run: the `transcribe_audio` task on R's
+audio (extract it first with the audio-extract task `list_tasks` names, if `transcribe_audio` takes no video).
+(4) A task-only run: `slice_audio` of R's audio from 0 to 2.8 s; `get_gallery_metadata` (or `analyze_audio`) on the
+slice. (5) `get_gallery_metadata` (or `analyze_audio` on R's extracted audio) for R's whole-clip `integrated_lufs`.
+(6) `compare_outputs(names=["asset:qa-cast/priya-portrait.jpg", R], at=["frame:0", "frame:<frame_count-1>"])`
+(the still is the baseline; `frame_count` from (2)); `get_output_frames` on R's last 10 frames.
+expected:
+1. `succeeded`, `elided_steps` empty, R a video with an audio stream; no step failed or was skipped.
+2. (3) the transcript is empty or only a known Whisper silence phrase ("you", "Thank you.", "."): no words of
+   speech. Any spoken word is a **finding** (the gibberish fix did not hold).
+3. (4) the first 2.8 s are silent: peak at or below −60 dBFS (the mute is −120 dB).
+4. (5) R's integrated loudness is −31 LUFS ±1 (the default `reset_lufs`).
+5. (6) the last frame is closer to the landing still than the first frame is (higher SSIM, or lower mean abs
+   diff, against the still), and the last 10 frames show the still's face (same person, framed back on her). Her face
+   absent at the end, or a different face, is a **finding**.
+cleanup: `delete_output(job_id=<id>)` for the run and each task-only run.
+metrics: none.
+
+### C-F1592 — the plugin's narrated-walk recipe: anchored chains of ~30 s joined by `turn-away-reset`, the hidden cut, and the stationary finding
+pending: #1889
+source: tester, spec for #1889 from #1645's plan v11 (claude-opus-5-5 via anthropic)
+Free: plugin reading (the skills are consumer surface; they load from `develop`), plus two catalog reads. Read
+`dw:long-form`'s `SKILL.md`, `references/run-and-repair.md` and `references/levers.md`; `dw:minimax-h3`'s
+`references/cuts.md`; `dw:cinematography`'s `SKILL.md`. (A) `list_workflows(shape="shot")`. (B)
+`get_workflow(name="templates/minimax/narrated-take", variables_only=true)`.
+expected:
+1. `long-form`'s walk row: a narrated walk is anchored chains of about 30 s with a turn-away reset between them,
+   names `templates/minimax/turn-away-reset`, says each reset lands on a Klein still a few steps on and that the next
+   chain opens from that still, and cites `bench/records/narrated.md`. The named template is in (A)'s listing; a
+   name the catalog doesn't hold is a **finding**.
+2. **The anchor, either way.** If (B) shows an anchor variable, the walk row's chains use it by that name. If (B)
+   shows none (#1814 declined), the text says the chains run without the anchor and the scene may change across a
+   reset. The text naming an anchor variable (B) doesn't have is a **finding**.
+3. `long-form`'s 35 s drift rule offers the reset for a walk past ~30 s and keeps the hard cut for everything else.
+4. `run-and-repair.md` gives the run order (chain, its last segment, the still, the reset, the next chain's
+   opening) and the join's levels: chains at −16 LUFS, the reset at −31, `match_levels` off.
+5. `cuts.md` has the hidden cut (turn-away reset) as a pattern beside the hard cut; `cinematography/SKILL.md` has
+   one line on the motivated turn-away.
+6. `levers.md` carries the stationary finding: a locked-off speaker past ~30 s shows face creep more plainly even
+   under the anchor, and a hard reframe cut reads as a zoom. No skill text offers a single locked-off or `standing`
+   take past ~30 s; text that does is a **finding**.
+7. Text and skill agree on the template's defaults (C-F1589: left turn, −31): a disagreement is a **finding**.
+cleanup: none.
+metrics: none.
+
 ## Performance
