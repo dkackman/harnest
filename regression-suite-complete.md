@@ -29435,7 +29435,7 @@ expected:
    e. `cost_drivers` includes `"anchor"`.
    f. The description (or the template's own notes) says, in words a caller can act on: the default shot anchors on
       segment 1 at contrast 0.7; a take should stay at or under about 30 s between resets, because past that the face
-      distorts; the anchor slows the saturation drain; the anchor is turned off with all three keys (`anchor: "none"`,
+      distorts; the anchor drains colour saturation a little more than no anchor does; the anchor is turned off with all three keys (`anchor: "none"`,
       `anchor_strength: null`, `anchor_mode: null`) or with `shot: "standing"`; and resuming a take begun before this
       change (`resume_from`) picks up the new anchor. Each of the five points must be there; the wording is free.
 2. `presets.shot` of chained-segments is unchanged by this stage: `static` = {continuity guide, anchor segment_1,
