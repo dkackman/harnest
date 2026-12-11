@@ -29159,7 +29159,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1585 — an mp4 saved with `embed_metadata` carries its recipe: `get_gallery_metadata` reads it back from the output, from a kept asset, and after the run is gone
-pending: #1880
 source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
 Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
 `workspace="regression-complete"`. Before #1880, `embed_metadata` was collected for a video result and then dropped, so
@@ -29196,7 +29195,6 @@ workspace="regression-complete")`. The run was deleted in step 5.
 metrics: none.
 
 ### C-F1586 — an mp4 saved without `embed_metadata` reads back `metadata: null`, and the hint says why and where the recipe is
-pending: #1880
 source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
 Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
 `workspace="regression-complete"`. W0 = C-F1585's W with `"embed_metadata"` removed from the result; W1 = C-F1585's W
@@ -29224,7 +29222,6 @@ both jobs.
 metrics: none.
 
 ### C-F1587 — a re-encoding join step's mp4 carries the join step's own recipe, and only when the join's result asks for it
-pending: #1880
 source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
 Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
 `workspace="regression-complete"`. The plan writes the tags at the one remux every saved mp4 passes, whichever writer
@@ -29247,7 +29244,6 @@ cleanup: `delete_output(job_id=<id>)` for both jobs.
 metrics: none.
 
 ### C-F1588 — a ~30 KB text in a video's recipe round-trips intact and does not break the mux
-pending: #1880
 source: tester, spec for #1880 from #1879's plan v2 (claude-opus-5-5 via anthropic)
 Task-only, no model download, a few seconds of GPU. Workspace `regression-complete`, every call passes
 `workspace="regression-complete"`. The ask names an over-long prompt breaking the mux as the size risk. T = the string
