@@ -29321,16 +29321,16 @@ audio (extract it first with the audio-extract task `list_tasks` names, if `tran
 (4) A task-only run: `slice_audio` of R's audio from 0 to 2.8 s; `get_gallery_metadata` (or `analyze_audio`) on the
 slice. (5) `get_gallery_metadata` (or `analyze_audio` on R's extracted audio) for R's whole-clip `integrated_lufs`.
 (6) `compare_outputs(names=["asset:qa-cast/priya-portrait.jpg", R], at=["frame:0", "frame:<frame_count-1>"])`
-(the still is the baseline; `frame_count` from (2)); `get_output_frames` on R's last 10 frames.
+for the side-by-side grid (`frame_count` from (2); the sizes differ, so it gives no metric); `get_output_frames` on
+R's last 10 frames.
 expected:
 1. `succeeded`, `elided_steps` empty, R a video with an audio stream; no step failed or was skipped.
 2. (3) the transcript is empty or only a known Whisper silence phrase ("you", "Thank you.", "."): no words of
    speech. Any spoken word is a **finding** (the gibberish fix did not hold).
 3. (4) the first 2.8 s are silent: peak at or below −60 dBFS (the mute is −120 dB).
 4. (5) R's integrated loudness is −31 LUFS ±1 (the default `reset_lufs`).
-5. (6) the last frame is closer to the landing still than the first frame is (higher SSIM, or lower mean abs
-   diff, against the still), and the last 10 frames show the still's face (same person, framed back on her). Her face
-   absent at the end, or a different face, is a **finding**.
+5. (6) the last 10 frames show the still's face (same person, framed back on her), and frame 0 does not already
+   show it. Her face absent at the end, or a different face, is a **finding**.
 cleanup: `delete_output(job_id=<id>)` for the run and each task-only run.
 metrics: none.
 
