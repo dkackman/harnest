@@ -5,6 +5,26 @@
 # needs a checkout with a test suite.
 . "$(dirname "$0")/lib.sh"
 guard="$HARNEST/agent-settings/hooks/guard.py"
+# gd <role>: `python3 "$guard" <role>` with this shell's stdin, cwd and environment, run by
+# tests/guard-runner.py: one child per call, forked from a process that has already loaded
+# the guard (2,000+ rows at ~65 ms of start-up each was most of this file's time).
+mkfifo "$T/gq" "$T/gr"; mkdir "$T/gd"
+python3 "$HARNEST/tests/guard-runner.py" "$guard" "$T/gq" "$T/gr" "$T/gd" &
+exec 7>"$T/gq" 8<"$T/gr"
+gd() {
+  local rc
+  cat > "$T/gd/stdin"; env -0 > "$T/gd/env"; printf '%s' "$PWD" > "$T/gd/cwd"; printf '%s\n' "$@" > "$T/gd/argv"
+  local seq got
+  seq="$RANDOM$RANDOM$RANDOM"  # gd runs in a pipeline subshell: a counter would not persist
+  echo "$seq" >&7; read -r got rc <&8
+  [ "$got" = "$seq" ] || { echo "gd: answer for call $got, not $seq: runner out of step" >&2; rc=98; }
+  [ -s "$T/gd/stdout" ] && cat "$T/gd/stdout"
+  [ -s "$T/gd/stderr" ] && cat "$T/gd/stderr" >&2
+  return "${rc:-99}"
+}
+# genv K=V... gd <role>: what `env K=V... python3 "$guard"` was (env cannot run a function).
+# Run as a pipeline's last command, so the exports stay in its subshell.
+genv() { while [[ "$1" == *=* ]]; do export "$1"; shift; done; "$@"; }
 mcp_transcript="$T/with-mcp.jsonl"
 printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__dw__get_job"}]}}' > "$mcp_transcript"
 # The needs-approval rule asks GitHub whether owner:don is on the issue:
@@ -16,7 +36,7 @@ stub_gh 'case "$*" in *"view 7"*) echo true ;; *"view 8"*) echo false ;; *"view 
 row() {
   local want="$1" role="$2" kind="$3" tr="$4" cmd="$5" rc
   jq -n --arg c "$cmd" --arg t "$tr" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: $t, cwd: "/tmp"}' \
-    | HARNEST_SESSION_KIND="$kind" python3 "$guard" "$role" >/dev/null 2>&1
+    | HARNEST_SESSION_KIND="$kind" gd "$role" >/dev/null 2>&1
   rc=$?
   eq "$role${kind:+/$kind}: $cmd" "$want" "$rc"
 }
@@ -28,7 +48,7 @@ py0() { if [ "$1" = consumer ]; then echo 2; else echo 0; fi; }
 rowr() {
   local want="$1" cmd="$2" rc cwd="${3:-$HARNEST}"
   jq -n --arg c "$cmd" --arg d "$cwd" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: "/nonexistent", cwd: $d}' \
-    | python3 "$guard" consumer >/dev/null 2>&1
+    | gd consumer >/dev/null 2>&1
   rc=$?
   eq "consumer@root: $cmd" "$want" "$rc"
 }
@@ -117,7 +137,7 @@ row 2 consumer "" $none 'gh issue edit 7 --remove-label status:needs-approval'
 row 2 curator "" $none 'gh issue edit 7 --remove-label status:needs-approval'
 row 2 bogus "" $none 'gh issue list'
 row 2 "" "" $none 'gh issue list'
-rc=0; printf 'not json' | HARNEST_SESSION_KIND= python3 "$guard" implementer >/dev/null 2>&1 || rc=$?
+rc=0; printf 'not json' | HARNEST_SESSION_KIND= gd implementer >/dev/null 2>&1 || rc=$?
 eq "guard: a crash refuses, never passes" 2 "$rc"
 # implementer and lead: closes, verified, parks, owners
 for r in implementer lead; do
@@ -261,7 +281,7 @@ row 2 reviewer docs $none 'gh issue edit 7 --remove-label status:needs-approval'
 row 2 reviewer docs $none 'gh issue edit 5 --add-label owner:implementer'
 row 0 reviewer docs $none 'gh issue edit 5 --remove-label status:fixed-pending-verify --remove-label docs-review --remove-label owner:tester --add-label owner:implementer'
 # not Bash: never looked at
-jq -n '{tool_name: "Read", tool_input: {file_path: "/x"}}' | python3 "$guard" implementer >/dev/null 2>&1
+jq -n '{tool_name: "Read", tool_input: {file_path: "/x"}}' | gd implementer >/dev/null 2>&1
 eq "non-Bash tool passes" 0 $?
 
 # --- a consumer on a server other than lem (HARNEST_TARGET; harnest#15)
@@ -270,7 +290,7 @@ eq "non-Bash tool passes" 0 $?
 root="$T/root"; mkdir -p "$root/regression-perf/mini-ai" "$root/regression-results/mini-ai"
 frow() {
   jq -n --arg t "$3" --arg p "$root/$4" '{tool_name: $t, tool_input: {file_path: $p}, cwd: "/tmp"}' \
-    | HARNEST_ROOT="$root" HARNEST_TARGET="$2" HARNEST_ROLE="${5:-regression}" python3 "$guard" consumer >/dev/null 2>&1
+    | HARNEST_ROOT="$root" HARNEST_TARGET="$2" HARNEST_ROLE="${5:-regression}" gd consumer >/dev/null 2>&1
   eq "consumer(${5:-regression})@$2 $3 $4" "$1" $?
 }
 frow 2 mini-ai Edit  regression-suite-smoke.md
@@ -290,10 +310,10 @@ frow 0 ""    Edit  regression-perf/S-P001.jsonl
 frow 0 mini-ai Edit  regression-suite-smoke.md tester
 frow 2 mini-ai Write regression-perf/S-P001.jsonl tester
 jq -n --arg p "/tmp/S-F001-local-issue.md" '{tool_name: "Write", tool_input: {file_path: $p}, cwd: "/tmp"}' \
-  | HARNEST_ROOT="$root" HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai python3 "$guard" consumer >/dev/null 2>&1
+  | HARNEST_ROOT="$root" HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai gd consumer >/dev/null 2>&1
 eq "consumer@mini-ai: a write outside the harness passes" 0 $?
 jq -n --arg p "$root/regression-suite-smoke.md" '{tool_name: "Edit", tool_input: {file_path: $p}, cwd: "/tmp"}' \
-  | HARNEST_ROOT="$root" HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai python3 "$guard" implementer >/dev/null 2>&1
+  | HARNEST_ROOT="$root" HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai gd implementer >/dev/null 2>&1
 eq "the target rule is the consumer's only" 0 $?
 
 # --- suite cases are add-only (harnest#176): a committed line may go only if it is `pending:`
@@ -304,7 +324,7 @@ printf '\n### C-F002 — new this session\nexpected: draft.\ncleanup: none.\n' >
 # srow <expect> <role> <label> <tool_input json, file_path added>
 srow() {
   jq -n --arg p "$sroot/regression-suite-complete.md" --argjson i "$4" '{tool_name: ($i.content | if . then "Write" else "Edit" end), tool_input: ($i + {file_path: $p}), cwd: "/tmp"}' \
-    | HARNEST_ROOT="$sroot" python3 "$guard" "$2" >/dev/null 2>&1
+    | HARNEST_ROOT="$sroot" gd "$2" >/dev/null 2>&1
   eq "suite add-only, $2: $3" "$1" $?
 }
 srow 0 consumer "append a case" '{"old_string": "expected: draft.\ncleanup: none.\n", "new_string": "expected: draft.\ncleanup: none.\n\n### C-F003 — x\ncleanup: none.\n"}'
@@ -321,7 +341,7 @@ printf '\n### C-F004 — new in the tree\nexpected: draft.\ncleanup: none.\n' >>
 # wrow <expect> <label> <tool_input json, file_path added>
 wrow() {
   jq -n --arg p "$stree/regression-suite-complete.md" --arg d "$stree" --argjson i "$3" '{tool_name: ($i.content | if . then "Write" else "Edit" end), tool_input: ($i + {file_path: $p}), cwd: $d}' \
-    | HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_SESSION_BASE="$sbase" HARNEST_ROLE=tester python3 "$guard" consumer >/dev/null 2>&1
+    | HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_SESSION_BASE="$sbase" HARNEST_ROLE=tester gd consumer >/dev/null 2>&1
   eq "suite add-only in the session tree: $2" "$1" $?
 }
 sbase=$(git -C "$sroot" rev-parse HEAD)
@@ -331,14 +351,14 @@ wrow 2 "drop a committed line" '{"old_string": "expected: it works.\n", "new_str
 wrow 2 "Write that drops a committed case" '{"content": "### C-F004 — new in the tree\nexpected: draft.\ncleanup: none.\n"}'
 # without HARNEST_SESSION_TREE the tree is no harness root: the rule does not reach it
 jq -n --arg p "$stree/regression-suite-complete.md" '{tool_name: "Edit", tool_input: {file_path: $p, old_string: "expected: it works.\n", new_string: ""}, cwd: "/tmp"}' \
-  | HARNEST_ROOT="$root" python3 "$guard" consumer >/dev/null 2>&1
+  | HARNEST_ROOT="$root" gd consumer >/dev/null 2>&1
 eq "suite add-only: an unnamed tree is not checked" 0 $?
 # a non-lem regression run may not edit the suite in its session tree either
 jq -n --arg p "$stree/regression-suite-complete.md" '{tool_name: "Edit", tool_input: {file_path: $p}, cwd: "/tmp"}' \
-  | HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_TARGET=mini-ai HARNEST_ROLE=regression python3 "$guard" consumer >/dev/null 2>&1
+  | HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_TARGET=mini-ai HARNEST_ROLE=regression gd consumer >/dev/null 2>&1
 eq "consumer(regression)@mini-ai: Edit the session tree's suite" 2 $?
 jq -n --arg p "$stree/regression-perf/S-P001.jsonl" '{tool_name: "Write", tool_input: {file_path: $p}, cwd: "/tmp"}' \
-  | HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_TARGET=mini-ai HARNEST_ROLE=tester python3 "$guard" consumer >/dev/null 2>&1
+  | HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_TARGET=mini-ai HARNEST_ROLE=tester gd consumer >/dev/null 2>&1
 eq "consumer(tester)@mini-ai: Write lem's perf history in the session tree" 2 $?
 # --- perf and result readings are add-only (harnest#294): no committed reading may go, no exemption
 proot="$T/proot"; mkdir -p "$proot/regression-perf/mini-ai"
@@ -351,7 +371,7 @@ ptree="$T/ptree"; git -C "$proot" worktree add -q --detach "$ptree" HEAD
 prow() {
   local r="$proot"; [ -n "${6:-}" ] && r="$ptree"
   jq -n --arg p "$r/$4" --arg d "$r" --argjson i "$5" '{tool_name: ($i.content | if . then "Write" else "Edit" end), tool_input: ($i + {file_path: $p}), cwd: $d}' \
-    | HARNEST_ROOT="$proot" HARNEST_SESSION_TREE="$ptree" HARNEST_SESSION_BASE="$pbase" HARNEST_ROLE=tester python3 "$guard" "$2" >/dev/null 2>&1
+    | HARNEST_ROOT="$proot" HARNEST_SESSION_TREE="$ptree" HARNEST_SESSION_BASE="$pbase" HARNEST_ROLE=tester gd "$2" >/dev/null 2>&1
   eq "readings add-only, $2: $3" "$1" $?
 }
 prow 0 consumer "Edit appends a reading" regression-perf/X.jsonl '{"old_string": "{\"r\":2}\n", "new_string": "{\"r\":2}\n{\"r\":3}\n"}'
@@ -374,7 +394,7 @@ eq "suite tree is made outside HARNEST_ROOT" "$(cd "$T/hl" && pwd -P)/.harnest-w
 # lrow <expect> <label> <role> <tool> <path in the tree> [tool_input json]
 lrow() {
   jq -n --arg t "$4" --arg p "$htree/$5" --arg d "$htree" --argjson i "${6:-"{}"}" '{tool_name: $t, tool_input: ($i + {file_path: $p}), cwd: $d}' \
-    | HARNEST_ROOT="$hroot" HARNEST_SESSION_TREE="$htree" HARNEST_SESSION_BASE="$hbase" HARNEST_TARGET=mini-ai HARNEST_ROLE="$3" python3 "$guard" consumer >/dev/null 2>&1
+    | HARNEST_ROOT="$hroot" HARNEST_SESSION_TREE="$htree" HARNEST_SESSION_BASE="$hbase" HARNEST_TARGET=mini-ai HARNEST_ROLE="$3" gd consumer >/dev/null 2>&1
   eq "session tree (real layout): $2" "$1" $?
 }
 lrow 2 "regression@mini-ai Edits the tree's suite" regression Edit regression-suite-complete.md
@@ -384,7 +404,7 @@ lrow 2 "regression@mini-ai Edits lem's results in the tree" regression Edit regr
 # a tree nested inside HARNEST_ROOT (the old layout) is judged against the tree, not the root
 ntree="$hroot/.worktrees/n1"; git -C "$hroot" worktree add -q --detach "$ntree" main
 jq -n --arg p "$ntree/regression-suite-complete.md" --arg d "$ntree" '{tool_name: "Edit", tool_input: {file_path: $p}, cwd: $d}' \
-  | HARNEST_ROOT="$hroot" HARNEST_SESSION_TREE="$ntree" HARNEST_TARGET=mini-ai HARNEST_ROLE=regression python3 "$guard" consumer >/dev/null 2>&1
+  | HARNEST_ROOT="$hroot" HARNEST_SESSION_TREE="$ntree" HARNEST_TARGET=mini-ai HARNEST_ROLE=regression gd consumer >/dev/null 2>&1
 eq "nested session tree: regression@mini-ai Edit of its suite" 2 $?
 git -C "$hroot" worktree remove --force "$ntree"
 # the add-only baseline is the driver-set HARNEST_SESSION_BASE, not the tree's HEAD: a session
@@ -398,7 +418,7 @@ brow() {
   local -a e=(HARNEST_ROOT="$hroot" HARNEST_SESSION_TREE="$htree" HARNEST_ROLE=tester)
   [ "$3" = - ] || e+=(HARNEST_SESSION_BASE="$3")
   jq -n --arg p "$htree/regression-suite-complete.md" --arg d "$htree" --argjson i "$bwrite" '{tool_name: "Write", tool_input: ($i + {file_path: $p}), cwd: $d}' \
-    | env "${e[@]}" python3 "$guard" consumer >/dev/null 2>&1
+    | genv "${e[@]}" gd consumer >/dev/null 2>&1
   eq "suite add-only baseline: $2" "$1" $?
 }
 brow 2 "HARNEST_SESSION_BASE holds the line the tree's own commit dropped" "$hbase"
@@ -410,11 +430,11 @@ nrow() {
   local -a e=(HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_ROLE=tester)
   [ "$3" = - ] || e+=(HARNEST_SESSION_BASE="$3")
   jq -n --arg p "$stree/regression-suite-complete.md" --arg d "$stree" '{tool_name: "Edit", tool_input: {file_path: $p, old_string: "expected: draft.\ncleanup: none.\n", new_string: "expected: draft.\ncleanup: none.\n\n### C-F006 — y\ncleanup: none.\n"}, cwd: $d}' \
-    | env "${e[@]}" python3 "$guard" consumer >"$T/nrow.out" 2>&1
+    | genv "${e[@]}" gd consumer >"$T/nrow.out" 2>&1
   grep -q "HARNEST_SESSION_BASE" "$T/nrow.out"
   local said=$?
   jq -n --arg p "$stree/regression-suite-complete.md" --arg d "$stree" '{tool_name: "Edit", tool_input: {file_path: $p, old_string: "expected: draft.\ncleanup: none.\n", new_string: "expected: draft.\ncleanup: none.\n\n### C-F006 — y\ncleanup: none.\n"}, cwd: $d}' \
-    | env "${e[@]}" python3 "$guard" consumer >/dev/null 2>&1
+    | genv "${e[@]}" gd consumer >/dev/null 2>&1
   local rc=$?
   eq "suite add-only, no usable session base: $2" "$1" "$rc"
   [ "$1" = 0 ] || eq "suite add-only, no usable session base: $2 (says why)" 0 "$said"
@@ -428,7 +448,7 @@ nrow 2 "an expression" "$sbase~1"
 nrow 2 "uppercase hex" "$(printf %s "$sbase" | tr a-f A-F)"
 # a non-suite file in the tree is not this rule's
 jq -n --arg p "$stree/notes.txt" --arg d "$stree" '{tool_name: "Write", tool_input: {file_path: $p, content: "x"}, cwd: $d}' \
-  | HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_ROLE=tester python3 "$guard" consumer >/dev/null 2>&1
+  | HARNEST_ROOT="$root" HARNEST_SESSION_TREE="$stree" HARNEST_ROLE=tester gd consumer >/dev/null 2>&1
 eq "no session base: a non-suite Write in the tree is not the add-only rule's" 0 $?
 # HARNEST_SESSION_BASE is the driver's too
 row 2 consumer "" $none 'HARNEST_SESSION_BASE=HEAD; echo hi'
@@ -447,7 +467,7 @@ row 0 consumer "" $none 'cat "$HARNEST_SESSION_TREE"/regression-suite-smoke.md'
 # trow <expect> <command>: gh on the mini-ai target
 trow() {
   jq -n --arg c "$2" --arg t "${3:-/nonexistent}" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: $t, cwd: "/tmp"}' \
-    | HARNEST_ROOT="$root" HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai HARNEST_ROLE=tester python3 "$guard" consumer >/dev/null 2>&1
+    | HARNEST_ROOT="$root" HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai HARNEST_ROLE=tester gd consumer >/dev/null 2>&1
   eq "consumer@mini-ai: $2" "$1" $?
 }
 # a new issue names its backend (one this server can observe), an owner,
@@ -474,7 +494,7 @@ trow 2 'gh issue edit 5 --add-label target:lem'
 # the implementer on another target: ssh to its own test bed only, the cuda hand-over
 irow() {
   jq -n --arg c "$2" '{tool_name: "Bash", tool_input: {command: $c}, cwd: "/tmp"}' \
-    | HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai python3 "$guard" implementer >/dev/null 2>&1
+    | HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai gd implementer >/dev/null 2>&1
   eq "implementer@mini-ai: $2" "$1" $?
 }
 irow 2 'ssh lem uptime'
@@ -504,7 +524,7 @@ row 0 implementer "" $none 'ssh lem uptime'
 # rrow <expect> <command>: with the ticket repo named, as the driver sets it
 rrow() {
   jq -n --arg c "$2" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: "/nonexistent", cwd: "/tmp"}' \
-    | HARNEST_ROOT="$root" HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai HARNEST_TICKET_REPO=o/r python3 "$guard" consumer >/dev/null 2>&1
+    | HARNEST_ROOT="$root" HARNEST_TARGET=mini-ai HARNEST_TARGET_HOST=mini-ai HARNEST_TICKET_REPO=o/r gd consumer >/dev/null 2>&1
   eq "consumer@mini-ai o/r: $2" "$1" $?
 }
 rrow 0 'gh issue create --repo o/r --title x --label owner:implementer,backend:mps,regression'
@@ -555,42 +575,43 @@ branch() { g "$w" checkout -q -B "$1" origin/develop; mkdir -p "$w/$(dirname "$2
 hrow() {
   jq -n --arg c "gh issue edit $2 --remove-label owner:implementer --add-label owner:tester --add-label status:fixed-pending-verify" \
      --arg d "$w" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' \
-    | python3 "$guard" implementer >/dev/null 2>&1
+    | gd implementer >/dev/null 2>&1
   eq "freeze hand-off #$2: $3" "$1" $?
 }
 # prow <expect> <HARNEST_ISSUE> <command>: a push, as the session carries it
-prow() {
+# fprow <expect> <issue> <command>: a push under the freeze, as issue <issue>
+fprow() {
   jq -n --arg c "$3" --arg d "$w" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}' \
-    | HARNEST_ISSUE="$2" python3 "$guard" implementer >/dev/null 2>&1
+    | HARNEST_ISSUE="$2" gd implementer >/dev/null 2>&1
   eq "freeze push (HARNEST_ISSUE=$2): $3" "$1" $?
 }
 branch fix-existing dw/runner.py b
 hrow 0 8 "an edit to an existing, non-hot file"
 g "$w" checkout -q -B develop fix-existing
-prow 0 8 'git push origin HEAD'
+fprow 0 8 'git push origin HEAD'
 g "$w" checkout -q fix-existing
-prow 0 8 'git push origin HEAD'
+fprow 0 8 'git push origin HEAD'
 branch fix-new dw/new_module.py x
 hrow 2 8 "a new file under dw/"
 hrow 0 7 "a new file under dw/, arch-approved"
 g "$w" checkout -q -B develop fix-new
-prow 2 8 'git push origin develop'
-prow 2 8 'git -C . push origin fix-new:develop'
-prow 0 7 'git push origin develop'
-prow 0 "" 'git push origin develop'
-prow 0 8 'git push origin fix-new'
-prow 2 8 'git push origin HEAD'
-prow 2 8 'git push'
+fprow 2 8 'git push origin develop'
+fprow 2 8 'git -C . push origin fix-new:develop'
+fprow 0 7 'git push origin develop'
+fprow 0 "" 'git push origin develop'
+fprow 0 8 'git push origin fix-new'
+fprow 2 8 'git push origin HEAD'
+fprow 2 8 'git push'
 # a PR merge into develop never shows up as a push: refused outright while
 # frozen. The stub says PR 12's base is develop, PR 13's master.
 stub_gh 'case "$*" in *"pr view 12"*) echo develop ;; *"pr view 13"*) echo master ;;
   *"view 7"*) echo true ;; *"view 8"*) echo false ;; *) exit 1 ;; esac'
-prow 2 "" 'gh pr merge 12 --merge'
-prow 2 "" 'gh api -X PUT repos/o/r/pulls/12/merge'
-prow 2 "" 'gh pr merge 99 --squash'
-prow 0 "" 'gh pr merge 13 --merge'
-prow 0 "" 'gh api -X PUT /repos/o/r/pulls/13/merge'
-prow 0 "" 'gh pr view 12'
+fprow 2 "" 'gh pr merge 12 --merge'
+fprow 2 "" 'gh api -X PUT repos/o/r/pulls/12/merge'
+fprow 2 "" 'gh pr merge 99 --squash'
+fprow 0 "" 'gh pr merge 13 --merge'
+fprow 0 "" 'gh api -X PUT /repos/o/r/pulls/13/merge'
+fprow 0 "" 'gh pr view 12'
 branch fix-template workflows/templates/new.json '{}'
 hrow 2 8 "a new workflows/ template, frozen"
 branch fix-hot dw/realize.py b
@@ -619,13 +640,13 @@ g "$w" checkout -q fix-new; hrow 0 8 "a new file under dw/, freeze lifted (no ra
 g "$w" checkout -q fix-template; hrow 0 8 "a new workflows/ template, freeze lifted"
 g "$w" checkout -q fix-hot; hrow 2 8 "a hot-zone file, freeze lifted: the hot zone outlives it"
 hrow 2 7 "  and arch-approved doesn't lift it"
-g "$w" checkout -q -B develop fix-hot; prow 2 "" 'git push origin develop'
-prow 2 "" 'gh pr merge 12 --merge'
+g "$w" checkout -q -B develop fix-hot; fprow 2 "" 'git push origin develop'
+fprow 2 "" 'gh pr merge 12 --merge'
 ok "freeze.py active: lifted" bash -c "! python3 '$HARNEST/lib/freeze.py' active '$w'"
 # with hot-zone.txt gone too, nothing here is gated
 g "$T/seed" rm -q docs/stabilization/hot-zone.txt; g "$T/seed" commit -m "no hot zone"; g "$T/seed" push origin develop
 g "$w" checkout -q fix-hot; hrow 0 8 "a former hot-zone file, hot-zone.txt gone"
-prow 0 "" 'gh pr merge 12 --merge'
+fprow 0 "" 'gh pr merge 12 --merge'
 # labels compare case-insensitively; consumers get only the issue verbs they use
 row 2 consumer "" $none 'gh issue edit 5 --add-label Status:Verified'
 row 2 implementer "" $none 'gh issue edit 5 --remove-label Owner:Don'
@@ -732,7 +753,7 @@ row 0 implementer "" $none 'ssh lem uptime'
 drow() {
   local want="$1" target="$2" role="$3" kind="$4" cmd="$5"
   jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: "/nonexistent", cwd: "/tmp"}' \
-    | HARNEST_TARGET="$target" HARNEST_TARGET_HOST="$target" HARNEST_SESSION_KIND="$kind" python3 "$guard" "$role" >/dev/null 2>&1
+    | HARNEST_TARGET="$target" HARNEST_TARGET_HOST="$target" HARNEST_SESSION_KIND="$kind" gd "$role" >/dev/null 2>&1
   eq "$role${kind:+/$kind}@$target: $cmd" "$want" $?
 }
 for tg in lem mini-ai; do
@@ -764,7 +785,7 @@ drow 0 lem implementer "" 'ssh lem uptime'
 # reading, editing, diffing, staging, grepping and a syntax check of deploy.sh are not a run
 erow() {  # erow <expect> <role> <tool> <path>
   jq -n --arg t "$3" --arg p "$4" '{tool_name: $t, tool_input: {file_path: $p, content: "x", old_string: "a", new_string: "b"}, cwd: "/tmp"}' \
-    | python3 "$guard" "$2" >/dev/null 2>&1
+    | gd "$2" >/dev/null 2>&1
   eq "$2 $3 $4" "$1" $?
 }
 for rk in implementer: lead:build; do
@@ -831,7 +852,7 @@ row 2 implementer "" $none "cp $T/marker.md $T/p3.md; gh issue comment 5 --body-
 rowc() {
   local want="$1" dir="$2" cmd="$3" rc
   jq -n --arg c "$cmd" --arg d "$dir" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: "/nonexistent", cwd: $d}' \
-    | python3 "$guard" implementer >/dev/null 2>&1
+    | gd implementer >/dev/null 2>&1
   rc=$?
   eq "implementer@cwd: $cmd" "$want" "$rc"
 }
@@ -1522,7 +1543,7 @@ row 0 implementer "" $none 'npx vitest run'
 # the consumer writes no file under tools/ui-check
 uirow() {  # uirow <expect> <tool> <path>
   jq -n --arg t "$2" --arg p "$3" '{tool_name: $t, tool_input: {file_path: $p, content: "x"}, cwd: "/tmp"}' \
-    | python3 "$guard" consumer >/dev/null 2>&1
+    | gd consumer >/dev/null 2>&1
   eq "consumer $2 $3" "$1" $?
 }
 uirow 2 Write "$uic"
@@ -1540,7 +1561,7 @@ ln -sf "/tmp/dw-contract/$cid.json" "/tmp/dw-contract/GT-L$$.json"
 # crow <expect> <HARNEST_ROLE> <command>
 crow() {
   jq -n --arg c "$3" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: "/nonexistent", cwd: "/tmp"}' \
-    | HARNEST_ROLE="$2" python3 "$guard" consumer >/dev/null 2>&1
+    | HARNEST_ROLE="$2" gd consumer >/dev/null 2>&1
   eq "consumer(${2:-no role}): $3" "$1" $?
 }
 crow 0 tester "python3 $crun --cases-dir /tmp/dw-contract $cid"
@@ -1598,7 +1619,7 @@ cwrow() {
   local -a e=(HARNEST_ROOT="$croot" HARNEST_SESSION_TREE="$ctree" HARNEST_ROLE="$3")
   [ "${7:-}" = - ] || e+=(HARNEST_SESSION_BASE="${7:-$cbase}")
   jq -n --arg t "$4" --arg p "$5" --argjson i "${6:-"{}"}" '{tool_name: $t, tool_input: ({content: "{}"} + $i + {file_path: $p}), cwd: "/tmp"}' \
-    | env "${e[@]}" python3 "$guard" "$2" >/dev/null 2>&1
+    | genv "${e[@]}" gd "$2" >/dev/null 2>&1
   eq "contract cases, $2(${3:-no role}) $4 ${5#"$T"/}${7:+ base=$7}" "$1" $?
 }
 cwrow 0 consumer tester Write "$croot/contract/cases/C-F009.json"
@@ -1632,7 +1653,7 @@ cwrow 0 consumer tester Write "/tmp/dw-contract/C-F009.json"
 rsrow() {
   local r="$croot"; [ -n "${5:-}" ] && r="$ctree"
   jq -n --arg p "$r/regression-suite-complete.md" --argjson i "$4" '{tool_name: ($i.content | if . then "Write" else "Edit" end), tool_input: ($i + {file_path: $p}), cwd: "/tmp"}' \
-    | HARNEST_ROOT="$croot" HARNEST_SESSION_TREE="$ctree" HARNEST_SESSION_BASE="$cbase" HARNEST_ROLE=tester python3 "$guard" "$2" >/dev/null 2>&1
+    | HARNEST_ROOT="$croot" HARNEST_SESSION_TREE="$ctree" HARNEST_SESSION_BASE="$cbase" HARNEST_ROLE=tester gd "$2" >/dev/null 2>&1
   eq "runner: script, $2: $3${5:+ (tree)}" "$1" $?
 }
 rsrow 0 consumer "on a new case" '{"old_string": "cleanup: none.\n", "new_string": "cleanup: none.\n\n### C-F002 — new\nexpected: x.\nrunner: script\n"}'
@@ -1693,63 +1714,64 @@ stub_gh 'case "$*" in
   *) exit 1 ;;
 esac'
 # drow <expect> <issue> <command> [token]: a delegate call working <issue> on dw
-drow() {
+# dgrow <expect> <issue> <command> [token]: a delegate call on issue <issue>
+dgrow() {
   local want="$1" issue="$2" cmd="$3" t="${4-$tok}" rc
   jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: "/nonexistent", cwd: "/tmp"}' \
     | HARNEST_ISSUE="$issue" HARNEST_TICKET_REPO=dkackman/diffusers-workflow HARNEST_DELEGATE_NONCE="$t" \
-      python3 "$guard" delegate >/dev/null 2>&1
+      gd delegate >/dev/null 2>&1
   rc=$?
   eq "delegate@#$issue${t:+}: $cmd" "$want" "$rc"
 }
 R=dkackman/diffusers-workflow
 printf '**Ruling (delegate for Don, x): approved.**\n' > /tmp/ruling.md
 for n in 21 22 23 24 25 26 27 28 29; do
-  drow 0 $n "gh issue view $n --repo $R --comments"
-  drow 0 $n "gh issue list --repo $R --label owner:don"
-  drow 0 $n "gh issue comment $n --repo $R --body-file /tmp/ruling.md"
+  dgrow 0 $n "gh issue view $n --repo $R --comments"
+  dgrow 0 $n "gh issue list --repo $R --label owner:don"
+  dgrow 0 $n "gh issue comment $n --repo $R --body-file /tmp/ruling.md"
 done
 # lifting the park and approving: only after a fresh ruling, never on taste/trust
-drow 0 21 "gh issue edit 21 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead --add-label status:plan-approved"
-drow 0 21 "gh issue edit 21 --repo $R --remove-label owner:don --remove-label status:needs-approval --add-label owner:implementer"
-drow 2 22 "gh issue edit 22 --repo $R --remove-label owner:don --add-label owner:lead"
-drow 2 22 "gh issue edit 22 --repo $R --add-label status:plan-approved"
-drow 0 22 "gh issue edit 22 --repo $R --add-label delegate:passed"
-drow 2 23 "gh issue edit 23 --repo $R --remove-label owner:don --add-label owner:lead"
-drow 2 23 "gh issue edit 23 --repo $R --add-label status:plan-approved"
-drow 2 24 "gh issue edit 24 --repo $R --add-label status:plan-approved"
-drow 0 24 "gh issue edit 24 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead"
-drow 2 25 "gh issue edit 25 --repo $R --remove-label owner:don --add-label owner:lead"
+dgrow 0 21 "gh issue edit 21 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead --add-label status:plan-approved"
+dgrow 0 21 "gh issue edit 21 --repo $R --remove-label owner:don --remove-label status:needs-approval --add-label owner:implementer"
+dgrow 2 22 "gh issue edit 22 --repo $R --remove-label owner:don --add-label owner:lead"
+dgrow 2 22 "gh issue edit 22 --repo $R --add-label status:plan-approved"
+dgrow 0 22 "gh issue edit 22 --repo $R --add-label delegate:passed"
+dgrow 2 23 "gh issue edit 23 --repo $R --remove-label owner:don --add-label owner:lead"
+dgrow 2 23 "gh issue edit 23 --repo $R --add-label status:plan-approved"
+dgrow 2 24 "gh issue edit 24 --repo $R --add-label status:plan-approved"
+dgrow 0 24 "gh issue edit 24 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead"
+dgrow 2 25 "gh issue edit 25 --repo $R --remove-label owner:don --add-label owner:lead"
 # a ruling that declines a trust question: it goes to the lead's close-out as
 # declined (owner:lead + wontfix), and is never an approval (R19, dw#1678)
-drow 0 30 "gh issue edit 30 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead --add-label wontfix"
-drow 2 30 "gh issue edit 30 --repo $R --add-label status:plan-approved"
-drow 2 30 "gh issue edit 30 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead --add-label status:plan-approved"
-drow 2 25 "gh issue edit 25 --repo $R --add-label status:plan-approved"
+dgrow 0 30 "gh issue edit 30 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead --add-label wontfix"
+dgrow 2 30 "gh issue edit 30 --repo $R --add-label status:plan-approved"
+dgrow 2 30 "gh issue edit 30 --repo $R --remove-label owner:don --remove-label status:plan-review --add-label owner:lead --add-label status:plan-approved"
+dgrow 2 25 "gh issue edit 25 --repo $R --add-label status:plan-approved"
 # another session's token, someone else's comment, no or an unknown kind, no token at all
 for n in 26 27 28 29; do
-  drow 2 $n "gh issue edit $n --repo $R --remove-label owner:don --add-label owner:lead"
-  drow 2 $n "gh issue edit $n --repo $R --add-label status:plan-approved"
+  dgrow 2 $n "gh issue edit $n --repo $R --remove-label owner:don --add-label owner:lead"
+  dgrow 2 $n "gh issue edit $n --repo $R --add-label status:plan-approved"
 done
-drow 2 21 "gh issue edit 21 --repo $R --remove-label owner:don --add-label owner:lead" ""
-drow 2 21 "gh issue edit 21 --repo $R --add-label status:plan-approved" "short"
+dgrow 2 21 "gh issue edit 21 --repo $R --remove-label owner:don --add-label owner:lead" ""
+dgrow 2 21 "gh issue edit 21 --repo $R --add-label status:plan-approved" "short"
 # gh is gh issue only
-drow 2 21 "gh api repos/$R/issues/21/labels -X POST -f labels[]=status:plan-approved"
-drow 2 21 "gh api graphql -f query=x"
-drow 2 21 "gh pr list --repo $R"
-drow 2 21 "gh repo view $R"
+dgrow 2 21 "gh api repos/$R/issues/21/labels -X POST -f labels[]=status:plan-approved"
+dgrow 2 21 "gh api graphql -f query=x"
+dgrow 2 21 "gh pr list --repo $R"
+dgrow 2 21 "gh repo view $R"
 # only its own issue, with the repo named; nothing that closes, files, moves or deletes
-drow 2 21 "gh issue comment 22 --repo $R --body-file /tmp/ruling.md"
-drow 2 21 "gh issue edit 22 --repo $R --add-label delegate:passed"
-drow 2 21 "gh issue comment 21 --body-file /tmp/ruling.md"
-drow 2 21 "gh issue comment 21 --repo dkackman/harnest --body-file /tmp/ruling.md"
-drow 2 "" "gh issue comment 21 --repo $R --body-file /tmp/ruling.md"
-drow 2 21 "gh issue close 21 --repo $R --reason \"not planned\""
-drow 2 21 "gh issue reopen 21 --repo $R"
-drow 2 21 "gh issue create --repo $R --title x --body y"
-drow 2 21 "gh issue delete 21 --repo $R --yes"
-drow 2 21 "gh issue transfer 21 dkackman/harnest --repo $R"
-drow 2 21 "gh issue edit 21 --repo $R --add-label status:verified"
-drow 2 21 "gh issue edit 21 --repo $R --add-label release-blocker"
+dgrow 2 21 "gh issue comment 22 --repo $R --body-file /tmp/ruling.md"
+dgrow 2 21 "gh issue edit 22 --repo $R --add-label delegate:passed"
+dgrow 2 21 "gh issue comment 21 --body-file /tmp/ruling.md"
+dgrow 2 21 "gh issue comment 21 --repo dkackman/harnest --body-file /tmp/ruling.md"
+dgrow 2 "" "gh issue comment 21 --repo $R --body-file /tmp/ruling.md"
+dgrow 2 21 "gh issue close 21 --repo $R --reason \"not planned\""
+dgrow 2 21 "gh issue reopen 21 --repo $R"
+dgrow 2 21 "gh issue create --repo $R --title x --body y"
+dgrow 2 21 "gh issue delete 21 --repo $R --yes"
+dgrow 2 21 "gh issue transfer 21 dkackman/harnest --repo $R"
+dgrow 2 21 "gh issue edit 21 --repo $R --add-label status:verified"
+dgrow 2 21 "gh issue edit 21 --repo $R --add-label release-blocker"
 # every other role is still refused, whatever the newest comment says
 for r in implementer lead consumer curator reviewer; do
   row 2 $r "" $none "gh issue edit 21 --repo $R --add-label status:plan-approved"

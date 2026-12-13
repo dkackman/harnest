@@ -25,8 +25,10 @@ Twenty files:
   `tests/fake-mcp.py` servers, and `REGRESSION_CASES` narrowing its plan and a run.
 - `test-guard.sh`: `guard.py` as a table (role, session kind, command, allowed or refused),
   including the implementer's `develop` pushes (what is refused outright before the gate, the
-  fence's limits are in `permissions.md`) and the classify cases for server-free routing
-  (`HARNEST_SERVER_FREE`) in `classify-cases.json`.
+  fence's limits are in `permissions.md`). Each row is a fresh run of the guard, forked by
+  `tests/guard-runner.py` from a process that has already loaded it (stdin a pipe, the row's own
+  cwd and environment, harness modules re-imported); a call id on every answer makes a runner
+  out of step fail loudly.
 - `test-lint.sh`: `bash -n` under `/bin/bash` 3.2, `shellcheck -S error`, Python parses,
   `ruff check` and `ruff format --check` clean under `ruff.toml` (a missing ruff fails; fix with
   `ruff check --fix . && ruff format .`), and every knob read (`${KNOB:-}` in the drivers and
