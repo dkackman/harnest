@@ -10370,4 +10370,38 @@ cleanup: `delete_output(job_id=<id>)`.
 metrics: `first_pass_excess` (`first_pass_s - pass_s`, s; `condition` = `num_frames=<N>` so the next pass picks a new
 N), logged to `regression-perf/M-F628.jsonl`.
 
+### M-F629 — the motion-transfer bench workflow is served and validates for all three arms; a pre-built `asset:` video reference (skeleton or footage) is quoted at about 4x the image-only control
+pending: #1947
+source: tester, spec for #1947 from #1946's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: MiniMax H3 ref2va (turbo ref2v LoRA, int4), bench workflow `bench/motion-transfer` (file
+`bench/workflows/motion-transfer.json`). **Free**: `get_workflow`, `get_gallery_metadata` and `validate_workflow` only,
+no run. Pass `workspace="bench"` on every call that takes one.
+Fixtures (made once by #1947, kept in workspace `bench`): `asset:bench/1946/performer.mp4` (F, a generated performer
+clip) and `asset:bench/1946/performer-pose.mp4` (S, its `openpose` skeleton clip). The cast still C is whichever
+`<Picture 1>` the served workflow defaults to.
+Steps:
+1. `get_workflow("bench/motion-transfer")` (if it is not served by that name, `list_workflows` and find the bench
+   entry whose file is `bench/workflows/motion-transfer.json`), then the same with `variables_only=true`.
+2. `get_gallery_metadata` on F and on S.
+3. Validate three arms from the served workflow by `arguments` alone: **A1** with S as the `<Video 1>` reference,
+   **A2** with F as the `<Video 1>` reference, **A3** with no video reference (the control). Use the workflow's own
+   variable(s) for the video reference and prompt; if the arms are selected some other way the workflow states
+   (an arm variable, say), use that. Keep seed, size and frame count at the workflow's defaults.
+expected:
+1. The workflow is served. Its H3 step is `ref2va` with the turbo ref2v LoRA and int4 weights, `num_frames` 124,
+   960x544, 24 fps. Its `references` hold one image reference (`<Picture 1>`) and, for the video arms, one video
+   reference entry carrying `fps: 24` and `audio: null` (explicitly null, so the performer's soundtrack is dropped).
+2. F and S both exist, are 24 fps, and have equal `frame_count` (≥ 13, the encoder's minimum).
+3. A1, A2 and A3 each come back `valid: true` with a `plan` and no error. None needs a download.
+4. A1's and A2's `plan.estimate` minutes are each between 3x and 5x A3's (the plan's "about 4x": a video
+   reference on a probeable `asset:` file gets the video-reference price multiplier), and A1's and A2's are equal to
+   each other within rounding (same frame count). Neither estimate's basis is `unknown`.
+5. A1 and A2 validate to the same workflow except the `<Video 1>` asset and the prompt: same seed, size, frames,
+   LoRA, weights and image reference.
+It is a **finding** if A1 or A2 is quoted at about A3's price (the multiplier fell back to 1.0, the same-job blind
+spot of `dw/reference_limits.py` now reaching an `asset:` reference), if the video entry carries the performer's
+audio, if F and S differ in frame count or fps, or if any arm is refused.
+cleanup: none.
+metrics: none.
+
 ## Performance
