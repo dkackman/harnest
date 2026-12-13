@@ -10072,7 +10072,6 @@ cleanup: `delete_output(job_id=<take job>)`.
 metrics: none.
 
 ### M-F617 — the H3 quality-and-speed reference qualifies draft-to-final carry with #1911 and tells a session what to do when a same-argument final cuts away
-pending: #1925
 source: tester, spec for #1925 from #1911's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: MiniMax H3 (plugin skill). **Free**: reads only.
 Steps: read `references/quality-and-speed.md` under the base directory the loaded `dw:minimax-h3` skill reports (the
@@ -10104,7 +10103,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F618 — the H3 staging reference's leak rule covers a mid-shot cut across the whole take, keeps "about 1 in 25" for the opening, and adds nothing to *Probed and not a rule*
-pending: #1925
 source: tester, spec for #1925 from #1911's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: MiniMax H3 (plugin skill). **Free**: reads only.
 Steps: read `references/staging.md` as in M-F617. `Grep` it for `1911`, `1 in 25`, `mid-shot`, `whole take`,
@@ -10124,7 +10122,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F619 — long-form's quality-and-speed reference says a same-seed draft doesn't guarantee the final's composition, and series-episodes' cinema path points to it
-pending: #1925
 source: tester, spec for #1925 from #1911's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: MiniMax H3 cinema ramp (plugin skills `dw:long-form`, `dw:series-episodes`, `dw:minimax-h3`). **Free**:
 reads only.
@@ -10149,7 +10146,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F620 — `get_guide("acceleration")` says one shared attention backend is necessary but not sufficient for a draft to predict the final
-pending: #1925
 source: tester, spec for #1925 from #1911's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: MiniMax H3 docs, served over MCP. **Free**: reads only.
 Steps: `get_guide("acceleration")` for the index, then `get_guide("acceleration", section="Attention Backends")` (and any
