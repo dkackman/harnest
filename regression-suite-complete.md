@@ -30114,4 +30114,24 @@ leaked into a workflow that doesn't declare it), or if step 3 answers `derived`.
 cleanup: `delete_workflow(name="qa-c-f1616", workspace="regression-complete")`.
 metrics: none.
 
+### C-F1617 — `templates/audio-trim-fade` gives a wav in a lossless wav deliverable, never an mp3
+source: tester, verified in #1912 (claude-opus-5-5 via anthropic)
+
+#1912: the template's `fade` step hard-coded `audio/mp3`, so a wav score came back as a lossy mp3 and fed the final
+mix. The fix makes the deliverable always `audio/wav`. Cost: one CPU-only run of a few seconds. Workspace `default`.
+1. `validate_workflow(name="templates/audio-trim-fade", workspace="default", arguments={"input_audio":
+   "asset:uploads/cast/mara-voice.wav", "duration_seconds": 3, "fade_out_ms": 1000})`, then `run_workflow` with the same
+   arguments, its bound `acknowledged_cost` and `wait_seconds=55`. (The source is 2.95 s, so the whole source is in the
+   slice; the 0.05 s tail-pad warning that validate and the job carry is expected and not a finding.)
+2. `get_gallery_metadata` (`include_workflow=false`) on the `fade` step's file, and on the source asset.
+expected:
+- The run succeeds. Its manifest holds exactly one file, from the `fade` step, in `subfolder: "final"`, named `….wav`.
+  No step writes an mp3, and the `trim` step writes no file.
+- That file's `media` is `sample_format: "int16"` at the source's `sample_rate` and `channels`, with `duration_seconds`
+  3.0, and its `true_peak_dbfs` equals the source's within 0.01 dB (a lossy encode moves the true peak; on
+  2026-12-13 both read -1.898).
+It is a **finding** if the deliverable is an mp3 (or any lossy codec) or the true peak drifts from the source's.
+cleanup: `delete_output(job_id=<the run's job>)`.
+metrics: none.
+
 ## Performance
