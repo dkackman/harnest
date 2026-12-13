@@ -29687,7 +29687,6 @@ cleanup: none (nothing is saved or run).
 metrics: none.
 
 ### C-F1605 — short waits around the heartbeat spacing return on time, and a wait on a job cancelled under it returns at once
-pending: #1930
 source: tester, spec for #1930 from #1907's plan v2 (claude-opus-5-5 via anthropic)
 The heartbeat's edges. The wait loop went async (or reports from a thread), and it now emits at most every 15 s. A
 timeout below, at or just past one heartbeat must still return at its own time, and a terminal status must end the
@@ -29720,7 +29719,6 @@ metrics: none.
 cleanup: `delete_output(job_id=<job>)` (if the cancelled job left a run directory).
 
 ### C-F1606 — over the SSE mount, a large reply, an image reply and a tool error arrive whole, as before
-pending: #1930
 source: tester, spec for #1930 from #1907's plan v2 (claude-opus-5-5 via anthropic)
 Plan v2's acceptance item 6. `/mcp` changed from one JSON body to a `text/event-stream` reply. The rest of the suite
 exercises ordinary replies. This case takes the ones SSE framing is likeliest to break: a large body, a binary image
@@ -29754,7 +29752,6 @@ cleanup: none (read-only).
 metrics: none.
 
 ### C-F1607 — the served MCP, server and remote guides name the three client time limits, say progress resets the idle one, and say `/mcp` streams
-pending: #1930
 source: tester, spec for #1930 from #1907's plan v2 (claude-opus-5-5 via anthropic)
 Plan v2's doc fix. `docs/MCP.md` had named `MCP_TOOL_TIMEOUT` as Claude Code's idle knob. The guide now carries a
 "Client time limits" subsection, and SERVER.md and REMOTE.md each gain a line. All three are served by `get_guide`.
