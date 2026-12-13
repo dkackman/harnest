@@ -30,7 +30,7 @@ rather than in a separate log.
 | R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | approved (Don, 2026-12-13); proposed 2026-11-19 | R17 |
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). **Done 2026-12-13:** the further week (12-05 to 12-11, 7 active days) added 11 rulings (5 at the default, 6 amended) and 20 pass-throughs on 9 issues, with no `overrule:` and none reopened; 65 rulings over 16 days, 0 overrides | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
-| R21 | Model-upgrade decay check: re-run the replay benches on every model or prompt change, and remove one component at a time to see which still carry weight | proposed (2026-12-13). The implementer bench last ran 2026-10-25 (Sonnet 5.5), before Fable 5.2; the tester has no bench until harnest#432 | R1, harnest#432 |
+| R21 | Model-upgrade decay check: re-run the replay benches on every model or prompt change, and remove one component at a time to see which still carry weight | proposed (2026-12-13). The implementer bench last ran 2026-10-25 (Sonnet 5.5), before Fable 5.2, and 17 commits have touched its prompt since; the tester has no bench until harnest#432. Triggers in order, first is harnest#434 (the digest says when a bench is stale) | R1, harnest#432, harnest#434 |
 | R22 | Evaluate the implementer's auto-mode classifier: label past tool calls allow/block and read every disagreement | proposed (2026-12-13) | — |
 
 Suggested order: R1 → R2 + R3 → R4 → R5 + R6 → R7, with R8 done the next time the drivers need
@@ -2105,6 +2105,35 @@ has no bench at all until harnest#432.
 
 **Not this.** Ablating a wall (guard rules, allowlists, the hand-off gate, add-only suites). Those
 hold when the model is wrong, so a bench that passes without them proves nothing about them.
+
+**Triggers.** None of this may rest on Don remembering to ask. Each check runs, or is asked
+for, when what it measures changes. Built in this order, each reading the one before:
+
+1. **Staleness, in the digest** (harnest#434). For each benched role, the daily digest compares
+   the newest bench row's prompt commit and model with the role's current prompt files and model
+   default, built without the model, and says "stale" with the count. The retro's evidence carries
+   the same lines. One shared helper gives the verdict that triggers 2 to 4 read.
+2. **The implementer bench, on a schedule.** A weekly launchd job (beside retro, digest and
+   curate in `scripts/install-schedules.sh`) runs `run-bench.sh` at the current prompt and model
+   only when trigger 1 says the implementer is stale. It is offline and takes no lock. A current
+   week costs $0. Its own budget cap; the row's label names the run as scheduled.
+3. **The tester replay, as a loop item** (harnest#432 first). A low-priority `bench:tester` queue
+   in the R17 scheduler, ready only when trigger 1 says the tester is stale and a server's GPU
+   slot is idle; it holds that server's `gpu:S` like any verify, and the driver, not a session,
+   deploys the case's commit. Never ahead of a verify, a spec or the nightly regression.
+4. **A model change files the decay check.** When trigger 1 sees a role's model id change, the
+   loop files one `harness` issue on this repo, "decay check due: <role> <old> → <new>", carrying
+   the bench rows from triggers 2 and 3, and the ablations above become its work. The ablations
+   and the keep/delete calls stay judgment, so they come to Don as an issue, not a reminder.
+   R22's re-run is filed the same way when `agent-settings/implementer.json` or the implementer's
+   model changes.
+
+The limit: nothing here notices that a new model was *released*. The trigger is a model default
+changing in this repo; until someone changes one, the harness does not know the model exists.
+
+**Measure.** Days from a prompt or model change to its bench row, from `bench/results/` and git
+history. Today that is open-ended (17 prompt commits unbenched since 2026-10-25); the target is
+within a week for the implementer and within the idle GPU time of a week for the tester.
 
 **Done when.** A bench row exists for the current implementer and tester at the current prompt
 commit, Fable 5.2 has been run against both, and each candidate above has a keep or delete
