@@ -30280,4 +30280,169 @@ doesn't resolve.
 cleanup: none (read-only).
 metrics: none.
 
+### C-F1626 — a `per_step` quote counts only image references with a source: a voice entry, a null-source entry and a missing-source entry price nothing
+pending: #1959
+source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
+
+Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. Model: MiniMax H3 Ref2VA via
+`templates/minimax/dialogue-short`. Uses C-F1612's definitions (`<L5s>`, `<ref(A)>`, R1, R2, `<shot(F, R, N)>`). Before
+#1959 every `references` entry counted at `per_reference_s`, voice and unset ones too: on 2026-12-13 a one-shot
+`<shot(175, R2 + [voice])>` quoted `references 3` in `scaled`.
+
+Definitions:
+- `<voice(S)>` = `{"reference_type": "variable:voice_reference_type", "from_file": S}` (the template's own voice form;
+  `voice_reference_type` defaults to `diffusers.modular_pipelines.minimax_h3.MiniMaxH3AudioReference`).
+- `<voiceD(S)>` = `{"reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3AudioReference", "from_file": S}`
+  (the class named directly, no `variable:`).
+- `<null-img>` = `<ref("variable:character_b_voice")>`: an image-class entry whose source resolves to null, because
+  `character_b_voice` is not passed and defaults to null.
+- Every call is `validate_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete",
+  arguments=<L5s> + {"shots": [<shot(175, X)>]})` for the X shown, passing no `character_*_voice` argument. Read
+  `plan.estimate.minutes` (M) and `scaled`.
+
+Steps:
+1. X = R2.
+2. X = R2 + `[<voice("asset:qa-cast/priya-voice.wav")>]`.
+3. X = R2 + `[<voiceD("asset:qa-cast/priya-voice.wav")>]`.
+4. X = R2 + `[<voice("variable:character_a_voice")>]`: a voice whose source is null, as in every default run.
+5. X = R1 + `[<null-img>]`: an image-class entry with a null source.
+6. X = R1 + `[{"reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference"}]`: an entry with
+   neither `from_file` nor `from_previous_result`.
+7. X = R1.
+8. X = `[<voice("asset:qa-cast/priya-voice.wav")>]`: no image reference at all.
+expected:
+- Step 1's `scaled` says `references 2`.
+- Steps 2, 3 and 4: M equals step 1's M within 0.1, and `scaled` says `references 2`, not 3.
+- Step 5: M equals step 7's M within 0.1, and `scaled` says `references 1`.
+- Step 6: either `valid: false` naming `references[1]` (a source is required; record it), or M equals step 7's within
+  0.1 with `references 1`.
+- Step 7: M < step 1's M (an image reference still costs, as C-F1612 checks).
+- Step 8: either `valid: false` (record why), or `scaled` says `references 0` and M < step 7's M: the voice adds nothing
+  and the per-reference term is zero.
+- Every valid answer: `basis: "derived"`.
+It is a **finding** if a voice entry (either form) or a null- or missing-source entry raises the quote or the
+`scaled` count, or if step 7 equals step 1 (image references stopped being priced).
+cleanup: none (nothing saved or run).
+metrics: none.
+
+### C-F1627 — `dialogue-short`'s default five-shot list counts only its image references, with or without the voices given
+pending: #1959
+source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
+
+Free: `get_workflow` and `validate_workflow` only, on `lem`. Workspace `regression-complete`. The default list's shots
+carry 2, 1, 1, 1 and 2 image references plus 2, 1, 1, 1 and 2 voice entries (`character_a_voice` and
+`character_b_voice`, both null by default). On 2026-12-13, before #1959, the defaults quoted 53.0 min with `scaled`
+reading `references 4+2+2+2+4`.
+1. `validate_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete")`: the defaults. Call
+   its `minutes` M0.
+2. The same with `arguments={"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice":
+   "asset:qa-cast/priya-voice.wav"}`: the voices set.
+3. `get_workflow(name="templates/minimax/dialogue-short")` (full form). Take `variables.shots`, and from each shot
+   remove every `references` entry whose `reference_type` is `variable:voice_reference_type`. Validate as step 1 with
+   `arguments={"shots": <that list>}`.
+expected:
+- Step 1: the `per_step` part of `scaled` says `references 2+1+1+1+2`, and `basis` is `derived`.
+- Step 2: `minutes` equals M0 within 0.1, and `scaled` says `references 2+1+1+1+2`: a voice with a source is still not
+  priced.
+- Step 3: `minutes` equals M0 within 0.1, with the same `references 2+1+1+1+2`.
+It is a **finding** if any step's references total counts a voice entry (e.g. `4+2+2+2+4`), or if the three quotes
+differ.
+cleanup: none.
+metrics: none.
+
+### C-F1628 — `templates/minimax/reference-to-video` at its defaults counts 1 reference, not 2
+pending: #1959
+source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
+
+Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. The template's defaults carry one image
+reference (`subject`) and one voice (`voice`, a URL). On 2026-12-13, before #1959, its defaults quoted 7.4 min with
+`scaled` reading `references 2`.
+1. `validate_workflow(name="templates/minimax/reference-to-video", workspace="regression-complete")`.
+2. The same with `arguments={"voice": null}`.
+expected:
+- Step 1: `basis: "derived"`, and `scaled` says `references 1`.
+- Step 2: valid; `minutes` equals step 1's within 0.1, and `scaled` says `references 1`.
+It is a **finding** if either quote counts 2 references, or if dropping the voice changes the quote.
+cleanup: none.
+metrics: none.
+
+### C-F1629 — `dialogue-short` carries no first-pass term: no `first_at_shape` on its cost rows, and a quote at a shape lem hasn't run is the bare `per_step` figure
+pending: #1959
+source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
+
+Free: `get_workflow` and `validate_workflow` only, on `lem`. Workspace `regression-complete`. Uses C-F1612's
+definitions (`<L5s>`, R1, R2, `<shot(F, R, N)>`, and its formula over P). #1910 pinned the triton autotune that the
+6-min `first_at_shape` priced, so #1959 retired the declaration. On 2026-12-13, before #1959,
+`<L5s>` + `{"width": 1216, "height": 704, "num_inference_steps": 12, "shots": [<shot(175, R2 + one voice)>]}` quoted
+29.4 min with `cached_minutes` 23.4 and `scaled` ending `; plus 6 min first pass at 1 shape this card hasn't run (175
+frames, 1216x704, int8, sparse)`. 1216x704 is a canvas lem had not run this template at.
+1. `get_workflow(name="templates/minimax/dialogue-short")` (full form).
+2. `validate_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete", arguments=<L5s> +
+   {"width": 1216, "height": 704, "num_inference_steps": 12, "shots": [<shot(175, R2)>]})`.
+3. The same with `"shots": [<shot(158, R1, "a")>, <shot(141, R2, "b")>]`: two shots, two frame counts.
+4. The same as step 2 with `"weights_dtype": "{int4}"` and `"width": 1184, "height": 672`.
+expected:
+- Step 1: no `cost` row carries `first_at_shape`, and the `per_step` block (P) is still there.
+- Steps 2 to 4: `scaled` contains no `first pass` clause and the word `hasn't run` nowhere; `minutes` equals
+  `cached_minutes` (nothing is cached); `basis: "derived"`.
+- Steps 2 and 4: `minutes` is within 3% (or 0.2 min) of C-F1612's formula, (P.`setup_s` + S × step_s) / 60, at that
+  call's S, F, image-reference count and canvas.
+- Step 3: `minutes` is within 3% of the sum of the two shots' one-shot quotes under the sum rule C-F1613 recorded.
+It is a **finding** if any quote names a first pass or exceeds the formula by about 6 min, or if step 1 still declares
+`first_at_shape`.
+cleanup: none.
+metrics: none.
+
+### C-F1630 — a `references` entry whose `reference_type` doesn't resolve is never priced low
+pending: #1959
+source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
+
+Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. Uses C-F1612's definitions. Plan v3 counts
+an entry whose type can't be resolved (it can't be told audio from image), so a quote errs high. On 2026-12-13,
+before #1959, validate refused each of the arms below before pricing: a nonexistent class "names no class" and lists
+the reference classes, an out-of-ecosystem module is refused as outside the ecosystem, and a `variable:` that
+resolves to null "has no 'reference_type' key". Every call is C-F1626's, with X shown.
+1. X = R1 + `[{"reference_type": "diffusers.modular_pipelines.minimax_h3.NoSuchReference", "from_file":
+   "asset:qa-cast/hal-portrait.jpg"}]`.
+2. X = R1 + `[{"reference_type": "qa.not_a_module.NoSuchReference", "from_file": "asset:qa-cast/hal-portrait.jpg"}]`.
+3. X = R1 + `[{"reference_type": "variable:voice_reference_type", "from_file": "asset:qa-cast/hal-portrait.jpg"}]`, with
+   `"voice_reference_type": null` added to the arguments.
+4. X = R2 (the control).
+expected:
+- Arms 1 to 3, each either:
+  - `valid: false`, with the error at `references[1]` (or its `reference_type`) and no `plan`: a type that doesn't
+    resolve is never quoted at all. Record it; or
+  - valid, with `minutes` equal to arm 4's within 0.1 and `scaled` saying `references 2`: the entry priced at
+    `per_reference_s`.
+- Arm 2's refusal, if refused, names the module as outside the ecosystem (the trust gate holds whatever pricing does).
+It is a **finding** if any arm is valid and quotes below arm 4 or says `references 1`, or if arm 2 is accepted at all
+(that is a trust-gate escape: file it as an advisory, not an issue).
+cleanup: none.
+metrics: none.
+
+### C-F1631 — on lem, an int8 `dialogue-short` shot at a shape the card hasn't run takes no slow first step
+pending: #1959
+source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
+
+GPU, about 10 min on `lem` (cuda, RTX 3090). Workspace `regression-complete`. Before #1910 an H3 job paid 256–410 s of
+triton autotune in its first denoise step at any shape the card hadn't run; #1910 pinned it (checked on int4), and
+#1959 retired the 6-min quote term on the strength of it. This case is the int8 path, at a fresh shape each pass.
+- The canvas: width = 960 + 32 × (day of month mod 12), height = 544 + 32 × (month number mod 6). If `list_jobs` in
+  this workspace shows an earlier job noted `C-F1631 <W>x<H>` at that canvas, add 32 to the width until it doesn't.
+- `<args>` = `{"width": W, "height": H, "weights_dtype": "{int8}", "lora_model_name": null, "num_inference_steps": 6,
+  "attention_backend": "sparse", "audio_bleed_ms": 0, "seed": 42, "shots": [<shot(124, R1, "a")>]}` (C-F1612's
+  `<shot>` and R1).
+1. `validate_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete", arguments=<args>)`.
+2. `run_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete", arguments=<args>,
+   acknowledged_cost=<step 1's bound object>, wait_seconds=55, note="C-F1631 <W>x<H>")`, then `wait_for_job` until it
+   ends.
+3. `get_job(job_id=<id>)`: the `shot@a` step's `manifest[]` `timing`.
+expected:
+- Step 1: valid, `derived`, no `first pass` clause in `scaled`.
+- Step 3: the job completes. `timing.passes` ≥ 2, and `first_pass_s` − `pass_s` ≤ 30.
+It is a **finding** if `first_pass_s` exceeds `pass_s` by more than 30 s: the first-step autotune is back on the int8
+path, and the retired 6-min term under-quotes every new shape. Report `load_s`, `first_pass_s`, `pass_s` and the shape.
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
 ## Performance
