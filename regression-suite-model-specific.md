@@ -10237,7 +10237,7 @@ expected:
    124-frame A is clean too: validate can't know the source length, and M-F625 covers the cut.
 4. **Size refused**: `width: 870` → `valid: false`, one error at `arguments.width` naming 16; `height: 490` → at
    `arguments.height`.
-5. **Size accepted**: `width: 432, height: 240` and `width: 864, height: 480` are each `valid: true`.
+5. **Size accepted**: `width: 864, height: 480` and `width: 256, height: 256` are each `valid: true`.
 6. **Bare call refused**: `validate_workflow(name="templates/kandinsky6/upscale-clip")` with no `arguments` is
    `valid: false` with an error at `variables.source_video` (a missing default asset or a required variable), never
    `valid: true` against a clip that isn't there.
