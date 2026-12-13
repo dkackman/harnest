@@ -242,6 +242,16 @@ class Tree(unittest.TestCase):
         self.assertEqual("stale", g(self.h, "show", "suite-stranded/s1:regression-suite-complete.md"))
         self.assertTrue(self.warned("suite-stranded/s1"), self.said)
 
+    def test_make_replaces_a_clean_stale_tree_already_on_main_without_a_branch(self):
+        # A tree left clean at a commit main already has holds nothing to keep: no
+        # suite-stranded branch, no warning (68 empty strands piled up before this).
+        suite_tree.make(self.h, "s1")
+        g(self.h, "commit", "-q", "--allow-empty", "-m", "newer")
+        tree = suite_tree.make(self.h, "s1", say=self.said.append)
+        self.assertEqual(g(self.h, "rev-parse", "main"), g(tree.path, "rev-parse", "HEAD"))
+        self.assertEqual("", g(self.h, "branch", "--list", "suite-stranded/*"))
+        self.assertFalse(self.warned("suite-stranded"), self.said)
+
     # --- final review: a strand that fails is an error, and the tree is kept
 
     def failing(self, verb):

@@ -17,7 +17,7 @@ rather than in a separate log.
 | R5  | Scheduled suite curation                          | built; harnest#2 applied (smoke 97 → 56). Since R16: a per-case results ledger (`regression-results/`) and `scripts/rank-cases.py`, which the curator reads. The audit (`run-curate.sh`) runs weekly since 2026-11-22 (`com.harnest.curate`, Sunday 06:00); before that its last run was 2026-10-12 | — |
 | R6  | Graduate mechanical cases to an executable client | built: 22 script cases, 17 of smoke's 47 (36%, past the third); since 2026-12-05 the tester adds a script case at birth. Open: the smoke cost drop needs a smoke run (none since the cases were marked 2026-11-22), and the curator has no route to write a JSON for an approved graduation | R5 helps |
 | R7  | Retro agent (the self-improvement loop)           | built; the weekly launchd schedule is installed and running (last run 2026-11-16, which filed harnest#218 and #219). Since 2026-11-22 each retro first rules on the applied proposals that have no `retro-outcome:` comment, from a `measure:` line the driver counts | R1 |
-| R8  | Port the drivers to Python (Agent SDK optional, later) | built: `harness/` (stdlib only); `harness.drivers.regression` at parity with `run-regression.sh` (`tests/test-regression-py.sh`); the regression fleet (`harness.drivers.fleet`) and the requirements generator; the loop itself is still bash | R12 |
+| R8  | Port the drivers to Python (Agent SDK optional, later) | built: `harness/` (stdlib only); `harness.drivers.regression` at parity with `run-regression.sh` (`tests/test-regression-py.sh`); the regression fleet (`harness.drivers.fleet`) and the requirements generator; the loop driver is Python since 2026-11-22 (`harness.drivers.loop`, R17), with its item passes still bash (`lib/run-item.sh`) until R17 plan 2 deletes `run-loop.sh` | R12 |
 | R9  | Approval digest for `owner:don`                   | built (`run-digest.sh`); the dashboard's Needs you card lists the queue live. R15 adds the Batch and Deferred sections. The daily schedule is installed and running (07:00) | — |
 | R10 | Role prompts: dedupe, then assemble per session kind | done (implementer benched; tester/regression on live spot checks) | R1, R3     |
 | R11 | Feature lead: proposals as issues, designed with Don, built in stages | built; running unattended in `run-loop.sh`. 56 features closed since 2026-10-01 (about $19 each in logged sessions; a one-stage plugin feature runs 6 sessions, about $9). Design posts a resumable draft plan (R16) | R4 (absorbs it), R1 |
@@ -1999,7 +1999,7 @@ motivated it closed without the lane: of dw#1666–#1677 every ticket but the pl
 dw#1670 is closed, most `status:verified` through the tester and the batch lane, so the first
 step (hand-label each with an invariant and a check) has nothing to label. Build it when a new
 refactor-class UI ticket can name an invariant from the menu below and has no other verifier;
-until then such a ticket goes to the R15 batch lane.
+until then such a ticket goes to the delegate (R19), which passes it to Don if it cannot rule (the R15 batch lane was retired 2026-12-04).
 
 **Why.** A large share of the open dw UI backlog is code quality with no consumer-visible
 surface: token bypasses (dw#1666), a shared document-route helper (dw#1667), duplicated star,
@@ -2045,7 +2045,7 @@ reviewer does not read `ui/`, and `ui-check` sees only behaviour, so under lead/
 
 **First.** Hand-label the open refactor tickets (dw#1666–#1677) with the invariant and check
 each would carry. If more than a few cannot name a check, the lane is the wrong tool and the
-batch lane (R15) is: Don approves the group once.
+the delegate (R19) or Don is: one ruling on the group.
 
 **Done when.** The refactor tickets close through `reviewer:ui` without Don's close, and none
 reopens within two weeks for the invariant it was reviewed against.

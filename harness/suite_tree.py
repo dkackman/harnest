@@ -71,7 +71,7 @@ def make(harnest, session_id, base_dir=None, say=print):
     tree = os.path.join(os.path.realpath(base_dir or default_base_dir(harnest)), session_id)
     if os.path.exists(tree):
         kept = False
-        if git("-C", tree, "rev-parse", "--git-dir").returncode == 0:
+        if git("-C", tree, "rev-parse", "--git-dir").returncode == 0 and not _holds_nothing(harnest, tree):
             try:
                 _strand(tree, "suite-stranded", "a stale tree from a session that did not land", say)
             except StrandError:
@@ -186,6 +186,18 @@ def _free_branch(tree, prefix):
     ):
         n += 1
     return name if n == 1 else f"{name}-{n}"
+
+
+def _holds_nothing(harnest, tree):
+    """True when <tree> is clean (nothing untracked either) and its HEAD is already on main:
+    a stale tree like that has no work to strand. Any git failure says False, so it strands."""
+    st = git("-C", tree, "status", "--porcelain")
+    if st.returncode != 0 or st.stdout.strip():
+        return False
+    head = git("-C", tree, "rev-parse", "--verify", "HEAD")
+    if head.returncode != 0 or not head.stdout.strip():
+        return False
+    return git("-C", harnest, "merge-base", "--is-ancestor", head.stdout.strip(), BASE_NAME).returncode == 0
 
 
 def _strand(tree, prefix, why, say, sha=None):
