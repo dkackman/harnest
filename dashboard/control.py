@@ -198,7 +198,7 @@ def options(procs, profile=None):
     return {
         "loop_servers": [s.name for s in profile.servers if s.loop],
         "fleet_servers": [s.name for s in profile.servers],
-        "levels": [lv.name for lv in profile.levels] + ["all"],
+        "levels": profile.choices(),
         "loop": [p["pid"] for p in loop],
         "regression": [p["pid"] for p in fleet + regression],
     }
@@ -289,7 +289,7 @@ def plan(body, procs, profile=None, logs=LOGS):
         if fleet or regression:
             raise Refused(409, f"a regression run is already up (pid {(fleet + regression)[0]['pid']})")
         level = body.get("level")
-        levels = [lv.name for lv in profile.levels] + ["all"]
+        levels = profile.choices()
         if level not in levels:
             raise Refused(400, f"level: expected one of {', '.join(levels)}")
         names = [s.name for s in profile.servers]

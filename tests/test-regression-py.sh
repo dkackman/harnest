@@ -232,7 +232,18 @@ $T/plugin-mini/plugins/dw" "$(cat "$T/$impl/mini-prompt.args")"
   # --- bad knobs fail before anything runs
   reg "$impl" level.out -- nosuch
   eq  "$impl: an unknown level is refused" 1 $?
-  has "  naming the levels" "unknown level 'nosuch' (expected: smoke, complete, model-specific, security, all)" "$(cat "$T/$impl/level.out")"
+  has "  naming the levels, sets and all" "unknown level 'nosuch' (expected: smoke, complete, model-specific, security, preflight, all)" "$(cat "$T/$impl/level.out")"
+  # --- a set ([suite.sets] preflight: smoke, security) runs each member from its own file
+  reg "$impl" setover.out -- preflight regression-suite-tiny.md
+  eq  "$impl: a set with a suite-file override is refused" 1 $?
+  has "  saying why" "ambiguous with level 'preflight'" "$(cat "$T/$impl/setover.out")"
+  : > "$FAKE_CLAUDE_LOG"; : > "$T/h/logs/loop.log"
+  reg "$impl" set.out PLUGIN_TREE="$T/plugin" CASES_PER_SESSION=0 REGRESSION_CASES="S-F001 SE-F001" -- preflight
+  eq  "$impl: preflight runs" 0 $?
+  eq  "  smoke from its suite file, then security from its own" \
+      "level=smoke, suite=regression-suite-smoke.md level=security, suite=regression-suite-security.md" \
+      "$(grep -o 'level=[a-z-]*, suite=[^,]*' "$T/h/logs/loop.log" | sed 's#suite=.*/#suite=#' | tr '\n' ' ' | sed 's/ $//')"
+  rm -rf "$T/h/logs/.driver.lock"
   reg "$impl" target.out DW_TARGET=local -- smoke
   eq  "$impl: an unknown target is refused" 1 $?
   # the Python driver also knows minid (regression only; not in target_row)

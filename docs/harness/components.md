@@ -107,7 +107,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   carry the `security` label. Its header defines "refused too late" as a failure, and lists
   what a consumer-only agent can't cover, which belongs in the dw repo's pytest suite).
   `./run-regression.sh [level] [suite-file]` picks the level (default `smoke`; `complete`
-  also runs `smoke` first; `all` runs all four, once each) and
+  also runs `smoke` first; `all` runs all four, once each; a set from the profile's `[suite.sets]`,
+  such as `preflight` = smoke then security, runs its member levels from their own files) and
   optionally overrides just that level's suite file (its workspace is then derived from the
   override's filename, never the canonical one, so a one-off suite can't delete another suite's
   fixtures). Case IDs are prefixed per level (`S-`/`C-`/`M-`/`SE-`) so the same number in two files

@@ -13,6 +13,7 @@
 #   ./run-regression.sh model-specific       # model-specific only
 #   ./run-regression.sh security             # security only (hostile-input probes, opt-in)
 #   ./run-regression.sh all                  # smoke, complete, model-specific, security
+#   ./run-regression.sh preflight            # smoke, then security (a set: [suite.sets] in the profile)
 #   ./run-regression.sh smoke my-suite.md    # override the suite file for just that level
 #   REGRESSION_MODEL=opus ./run-regression.sh     # defaults to claude-sonnet-5-5
 #   REGRESSION_EFFORT=high ./run-regression.sh   # --effort; defaults medium
@@ -125,8 +126,13 @@ case "$LEVEL" in
     RUN_SPECS=("smoke:" "complete:" "model-specific:" "security:")
     ;;
   *)
-    echo "unknown level '$LEVEL' (expected: smoke, complete, model-specific, security, all)" >&2
-    exit 1
+    # A set from the profile's [suite.sets] (preflight: smoke, security):
+    # each member level runs from its own suite file, so a case added to a
+    # member is in the set with no edit here.
+    [ -n "$SUITE_OVERRIDE" ] && { echo "a suite-file override is ambiguous with level '$LEVEL' — run one level at a time to override its file" >&2; exit 1; }
+    SET_LEVELS="$(PYTHONPATH="$REPO" python3 -m harness.profile expand "$LEVEL")" || exit 1
+    RUN_SPECS=()
+    for set_level in $SET_LEVELS; do RUN_SPECS+=("$set_level:"); done
     ;;
 esac
 # Named cases run in the level named alone: its prerequisite's file would

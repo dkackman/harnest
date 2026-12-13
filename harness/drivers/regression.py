@@ -129,18 +129,18 @@ class Regression:
     def _run_specs(self):
         """[(level, override)]: a level's prerequisite runs first, and the
         override applies only to the level named on the command line."""
-        names = [lv.name for lv in self.profile.levels]
-        if self.level == "all":
+        names = self.profile.expand(self.level)
+        if names is None:
+            err(f"unknown level '{self.level}' (expected: {', '.join(self.profile.choices())})")
+            raise Abort(1)
+        if self.profile.level(self.level) is None:  # all, or a set: each member once
             if self.override:
                 err(
-                    "a suite-file override is ambiguous with level 'all' — run one level at a time to override its file"
+                    f"a suite-file override is ambiguous with level '{self.level}' — run one level at a time to override its file"
                 )
                 raise Abort(1)
             return [(n, "") for n in names]
         lv = self.profile.level(self.level)
-        if lv is None:
-            err(f"unknown level '{self.level}' (expected: {', '.join(names)}, all)")
-            raise Abort(1)
         # Named cases run in the level named alone: its prerequisite's file
         # would match its own cases of the same ID prefix.
         pre = [(lv.implies, "")] if lv.implies and not self.cases else []

@@ -51,8 +51,11 @@ RELEASE_PROVIDER="${RELEASE_PROVIDER:-${TESTER_PROVIDER:-$PROVIDER}}"
 # Per area; the 0.4.0 review ran four areas at about 630k subagent tokens.
 RELEASE_REVIEW_BUDGET_USD="${RELEASE_REVIEW_BUDGET_USD:-8}"
 RELEASE_NOTES_BUDGET_USD="${RELEASE_NOTES_BUDGET_USD:-3}"
-# Security and complete gated 0.4.0. model-specific is opt-in and GPU-heavy.
-RELEASE_REGRESSION_LEVELS="${RELEASE_REGRESSION_LEVELS:-security complete}"
+# A level or a set from the profile's [suite.sets]. preflight (smoke and
+# security, ~120 cases, ~25 min) since 2026-12-13: complete (1000+ cases)
+# no longer finishes in a gate, and rotation (fleet --rotate) covers it
+# between releases. model-specific is opt-in and GPU-heavy.
+RELEASE_REGRESSION_LEVELS="${RELEASE_REGRESSION_LEVELS:-preflight}"
 FALLBACK_MODEL="${FALLBACK_MODEL:-}"
 AUTOCOMPACT_TOKENS="${AUTOCOMPACT_TOKENS:-120000}"
 

@@ -10,6 +10,7 @@ file name.
 
 import os
 import re
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -77,6 +78,7 @@ class Profile:
     raw: dict
     servers: list = field(default_factory=list)
     levels: list = field(default_factory=list)
+    sets: dict = field(default_factory=dict)  # [suite.sets]: name -> level names
 
     def get(self, dotted, default=None):
         cur = self.raw
@@ -98,6 +100,20 @@ class Profile:
             if lv.name == name:
                 return lv
         return None
+
+    def choices(self):
+        """Every name a regression driver takes: the levels, the sets, all."""
+        return [lv.name for lv in self.levels] + list(self.sets) + ["all"]
+
+    def expand(self, name):
+        """The level names <name> runs, in order: a level is itself, a set
+        its members (read from the profile, so a case added to a member's
+        suite file is in the set too), `all` every level. None when unknown."""
+        if name == "all":
+            return [lv.name for lv in self.levels]
+        if name in self.sets:
+            return list(self.sets[name])
+        return [name] if self.level(name) else None
 
 
 def load(target=None, path=None):
@@ -151,7 +167,15 @@ def load(target=None, path=None):
         Level(name=lv["name"], file=lv["file"], implies=lv.get("implies", ""))
         for lv in raw.get("suite", {}).get("levels", [])
     ]
-    return Profile(raw=raw, servers=servers, levels=levels)
+    names = {lv.name for lv in levels}
+    sets = {}
+    for name, members in raw.get("suite", {}).get("sets", {}).items():
+        if name in names or name == "all":
+            raise ProfileError(f"profile {path}: suite set {name}: the name is taken by a level")
+        if not isinstance(members, list) or not members or not set(members) <= names:
+            raise ProfileError(f"profile {path}: suite set {name}: must list levels from [[suite.levels]]")
+        sets[name] = tuple(members)
+    return Profile(raw=raw, servers=servers, levels=levels, sets=sets)
 
 
 _ENV_KEY = re.compile(r"DW_TOKEN(_[A-Z0-9_]*)?")
@@ -239,3 +263,26 @@ def resolve_url(server, dw_url=""):
             f"DW_TARGET={server.name} needs a DW_URL on {server.host}, got {url} (unset DW_URL for the default)"
         )
     return url
+
+
+def main(argv):
+    """`expand <name>`: the level names it runs, one a line (run-regression.sh
+    reads it); exit 2 when the name is neither a level, a set nor all."""
+    if len(argv) != 2 or argv[0] != "expand":
+        print("usage: python3 -m harness.profile expand <level|set|all>", file=sys.stderr)
+        return 2
+    try:
+        profile = load()
+    except ProfileError as e:
+        print(e, file=sys.stderr)
+        return 1
+    levels = profile.expand(argv[1])
+    if levels is None:
+        print(f"unknown level '{argv[1]}' (expected: {', '.join(profile.choices())})", file=sys.stderr)
+        return 2
+    print("\n".join(levels))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

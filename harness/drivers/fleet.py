@@ -1146,10 +1146,9 @@ def main(argv=None):
     try:
         profile = load()
         names = (env("FLEET_SERVERS") or " ".join(s.name for s in profile.servers)).split()
-        levels = [lv.name for lv in profile.levels] if a.level == "all" else [a.level]
-        for lv in levels:
-            if profile.level(lv) is None:
-                raise ProfileError(f"unknown level '{lv}' (expected: {', '.join(l.name for l in profile.levels)}, all)")
+        levels = profile.expand(a.level)
+        if levels is None:
+            raise ProfileError(f"unknown level '{a.level}' (expected: {', '.join(profile.choices())})")
         cases = env("REGRESSION_CASES").split()  # empty: every case
         check_cases(profile, levels, cases)
         rotated = []

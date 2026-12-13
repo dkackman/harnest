@@ -145,3 +145,9 @@ file = "regression-suite-model-specific.md"
 [[suite.levels]]
 name = "security"
 file = "regression-suite-security.md"
+
+# Named sets of levels: a driver given a set's name runs each member level in
+# order, from that level's own suite file, so a case added to smoke is in
+# preflight with no edit here. A set never repeats cases.
+[suite.sets]
+preflight = ["smoke", "security"]  # the release gate (RELEASE_REGRESSION_LEVELS)

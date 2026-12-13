@@ -277,15 +277,22 @@ affect each other's timings:
 | `model-specific` | `regression-suite-model-specific.md` | `regression-model-specific` | tied to one video/image model or pipeline; opt-in |
 | `security` | `regression-suite-security.md` | `regression-security` | hostile-input probes against the default security posture; opt-in, and its issues carry `security` |
 
+A set names levels, not cases: `[suite.sets]` in `targets/dw/profile.toml` holds
+`preflight = ["smoke", "security"]`, the release gate. Every driver (`run-regression.sh`,
+`harness.drivers.regression`, the fleet, the requirements generator, the dashboard) takes a set's
+name where it takes a level's, and runs each member from its own suite file, so a case added to
+smoke or security is in preflight with no other edit.
+
 ```sh
 ./run-regression.sh                    # smoke (default)
 ./run-regression.sh complete           # smoke, then complete
 ./run-regression.sh security           # one opt-in level
 ./run-regression.sh all                # all four, once each
+./run-regression.sh preflight          # a set: smoke, then security (the release gate)
 ./run-regression.sh smoke my-suite.md  # override one level's file; workspace comes from the filename
 REGRESSION_CASES=M-F176 ./run-regression.sh model-specific  # one case, and the cases it depends on
-# a release set, across every server's lanes (add --plan first to see where each case would run)
-REGRESSION_CASES="$(grep -v '^#' regression-release-set.txt | tr '\n' ' ')" python3 -m harness.drivers.fleet all
+# the release set, across every server's lanes (add --plan first to see where each case would run)
+python3 -m harness.drivers.fleet preflight
 ```
 
 - **Case IDs** carry a per-level prefix (`S-`/`C-`/`M-`/`SE-`). A case states its intent
@@ -643,7 +650,7 @@ any agent command naming the key, the ledger or the helper.
 ./run-release.sh 0.5.0 review      # four read-only area reviews; blockers become release-blocker issues
 ./run-release.sh 0.5.0 notes       # drafts the notes onto release/0.5.0-notes for you to edit and merge
 touch logs/stop-after-cycle         # then, once the loop has exited:
-./run-release.sh 0.5.0 gates       # CI + CodeQL, preflight in a worktree, regression (security complete)
+./run-release.sh 0.5.0 gates       # CI + CodeQL, preflight in a worktree, regression (preflight: smoke, security)
 ./run-release.sh 0.5.0 status      # what passed on which commit
 ./run-release.sh 0.5.0 accept regression "filed #470-#472, all suite drift"
 ./run-release.sh 0.5.0 accept check --waive 474,497 "stage 1 ships alone; v2 in 0.6"
@@ -706,7 +713,7 @@ touch logs/stop-after-cycle         # then, once the loop has exited:
 | `RELEASE_EFFORT` | `EFFORT` | their `--effort` |
 | `RELEASE_REVIEW_BUDGET_USD` | `8` | per review area (four areas) |
 | `RELEASE_NOTES_BUDGET_USD` | `3` | the notes session |
-| `RELEASE_REGRESSION_LEVELS` | `security complete` | the levels the regression gate runs (`complete` runs smoke first) |
+| `RELEASE_REGRESSION_LEVELS` | `preflight` | the levels or sets (`[suite.sets]` in the profile) the regression gate runs; `preflight` is smoke then security. `complete` is left to rotation: `security complete` is the pre-2026-12-13 gate |
 | `RELEASE_FORCE` | `0` | `1` reruns a gate or review area that already passed on this commit |
 | `RELEASE_KEY_FILE` | `~/.config/harnest/release.key` | the key the gate and waiver markers are signed with; no agent role may read under `~/.config/harnest/` |
 

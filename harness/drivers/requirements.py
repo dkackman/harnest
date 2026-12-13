@@ -142,11 +142,10 @@ def main(argv=None):
 
     try:
         profile = load()
-        levels = profile.levels if a.level == "all" else [profile.level(a.level)]
-        if None in levels:
-            raise ProfileError(
-                f"unknown level '{a.level}' (expected: {', '.join(l.name for l in profile.levels)}, all)"
-            )
+        names = profile.expand(a.level)
+        if names is None:
+            raise ProfileError(f"unknown level '{a.level}' (expected: {', '.join(profile.choices())})")
+        levels = [profile.level(n) for n in names]
         sidecar_path = os.environ.get("HARNEST_REQUIREMENTS") or str(req.SIDECAR)
         entries = req.load_sidecar(sidecar_path)
         per = int(env("REQUIREMENTS_CASES_PER_SESSION", "12"))
