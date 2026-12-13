@@ -405,18 +405,18 @@ scenario stop-one s_stop_one
 # --- F. SIGTERM: the sessions are killed within the bounds, the lock released
 s_sigterm() {
   board "[$(issue 60 owner:implementer), $(issue 61 owner:tester status:fixed-pending-verify)]"
-  drv_start FAKE_CLAUDE_SLEEP=30.7 SESSION_KILL_SECS=2 CHILD_DRIVER_KILL_SECS=3 -- --once
+  drv_start FAKE_CLAUDE_SLEEP=30.8 SESSION_KILL_SECS=2 CHILD_DRIVER_KILL_SECS=3 -- --once
   until_ 20 started 2
   kill -TERM "$drv"
   k0=$SECONDS
   drv_wait 10; rc=$?
   eq  "SIGTERM: the driver exits 143" 143 "$rc"
   ok  "SIGTERM: within the kill bounds" test $((SECONDS - k0)) -le 5
-  eq  "SIGTERM: no claude child is left" "" "$(pgrep -f 'sleep 30.7')"
+  eq  "SIGTERM: no claude child is left" "" "$(pgrep -f 'sleep 30.8')"
   eq  "SIGTERM: no item is left" "" "$(pgrep -f "$T/h/lib/run-item.sh")"
   eq  "SIGTERM: the lock is released" "" "$(ls -d "$T/h/logs/.driver.lock" 2>/dev/null)"
   eq  "SIGTERM: state.json says stopped" stopped "$(state .status)"
-  pkill -f 'sleep 30.7' 2>/dev/null
+  pkill -f 'sleep 30.8' 2>/dev/null
 }
 scenario sigterm s_sigterm
 
