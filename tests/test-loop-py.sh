@@ -458,14 +458,27 @@ s_task() {
 scenario task s_task
 
 # --- I. two suite writers at once (a spec on a free slot, a verify on the gpu
-# slot) add a case at the same place: one lands, the other conflicts and is
-# kept on a branch, said in the log and in state.json
+# slot): when both add a new case under the same ID, both land and the later
+# one is renumbered, said on its issue; when both edit the same line, one lands
+# and the other conflicts and is kept on a branch, said in the log and in state.json
+same_id='echo "### S-F9001 — a case added by one of two sessions" >> regression-suite-smoke.md'
+edit_line="$n_of"'; sed -i "" "1s/\$/ edited by #$n/" regression-suite-smoke.md'
 s_suite_conflict() {
   board "[$(issue 130 owner:tester status:needs-spec), $(issue 131 owner:tester status:fixed-pending-verify)]"
-  run FAKE_CLAUDE_SLEEP=1 FAKE_CLAUDE_DO="$add_case" -- --once
+  run FAKE_CLAUDE_SLEEP=1 FAKE_CLAUDE_DO="$same_id" -- --once
+  eq  "same new id: exits cleanly" 0 $?
+  eq  "same new id: the spec and the verify ran at once" "spec verify" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | sort | tr '\n' ' ' | sed 's/ $//')"
+  eq  "same new id: both landed" 2 "$(git -C "$T/h" log --format=%s main | grep -c 'regression: tester added case')"
+  eq  "  the id once" 1 "$(git -C "$T/h" show main:regression-suite-smoke.md | grep -c '^### S-F9001 ')"
+  eq  "  and the other renumbered past it" 2 "$(git -C "$T/h" show main:regression-suite-smoke.md | grep -c '^### S-F[0-9]* — a case added by one of two sessions')"
+  has "  said in the log" "[audit] suite: renumbered S-F9001 -> S-F9002" "$(cat "$T/h/logs/loop.log")"
+  eq  "  and on its issue" 1 "$(jq '[.["o/r"][].comments[]?.body | select(contains("<!-- harnest:suite-renumbered -->"))] | length' "$T/board.json")"
+  eq  "  no conflict branch" 0 "$(git -C "$T/h" branch --list 'suite-conflict/*' | wc -l | tr -d ' ')"
+  : > "$FAKE_CLAUDE_LOG"
+  board "[$(issue 132 owner:tester status:needs-spec), $(issue 133 owner:tester status:fixed-pending-verify)]"
+  run FAKE_CLAUDE_SLEEP=1 FAKE_CLAUDE_DO="$edit_line" -- --once
   eq  "suite conflict: exits cleanly" 0 $?
-  eq  "suite conflict: the spec and the verify ran at once" "spec verify" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | sort | tr '\n' ' ' | sed 's/ $//')"
-  eq  "suite conflict: one landed" 1 "$(git -C "$T/h" log --format=%s main | grep -c 'regression: tester added case')"
+  eq  "suite conflict: one landed" 3 "$(git -C "$T/h" log --format=%s main | grep -c 'regression: tester added case')"
   eq  "suite conflict: the other is kept on a branch" 1 "$(git -C "$T/h" branch --list 'suite-conflict/*' | wc -l | tr -d ' ')"
   has "suite conflict: said loudly" "[audit] WARNING: tester:#13" "$(cat "$T/h/logs/loop.log")"
   eq  "suite conflict: state.json has it for Don" "conflict" "$(state '.suite.problems[0].result')"

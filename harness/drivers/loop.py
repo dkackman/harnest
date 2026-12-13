@@ -1647,6 +1647,7 @@ class Loop:
             if "kept on branch " in line:
                 branch.append(line.split("kept on branch ", 1)[1].split()[0])
 
+        renamed = {}
         try:
             result = suite_tree.land(
                 REPO,
@@ -1659,6 +1660,7 @@ class Loop:
                 paths=self.suite_paths(srv),
                 logs=str(self.logs / ".land"),
                 kind=note.get("kind", ""),
+                renamed=renamed,
             )
         except Exception as e:  # noqa: BLE001 - nothing is dropped: the tree stays for make() to strand
             srv.log.say(
@@ -1675,6 +1677,15 @@ class Loop:
                 p["branch"] = branch[-1]
             self.suite_problems.append(p)
             self.state.suite_problem(p)
+        if renamed and result in ("landed", "stranded") and rec.item.issue is not None:
+            # its issue's comments name the ids the session chose; say where they landed
+            repo = (
+                (os.environ.get("HARNESS_REPO") or "dkackman/harnest")
+                if rec.item.queue.startswith("curator")
+                else (os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow")
+            )
+            if not tickets.note_renumbered(repo, rec.item.issue, renamed):
+                srv.log.say(f"[audit] WARNING: could not tell {repo}#{rec.item.issue} its suite cases were renumbered")
         if result != "error":
             suite_tree.remove(REPO, rec.tree.path)
         with contextlib.suppress(OSError):

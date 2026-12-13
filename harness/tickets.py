@@ -500,3 +500,17 @@ def note_progress(
     else:
         say("[%s] could not park #%d (gh failed)" % (label, n))
     _invalidate(suffix.lstrip(".") or "lem")
+
+
+def note_renumbered(repo: str, n: int, mapping: dict) -> bool:
+    """Tells issue <n> that its session's new suite cases landed under other ids: another
+    session running beside it took the same next free id first (suite_tree.land renumbers).
+    Earlier comments on the issue name the old ids. False when the comment did not post."""
+    lines = "\n".join(f"- `{old}` landed as `{new}`" for old, new in sorted(mapping.items()))
+    body = (
+        "<!-- harnest:suite-renumbered -->\n"
+        "Suite cases from this issue's session landed under new ids: another session running beside "
+        "it added a case with the same id first, so the driver moved this one to the next free id.\n\n"
+        f"{lines}\n\nComments above that name the old id mean the new one."
+    )
+    return _gh("issue", "comment", str(n), "--repo", repo, "--body", body) is not None

@@ -19,8 +19,10 @@ on `suite-conflict/<session>` (never overwritten: -2, -3... when taken), and
 each says an `[audit] WARNING`.
 """
 
+import difflib
 import fnmatch
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -37,6 +39,14 @@ BASE_NAME = "main"
 # loop's commit paths on lem (providers.sh suite_commit_paths, suite.commit_paths),
 # the tester's contract cases (R6) among them.
 DEFAULT_PATHS = ("regression-suite-*.md", "contract/cases", "regression-perf", "regression-results")
+# A case header in a suite file: `### C-F1604 — ...`, `### SE-F036 — ...`, `### S-P001 — ...`.
+CASE_HEADER = re.compile(r"^### ([A-Z]+-[A-Z])(\d+)\b", re.M)
+SUITE_GLOB = "regression-suite-*.md"
+# What a landing that only adds lines rebases with: both sides' lines kept where two sessions
+# appended at the same place (the end of a suite file, after the same last case).
+UNION_ATTRIBUTES = (
+    "regression-suite-*.md merge=union\nregression-results/** merge=union\nregression-perf/** merge=union\n"
+)
 # A rebase that lost the race to another writer of main is tried again.
 FF_TRIES = 3
 # Who commits a stranded snapshot (a branch for Don, never main).
@@ -277,7 +287,9 @@ def _link_entries(tree, base, sha):
     return found
 
 
-def land(harnest, tree, msg, name, email, say, suite_lock, paths=DEFAULT_PATHS, logs=None, kind="", base=None):
+def land(
+    harnest, tree, msg, name, email, say, suite_lock, paths=DEFAULT_PATHS, logs=None, kind="", base=None, renamed=None
+):
     """Under <suite_lock> (any context manager; the driver's `suite` token) lands what the
     session changed under <paths> in <tree> (a Tree, or a path with <base>) onto main.
 
@@ -293,7 +305,13 @@ def land(harnest, tree, msg, name, email, say, suite_lock, paths=DEFAULT_PATHS, 
                  over (the paths commit, if any, still lands)
       "error"    stranding failed (a git call did not succeed; [audit] WARNING said): the
                  tree is left as it is and must be kept, not removed
-    <kind> is the session kind ("curator:review" logs an approved removal at info level)."""
+    <kind> is the session kind ("curator:review" logs an approved removal at info level).
+
+    Parallel sessions both append at the end of a suite file and both take the next free id. A
+    landing that only adds lines rebases with a union merge (both sides kept), and a case id it
+    added that main already holds moves to the next free id of its prefix, in its header, its
+    own added lines and its added files' names and text; <renamed> (a dict), when given, gets
+    {old: new} for the caller to tell the session's issue."""
     harnest = str(harnest)
     if isinstance(tree, Tree):
         path, base = tree.path, base or tree.base
@@ -306,12 +324,120 @@ def land(harnest, tree, msg, name, email, say, suite_lock, paths=DEFAULT_PATHS, 
     os.makedirs(logs, exist_ok=True)
     with suite_lock:
         try:
-            return _land(harnest, path, base, msg, name, email, say, paths, logs, kind)
+            return _land(harnest, path, base, msg, name, email, say, paths, logs, kind, renamed)
         except StrandError:
             return "error"  # said by _strand; the driver keeps the tree
 
 
-def _land(harnest, path, base, msg, name, email, say, paths, logs, kind):
+def _case_ids(path, rev):
+    """{prefix: {number, ...}} of the case headers in every suite file at <rev>, and the full ids."""
+    ids = set()
+    names = git("-C", path, "ls-tree", "--name-only", rev).stdout.split("\n")
+    for f in names:
+        if fnmatch.fnmatchcase(f, SUITE_GLOB):
+            text = git("-C", path, "show", f"{rev}:{f}").stdout
+            ids.update(p + n for p, n in CASE_HEADER.findall(text))
+    return ids
+
+
+def _next_free(old, taken):
+    m = re.fullmatch(r"([A-Z]+-[A-Z])(\d+)", old)
+    prefix, width = m.group(1), len(m.group(2))
+    top = max((int(t[len(prefix) :]) for t in taken if re.fullmatch(re.escape(prefix) + r"\d+", t)), default=0)
+    return f"{prefix}{str(top + 1).zfill(width)}"
+
+
+def _add_only(path, base, sha):
+    """The commit only adds, and what it adds to a suite file is whole new cases: no line removed
+    or changed (numstat), and every block of lines added to a suite file starts, past blank
+    lines, at a case header. Then a union merge keeps all of it and changes no case already
+    there. A line added inside an existing case is not this: two of those stay a conflict."""
+    out = git("-C", path, "diff", "--numstat", "--no-renames", base, sha).stdout
+    if not all(line.split("\t")[1] in ("0", "-") for line in out.splitlines() if line.strip()):
+        return False
+    for line in out.splitlines():
+        f = line.split("\t", 2)[-1]
+        if not fnmatch.fnmatchcase(f, SUITE_GLOB):
+            continue
+        old = git("-C", path, "show", f"{base}:{f}").stdout.splitlines()
+        new = git("-C", path, "show", f"{sha}:{f}").stdout.splitlines()
+        for op, _i1, _i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+            if op == "equal":
+                continue
+            body = [x for x in new[j1:j2] if x.strip()]
+            if op != "insert" or (body and not CASE_HEADER.match(body[0])):
+                return False
+    return True
+
+
+def _renumber(path, base, sha, tip, name, email, say):
+    """Moves each case id the commit <base>..<sha> added that <tip> already holds to the next free
+    one, in the commit's added lines and added files (names and text); amends it. Returns
+    ({old: new}, the new sha); ({}, sha) when nothing collides."""
+    added = _case_ids(path, sha) - _case_ids(path, base)
+    at_tip = _case_ids(path, tip)
+    clash = sorted(added & at_tip)
+    if not clash:
+        return {}, sha
+    taken = at_tip | _case_ids(path, sha)
+    mapping = {}
+    for old in clash:
+        new = _next_free(old, taken)
+        taken.add(new)
+        mapping[old] = new
+    pattern = re.compile(r"\b(" + "|".join(re.escape(o) for o in mapping) + r")\b")
+    swap = lambda text: pattern.sub(lambda m: mapping[m.group(1)], text)  # noqa: E731
+    status = git("-C", path, "diff", "--name-status", "--no-renames", base, sha).stdout.splitlines()
+    for line in status:
+        kind, f = line.split("\t", 1)
+        full = os.path.join(path, f)
+        if kind == "A":
+            with open(full) as fh:
+                text = fh.read()
+            dest = os.path.join(os.path.dirname(f), swap(os.path.basename(f)))
+            if dest != f:
+                git("-C", path, "mv", f, dest)
+                full = os.path.join(path, dest)
+            with open(full, "w") as fh:
+                fh.write(swap(text))
+        elif kind == "M":
+            old_lines = git("-C", path, "show", f"{base}:{f}").stdout.splitlines(keepends=True)
+            with open(full) as fh:
+                new_lines = fh.read().splitlines(keepends=True)
+            out = []
+            for op, _i1, _i2, j1, j2 in difflib.SequenceMatcher(
+                None, old_lines, new_lines, autojunk=False
+            ).get_opcodes():
+                chunk = new_lines[j1:j2]
+                out += [swap(x) for x in chunk] if op in ("insert", "replace") else chunk
+            with open(full, "w") as fh:
+                fh.write("".join(out))
+    git("-C", path, "add", "-A", "--", ".")
+    r = git("-C", path, "-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "-q", "--amend", "--no-edit")
+    if r.returncode != 0:
+        git("-C", path, "reset", "-q", "--hard", sha)
+        return {}, sha
+    for old, new in mapping.items():
+        say(
+            f"[audit] suite: renumbered {old} -> {new} in {_sid(path)}'s landing: another session's {old} reached {BASE_NAME} first"
+        )
+    return mapping, git("-C", path, "rev-parse", "HEAD").stdout.strip()
+
+
+def _rebase(path, tip, union):
+    """git rebase onto <tip>; with <union>, suite and result files merge as union (both sides kept)."""
+    if not union:
+        return git("-C", path, "rebase", "-q", tip)
+    fd, attrs = tempfile.mkstemp(prefix="suite-union-")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            fh.write(UNION_ATTRIBUTES)
+        return git("-C", path, "-c", f"core.attributesFile={attrs}", "rebase", "-q", tip)
+    finally:
+        os.unlink(attrs)
+
+
+def _land(harnest, path, base, msg, name, email, say, paths, logs, kind, renamed=None):
     head = git("-C", path, "rev-parse", "HEAD").stdout.strip()
     if head != base:
         _strand(path, "suite-stranded", f"the session committed in its tree (HEAD {head[:9]}, base {base[:9]})", say)
@@ -343,9 +469,14 @@ def _land(harnest, path, base, msg, name, email, say, paths, logs, kind):
         return "stranded"
     done = "stranded" if stranded else "landed"
     new = sha
+    union = _add_only(path, base, sha)
     for _ in range(FF_TRIES):
         tip = git("-C", path, "rev-parse", BASE).stdout.strip()
-        if git("-C", path, "rebase", "-q", tip).returncode != 0:
+        if union:
+            moved, sha = _renumber(path, base, sha, tip, name, email, say)
+            if renamed is not None:
+                renamed.update(moved)
+        if _rebase(path, tip, union).returncode != 0:
             git("-C", path, "rebase", "--abort")
             git("-C", path, "reset", "-q", "--hard", sha)
             _strand(path, "suite-conflict", "rebase conflict", say, sha=sha)

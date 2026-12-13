@@ -106,6 +106,73 @@ class Tree(unittest.TestCase):
         self.assertIn("C-F020 — from b", text)
         self.assertEqual("2", g(self.h, "rev-list", "--count", "main~2..main"))
 
+    # --- parallel testers (2026-12-13): two sessions append at the end of the suite, and both
+    # took the next free id; add-only landings union-merge and a taken id moves to the next free one
+
+    def eof(self, tree, text):
+        with open(os.path.join(tree.path, "regression-suite-complete.md"), "a") as f:
+            f.write(text)
+
+    def test_two_appends_at_the_end_both_land(self):
+        a, b = suite_tree.make(self.h, "a"), suite_tree.make(self.h, "b")
+        self.eof(a, "\n### C-F003 — from a\ncleanup: none.\n")
+        self.eof(b, "\n### C-F004 — from b\ncleanup: none.\n")
+        self.assertEqual("landed", self.land(a))
+        self.assertEqual("landed", self.land(b))
+        text = self.main_suite()
+        self.assertIn("C-F003 — from a", text)
+        self.assertIn("C-F004 — from b", text)
+        self.assertNotIn("<<<<<<<", text)
+
+    def before_performance(self, tree, text):
+        p = os.path.join(tree.path, "regression-suite-complete.md")
+        with open(p) as f:
+            body = f.read()
+        head, sep, tail = body.partition("\n## Performance\n")
+        with open(p, "w") as f:
+            f.write(head + text + sep + tail)
+
+    def test_two_insertions_before_a_closing_section_both_land_renumbered(self):
+        seed = suite_tree.make(self.h, "seed")
+        self.eof(seed, "\n## Performance\n\n### C-P001 — timing\ncleanup: none.\n")
+        self.assertEqual("landed", self.land(seed))
+        a, b = suite_tree.make(self.h, "a"), suite_tree.make(self.h, "b")
+        self.before_performance(a, "\n### C-F003 — from a\ncleanup: none.\n")
+        self.before_performance(b, "\n### C-F003 — from b\nlike C-F003 above.\n")
+        self.assertEqual("landed", self.land(a))
+        self.assertEqual("landed", self.land(b))
+        text = self.main_suite()
+        self.assertLess(text.index("C-F003 — from a"), text.index("## Performance"))
+        self.assertLess(text.index("C-F004 — from b"), text.index("## Performance"))
+        self.assertIn("like C-F004 above.", text)
+        self.assertEqual(1, text.count("### C-P001"))
+
+    def test_a_taken_id_is_renumbered_with_its_files_and_references(self):
+        a, b = suite_tree.make(self.h, "a"), suite_tree.make(self.h, "b")
+        self.eof(a, "\n### C-F003 — from a\ncleanup: none.\n")
+        self.eof(b, "\n### C-F003 — from b\nscript: contract/cases/C-F003.json\ncleanup: none.\n")
+        os.makedirs(os.path.join(b.path, "contract", "cases"))
+        Path(b.path, "contract", "cases", "C-F003.json").write_text('{"case": "C-F003"}\n')
+        self.assertEqual("landed", self.land(a))
+        renamed = {}
+        self.assertEqual("landed", self.land(b, renamed=renamed))
+        self.assertEqual({"C-F003": "C-F004"}, renamed)
+        text = self.main_suite()
+        self.assertIn("### C-F003 — from a", text)
+        self.assertIn("### C-F004 — from b\nscript: contract/cases/C-F004.json", text)
+        self.assertNotIn("C-F003 — from b", text)
+        self.assertEqual('{"case": "C-F004"}', g(self.h, "show", "main:contract/cases/C-F004.json"))
+        self.assertNotIn("C-F003.json", g(self.h, "ls-tree", "-r", "--name-only", "main"))
+        self.assertTrue(any("renumbered C-F003 -> C-F004" in s for s in self.said), self.said)
+
+    def test_an_edit_that_collides_is_still_a_conflict(self):
+        a, b = suite_tree.make(self.h, "a"), suite_tree.make(self.h, "b")
+        self.edit(a, "expected: one.", "expected: one, from a.")
+        self.edit(b, "expected: one.", "expected: one, from b.")
+        self.assertEqual("landed", self.land(a))
+        self.assertEqual("conflict", self.land(b))
+        self.assertIn("from a", self.main_suite())
+
     def test_land_conflict_keeps_branch(self):
         a, b = suite_tree.make(self.h, "a"), suite_tree.make(self.h, "b")
         self.edit(a, "### C-F002 — second\n", "### C-F002 — second\nnote: from a\n")

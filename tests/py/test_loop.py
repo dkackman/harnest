@@ -1504,6 +1504,28 @@ class LandErrorTest(unittest.TestCase):
                 lp.land(rec, lp.srv["lem"])
             self.assertEqual(rm.called, removed, result)
 
+    def test_a_renumbered_landing_tells_its_issue(self):
+        lp = mk()
+        for queue, repo in (("tester:spec", "dkackman/diffusers-workflow"), ("curator", "dkackman/harnest")):
+            rec = mock.MagicMock(tree=mock.MagicMock(path="/t", base="b"), last=lp.logs / ".last", label="x:#4")
+            rec.item = Item(queue, 4, "lem")
+            rec.server = "lem"
+
+            def land(*a, renamed=None, **kw):
+                renamed["C-F1604"] = "C-F1605"
+                return "landed"
+
+            with (
+                mock.patch.dict(os.environ, {}, clear=False),
+                mock.patch.object(loop.suite_tree, "land", side_effect=land),
+                mock.patch.object(loop.suite_tree, "remove"),
+                mock.patch.object(loop.tickets, "note_renumbered", return_value=True) as note,
+            ):
+                os.environ.pop("TICKET_REPO", None)
+                os.environ.pop("HARNESS_REPO", None)
+                lp.land(rec, lp.srv["lem"])
+            note.assert_called_once_with(repo, 4, {"C-F1604": "C-F1605"})
+
 
 class RespawnTest(unittest.TestCase):
     def test_lead_design_in_loop_0_offers_no_design_or_decompose(self):

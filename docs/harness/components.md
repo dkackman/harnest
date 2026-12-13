@@ -239,7 +239,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `make`, `land` the working-tree diff of the suite paths onto a fresh `main`, `remove`; a conflict
   is kept on a `suite-conflict/*` or `suite-stranded/*` branch and logged `[audit] WARNING`; when
   that branch cannot be made, `land` returns `error` and the driver keeps the tree, and `make` moves
-  a stale tree it cannot strand to `<id>.kept-<time>`),
+  a stale tree it cannot strand to `<id>.kept-<time>`; a landing that only appends whole new cases to
+  a suite file merges with `merge=union`, and a case ID another session took first is renumbered to
+  the next free one, its `contract/` files and in-diff references with it, logged `[audit] suite:
+  renumbered` and noted on the issue),
   `lock.py` (the per-server driver lock, shared protocol with `providers.sh`), `gitops.py` (git with
   a timeout, in its own process group). The guard reads the session tree and base from
   `HARNEST_SESSION_TREE` / `HARNEST_SESSION_BASE` (driver-set; add-only is checked against that sha).
