@@ -1778,4 +1778,19 @@ for r in implementer lead consumer curator reviewer; do
   row 2 $r "" $none "gh issue edit 21 --repo $R --remove-label owner:don --add-label owner:lead"
 done
 rm -f /tmp/ruling.md
+# the parsers are cached within a run (guard.py _memo): a split seen first inside a substitution,
+# where substitutions() resets UNBALANCED after, still sets it when met again as a line of its own
+cat > "$T/memo.py" <<'PY'
+import sys
+path = sys.argv[1]
+src = open(path).read().rsplit("\ntry:\n    main()", 1)[0]
+ns = {"__file__": path, "__name__": "guard"}
+exec(compile(src, path, "exec"), ns)
+ns["substitutions"]("echo $(gh issue close 5 it's)")
+before = ns["UNBALANCED"]
+ns["segments"]("gh issue close 5 it's")
+print(before, ns["UNBALANCED"])
+PY
+got="$(python3 "$T/memo.py" "$guard")"
+eq "an unmatched quote seen first inside a substitution still counts on its own line" "False True" "$got"
 finish

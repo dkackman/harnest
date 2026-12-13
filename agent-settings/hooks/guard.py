@@ -618,12 +618,24 @@ def join_continuations(cmd):
     return "".join(out)
 
 
-@_memo(lambda r: [list(x) for x in r])
 def segments(cmd):
     """Split a shell line into simple commands on ; & | ( ) and unquoted
     newlines, respecting quotes, so text inside a comment body is never
     read as a command. A backslash-newline is a line continuation
-    (join_continuations); an escaped backslash ends the line."""
+    (join_continuations); an escaped backslash ends the line. Sets
+    UNBALANCED on every call that meets an unmatched quote, cached or not:
+    substitutions() resets it after its own calls, so a cached result must
+    never skip setting it again."""
+    global UNBALANCED
+    out, unbalanced = _segments(cmd)
+    if unbalanced:
+        UNBALANCED = True
+    return out
+
+
+@_memo(lambda r: ([list(x) for x in r[0]], r[1]))
+def _segments(cmd):
+    """segments' split, with whether it met an unmatched quote; no module state."""
     cmd = join_continuations(cmd)
     lex = shlex.shlex(cmd, posix=True, punctuation_chars="();<>|&\n")
     lex.whitespace = " \t\r"
@@ -639,13 +651,11 @@ def segments(cmd):
             else:
                 cur.append(tok)
     except ValueError:  # unbalanced quote: fall back to a plain split, quote characters dropped
-        global UNBALANCED
-        UNBALANCED = True
         parts = re.split(r"[;&|()<>\n]", cmd)
-        return [w for w in ([UNQUOTE.sub("", x) for x in part.split()] for part in parts) if w]
+        return [w for w in ([UNQUOTE.sub("", x) for x in part.split()] for part in parts) if w], True
     if cur:
         out.append(cur)
-    return out
+    return out, False
 
 
 SUBSTITUTION = re.compile(r"(?<!\\)\$\(([^()]*)\)|(?<!\\)`((?:\\.|[^`\\])*)`")
