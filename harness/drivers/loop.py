@@ -1430,6 +1430,11 @@ class Loop:
                 env["SOURCE_DIR"] = self.code_src  # not the verify server's own clone
                 env["HARNEST_CODE_TREE"] = ctree.path
                 env["HARNEST_BASE_COMMIT"] = ctree.base
+                # dw's pytest.ini runs -n auto, one xdist worker per core for each code slot's
+                # pytest; a share of the cores each keeps the Mac from oversubscribing (load 80
+                # on 12 cores at 4 slots). One set in the driver's environment wins.
+                if not os.environ.get("PYTEST_XDIST_AUTO_NUM_WORKERS"):
+                    env["PYTEST_XDIST_AUTO_NUM_WORKERS"] = str(max(1, (os.cpu_count() or 1) // self.code_slots))
             tree = None
             if item.queue in SUITE_WRITERS:
                 try:

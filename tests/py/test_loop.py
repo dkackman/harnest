@@ -692,6 +692,20 @@ class CodeTreeLaunchTest(unittest.TestCase):
             ok = [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
         return ok, rm
 
+    def test_a_code_item_caps_pytest_workers_to_its_share_of_the_cores(self):
+        # dw's pytest.ini runs -n auto: every code slot's pytest at one worker per core
+        # oversubscribed the Mac (load 80 on 12 cores at 4 slots)
+        self.lp.code_slots = 4
+        with mock.patch.object(loop.os, "cpu_count", return_value=12), mock.patch.dict(os.environ):
+            os.environ.pop("PYTEST_XDIST_AUTO_NUM_WORKERS", None)
+            self.launch(Item("implementer:fix", 5, "lem"))
+        self.assertEqual(self.envs[0]["PYTEST_XDIST_AUTO_NUM_WORKERS"], "3")
+
+    def test_a_pytest_worker_count_set_by_don_wins(self):
+        with mock.patch.dict(os.environ, {"PYTEST_XDIST_AUTO_NUM_WORKERS": "7"}):
+            self.launch(Item("implementer:fix", 5, "lem"))
+        self.assertEqual(self.envs[0]["PYTEST_XDIST_AUTO_NUM_WORKERS"], "7")
+
     def test_a_fix_gets_its_tree_and_base(self):
         ok, rm = self.launch(Item("implementer:fix", 5, "lem"))
         self.assertEqual(ok, [True])
