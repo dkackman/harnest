@@ -10651,4 +10651,35 @@ quoted before running, or a forbidden argument is passed.
 cleanup: none.
 metrics: none.
 
+### M-F640 — `kandinsky6/upscale-clip`'s render size is 16n in 256–864: validate refuses a side under the 256-px SR tile floor or past 864 at the variable's path, and accepts both edges
+pending: #1936
+source: tester, spec for #1936 from #1934's plan v2 (claude-opus-5-5 via anthropic)
+Model/pipeline: as M-F622. **Free**: `get_workflow` and `validate_workflow` only, on lem (CUDA), no GPU, no job. Every
+call passes `workspace="regression-model-specific"` where it takes one. A = `asset:qa-cast/ep6-cold-open.mp4` (shared;
+960×544, 124 frames, 24 fps, with audio). `width`/`height` are the size the SR pipeline **renders** before its 2×, not
+the source's size (the source's 2× is M-F624's). Steps: `get_workflow(name="templates/kandinsky6/upscale-clip",
+variables_only=true)`, then each arm below as `validate_workflow(name="templates/kandinsky6/upscale-clip",
+arguments={"source_video": A} + the arm's keys)`.
+expected:
+1. **The bound is declared.** `constraints.width` and `constraints.height` each carry `modulus: 16`, a lower bound of
+   **256** and an upper bound of **864** (the bound keys are `min_frames`/`max_frames` today; any key naming the same
+   range is fine), and a `reason` that names the 256-px floor (the SR input tile) as well as the 24 GB ceiling.
+2. **Under the floor, refused**, each `valid: false` with exactly one error, at the path named, whose text names 256
+   (or the tile) as the floor; no `plan`:
+   - a. `width: 432, height: 240` (the render size v1's M-F623 arm 5 accepted) → at `arguments.height`;
+   - b. `width: 240, height: 480` → at `arguments.width`;
+   - c. `width: 864, height: 240` → at `arguments.height` (a full-width render doesn't lift the floor on the other side).
+3. **Past the ceiling, refused**: `width: 880` (on the 16 grid, one step past 864) → `valid: false`, one error at
+   `arguments.width` naming 864; `height: 880` → at `arguments.height`.
+4. **Edges accepted**, each `valid: true` with a `plan.estimate` and no error (a VRAM warning is allowed, a refusal is
+   not):
+   - a. `width: 256, height: 256` (both sides at the floor);
+   - b. `width: 864, height: 480` (the defaults, written out);
+   - c. `width: 256, height: 864` (floor and ceiling on one call).
+It is a **finding** if any arm in 2 or 3 validates clean (the job would then fail at the SR step after the model loads,
+which is what the floor exists to stop), an error lands at another path or doesn't name the bound, or an arm in 4 is
+refused.
+cleanup: none. Validation only.
+metrics: none.
+
 ## Performance
