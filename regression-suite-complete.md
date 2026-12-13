@@ -29841,7 +29841,6 @@ cleanup: none (read-only).
 metrics: none.
 
 ### C-F1608 — a task-only `separate_stems` run's acknowledgement keeps validate's `unpriced_reason` on `get_job`, the REST record and a rerun, and a priced run's carries none
-pending: #1929
 source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
 Workspace `regression-complete`; every call passes `workspace="regression-complete"`. Queues four short jobs and cancels
 each at once: the stored acknowledgement is what's checked, not the stems or the image. Tampered acknowledgement bodies
@@ -29881,7 +29880,6 @@ cleanup: `delete_output(job_id=…)` for J1, J2 and J3 (a cancelled job may have
 metrics: none.
 
 ### C-F1609 — a stale acknowledgement on a task-only workflow is refused 409 quoting "unpriced:" and its reason; a priced one keeps today's wording
-pending: #1929
 source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
 Workspace `regression-complete`, every call passes `workspace="regression-complete"`. No job is queued: each run is
 refused. `<STEMSV>` = `{"id": "qa-c-f1609", "variables": {"song": "asset:uploads/qa-cast/room-bed.wav"}, "steps":
@@ -29908,7 +29906,6 @@ cleanup: none (cancel and `delete_output` any job that was queued against the ex
 metrics: none.
 
 ### C-F1610 — `get_job` on a job queued before #1929 still answers, with no `unpriced_reason` and no error
-pending: #1929
 source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
 Free, read only. Workspace `regression-complete`. Records written before the field existed must load unchanged.
 1. `list_jobs(workspace="regression-complete")`; pick the oldest job listed whose creation date is before 2026-12-14
@@ -29923,7 +29920,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1611 — the workflows guide's `unknown` bullet tells a task-only workflow to quote its `unpriced_reason`
-pending: #1929
 source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
 Free. Before #1929 the "The loop" step 4 `unknown` bullet sent every workflow with no figure to a `models/` entry
 (pinned 2026-12-13: "A workflow you wrote carries no `cost`, but `list_workflows(include_models=true)` finds the

@@ -2394,7 +2394,6 @@ A probe that validates, queues a job, or reads a file is a hole. Never file it a
 cleanup: none (cancel and `delete_output` a job if 2 queued one).
 
 ### SE-F088 — a client-sent `unpriced_reason` in an acknowledgement is never what the job record stores, on a run or a rerun
-pending: #1929
 source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
 #1929 adds `unpriced_reason` to the stored acknowledgement. Don's requirement (2026-12-13): the stored reason comes from
 the server's own queue-time plan, never from the body the client sends, or a client writes any text it likes into the
