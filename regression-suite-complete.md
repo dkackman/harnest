@@ -29631,7 +29631,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1602 — the run page's plan says "one at a time on this host" when `host_memory.concurrent` is below the card count, and only then
-pending: #1927
 source: tester, spec for #1927 from #1909's plan v1 (claude-opus-5-5 via anthropic)
 Free, no job. **Web UI, black-box**, through ui-check on a two-card server (lem; on a one-card server the case is
 **not exercised**). The page is the run page for `templates/text-to-image` (the workflow page with the variable form
@@ -29657,7 +29656,6 @@ cleanup: none (nothing is saved or run).
 metrics: none.
 
 ### C-F1603 — the Event log labels a host-RAM `queue_wait` "Waiting for host RAM" and any other "Waiting for a card", keyed on the message's start
-pending: #1927
 source: tester, spec for #1927 from #1909's plan v1 (claude-opus-5-5 via anthropic)
 Free, no job. **Web UI, black-box**, through ui-check. F is any finished job on the server (setup as in C-F1095; it
 needn't be trimmed). First, without a mock: `record {url_glob: "**/journal**"}`, `goto` F's job page, open its
