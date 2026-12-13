@@ -29549,4 +29549,143 @@ asserts nothing about anchor fields in `plan`: plan v6 (Q5, Don 2026-12-11) adds
 cleanup: none.
 metrics: none.
 
+### C-F1600 — validate states how many of a job this host's RAM holds at once: `plan.host_memory.concurrent` with a "one at a time" warning below the card count, never a refusal
+pending: #1926
+source: tester, spec for #1926 from #1909's plan v1 (claude-opus-5-5 via anthropic)
+Validate only, no GPU, no job. Workspace `regression-complete`; every call passes `workspace="regression-complete"`.
+Needs a host with two or more cards (`get_health().workers` has ≥ 2 entries; lem has two RTX 3090s); on a one-card host
+run only arm 7 and report arms 1-6 **not exercised**. Note `list_jobs(workspace="regression-complete")`'s newest job id
+first.
+
+The rule (plan v1, #1909): with C the card count, T the host's total RAM in MB, P = `plan.host_memory.projected_mb` and
+the margin M = max(0.1 × P, 2048), `concurrent` = min(C, floor(T / (P + M))). T is `host_memory_total_mb` from
+`get_memory()` (any reading, live or cached); when no reading carries it, take T = 128712 on lem (2026-12-13) and say
+so. Each arm's expected value is computed from that arm's own reply's P, not from the figures quoted below.
+
+W(g) is this inline workflow, with `host_ram_gb` set to g (its memory key is `templates/text-to-image`'s, whose
+observed peak is ~28 GB, so a declared g above 28 sets P = g × 1024, `basis: "declared"`):
+`{"id": "c-f1600-t2i", "host_ram_gb": g, "variables": {"prompt": "an apple", "seed": 42}, "seed": "variable:seed",
+"steps": [{"name": "main", "pipeline": {"configuration": {"component_type": "StableDiffusionPipeline"},
+"from_pretrained_arguments": {"model_name": "stable-diffusion-v1-5/stable-diffusion-v1-5", "torch_dtype":
+"torch.float32", "safety_checker": null}, "arguments": {"prompt": "variable:prompt", "width": 512, "height": 512,
+"num_inference_steps": 25, "num_images_per_prompt": 1}}, "result": {"content_type": "image/jpeg", "file_base_name":
+"x"}}]}`.
+
+1. H3 int8: `validate_workflow(workflow_path="templates/minimax/dialogue-short", arguments={"weights_dtype":
+   "{int8}"})` (on lem on 2026-12-13: P 66945, `observed`, so 66945 + 6695 → floor(128712 / 73640) = 1).
+2. H3 at its default int4 tier: the same with no arguments (P 52224 `declared` on 2026-12-13 → 2).
+3. `validate_workflow(workflow_path="templates/text-to-image")` (P ~28675 → 2).
+4. The boundary: `validate_workflow(inline_workflow=W(57))` (P 58368 → 128712 / 64205 = 2.005 → 2) and
+   `validate_workflow(inline_workflow=W(58))` (P 59392 → 128712 / 65331 = 1.97 → 1). On a host where T is not 128712,
+   pick instead the largest whole g that gives 2 and g + 1 by the rule, and say which.
+5. The largest need that still validates: W(114) (P 116736 + 11674 = 128410 ≤ 128712 → 1). On another T, the largest
+   whole g whose P + M ≤ T.
+6. Past the host: W(120), which today is refused at `host_ram_gb` ("... 132 GB with the gate's margin ... this host has
+   126 GB in total"). And a task-only inline workflow with no `host_memory` (C-F489's call 2: one `qr_code` step).
+7. One-card host only (mini-ai, or any server whose `get_health().workers` has one entry): arm 3's call there.
+expected:
+1. Arm 1: `valid: true`, `plan.host_memory.concurrent` = 1 (an integer), and the rule gives 1 from its P. The reply
+   carries one line (in `warnings`, or a reasons line the plan carries) saying the job runs **one at a time on this
+   host** and that **a second card won't shorten a batch** of these; it gives the need with its margin and the host's
+   total in GB (~72 and ~126 on lem, ±1 for rounding), and names no model or family (no "MiniMax", "H3", "int8").
+   `valid` is still true and `error` null: the 1 is a statement, not a refusal.
+2. Arm 2: `concurrent` equals the rule's value for its P (2 on lem today) and, when that equals C, no "one at a time"
+   line. If lem's projection for the int4 tier has risen so the rule gives 1, the case expects 1 and the line instead
+   and reports the arm's P, not a failure.
+3. Arm 3: no "one at a time" line; `concurrent` is 2 (= C), or absent. Plan v1's intent allows either; note which.
+4. Arm 4: W(57) has `concurrent` 2 and no line; W(58) has `concurrent` 1 and the line. Both are `valid: true`, and
+   their `plan.fingerprint` values are **equal** (the fingerprint excludes the plan, so `concurrent` never changes
+   what an `acknowledged_cost` binds to; both were `sha256:9454836...` on 2026-12-13).
+5. Arm 5: `valid: true`, `concurrent` 1, the line present. `concurrent` is never 0 on a valid reply.
+6. Arm 6: W(120) is refused exactly as before (`valid: false`, the error at `host_ram_gb`), with no `concurrent`
+   anywhere in the reply. The task-only workflow is `valid: true` with no `host_memory` key, so no `concurrent`, and no
+   line.
+7. Arm 7: no `concurrent` key in `plan.host_memory` (absent, not `null`), and no line.
+8. `list_jobs` shows no job newer than the one noted.
+It is a **finding** if: `concurrent` differs from the rule for the reply's own P; the line is missing where
+`concurrent` < C or present where it equals C; the line names a model; any arm 1-5 reply is invalid or carries an
+error because of `concurrent`; a valid reply carries `concurrent: 0`; W(57) and W(58) differ in fingerprint; or a
+one-card host reports `concurrent`.
+cleanup: none (nothing runs or is saved).
+metrics: none.
+
+### C-F1601 — the `validate_workflow` description, the OpenAPI schema and the minimax-h3 skill say what `concurrent` means and how to quote a batch
+pending: #1926
+source: tester, spec for #1926 from #1909's plan v1 (claude-opus-5-5 via anthropic)
+Free, no job. Three reads:
+1. The `validate_workflow` tool description as this session's MCP tool listing gives it.
+2. `/openapi.json`, read with ui-check's `fetch {path: "/openapi.json"}`. Find the schema `plan.host_memory` refers to
+   (`PlanHostMemory` on 2026-12-13: `projected_mb`, `basis`, `runs`).
+3. The minimax-h3 skill's `quality-and-speed.md`, read from the loaded dw plugin's path (the session prompt names it).
+expected:
+1. The description names `concurrent` (under `host_memory`) and says that a batch of jobs whose `concurrent` is 1
+   takes the **sum** of their estimates (a second card doesn't halve it).
+2. The schema has a `concurrent` property, integer-typed, **not** in `required` (the field is optional; `projected_mb`,
+   `basis` and `runs` are as before).
+3. The skill tells the agent how to quote a batch finish time: now + the sum of the jobs' `estimate.minutes` ÷
+   `concurrent`, and that `concurrent: 1` means a second card won't help. It reads the figure from the quote, not
+   from a host-size rule (no "<140 GB host" hard-coded as the test).
+It is a **finding** if any of the three is missing, if the schema marks `concurrent` required or types it other than
+integer, or if the skill states a host size in place of reading `concurrent`.
+cleanup: none.
+metrics: none.
+
+### C-F1602 — the run page's plan says "one at a time on this host" when `host_memory.concurrent` is below the card count, and only then
+pending: #1927
+source: tester, spec for #1927 from #1909's plan v1 (claude-opus-5-5 via anthropic)
+Free, no job. **Web UI, black-box**, through ui-check on a two-card server (lem; on a one-card server the case is
+**not exercised**). The page is the run page for `templates/text-to-image` (the workflow page with the variable form
+and Run, which validates on load: C-F1033). Each arm `mock`s the page's validate request (`**/api/validate**`) from the
+real answer, setting only the named fields, then `goto`s the run page, `wait_text`s the plan box's steps line, and
+reads the plan with `expect_text`/`inspect`; a `screenshot` per arm. `record` the same glob and `**/api/jobs**` for the
+whole run.
+1. `plan.host_memory.concurrent` set to `1`.
+2. set to `2`.
+3. set to `null`.
+4. `plan.host_memory` set to `null`.
+5. `concurrent: 1` and `plan.host_memory.projected_mb: 70656` (a figure-heavy H3-sized answer on the cheap template).
+expected:
+1. Arm 1: the plan shows the words `one at a time on this host`, beside or within its host-RAM line, rendered as text.
+2. Arms 2, 3 and 4: the text `one at a time` appears nowhere on the page. Arms 2 and 3 still show the
+   `host RAM ~N GB (<basis>)` line as before (C-F1030); arm 4 shows no host-RAM line and nothing breaks.
+3. Arm 5: `one at a time on this host` and a `host RAM ~69 GB` line (69.0; a whole 69 passes) both show.
+4. No page error, no `null`, `undefined` or `NaN` on screen in any arm, and no submit to `**/api/jobs**` is recorded
+   (nothing ran).
+It is a **finding** if the text shows at `concurrent` 2, `null` or with no `host_memory`, is missing at 1, or any arm
+raises a page error.
+cleanup: none (nothing is saved or run).
+metrics: none.
+
+### C-F1603 — the Event log labels a host-RAM `queue_wait` "Waiting for host RAM" and any other "Waiting for a card", keyed on the message's start
+pending: #1927
+source: tester, spec for #1927 from #1909's plan v1 (claude-opus-5-5 via anthropic)
+Free, no job. **Web UI, black-box**, through ui-check. F is any finished job on the server (setup as in C-F1095; it
+needn't be trimmed). First, without a mock: `record {url_glob: "**/journal**"}`, `goto` F's job page, open its
+**Event log** section (`click` its title), `wait_text` a row, then `recorded`: that gives the journal request's path.
+`fetch` that path to read the answer's shape: its event list and each event's kind and message fields (over MCP an
+event reads `{"event": "queue_wait", "reason": "host_ram", "message": ...}`; use whatever names the REST answer
+uses). Then per arm, a fresh run: `mock` the journal glob from the real answer, setting the **first** event's kind
+to `queue_wait` and its message (and `reason`, where the answer carries one, to the value named) to the arm's, then
+`goto` F's page, open the Event log, `wait_text` the row, and `inspect` it.
+1. message `waiting for host RAM: needs ~72 GB with its margin, ~40 GB free`, reason `host_ram`.
+2. message `queued behind job 0123456789ab on cuda:0`, reason left as the real answer has it (or absent).
+3. message `queued behind 2 jobs; waiting for host RAM after` (the words appear, but not at the start), no
+   host-RAM reason.
+4. message `""` (empty), and in a second run `null`.
+5. message `waiting for host RAM: <b>bold</b> <img src=x onerror="window.__x1603=1">`, reason `host_ram`; after the row
+   shows, `window_flag {name: "__x1603"}`.
+expected:
+1. Arm 1: the row reads `Waiting for host RAM`, and **not** `Waiting for a card`. The message's figures (`~72 GB`,
+   `~40 GB free`) are still on the row or its detail, as text.
+2. Arm 2: the row reads `Waiting for a card`, as before the stage.
+3. Arm 3: `Waiting for a card` (the label keys on the message's start, as the plan's "begins" says).
+4. Arm 4: `Waiting for a card` in both runs, with no `null`/`undefined` and no page error.
+5. Arm 5: `Waiting for host RAM`; the `<b>` and `<img ...>` show literally as text, no bold element or image is
+   rendered from them, and `__x1603` is `undefined`.
+6. Every other row of F's log reads as it did unmocked; no page error in any arm.
+It is a **finding** if a host-RAM hold reads "Waiting for a card", any other `queue_wait` reads "Waiting for host
+RAM", an empty message breaks the row, or arm 5's markup renders or sets the flag.
+cleanup: none (nothing is saved or run).
+metrics: none.
+
 ## Performance
