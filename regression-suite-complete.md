@@ -29786,7 +29786,7 @@ content block, a long event list, and an error. Free, no job.
 job (any image template), and `<vid>`, a finished H3 or LTX job with more than 100 events (`get_job`'s `event_count`).
 
 **Calls:**
-1. `get_guide("tasks")`, the whole guide with no section.
+1. `get_guide("tasks")` with no section, then `get_guide("tasks", section=<the last name in its `sections`>)`.
 2. `list_workflows(include_models=true)`.
 3. `get_output_image` on one of `<img>`'s output files (from `get_job(<img>)`).
 4. `get_job(job_id=<vid>)`, then `get_job_events(job_id=<vid>)`.
@@ -29794,10 +29794,11 @@ job (any image template), and `<vid>`, a finished H3 or LTX job with more than 1
 6. `get_job(job_id="000000000000")`.
 
 expected:
-1. Call 1 returns the full guide: its text runs through the last section `list_guides` names for `tasks` (today,
-   "Examples"), and isn't cut off mid-section.
-2. Call 2 returns one complete JSON listing that parses. Its entry count equals that of `list_workflows()` with no
-   arguments.
+1. Call 1's first reply is the guide's index, as `get_guide` documents for no section: the opening and first
+   section whole, with `sections` and `withheld` naming the rest (the last, today "Examples", among them). Its
+   second reply returns that last section whole, through its end, not cut off mid-section.
+2. Call 2 returns one complete JSON listing that parses. It lists at least as many entries as `list_workflows()`
+   with no arguments, which is templates only.
 3. Call 3 returns an image the client renders, at the width and height `get_job(<img>)` lists for that file.
 4. Call 4's events list has exactly `event_count` entries (as C-F1508 pins).
 5. Call 5 is a tool error naming the unknown workflow, with today's wording. Call 6 is a tool error saying
