@@ -526,6 +526,14 @@ s_drain() {
   board "[$(issue 152 owner:implementer), $(issue 153 owner:lead idea)]"
   run -- --once --only lead:design
   eq  "--only: only the queues named" "design" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG")"
+  # DRAIN=1 with today's DAY_BUDGET_USD already spent: nothing starts, and it exits
+  : > "$FAKE_CLAUDE_LOG"
+  printf '%s\t%s\t5.00\timplementer:#1\n' "$(date +%F)" "$(date +%s)" >> "$T/h/logs/spend.tsv"
+  board "[$(issue 154 owner:implementer)]"
+  run DRAIN=1 DAY_BUDGET_USD=1 --
+  eq  "budget drain: exits cleanly" 0 $?
+  eq  "budget drain: no session started" "" "$(cat "$FAKE_CLAUDE_LOG")"
+  has "budget drain: says why" "[loop] day budget reached; drain: exiting" "$(cat "$T/h/logs/loop.log")"
 }
 scenario drain s_drain
 

@@ -267,6 +267,14 @@ class Item(InProcess):
         self.assertEqual([x["label"] for x in self.calls], ["implementer:#5"])
         self.assertIn("target:lem", self.labels(5))
 
+    def test_the_claim_cap_never_holds_back_an_items_own_issue(self):
+        # IMPLEMENTER_CLAIM_MAX bounded the bash loop's batch claims; an item claims one issue,
+        # so even a cap of 1 lets it through (test-drivers.sh tested only the bash copy)
+        self.write_board([issue(5, ["owner:implementer"])])
+        code.run_item("implementer:fix", 5, self.ctx(IMPLEMENTER_CLAIM_MAX="1"))
+        self.assertEqual([x["label"] for x in self.calls], ["implementer:#5"])
+        self.assertIn("target:lem", self.labels(5))
+
     def test_another_loops_claim_skips_the_fix(self):
         self.write_board([issue(5, ["owner:implementer", "backend:shared"])])
         # mini-ai's claim lands as lem's does, and the events can't settle the tie: lem yields
