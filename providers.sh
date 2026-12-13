@@ -333,8 +333,12 @@ guard_settings() {
   # than lem (HARNEST_TARGET) it keeps them off lem's suite and perf files,
   # and it holds contract/cases add-only. The lead's design sessions may
   # Write anywhere: the guard keeps them out of contract/ (R6).
-  jq -nc --arg role "$1" '{hooks: {PreToolUse: [{matcher: (if $role == "consumer" or $role == "lead" then "Bash|Edit|Write" else "Bash" end), hooks: [
-    {type: "command", command: ("python3 \"$HARNEST_HOOKS/guard.py\" " + $role), timeout: 30}]}]}}'
+  # A consumer also gets reply_size.py after every MCP call: the size of the
+  # reply as delivered, which its shell has no way to measure (harnest#422).
+  jq -nc --arg role "$1" '{hooks: ({PreToolUse: [{matcher: (if $role == "consumer" or $role == "lead" then "Bash|Edit|Write" else "Bash" end), hooks: [
+    {type: "command", command: ("python3 \"$HARNEST_HOOKS/guard.py\" " + $role), timeout: 30}]}]}
+    + (if $role == "consumer" then {PostToolUse: [{matcher: "mcp__.*", hooks: [
+    {type: "command", command: "python3 \"$HARNEST_HOOKS/reply_size.py\"", timeout: 10}]}]} else {} end))}'
 }
 
 # No agent reads or replaces the release marker key or its ledger

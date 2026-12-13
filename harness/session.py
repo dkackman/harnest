@@ -57,21 +57,23 @@ def guard_settings(role):
     """The --settings JSON installing guard.py for <role>, as jq -nc prints
     it. `$HARNEST_HOOKS` stays literal: the hook's shell expands it."""
     matcher = "Bash|Edit|Write" if role in ("consumer", "lead") else "Bash"
-    return json.dumps(
-        {
-            "hooks": {
-                "PreToolUse": [
-                    {
-                        "matcher": matcher,
-                        "hooks": [
-                            {"type": "command", "command": f'python3 "$HARNEST_HOOKS/guard.py" {role}', "timeout": 30}
-                        ],
-                    }
-                ]
+    hooks = {
+        "PreToolUse": [
+            {
+                "matcher": matcher,
+                "hooks": [{"type": "command", "command": f'python3 "$HARNEST_HOOKS/guard.py" {role}', "timeout": 30}],
             }
-        },
-        separators=(",", ":"),
-    )
+        ]
+    }
+    if role == "consumer":
+        # the size of every MCP reply as delivered (harnest#422; providers.sh)
+        hooks["PostToolUse"] = [
+            {
+                "matcher": "mcp__.*",
+                "hooks": [{"type": "command", "command": 'python3 "$HARNEST_HOOKS/reply_size.py"', "timeout": 10}],
+            }
+        ]
+    return json.dumps({"hooks": hooks}, separators=(",", ":"))
 
 
 # Where the consumer's Write and Edit are allowed; dontAsk denies the rest

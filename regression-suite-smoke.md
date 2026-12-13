@@ -422,8 +422,9 @@ point of #101 was the number, and a slow creep back up is what this case exists
 to catch, so those two are compared against their history per the regression
 agent's rule as well as against the ceilings here: guide index under 3 KB (above);
 catalog summary: measure, do not estimate - use the size of the `list_workflows()`
-reply as delivered (the harness's saved-result / `< N chars` figure), and log that
-number. If the harness gives no such figure (the reply arrived inline), do not estimate under
+reply as delivered (the `M bytes` of the `harness: ... reply as delivered:` line the harness
+adds after every MCP call; else its saved-result / `< N chars` figure), and log that
+number. If the harness gives neither figure, do not estimate under
 `catalog-summary-delivered`: log any estimate under `condition: catalog-summary-estimated` for
 the trend only, and report both ceilings as not checked (unmeasured), never as passed. Two ceilings: (a) **250 B per entry** as delivered (size / number of
 `details` entries; 219 B/entry at 118 entries on 2026-11-20) - exceeding it means

@@ -63,6 +63,13 @@ call time what `audit_issue` otherwise only finds afterwards:
 - `status:verified` from the docs reviewer, which closes as `completed` without an MCP call
   and marks it `status:reviewed` instead.
 
+Reply size (harnest#422): `guard_settings consumer` also installs
+`agent-settings/hooks/reply_size.py`, a `PostToolUse` hook on `mcp__.*`. It hands the agent one
+line of context after each MCP reply, `harness: <tool> reply as delivered: N chars, M bytes
+(UTF-8 text)`, which is the size of the reply's text blocks. A consumer's shell can't measure a
+reply that arrives inline, and a size case (S-F015) needs the measured figure, not an estimate.
+It only measures: it never blocks, and it stays silent on input it can't read.
+
 What it does not cover: a command the hook never sees whole. That means a script the agent
 writes and then runs, a `bash -c` string (whose obfuscation detectors don't read inside it),
 and a line hidden from its lexers by a `#` comment or `$'…'` quoting (harnest#141, the
