@@ -30180,7 +30180,6 @@ cleanup: `delete_output(job_id=<the run's job>)`.
 metrics: none.
 
 ### C-F1622 — `wait_for_job`'s description names the cap and points a client-side cut at "Client time limits", with no "~60 and loop"
-pending: #1956
 source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
 Plan v6 stage B, acceptance intent 1. Until B, the description said the cap was "set for the tool-call budget the
 client holds open" (the server can't know that budget). It told a caller whose call died client-side to "call again
@@ -30211,7 +30210,6 @@ cleanup: none (read-only).
 metrics: none.
 
 ### C-F1623 — the served `mcp`, `remote` and `docker` guides record B's measurement and give the HTTP registration with a `timeout` of 1900000
-pending: #1956
 source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
 Plan v6 stage B, acceptance intents 2 and 3. B first measures whether Claude Code cuts an HTTP tool call at 60 s
 with no timeout env and no per-server `timeout`, and records the result in "Client time limits". The result picks
@@ -30304,7 +30302,6 @@ cleanup: none (mocks only).
 metrics: none.
 
 ### C-F1625 — no `dw` skill tells a caller to wait with "~60 and loop"; a skill that covers a cut wait points at "Client time limits"
-pending: #1956
 source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
 Plan v6 stage B, the skills half of acceptance intent 5. Its tool-behaviour half is C-F170, C-F171 and C-F1605, which
 stand. Before B, six skills carried the "~60 and loop" fallback: `flux3-klein`, `kandinsky-6`, `ltx-2.5`,
