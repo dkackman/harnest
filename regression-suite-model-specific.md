@@ -10136,4 +10136,29 @@ It is a **finding** if the guide still reads as one backend guaranteeing the dra
 cleanup: none.
 metrics: none.
 
+### M-F621 — narrated-take: nulling `anchor_strength` and `anchor_mode` without `anchor: "none"` validates with a warning naming the off-switch; the real off-switches stay silent
+source: tester, verified in #1901 (claude-opus-5-5 via anthropic)
+Model/pipeline: MiniMax H3, `templates/minimax/narrated-take` (latent anchor on the chain step). **Free**: validate only,
+no GPU, no job. Every call passes `workspace="default"`.
+B = `{"image": "asset:cast/mara-face.png", "narration": "asset:uploads/cast/mara-voice.wav", "script": "The gate opens
+at dawn.", "scene": "Medium close-up of a woman on a dam crest at dawn.", "speaker": "A calm low female voice."}`.
+Each arm is `validate_workflow(name="templates/minimax/narrated-take", arguments=B + the arm's keys)`.
+- a. `"anchor_strength": null, "anchor_mode": null` (the trap: the default `dialogue` preset still sets `segment_1`).
+- b. `"anchor": "none", "anchor_strength": null, "anchor_mode": null` (the three-key off-switch).
+- c. `"shot": "dialogue_unanchored"`.
+- d. `"anchor_strength": null` alone.
+- e. `"anchor": "segment_1", "anchor_strength": null, "anchor_mode": null` (the anchor asked for explicitly).
+expected:
+- a. `valid: true`, and `warnings` holds one string at `pipeline.chain.anchor` that says both settings are null but
+  the anchor is still `segment_1` (the full match at strength 1.0), and names both `anchor: "none"` and
+  `shot: dialogue_unanchored` as the way off. It is a warning, never a refusal.
+- b. `valid: true`, no warning mentioning the anchor.
+- c. `valid: true`, no warning mentioning the anchor.
+- d. `valid: true`, no warning mentioning the anchor.
+- e. `valid: true`, no warning mentioning the anchor; its `plan.fingerprint` equals arm a's, which shows that a really
+  runs the full `segment_1` anchor.
+It is a **finding** if a is silent or refused, or if any of b to e carries the anchor warning.
+cleanup: none.
+metrics: none.
+
 ## Performance
