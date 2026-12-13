@@ -1873,7 +1873,9 @@ utilization against the baselines. The push guard is a mistake fence (its limits
 to R18 (no develop-push credential for agents). `HARNEST_SERVER_FREE=0` keeps the old routing for
 the rollback bash loop only, until plan 2.
 - **Switch on (Don's call):** `LOOP_CODE_SLOTS=4 scripts/loop.zsh start`, then a week against the
-  spec's measures: lem GPU busy above 16.6%, median code-slot wait under 10 min, refused pushes per
+  spec's measures (switched on 2026-12-13 08:42; the first hour ran the Mac at load 57 to 108 on 12
+  cores, every code slot's pytest taking all cores via dw's `-n auto`, so code items now get
+  `PYTEST_XDIST_AUTO_NUM_WORKERS` = cores / code slots; the week counts from that restart): lem GPU busy above 16.6%, median code-slot wait under 10 min, refused pushes per
   landing under 0.5, no `develop` breakage.
 - **Lead pool (2026-12-05, branch `r17-lead-pool`).** Design and decompose took `leadtree:<server>`
   (one per server: one `LEAD_TREE` per server, reset before every run). They are server-free and
