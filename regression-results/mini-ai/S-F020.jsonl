@@ -6,3 +6,4 @@
 {"ts": "2026-12-13T14:09:08Z", "level": "smoke", "case": "S-F020", "outcome": "not run", "issue": null, "secs": null, "session": "regression-mini-ai:smoke.mini-ai-1.1", "head": "unknown", "model": "claude-sonnet-5-5", "server": "mini-ai"}
 {"ts": "2026-12-13T14:11:12Z", "level": "smoke", "case": "S-F020", "outcome": "not run", "issue": null, "secs": null, "session": "regression-mini-ai:smoke.mini-ai-1.1", "head": "unknown", "model": "claude-sonnet-5-5", "server": "mini-ai"}
 {"ts": "2026-12-13T14:17:21Z", "level": "smoke", "case": "S-F020", "outcome": "not run", "issue": null, "secs": null, "session": "regression-mini-ai:smoke.mini-ai-1.1", "head": "unknown", "model": "claude-sonnet-5-5", "server": "mini-ai"}
+{"ts": "2026-12-13T14:23:55Z", "level": "smoke", "case": "S-F020", "outcome": "pass", "issue": null, "secs": 25.7, "session": "regression-mini-ai:smoke.mini-ai-1.1", "head": "develop @ c9326476", "model": "claude-sonnet-5-5", "server": "mini-ai"}
