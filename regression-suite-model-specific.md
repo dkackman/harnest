@@ -10367,7 +10367,6 @@ metrics: `first_pass_excess` (`first_pass_s - pass_s`, s; `condition` = `num_fra
 N), logged to `regression-perf/M-F628.jsonl`.
 
 ### M-F629 — the motion-transfer bench workflow is served and validates for all three arms; a pre-built `asset:` video reference (skeleton or footage) is quoted at about 4x the image-only control
-pending: #1947
 source: tester, spec for #1947 from #1946's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: MiniMax H3 ref2va (turbo ref2v LoRA, int4), bench workflow `bench/motion-transfer` (file
 `bench/workflows/motion-transfer.json`). **Free**: `get_workflow`, `get_gallery_metadata` and `validate_workflow` only,
