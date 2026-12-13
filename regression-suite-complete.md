@@ -30133,4 +30133,35 @@ It is a **finding** if the deliverable is an mp3 (or any lossy codec) or the tru
 cleanup: `delete_output(job_id=<the run's job>)`.
 metrics: none.
 
+### C-F1618 — `interpolate_frames` with `multiplier` blends no frame across a hard cut and keeps the frame count
+source: tester, verified in #1941 (claude-opus-5-5 via anthropic)
+
+#1941: RIFE filled the gap between the last frame of one shot and the first of the next with a blend of both. Since the
+fix, each gap frame repeats the nearer real frame (the outgoing one at the exact midpoint), and the frame count is
+unchanged. GPU, seconds. Workspace `default`. Read gap frames **by index**: `trim_video` the result to the span, then
+`get_output_frames` on the trimmed file (`at: frame:N` on a 96 fps file has picked the wrong frame, #1952).
+1. One inline workflow, all `interpolate_frames` steps with `device: "cuda"` and every result `video/mp4`:
+   - `a` = `trim_video(video="asset:qa-cast/ep473-shot1-hosenozzle.mp4", start_frame=100, num_frames=12)`
+   - `b` = `trim_video(video="asset:qa-cast/ep473-shot2-seedtin.mp4", start_frame=0, num_frames=12)`
+   - `joined` = `concat_videos([a, b])`
+   - `x2` = `interpolate_frames(joined, multiplier=2)`
+   - `x4` = `interpolate_frames(joined, multiplier=4)`
+   - `solo` = `interpolate_frames(a, multiplier=2)`
+   Run it after `validate_workflow` with its bound cost (`wait_seconds=55`).
+2. A second workflow: `trim_video(video="output:<x2>", start_frame=22, num_frames=3)` and `trim_video(video=
+   "output:<x4>", start_frame=44, num_frames=5)`. Run it, then `get_output_frames` on every frame of both trimmed files.
+3. `get_job_events(<job 1>, kinds=["log"])`.
+expected:
+- Frame counts: `joined` 24, `x2` 47, `x4` 93, `solo` 23. `x2`'s shots put `b` at 24 and `x4`'s at 48, each with
+  `hard_cut: true`.
+- x2 trim (source 22–24): frames 0–1 are clean shot A (the man in the grey shirt), and frame 2 is clean shot B.
+- x4 trim (source 44–48): frames 0–2 are clean shot A, and frames 3–4 are clean shot B.
+- In both trims, no frame shows both shots: no ghost, double exposure or half-dissolve.
+- The events hold `interpolate_frames: 1 hard cut(s) at source frame(s) [12]; each gap repeats the nearer real frame`
+  twice (x2 and x4), and no such line for `solo`.
+It is a **finding** if any frame between the shots shows both, if a count differs (the gap was dropped or padded), or if
+`solo` reports a cut.
+cleanup: `delete_output(job_id=...)` for both jobs.
+metrics: none.
+
 ## Performance
