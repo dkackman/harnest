@@ -1180,7 +1180,7 @@ in `arguments` is refused before queueing (`Unknown variable 'sample_rate'`).
 (b) **The template carries the source rate.** `run_workflow(workflow_path=
 "templates/audio-trim-fade", arguments={"input_audio":
 "asset:qa-cast/priya-voice.wav", "fade_out_ms": 500})` succeeds with
-`warnings: []`, and `get_gallery_metadata` on the `fade` step's mp3 reports
+`warnings: []`, and `get_gallery_metadata` on the `fade` step's wav reports
 `sample_rate: 24000`, `channels: 1`, `duration_seconds` within 0.05 s of the
 source's 7.453.
 (c) **The save-time guard.** One inline workflow: `slice_audio` `{"audio":
