@@ -29938,4 +29938,180 @@ workflow.
 cleanup: none.
 metrics: none.
 
+### C-F1612 — a one-shot `dialogue-short` is priced from its declared `per_step`: it rises with references, frames, steps and canvas, matches the declared formula, and is `derived` though lem holds observed runs
+pending: #1931
+source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
+
+Free: `get_workflow` and `validate_workflow` only, on `lem` (cuda, RTX 3090). Workspace `regression-complete`. Model:
+MiniMax H3 Ref2VA via `templates/minimax/dialogue-short`. Before #1931 every one-shot `shots` list fell in one
+observed bucket, `("entries", 1)`, whatever its frames or references: on 2026-12-13 a 175-frame shot with 1 image
+reference and one with 3 both quoted 37.9 min `observed` (24 runs) at `<L5s>`, while lem measured 3-reference shots at
+about twice 1-reference ones (#1908's TSV).
+
+Definitions (C-F1613 to C-F1616 use them too):
+- `<L5s>` = `{"width": 1344, "height": 768, "weights_dtype": "{int8}", "lora_model_name": null, "num_inference_steps":
+  30, "attention_backend": "sparse", "audio_bleed_ms": 0}` (the report's final shots).
+- `<ref(A)>` = `{"reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference", "from_file": A}`.
+  R1 = `[<ref("asset:qa-cast/priya-portrait.jpg")>]`; R2 = R1 + `[<ref("asset:qa-cast/hal-portrait.jpg")>]`; R3 = R2 +
+  `[<ref("asset:qa-cast/priya-portrait.jpg")>]` (a repeated file is still a third entry; the count is the point). Image
+  references only: no voice reference, so the count is unambiguous.
+- `<shot(F, R, N)>` = `{"name": N, "num_frames": F, "prompt": "subject_definitions:\n<Subject 1> is the woman in
+  <Picture 1>.\n\nsummary:\n[reference generation] She looks up and nods.", "references": R}`. Put the prompt on one
+  line, with the `\n` as written. N defaults to `"a"`.
+- Every call is `validate_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete",
+  arguments=<L5s> + {...})`. Read `plan.estimate`. "The term" T is #1764's first-pass clause in `scaled`
+  (C-F1533's wording, `plus 6 min first pass at ...`): T = its minutes, 0 when there is no clause. Every comparison
+  below is on Q = `minutes` − T, so a shape lem has or hasn't run doesn't move it.
+- lem's VRAM gate refuses 209 frames with 3 references at 1344x768 (24.47 GB projected on 2026-12-13): that is why the
+  frames arm runs at 2 references.
+
+Steps:
+1. `get_workflow(name="templates/minimax/dialogue-short")` (full form). Find the `cost` row that carries `per_step`
+   (the cuda one if several do); call its block P.
+2. References arm: `{"shots": [<shot(175, R1)>]}`, then R2, then R3.
+3. Frames arm: `{"shots": [<shot(F, R2)>]}` for F = 124, 141, 175, 209.
+4. Steps arm: `{"num_inference_steps": S, "shots": [<shot(175, R2)>]}` for S = 12, 30, 60.
+5. Canvas arm: `{"width": 960, "height": 544, "shots": [<shot(175, R2)>]}` (compare with step 3's 175).
+expected:
+- Step 1: P has numeric `setup_s`, `seconds_at`, `per_frame_s`, `per_reference_s`, a `measured_at` with numeric
+  `width` and `height`, `frames_field: "num_frames"` and `references_field: "references"`.
+- Step 2: Q(R1) < Q(R2) < Q(R3), each step strictly higher.
+- Step 3: Q(124) < Q(141) < Q(175) < Q(209), strictly.
+- Step 4: Q(12) < Q(30) < Q(60); Q(60) < 2 × Q(30) (the fixed setup is not multiplied); and Q(60) − Q(30) is within 5%
+  of (Q(30) − Q(12)) × 30 / 18 (the per-step part is linear in steps).
+- Step 5: Q(960x544) < Q(1344x768) at the same shot.
+- The formula: in every call of steps 2 to 5, Q is within 3% (or 0.2 min, whichever is larger) of
+  (P.`setup_s` + S × step_s) / 60, where step_s = (P.`seconds_at` + P.`per_frame_s` × F + P.`per_reference_s` × refs) ×
+  (W × H) / (P.`measured_at`.width × P.`measured_at`.height), S the call's steps, F its frames, refs its reference
+  count, W×H its canvas. (The plan floors step_s at a small positive value; at these shapes the fitted line is well
+  above it.)
+- Every call: `basis: "derived"`, even though lem holds observed runs of this template; no `tempered` key; and
+  `scaled` names frames, references and canvas (the words "frames" and "reference", and the canvas as `WxH` or the
+  word "canvas"), against the declaration. `scaled` does not begin `scaled from the observed`.
+It is a **finding** if any step's quotes are equal or fall where they should rise (in particular R3 ≤ R1, #1908's
+report), if any quote is `observed` or names an observed figure in `scaled`, or if a quote misses the formula band.
+cleanup: none (nothing saved or run).
+metrics: none.
+
+### C-F1613 — a `shots` list on a `per_step` workflow is priced per entry, each shot by its own frames and references, and the shots sum
+pending: #1931
+source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
+
+Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. Model: MiniMax H3 Ref2VA via
+`templates/minimax/dialogue-short`. Uses C-F1612's definitions (`<L5s>`, R1–R3, `<shot>`, T and Q). Before #1931 a
+list was priced by its length and summed frames, blind to each entry's references.
+
+Steps (every call is C-F1612's `validate_workflow` with `<L5s>` + the shown keys):
+1. A: `{"shots": [<shot(175, R3, "a")>]}`.
+2. B: `{"shots": [<shot(124, R1, "b")>]}`.
+3. AB: `{"shots": [<shot(175, R3, "a")>, <shot(124, R1, "b")>]}`.
+4. BA: `{"shots": [<shot(124, R1, "b")>, <shot(175, R3, "a")>]}`.
+5. AA: `{"shots": [<shot(175, R3, "a")>, <shot(175, R3, "a2")>]}`.
+6. Swap: `{"shots": [<shot(175, R1, "a")>, <shot(124, R3, "b")>]}`: the same total frames and references as AB,
+   spread the other way.
+7. `validate_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete", arguments=
+   {"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice": "asset:qa-cast/priya-voice.wav"})`:
+   the template's own five default shots at its default canvas.
+8. `get_workflow(name="templates/minimax/dialogue-short")`: P's `setup_s`, as in C-F1612 step 1.
+expected:
+- Step 3: Q(AB) is within 3% of either Q(A) + Q(B) (each shot carries its own setup) or Q(A) + Q(B) − P.`setup_s`/60
+  (one setup shared per job). The stage-A hand-off on #1931 names which; the case passes on the one it names. Record
+  which one held.
+- Step 4: Q(BA) equals Q(AB) within 0.1: order doesn't matter.
+- Step 5: Q(AA) is 2 × Q(A), less one setup under the shared rule, within 3%.
+- Step 6: Q(swap) differs from Q(AB) and matches the same sum rule from its own one-shot quotes (Q of `<shot(175, R1)>`
+  and of `<shot(124, R3)>`, two more calls). A list priced from summed frames and a total reference count would give
+  the two the same figure.
+- Every call of steps 1 to 7: `basis: "derived"`, not `observed`, and `scaled` names frames and references.
+- Step 7: `minutes` > 0 and `derived`, whatever observed runs of the default list lem holds.
+It is a **finding** if AB is priced as one shot, if the sum misses both rules' bands, if BA ≠ AB, if step 6 equals
+AB within 0.1, or if any list quote is `observed`.
+cleanup: none.
+metrics: none.
+
+### C-F1614 — `templates/minimax/reference-to-video` declares `per_step` and is quoted `derived` from it, rising with frames, steps and canvas
+pending: #1931
+source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
+
+Free: `get_workflow` and `validate_workflow` only, on `lem`. Workspace `regression-complete`. Model: MiniMax H3 Ref2VA
+via `templates/minimax/reference-to-video` (scalar `num_frames`, defaults 124 frames, 960x544, 9 steps, `{int4}`, turbo
+LoRA). On 2026-12-13 its defaults quoted from 58 observed runs (`cold_minutes` 4.13). Q is as in C-F1612
+(`minutes` − T).
+1. `get_workflow(name="templates/minimax/reference-to-video")` (full form).
+2. `validate_workflow(name="templates/minimax/reference-to-video", workspace="regression-complete")`: the defaults.
+3. The same call with `arguments={"num_frames": F}` for F = 175, then 209.
+4. The same call with `arguments={"num_inference_steps": 18}`.
+5. The same call with `arguments={"width": 1344, "height": 768}`.
+expected:
+- Step 1: a `cost` row carries `per_step` with the keys C-F1612's first bullet lists, `frames_field` naming the
+  template's frame variable or field.
+- Step 2: `basis: "derived"`, not `observed`, though lem has run these exact defaults; `scaled` names frames,
+  references and canvas.
+- Step 3: Q(124) < Q(175) < Q(209), strictly.
+- Step 4: Q(18 steps) > Q(9 steps) and < 2 × Q(9 steps).
+- Step 5: Q(1344x768) > Q(960x544).
+- Every quote is `derived`.
+It is a **finding** if step 1 has no `per_step`, if any quote is `observed`, or if any arm is flat or falls.
+cleanup: none.
+metrics: none.
+
+### C-F1615 — a malformed `per_step` block is refused at save and at validate, naming the field; a zero coefficient is accepted
+pending: #1931
+source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
+
+Free: refused calls, and saves that are deleted unrun. Workspace `regression-complete`. Build `<def>` as C-F1533's
+setup step 1 does (the full `get_workflow` of `templates/minimax/dialogue-short`, listing-only keys dropped). In each
+arm, edit the `per_step` block of every `cost` row that carries one (P, as C-F1612 step 1 reads it) as shown, leaving
+the rest of P as it is. Each arm is two calls: `save_workflow(name="qa-c-f1615", workspace="regression-complete", ...)`
+with that definition, and `validate_workflow(inline_workflow=<that definition>, workspace="regression-complete",
+arguments=<L5s> + {"shots": [<shot(175, R2)>]})` (C-F1612's definitions). Delete `qa-c-f1615` after any arm that saved.
+1. `per_reference_s: -40`: negative.
+2. `per_frame_s: -0.42`: negative.
+3. `setup_s: -150`: negative.
+4. `per_reference_s: "40"`: a string.
+5. `per_frame_s: true`: a bool.
+6. `setup_s: null`.
+7. `measured_at: {"width": 0, "height": 768}`: a zero canvas (it is a divisor).
+8. `measured_at` removed.
+9. An extra property `per_audio_s: 1` in the block (every other `cost` sub-block refuses an unknown key, as C-F1534 arm 9
+   does for `first_at_shape`).
+10. Control, the zero boundary: `per_reference_s: 0`. Validate twice more on that definition, with `<shot(175, R1)>`
+    and `<shot(175, R3)>`.
+11. Control, the floor: `seconds_at: -100000`, with `<shot(175, R2)>`.
+expected:
+- Arms 1 to 9: `save_workflow` refuses and stores nothing (`get_workflow(name="qa-c-f1615")` answers unknown), and
+  `validate_workflow` answers `valid: false` (or refuses). Each refusal names `per_step` or the field (arms 1–6 the
+  coefficient, arm 7–8 `measured_at`, arm 9 `per_audio_s`).
+- Arm 10: both calls accept, and the R1 and R3 quotes' Q are equal within 0.1: a zero per-reference cost prices no
+  reference.
+- Arm 11: the issue's own fit has a negative intercept (−67 s), so `seconds_at` may legitimately be negative. Either
+  both calls refuse naming `seconds_at` (then the floor is unreachable from a declaration: record it), or both accept
+  and the quote is finite, `minutes` > 0, and Q is at least P.`setup_s`/60 and within 1 min of it: the per-step time
+  floored, never negative. Record which.
+It is a **finding** if any of arms 1 to 9 saves or validates clean, if a refusal names neither `per_step` nor the
+field, if arm 10 prices references, or if arm 11 accepts and quotes `minutes` ≤ 0, below the setup, or non-finite.
+cleanup: `delete_workflow(name="qa-c-f1615", workspace="regression-complete")` after each arm that saved it.
+metrics: none.
+
+### C-F1616 — a workflow without `per_step` takes the old pricing path: references stay unpriced and observed history still counts
+pending: #1931
+source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
+
+Free: `save_workflow`, `validate_workflow` and `delete_workflow` only; the copy is **never run**. Workspace
+`regression-complete`. Uses C-F1612's definitions.
+1. Build `<def>` as C-F1615 does, then remove `per_step` from every `cost` row. Save it as `qa-c-f1616`
+   (`save_workflow(name="qa-c-f1616", workspace="regression-complete", ...)`).
+2. `validate_workflow(name="qa-c-f1616", workspace="regression-complete", arguments=<L5s> + {"shots": [<shot(175,
+   R1)>]})`, then the same with R3.
+3. `validate_workflow(name="templates/text-to-image", workspace="regression-complete")`: its defaults.
+expected:
+- Step 2: the R1 and R3 quotes' Q are equal within 0.1: without a declaration references are still unpriced, as before
+  #1931. Neither `scaled` (where present) names references or a `per_step` term.
+- Step 3: `basis: "observed"` with `runs` ≥ 1 (282 runs at 0.1 min on 2026-12-13), and no `scaled` key: a workflow
+  with no `per_step` still quotes from its history.
+It is a **finding** if step 2's quotes differ by reference count or name a per-step term (the declaration's pricing
+leaked into a workflow that doesn't declare it), or if step 3 answers `derived`.
+cleanup: `delete_workflow(name="qa-c-f1616", workspace="regression-complete")`.
+metrics: none.
+
 ## Performance
