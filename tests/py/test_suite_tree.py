@@ -252,6 +252,14 @@ class Tree(unittest.TestCase):
         self.assertEqual("", g(self.h, "branch", "--list", "suite-stranded/*"))
         self.assertFalse(self.warned("suite-stranded"), self.said)
 
+    def test_an_edit_hidden_behind_assume_unchanged_still_strands(self):
+        tree = suite_tree.make(self.h, "s1")
+        Path(tree.path, "regression-suite-complete.md").write_text("hidden\n")
+        g(tree.path, "update-index", "--assume-unchanged", "regression-suite-complete.md")
+        self.assertEqual("", g(tree.path, "status", "--porcelain"))
+        suite_tree.make(self.h, "s1", say=self.said.append)
+        self.assertNotEqual("", g(self.h, "branch", "--list", "suite-stranded/*"))
+
     # --- final review: a strand that fails is an error, and the tree is kept
 
     def failing(self, verb):

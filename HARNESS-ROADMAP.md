@@ -28,7 +28,7 @@ rather than in a separate log.
 | R16 | Hardening round 2: the 2026-10-23 review (guard, drivers, fleet, regression cost, prompts) | done: tasks 1–34 of `docs/superpowers/plans/2026-10-23-harness-hardening.md` landed 2026-10-25; task 35 (measure) done 2026-12-05: smoke $0.170 → about $0.09 a case, 11.6 → 8 turns, and no case yet slow enough for a tier move | R12, R8 |
 | R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; plan 1 (parallel, server-free code sessions) merged 2026-12-05, commits `5548ff5..2fd3377`, awaiting switch-on; plan 2 (the remaining passes ported, `run-loop.sh` and `lib/run-item.sh` deleted) after a week at the raised code slots; deploy enforcement is R18's. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Phase 1b and 2 below | R8, R13, R16 |
 | R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | proposed (Don, 2026-11-19) | R17 |
-| R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). Run a further week of real load before calling it done | R15, R17 |
+| R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). **Done 2026-12-13:** the further week (12-05 to 12-11, 7 active days) added 11 rulings (5 at the default, 6 amended) and 20 pass-throughs on 9 issues, with no `overrule:` and none reopened; 65 rulings over 16 days, 0 overrides | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
 
 Suggested order: R1 → R2 + R3 → R4 → R5 + R6 → R7, with R8 done the next time the drivers need
@@ -1991,6 +1991,13 @@ $27.12 (about $0.30 each). Two gaps:
   as `owner:lead` + `wontfix`, never `status:plan-approved`. The guard is unchanged: it still
   refuses approval on a `taste` or `trust` kind (the "never grant" half). `taste` always passes
   through.
+
+**Measured (2026-12-13), done.** `logs/delegate.jsonl` from 12-05 to 12-11: 31 sessions on 7
+active days, 11 rulings (dw#1842, #1846, #1870, #1875, #1877, #1879, #1895; harnest#403, #409)
+and 20 pass-throughs. None carries an `overrule:` comment and none was reopened. dw#1842 is
+with Don because the ruling parked it (the plan deferred the work), not because the ruling
+was reversed. The done bar holds: two weeks live (11-25 to 12-11), 65 rulings, 0 overrides,
+none in a pass-through kind.
 
 ## R20 — UI code review: verify UI refactors by their stated invariant
 
