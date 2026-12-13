@@ -30104,7 +30104,6 @@ cleanup: `delete_output(job_id=...)` for both jobs.
 metrics: none.
 
 ### C-F1619 — `templates/ace-step/music` is listed as an audio template with its variables and a lem cost row, and is never framed as a Music 3 draft
-pending: #1953
 source: tester, spec for #1953 from #1933's plan v3 (claude-opus-5-5 via anthropic)
 
 Free: catalog reads only. #1933 adds ACE-Step 1.5 (XL turbo, `ACE-Music/acestep-v15-xl-turbo-diffusers`) as a fast,
@@ -30132,7 +30131,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1620 — `templates/ace-step/music` validates empty lyrics clean and refuses an `audio_duration` past 600 or not above 0, for free
-pending: #1953
 source: tester, spec for #1953 from #1933's plan v3 (claude-opus-5-5 via anthropic)
 
 Free: `validate_workflow` only, nothing queued. Workspace `regression-complete`. Every arm is
@@ -30160,7 +30158,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1621 — a seeded `templates/ace-step/music` run makes a 48 kHz wav and an mp3 of the asked duration, peaking at or below -3 dBFS
-pending: #1953
 source: tester, spec for #1953 from #1933's plan v3 (claude-opus-5-5 via anthropic)
 
 GPU: one short ACE-Step XL run on lem (seconds warm, plus the model load cold; the 11.11 GB weights must already be
