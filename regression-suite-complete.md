@@ -30187,4 +30187,154 @@ missing or doubled, the wav peaks above -2.95 dBFS, or the output is silent.
 cleanup: `delete_output(job_id=<the run's job>)`.
 metrics: none.
 
+### C-F1622 — `wait_for_job`'s description names the cap and points a client-side cut at "Client time limits", with no "~60 and loop"
+pending: #1956
+source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
+Plan v6 stage B, acceptance intent 1. Until B, the description said the cap was "set for the tool-call budget the
+client holds open" (the server can't know that budget). It told a caller whose call died client-side to "call again
+with timeout_seconds ~60 and loop", which is right only for an HTTP client at Claude Code's default 60 s
+per-request limit. B replaces both with a pointer to the guide section that says which client limit cut the call.
+Free, read-only.
+
+**Calls:**
+1. The `wait_for_job` and `run_workflow` tool descriptions, as the MCP client loads them.
+2. `get_guide("mcp", section="Client time limits")`.
+
+expected:
+1. The `wait_for_job` description still says one call blocks for at most this deployment's cap (`1800` or `1800.0`
+   on lem, as C-F170 pins), and still names `timeout_capped` and the reply's other timeout fields.
+2. It names the "Client time limits" section and the `mcp` guide in a form a caller can turn into call 2 (e.g.
+   `get_guide("mcp", section="Client time limits")`). It says a call cut client-side means the client's own limit
+   is under the cap.
+3. Neither "tool-call budget the client holds open" nor "~60" (nor "60 and loop", nor a `timeout_seconds` of 60
+   offered as the fix) appears in it. The cap is the only number of seconds it states; a fixed number of seconds
+   for the client's limit is a **finding**.
+4. `run_workflow`'s description has no "~60 and loop" either, and still names the same cap as `wait_for_job`'s
+   (C-F170).
+5. Call 2 returns the section whole, not an "unknown section" error: the pointer resolves.
+
+It is a **finding** if the old wording survives in either description, the pointer is missing, or it names a section
+call 2 does not return.
+cleanup: none (read-only).
+metrics: none.
+
+### C-F1623 — the served `mcp`, `remote` and `docker` guides record B's measurement and give the HTTP registration with a `timeout` of 1900000
+pending: #1956
+source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
+Plan v6 stage B, acceptance intents 2 and 3. B first measures whether Claude Code cuts an HTTP tool call at 60 s
+with no timeout env and no per-server `timeout`, and records the result in "Client time limits". The result picks
+the branch:
+- **cut:** every HTTP registration the docs give carries a per-server `timeout` of 1900000 ms (the 1800 s cap plus
+  margin; Q8);
+- **held:** the registration lines stay as they were and the 60 s line is corrected instead.
+
+Read the section's measurement first, then check that branch's arms. Before B (2026-12-13), the section's
+measurement was #1930's (a `progressToken` is sent) and said nothing of a 60 s run; no registration line had a
+`timeout`. Free, read-only.
+
+**Calls:**
+1. `get_guide("mcp", section="Client time limits")`.
+2. `get_guide("mcp")` (the index), then each section it names that holds a `claude mcp add` (or `add-json`) line
+   over HTTP.
+3. `get_guide("remote")`, and the section that holds its `claude mcp add` line.
+4. `get_guide("docker", section="Start it")`, and whichever section holds its `claude mcp add` line (C-F1179 arm B).
+
+expected:
+1. Call 1 states B's measurement: the Claude Code version, that both timeout variables were unset, and the result
+   both with no per-server `timeout` and with one of 1900000 ms (held, or cut at about which second). The case
+   checks that the result is stated, not which result it is.
+2. **Branch cut:**
+   - Call 1 gives the registration with a `timeout` as the HTTP fix. It says a server whose
+     `DW_MCP_MAX_WAIT_SECONDS` is above 1800 needs the user to raise that `timeout` by hand.
+   - Every HTTP registration line in calls 2-4 registers `dw` with a per-server `timeout` of `1900000`, either as a
+     flag or as `claude mcp add-json dw '{"type":"http","url":…,"headers":…,"timeout":1900000}'`.
+   - Each line still has a URL ending in `/mcp` and an `Authorization: Bearer` header with a placeholder token,
+     never a 64-hex value. Each is one complete command a reader can paste; in the `add-json` form, its JSON is
+     valid.
+3. **Branch held:** call 1 no longer says the 60 s per-request limit cuts an HTTP call when nothing is set; it says
+   what the measurement found. The HTTP lines in calls 2-4 may stay as they were.
+4. **Either branch:** no stdio registration in these guides (`dw setup`, `claude mcp add dw -- …`) is told to set a
+   `timeout`. No guide tells the reader that `dw agent` or `dw setup` exports `MCP_TOOL_TIMEOUT` or
+   `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` (Q2, ruled no).
+
+It is a **finding** if:
+- the measurement is absent;
+- on branch cut, any HTTP line lacks the `timeout` or the lines disagree on its value;
+- a line's JSON doesn't parse;
+- or the by-hand note for a larger cap is missing.
+cleanup: none (read-only).
+metrics: none.
+
+### C-F1624 — Web UI, black-box: the Connect page's Claude Code command for HTTP carries `"timeout"` 1900000 for every address and auth state
+pending: #1956
+source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
+Plan v6 stage B, acceptance intent 4. Run it only when B's measurement took branch cut (C-F1623). On branch held the
+command stays as it was, and this case is skipped with that reason.
+
+The Connect page (sidebar "Connect", breadcrumb "Server / Connect") builds its "Claude Code" command from
+`GET /api/server` (`addresses`, `port`, `auth_required`, `mcp.mounted`, `mcp.path`). On 2026-12-13, under "Connect
+from another machine", it read
+`claude mcp add --transport http dw http://172.17.0.1:8765/mcp --header "Authorization: Bearer <token>"`. Its Address
+select listed lem's two addresses (172.17.0.1 docker0, 192.168.1.114 lan0), and the page had no stdio command.
+Free: nothing is written.
+
+**Setup / calls:** `ui-check`, one spec per arm. Each starts `goto {path: "/"}`, `click {text: "Connect"}`,
+`wait_text {text: "Claude Code"}`.
+1. The real page, no mock. `inspect` the line holding `claude mcp`, and `screenshot`.
+2. The real page. Pick the other address in the Address select (by its label "Address"), then `inspect` the command
+   again.
+3. `mock {url_glob: "**/api/server", set: {"auth_required": false}}` before the `goto`; `inspect` the command.
+4. `mock {url_glob: "**/api/server", set: {"mcp.path": "/qa-mcp-1956", "port": 9999}}` before the `goto`; `inspect`
+   the command.
+5. Scan the whole page for a stdio command (`expect_text` with a regex such as `claude mcp add[^\n]*--\s` or
+   `dw setup`).
+
+expected:
+1. Arm 1: the command registers a server named `dw` over HTTP to `http://<selected address>:8765/mcp` and carries
+   `"timeout"` with `1900000`, in `add-json` JSON or as a flag. It keeps the `Authorization: Bearer <token>` header
+   with the `<token>` placeholder, and the "Replace <token>" hint stays. In the `add-json` form the quoted JSON is
+   valid as shown, with balanced quotes and braces.
+2. Arm 2: the URL follows the newly selected address, and the `timeout` of 1900000 stays.
+3. Arm 3: the `timeout` of 1900000 is still there. The page treats the header with auth off the same way it did
+   before B.
+4. Arm 4: the URL follows the mocked port and path (`:9999/qa-mcp-1956`). The `timeout` stays 1900000: it is not
+   derived from the port or path.
+5. Arm 5: a stdio command, where the page shows one, carries no `timeout` and reads as it did before B. If the page
+   shows no stdio command (as on 2026-12-13), the arm passes.
+6. Every arm: no `page_errors`, and the page's other cards (Binding, Addresses, Authentication, MCP) still render.
+
+It is a **finding** if:
+- any HTTP command lacks the `timeout` or carries another value;
+- a JSON form is malformed;
+- the URL stops following the address, port or path;
+- or a stdio command gains a `timeout`.
+cleanup: none (mocks only).
+metrics: none.
+
+### C-F1625 — no `dw` skill tells a caller to wait with "~60 and loop"; a skill that covers a cut wait points at "Client time limits"
+pending: #1956
+source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
+Plan v6 stage B, the skills half of acceptance intent 5. Its tool-behaviour half is C-F170, C-F171 and C-F1605, which
+stand. Before B, six skills carried the "~60 and loop" fallback: `flux3-klein`, `kandinsky-6`, `ltx-2.5`,
+`minimax-music3`, `script-to-video` and `minimax-h3`. Free: read the loaded `dw` plugin's files at the path the
+session prompt names (the plugin under test, never a copy under `~/.claude/plugins`).
+
+**Calls:**
+1. `Grep` every `SKILL.md`, and any file beside it, under the plugin's `skills/` for `~60`, `60 and loop`,
+   `timeout_seconds=60`, `timeout_seconds ~60` and `tool-call budget`.
+2. In each of the six skills above, read the part that says how to wait on a job (`Grep` for `wait_for_job`).
+
+expected:
+1. Call 1 finds nothing in any skill.
+2. Where any of the six still says what to do when a wait is cut client-side, it points at
+   `get_guide("mcp", section="Client time limits")` (or names that section) rather than giving a number of seconds.
+   A skill that dropped the cut-wait line altogether passes, as long as its waiting advice still uses
+   `wait_for_job` and not a hand-rolled poll of `get_job`.
+3. No skill gives a fixed client limit in seconds as the reason to shorten a wait.
+
+It is a **finding** if any skill still says "~60 and loop" or the like, or points at a section name `get_guide`
+doesn't resolve.
+cleanup: none (read-only).
+metrics: none.
+
 ## Performance
