@@ -921,7 +921,45 @@ def loop_state(path=None, now=None):
     d["health"] = health
     d["age"] = round(age, 1) if age != float("inf") else None
     d["repo"] = TICKET_REPO
+    d["measures"] = code_pool_measures(Path(path or LOOP_STATE).parent / "code-pool.jsonl", now)
     return d
+
+
+def code_pool_measures(record, now):
+    """R17 1b's measures over 24 h and 7 days, from the loop's code-pool.jsonl (harness/loop_state.py
+    RECORD), which outlives driver restarts: landings (sessions that landed a commit), the pushes git
+    refused (a session that gave up after refusals counts its refusals, not a landing), refused per
+    landing (None with no landing), and the median wait for a code slot."""
+    recs = []
+    try:
+        with open(record) as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and isinstance(r.get("at"), (int, float)):
+                    recs.append(r)
+    except OSError:
+        pass
+    out = {}
+    for name, span in (("24h", 86400), ("7d", 7 * 86400)):
+        rs = [r for r in recs if now - span <= r["at"] <= now]
+        lands = [r for r in rs if r.get("t") == "land"]
+        landed = sum(1 for r in lands if (r.get("landed") or 0) > 0)
+        refused = sum(int(r.get("refused") or 0) for r in lands)
+        waits = sorted(float(r.get("secs") or 0) for r in rs if r.get("t") == "wait")
+        med = None
+        if waits:
+            k = len(waits) // 2
+            med = waits[k] if len(waits) % 2 else (waits[k - 1] + waits[k]) / 2
+        out[name] = {
+            "landings": landed,
+            "refused": refused,
+            "per_landing": round(refused / landed, 2) if landed else None,
+            "wait_median_secs": None if med is None else round(med),
+        }
+    return out
 
 
 def _r17_holder(held, loop):

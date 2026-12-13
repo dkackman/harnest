@@ -94,7 +94,7 @@ tr.note td { color: var(--muted); }
 .spark { font-family: var(--mono); color: var(--accent); white-space: nowrap; letter-spacing: -.5px; }
 .spark.w { color: var(--ok); }
 .lbusy { color: var(--ok); }
-.lbad { color: var(--bad-ink); } .lwarn { color: var(--warn-ink); }
+.lbad { color: var(--bad-ink); } .lwarn { color: var(--warn-ink); } .lok { color: var(--ok-ink); }
 .lsrv-d h3 .m, .lane-h .m { font-weight: 400; }
 /* Now: the GPU lanes and the Mac lanes, side by side on a wide screen; within each, the lanes side by side
    since they run side by side */
@@ -612,6 +612,20 @@ function codeWaiting(lp, st, code) { // what waits now, and the median wait of t
   const oldest = Math.max(...w.map((x) => st.now - x.since));
   return `<span title="${WAIT_TITLE}">waiting for a code slot: <b>${w.length}</b> (oldest ${minutes(oldest)})</span> <span class="m muted">${w.map((x) => issueLink(lp, x.issue)).join(" ")}</span>`;
 }
+// R17 1b's measures against the spec's targets (logs/loop/code-pool.jsonl, so a restart keeps them):
+// refused pushes per landing under 0.5, and the median wait for a code slot under 10 minutes
+const PER_LANDING_TARGET = 0.5, WAIT_TARGET_SECS = 600;
+function measuresHTML(lp) {
+  const m = lp.measures;
+  if (!m || !m["24h"]) return "";
+  const per = (w) => w.per_landing == null ? `– <span class="muted">(no landing)</span>`
+    : `<b class="${w.per_landing < PER_LANDING_TARGET ? "lok" : "lwarn"}">${w.per_landing}</b> <span class="muted">(${w.refused} refused / ${w.landings} landed)</span>`;
+  const wait = (w) => w.wait_median_secs == null ? "–"
+    : `<b class="${w.wait_median_secs < WAIT_TARGET_SECS ? "lok" : "lwarn"}">${w.wait_median_secs < 60 ? w.wait_median_secs + " s" : (w.wait_median_secs / 60).toFixed(1) + " min"}</b>`;
+  return `<div title="refused pushes to develop per landing (target under ${PER_LANDING_TARGET}), and the median wait from first offer to a code slot (target under ${WAIT_TARGET_SECS / 60} min), from the loop's code-pool record">
+    refused per landing: 24h ${per(m["24h"])} · 7d ${per(m["7d"])}<br>
+    slot wait median: 24h ${wait(m["24h"])} · 7d ${wait(m["7d"])} <span class="muted">· targets &lt; ${PER_LANDING_TARGET}, &lt; ${WAIT_TARGET_SECS / 60} min</span></div>`;
+}
 function landingsHTML(lp, st) {
   const ls = (lp.landings || []).slice(-5).reverse();
   return ls.map((l) => `<div class="lslot">${l.issue != null ? issueLink(lp, l.issue) : "–"}
@@ -760,7 +774,7 @@ function renderLoop(st0) {
     : lp.status === "paused-day-budget" && lp.health === "live" ? `<p class="banner">Paused: DAY_BUDGET_USD is spent for today; sessions resume at midnight.</p>`
     : lp.status === "draining" && lp.health === "live" ? `<p class="banner quiet">Draining: no new sessions start; running ones finish.</p>` : "";
   const lanes = [
-    code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? lane("code", "implementer sessions: one per issue, each in its own branch", code, codeRows(st, code), codeWaiting(lp, st, code)) : "",
+    code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? lane("code", "implementer sessions: one per issue, each in its own branch", code, codeRows(st, code), codeWaiting(lp, st, code) + measuresHTML(lp)) : "",
     lead && (+lead.cap || (lead.slots || []).length || (lead.waiting || []).length) ? lane("lead", "design and decompose", lead, codeRows(st, lead, "lead"), leadWaiting(lp, st, lead)) : "",
     lane("review", "the free pool: reviews, spec and handoff checks, the curator", { slots: sharedOnly.map((x) => x) },
       (sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("") : '<span class="muted">○ idle</span>')

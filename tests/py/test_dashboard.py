@@ -306,6 +306,35 @@ class LoopCard(unittest.TestCase):
     def loop(self, now):
         return serve.loop_state(self.path, now)
 
+    def test_the_code_pool_measures_come_from_the_record(self):
+        # refused pushes per landing and the median code-slot wait, over 24 h and 7 days,
+        # read from code-pool.jsonl so a driver restart does not reset them
+        now = 1_000_000.0
+        recs = [
+            {"t": "land", "at": now - 3600, "refused": 1, "landed": 2},
+            {"t": "land", "at": now - 7200, "refused": 0, "landed": 1},
+            {"t": "land", "at": now - 7300, "refused": 3, "landed": 0},  # gave up: refusals, no landing
+            {"t": "land", "at": now - 3 * 86400, "refused": 4, "landed": 1},  # in the week, not the day
+            {"t": "land", "at": now - 9 * 86400, "refused": 9, "landed": 1},  # older than a week
+            {"t": "wait", "at": now - 60, "secs": 30},
+            {"t": "wait", "at": now - 120, "secs": 600},
+            {"t": "wait", "at": now - 180, "secs": 90},
+            {"t": "wait", "at": now - 2 * 86400, "secs": 5000},
+        ]
+        Path(self.path).parent.joinpath("code-pool.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in recs) + "not json\n"
+        )
+        self.put("running", pid=os.getpid(), heartbeat_age=5, now=now)
+        m = self.loop(now)["measures"]
+        self.assertEqual(m["24h"], {"landings": 2, "refused": 4, "per_landing": 2.0, "wait_median_secs": 90})
+        self.assertEqual(m["7d"], {"landings": 3, "refused": 8, "per_landing": 2.67, "wait_median_secs": 345})
+
+    def test_no_record_no_measures(self):
+        now = 1_000_000.0
+        self.put("running", pid=os.getpid(), heartbeat_age=5, now=now)
+        m = self.loop(now)["measures"]
+        self.assertEqual(m["24h"], {"landings": 0, "refused": 0, "per_landing": None, "wait_median_secs": None})
+
     def test_loop_live(self):
         now = self.put("running", heartbeat_age=10)
         lp = self.loop(now)

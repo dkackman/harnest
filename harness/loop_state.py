@@ -29,6 +29,10 @@ BUCKET = 300  # the coarse series: five-minute buckets...
 BUCKETS_MAX = DAY // BUCKET  # ...for a day (288, plus the one filling)
 SUITE_MAX = 50  # suite landings kept for Don
 LANDINGS_MAX = 20  # code sessions' landings kept
+# Beside state.json, appended for good: each code item's wait for a slot and each code session's
+# landing. state.json starts empty at every restart; the spec's measures (refused pushes per
+# landing, median code-slot wait) are over a week, so the dashboard reads them from here.
+RECORD = "code-pool.jsonl"
 # status_board's mark on a parked issue's title, after the "[<loop>] " claim mark when it has one
 PARKED = re.compile(r"(\[[\w.-]+\] )?\(parked\) ")
 AGENT_OWNERS = frozenset({"owner:implementer", "owner:tester", "owner:reviewer", "owner:lead"})
@@ -161,8 +165,10 @@ class LoopState:
                 waits.append((now, max(0, now - first[1])))
                 del waits[:-SERIES_MAX]
             elif first is not None and item.queue in CODE_QUEUES:
-                self._code_waits.append((now, max(0, now - first[1])))
+                wait = max(0, now - first[1])
+                self._code_waits.append((now, wait))
                 del self._code_waits[:-SERIES_MAX]
+                self._record({"t": "wait", "at": now, "secs": wait, "queue": item.queue, "issue": item.issue})
             self._sessions.append((item, server, session))
 
     def offered(self, items):
@@ -261,6 +267,25 @@ class LoopState:
                 }
             )
             del self._landings[:-LANDINGS_MAX]
+        self._record(
+            {
+                "t": "land",
+                "at": at,
+                "issue": issue,
+                "label": label,
+                "server": server,
+                "refused": refused,
+                "landed": len(commits),
+            }
+        )
+
+    def _record(self, rec):
+        """One line on RECORD beside state.json; a failed write is dropped, never the loop's problem."""
+        try:
+            with open(os.path.join(os.path.dirname(self.path), RECORD), "a") as f:
+                f.write(json.dumps(rec) + "\n")
+        except OSError:
+            pass
 
     def held(self, held):
         """{issue: sha}: issues kept from a new session until origin/develop moves from <sha>."""

@@ -395,6 +395,46 @@ class LoopStateTests(unittest.TestCase):
         self.assertEqual(d["heartbeat"], 1000.0)
         self.assertEqual(d["started"], 1000.0)
 
+    def test_code_waits_and_landings_outlive_the_driver(self):
+        """logs/loop/code-pool.jsonl beside state.json: the spec's week-long measures (refused
+        pushes per landing, code-slot wait) survive a restart, which state.json does not."""
+        c = Item("implementer:fix", 5, "lem", candidates=("lem",))
+        self.st.offered([c])
+        self.clock.t += 90
+        self.st.session_started(c, "lem", "implementer:#5", "m", "l")
+        self.st.landing("lem", 5, "implementer:#5", 2, ["fix #5", "test #5"], 1234.5)
+        self.st.landing("lem", 6, "implementer:#6", 3, [], 1240.0)  # refused, nothing landed
+        with open(os.path.join(self.dir.name, ls.RECORD)) as f:
+            got = [json.loads(x) for x in f]
+        self.assertEqual(
+            got,
+            [
+                {"t": "wait", "at": self.clock.t, "secs": 90, "queue": "implementer:fix", "issue": 5},
+                {
+                    "t": "land",
+                    "at": 1234.5,
+                    "issue": 5,
+                    "label": "implementer:#5",
+                    "server": "lem",
+                    "refused": 2,
+                    "landed": 2,
+                },
+                {
+                    "t": "land",
+                    "at": 1240.0,
+                    "issue": 6,
+                    "label": "implementer:#6",
+                    "server": "lem",
+                    "refused": 3,
+                    "landed": 0,
+                },
+            ],
+        )
+
+    def test_an_unwritable_record_never_stops_the_loop(self):
+        st = ls.LoopState(os.path.join(self.dir.name, "missing", "state.json"), ["lem"], clock=self.clock)
+        st.landing("lem", 5, "implementer:#5", 0, ["fix"], 1.0)  # no error
+
     def test_landings_and_held_reach_state_json(self):
         self.assertEqual(self.read()["landings"], [])
         self.assertEqual(self.read()["held"], [])
