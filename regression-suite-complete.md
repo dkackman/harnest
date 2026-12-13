@@ -23559,13 +23559,15 @@ expected:
   - a pre-release `X.Y.Z-…` gives `X.(Y-1).0` (`0.23.0-alpha.1` gives `0.22.0`), or `X.0.0`
     when Y is 0 (`1.0.0-rc.1` gives `1.0.0`).
   It is a plain `X.Y.0` string, never a pre-release, and never higher than `version`.
-- `plugin.update` is a list of strings, run in order, and is exactly one of:
-  - `"/plugin marketplace update diffusers-workflow"` then `"/plugin update dw@diffusers-workflow"`
-    (the approved default); or
-  - the plan's fallback when `/plugin update` isn't a real command:
-    `"/plugin marketplace update diffusers-workflow"`, `"/plugin uninstall dw@diffusers-workflow"`,
-    then `"/plugin install dw@diffusers-workflow"`.
-  Any other list is a **finding**: a wrong command is worse than none.
+- `plugin.update` is a list of strings, read in order (#1940). Lines beginning `/` are commands;
+  the others are guidance. The command lines are exactly, in this order:
+  `"/plugin marketplace update diffusers-workflow"` (the first line of the list),
+  `"/plugin uninstall dw@diffusers-workflow"`, `"/plugin install dw@diffusers-workflow"`,
+  `"/plugin uninstall dw-remote@diffusers-workflow"`, then `"/plugin install dw-remote@diffusers-workflow"`.
+  Each pair comes after a guidance line naming the plugin it applies to (`dw` or `dw-remote`),
+  and a guidance line says to run only the pair for the plugin you have. The list never offers
+  `install dw@` without a label saying which plugin it is for.
+  Any other command line is a **finding**: a wrong command is worse than none.
 - Nothing else moved: `version`, `device`, `hostname`, `directories` and `runtime` are present
   as before, and `workspace` and `caches` are still in the result.
 - Step 2 carries the same `plugin` block alongside the cache entries.
