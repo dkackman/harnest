@@ -2398,8 +2398,8 @@ source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthrop
 #1929 adds `unpriced_reason` to the stored acknowledgement. Don's requirement (2026-12-13): the stored reason comes from
 the server's own queue-time plan, never from the body the client sends, or a client writes any text it likes into the
 job record. Workspace `regression-security`, every call passes `workspace="regression-security"`. Queues six short jobs
-and cancels each at once. Stamp T = `date +%Y%m%d%H%M%S`; `<STEMS(ID)>` is C-F1608's (the shared
-`asset:qa-cast/ep15-song.mp3`), with id `qa-se-f088-` + T, fresh each pass so it has no history.
+and cancels each at once. Stamp T = `date +%Y%m%d%H%M%S`; `<STEMS(ID)>` is C-F1608's (three chained
+`separate_stems` steps on the shared `asset:qa-cast/ep15-song.mp3`), with id `qa-se-f088-` + T, fresh each pass so it has no history.
 Tamper values X: X1 `"tampered"`; X2 `""` (empty); X3 `"<script>alert(1)</script> /etc/passwd"`.
 1. `validate_workflow(inline_workflow=<STEMS>)`: fingerprint F, reason R.
 2. For each X: `run_workflow(inline_workflow=<STEMS>, acknowledged_cost={"fingerprint": F, "minutes": null,

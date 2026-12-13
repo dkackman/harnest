@@ -29848,8 +29848,11 @@ are SE-F088's, not this case's.
 Setup: stamp T = `date +%Y%m%d%H%M%S`. History keys on the workflow's name, and one **succeeded** run of a name prices
 it `observed` from then on, so each pass uses a fresh id. `<STEMS(ID)>` = `{"id": ID, "steps": [{"name": "stems",
 "task": {"command": "separate_stems", "arguments": {"audio": "asset:qa-cast/ep15-song.mp3"}}, "result":
-{"content_type": "audio/wav"}}]}`. The full-length song (shared fixture, see Fixtures) keeps the job running long enough
-to cancel before it succeeds.
+{"content_type": "audio/wav"}}, {"name": "stems2", "task": {"command": "separate_stems", "arguments": {"audio":
+"previous_result:stems"}}, "result": {"content_type": "audio/wav"}}, {"name": "stems3", "task": {"command":
+"separate_stems", "arguments": {"audio": "previous_result:stems2"}}, "result": {"content_type": "audio/wav"}}]}`. Still
+task-only and unpriced. One step on the song finishes in ~5 s on lem (#1913 verify), before a cancel lands; three chained
+steps keep the job running long enough to cancel.
 1. `validate_workflow(inline_workflow=<STEMS("qa-c-f1608-" + T)>)`. Keep `plan.fingerprint` F and the reason R =
    `plan.estimate.unpriced_reason`.
 2. `run_workflow(inline_workflow=<STEMS("qa-c-f1608-" + T)>, acknowledged_cost={"fingerprint": F, "minutes": null,
