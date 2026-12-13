@@ -113,6 +113,13 @@ tr.note td { color: var(--muted); }
 .lane-b > .lslot .who { flex: none; }
 .lane-b > .lslot:has(.lbusy) { flex: 1 0 100%; border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line));
   background: var(--panel); color: var(--ink); padding: 4px 8px; font-size: 13px; }
+/* a busy card: the unit and its numbers on the first line, then who (wrapping inside the card, the model
+   kept whole), then what it is doing */
+.lane-b > .lslot:has(.lbusy) .who { flex: 1 0 100%; order: 1; overflow-wrap: anywhere; }
+.lane-b > .lslot:has(.lbusy) .who .m { white-space: nowrap; }
+.lane-b > .lslot:has(.lbusy) .doing { order: 2; }
+.lane-b > .lslot:has(.lbusy) > :not(.who, .doing) { font-size: 12px; white-space: nowrap; }
+.lane-b > .lslot:has(.lbusy) { column-gap: 7px; }
 .lane-f { margin-top: auto; color: var(--faint); }
 .lane-f b { color: var(--ink); }
 .doing { display: block; flex: 1 0 100%; min-width: 0; width: 100%; font: 11.5px var(--mono); color: var(--muted);
@@ -361,12 +368,14 @@ $("attn-refresh").addEventListener("click", async () => {
 });
 
 // this Mac's sessions (st.mac_sessions, newest first, from every server's log): what the code, lead and
-// review lanes are working on and have done. Running = the loop's state lists its label as a running session.
+// review lanes are working on and have done. Running = the loop's state lists its label as a running session,
+// and the row is that label's newest (an older row for it with no usage line is a session that died).
 function macCard(st) {
   const xs = st.mac_sessions || [];
   if (!xs.length) return null;
   const lp = st.loop, live = new Set(lp && lp.health === "live" ? slotSessions(lp).map((x) => x.label) : []);
-  const running = xs.filter((x) => live.has(x.tag) && !x.usage);
+  const seen = new Set();
+  const running = xs.filter((x) => !seen.has(x.tag) && seen.add(x.tag) && live.has(x.tag) && !x.usage);
   const total = xs.reduce((a, x) => a + (x.usage ? x.usage.cost : 0), 0);
   return { key: "this-mac", label: "this Mac", cls: running.length ? "ok" : "", n: running.length ? `${running.length} running` : "",
     html: `<p class="sub">code · lead · review · delegate: ${running.length ? `<b class="lbusy">${running.length} running in parallel</b>` : "nothing running"} · none waits on a GPU</p>
@@ -576,8 +585,9 @@ function codeRows(st, code, unit = "code") { // each running session in its unit
   const run = (code.slots || []).filter((x) => x.session), n = Math.max(+code.cap || 0, run.length);
   const rows = run.map((x, i) => {
     const s = x.session;
-    return sessionRow(st, s, [`${unit} ${i + 1}`], (unit === "code" ? `<span class="m mono">${esc(s.branch || "")}</span>` : "") +
-      (s.verify_server ? `<span class="m" title="the server this work is verified on, later">→ ${esc(s.verify_server)}</span>` : ""));
+    const where = (unit === "code" && s.branch ? `<span class="mono">${esc(s.branch)}</span>` : "") +
+      (s.verify_server ? ` <span title="the server this work is verified on, later">→ ${esc(s.verify_server)}</span>` : "");
+    return sessionRow(st, s, [`${unit} ${i + 1}`], where ? `<span class="m">${where}</span>` : "");
   });
   for (let i = run.length; i < n; i++) rows.push(`<div class="lslot"><span class="m">${unit} ${i + 1}</span> <span class="who muted">○ idle</span></div>`);
   return rows.join("");

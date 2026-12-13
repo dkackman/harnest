@@ -245,6 +245,40 @@ class StreamIndexLock(unittest.TestCase):
             self.assertEqual(log.stat().st_size, idx.offset)
 
 
+class StreamIndexParallel(unittest.TestCase):
+    """Parallel slots write one loop.log: another item's banner lands while sessions run."""
+
+    def sessions(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "loop.log"
+            log.write_text(text)
+            idx = serve.StreamIndex(log)
+            idx.refresh()
+            return [(s["label"].split(" (")[0], s["usage"] is not None) for s in idx.sessions]
+
+    def test_a_banner_does_not_duplicate_a_running_session(self):
+        got = self.sessions(
+            "=== 09:00:00 lead:#1875 (anthropic/claude-opus-5-5) ===\n"
+            "[lead:#1875] rendering\n"
+            "=== 09:01:00 cycle item: tester:#1911 (anthropic/claude-opus-5-5) ===\n"
+            "[lead:#1875] still rendering\n"
+            "=== 09:02:00 feature run (anthropic/claude-opus-5-5): design 1914 ===\n"
+            "[lead:#1875] usage: turns=3 duration=60s cost=$0.10 ctx_peak=10k\n"
+        )
+        self.assertEqual([("lead:#1875", True)], got)
+
+    def test_a_banner_still_starts_a_finished_tag_afresh(self):
+        # the serial loop: a headless [implementer] in each cycle is a new session
+        got = self.sessions(
+            "=== 09:00:00 cycle 1 ===\n"
+            "[implementer] work\n"
+            "[implementer] usage: turns=1 duration=5s cost=$0.01 ctx_peak=1k\n"
+            "=== 09:05:00 cycle 2 ===\n"
+            "[implementer] more work\n"
+        )
+        self.assertEqual([("implementer", True), ("implementer", False)], got)
+
+
 FIXTURES = HERE / "tests" / "fixtures" / "loop-state"
 PAGE = (HERE / "dashboard" / "index.html").read_text()
 DEAD_PID = 2**22 + 12345  # above the default pid_max on macOS and Linux

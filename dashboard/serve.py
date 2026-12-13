@@ -61,6 +61,8 @@ DRIVER_RE = re.compile(
 # The Python drivers (R8): `python3 -m harness.drivers.<name> ...`, run from this checkout
 PY_DRIVER_RE = re.compile(r"(?:^|/)python3?(?:\.\d+)?\s+(?:-\S+\s+)*-m\s+harness\.drivers\.(\w+)(\s.*)?$", re.I)
 HEADER_RE = re.compile(r"^=== (\d\d:\d\d:\d\d) (.*?) ===$")
+# the item a cycle banner names: "cycle item: lead:#1875 (anthropic/...)"
+ITEM_RE = re.compile(r"\bitem: (\S+)")
 CHUNK_RE = re.compile(r"^--- (\d\d:\d\d:\d\d) (\S+) session (\d+)(?: of (\d+))?: (.*) ---$")
 RUN_FIELDS_RE = re.compile(r"level=([^,]+),.*?target=([^,]+), head=([^,)]+)(?:, (\d+) cases in sessions of (\d+))?")
 REQ_RUN_RE = re.compile(r"requirements run \(([^,]+), ([^,]+), (\d+) cases in (\d+) sessions")
@@ -356,9 +358,16 @@ class StreamIndex:
                 self._loop_cycle(when, int(c.group(1)))
             if label.startswith("cycle ") or " run (" in label:
                 # A cycle or run banner: context for the sessions under it,
-                # whose tags ([implementer], [tester:#N]) start afresh
+                # whose tags ([implementer], [tester:#N]) start afresh. A session
+                # still open (no usage line yet) keeps its tag: with parallel slots
+                # another item's banner lands mid-session, and dropping it would
+                # open a phantom row for its next line. The item a banner names
+                # starts afresh all the same.
                 self.run_header = {"time": when, "label": label}
-                self.by_tag = {}
+                named = ITEM_RE.search(label)
+                self.by_tag = {
+                    t: s for t, s in self.by_tag.items() if s["usage"] is None and not (named and t == named.group(1))
+                }
             else:
                 self._session(when, label, label.split(" (")[0])
             return
