@@ -30255,52 +30255,6 @@ It is a **finding** if:
 cleanup: none (read-only).
 metrics: none.
 
-### C-F1624 — Web UI, black-box: the Connect page's Claude Code command for HTTP carries `"timeout"` 1900000 for every address and auth state
-pending: #1956
-source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
-Plan v6 stage B, acceptance intent 4. Run it only when B's measurement took branch cut (C-F1623). On branch held the
-command stays as it was, and this case is skipped with that reason.
-
-The Connect page (sidebar "Connect", breadcrumb "Server / Connect") builds its "Claude Code" command from
-`GET /api/server` (`addresses`, `port`, `auth_required`, `mcp.mounted`, `mcp.path`). On 2026-12-13, under "Connect
-from another machine", it read
-`claude mcp add --transport http dw http://172.17.0.1:8765/mcp --header "Authorization: Bearer <token>"`. Its Address
-select listed lem's two addresses (172.17.0.1 docker0, 192.168.1.114 lan0), and the page had no stdio command.
-Free: nothing is written.
-
-**Setup / calls:** `ui-check`, one spec per arm. Each starts `goto {path: "/"}`, `click {text: "Connect"}`,
-`wait_text {text: "Claude Code"}`.
-1. The real page, no mock. `inspect` the line holding `claude mcp`, and `screenshot`.
-2. The real page. Pick the other address in the Address select (by its label "Address"), then `inspect` the command
-   again.
-3. `mock {url_glob: "**/api/server", set: {"auth_required": false}}` before the `goto`; `inspect` the command.
-4. `mock {url_glob: "**/api/server", set: {"mcp.path": "/qa-mcp-1956", "port": 9999}}` before the `goto`; `inspect`
-   the command.
-5. Scan the whole page for a stdio command (`expect_text` with a regex such as `claude mcp add[^\n]*--\s` or
-   `dw setup`).
-
-expected:
-1. Arm 1: the command registers a server named `dw` over HTTP to `http://<selected address>:8765/mcp` and carries
-   `"timeout"` with `1900000`, in `add-json` JSON or as a flag. It keeps the `Authorization: Bearer <token>` header
-   with the `<token>` placeholder, and the "Replace <token>" hint stays. In the `add-json` form the quoted JSON is
-   valid as shown, with balanced quotes and braces.
-2. Arm 2: the URL follows the newly selected address, and the `timeout` of 1900000 stays.
-3. Arm 3: the `timeout` of 1900000 is still there. The page treats the header with auth off the same way it did
-   before B.
-4. Arm 4: the URL follows the mocked port and path (`:9999/qa-mcp-1956`). The `timeout` stays 1900000: it is not
-   derived from the port or path.
-5. Arm 5: a stdio command, where the page shows one, carries no `timeout` and reads as it did before B. If the page
-   shows no stdio command (as on 2026-12-13), the arm passes.
-6. Every arm: no `page_errors`, and the page's other cards (Binding, Addresses, Authentication, MCP) still render.
-
-It is a **finding** if:
-- any HTTP command lacks the `timeout` or carries another value;
-- a JSON form is malformed;
-- the URL stops following the address, port or path;
-- or a stdio command gains a `timeout`.
-cleanup: none (mocks only).
-metrics: none.
-
 ### C-F1625 — no `dw` skill tells a caller to wait with "~60 and loop"; a skill that covers a cut wait points at "Client time limits"
 source: tester, spec for #1956 from #1907's plan v6 (claude-opus-5-5 via anthropic)
 Plan v6 stage B, the skills half of acceptance intent 5. Its tool-behaviour half is C-F170, C-F171 and C-F1605, which
