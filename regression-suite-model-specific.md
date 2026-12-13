@@ -10353,5 +10353,25 @@ It is a **finding** if two skills route the same ask to different templates, any
 doesn't hold, the route disagrees with #1938's verdict, or O is no longer named anywhere.
 cleanup: none.
 metrics: none.
+### M-F628 — an H3 job at a sequence length the server has not run has no multi-minute first denoise step
+source: tester, verified in #1910 (claude-opus-5-5 via anthropic)
+Model/pipeline: MiniMax H3 (int4 SDNQ transformer, CUDA only), `templates/minimax/chained-segments`. **Paid**: one
+short job, about 1.5 min on a 3090 (validate quoted 4.3). Before #1910's fix, SDNQ's quantized matmul was
+Triton-autotuned inside the first denoising step each time a new sequence length came up, which added 4 to 7 minutes to
+that step.
+Steps: in workspace `regression-model-specific`, read `regression-perf/M-F628.jsonl` and pick a `num_frames` (a multiple
+of 8 from 152 to 240) that isn't logged there, so the sequence length is new to this server. Then call
+`validate_workflow(name="templates/minimax/chained-segments", arguments={"segments": 1, "num_frames": <N>, "width": 736,
+"height": 416, "seed": 1910})`, then `run_workflow` with the bound `acknowledged_cost` and `wait_seconds=55`, then
+`wait_for_job` until it finishes and `get_job`. Read the pipeline step's manifest `timing`.
+expected:
+1. The job succeeds with no warnings, and `timing` carries `first_pass_s` and `pass_s`.
+2. `first_pass_s - pass_s` is under 60 s. The pinned run measured 3.4 s (first 13.6, steady 10.2); the slow jobs in
+   #1910 measured 256 to 410 s.
+It is a **finding** if the first step runs a minute or more longer than a steady step: that is the autotune back in step 1
+(the pin dropped, or its environment variable names changed).
+cleanup: `delete_output(job_id=<id>)`.
+metrics: `first_pass_excess` (`first_pass_s - pass_s`, s; `condition` = `num_frames=<N>` so the next pass picks a new
+N), logged to `regression-perf/M-F628.jsonl`.
 
 ## Performance
