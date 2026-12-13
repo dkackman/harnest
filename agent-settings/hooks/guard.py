@@ -1628,7 +1628,8 @@ def handoff_gate(cwd, base=None, ref="HEAD", push=False):
     the working tree (which must be clean), any other commit in a temporary
     worktree of it. The base's results are kept per base commit in the
     checkout's common git dir, shared by its worktrees (one base run per
-    develop head); a pass is stamped per tree in this worktree's git dir, and
+    develop head, and a passing push's own run is kept as the base of the
+    develop it makes); a pass is stamped per tree in this worktree's git dir, and
     counts for any base the stamped one descends from, so a hand-off after
     the push that landed the same tree costs nothing.
     """
@@ -1763,6 +1764,12 @@ def handoff_gate(cwd, base=None, ref="HEAD", push=False):
                 "Fix them first (a flaky one can be retried: rerun the command):\n%s"
                 % (base[:10], ref, what, landed, "\n".join(new[:30]))
             )
+        # A push that passes becomes develop's tip, the next push's base: its own run is that
+        # base's run, so the next push runs only its tree, not this commit again. The list is
+        # true of this commit whether or not the push lands.
+        own_file = os.path.join(common, "harnest-base-failures-" + commit)
+        if push and not os.path.exists(own_file):
+            write_atomic(own_file, "\n".join(sorted(head_failed)) + "\n")
 
         # The UI's Playwright e2e (harnest#298), when this work touched ui/: until now only the
         # release PR's CI ran it, so a hand-off that broke a browser journey surfaced weeks and

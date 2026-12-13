@@ -302,6 +302,14 @@ eq "  the base run, then the worktree's" "1 1" "$(pyruns harnest-base-tree) $(py
 push 0 "from worktree 2, same origin/develop" 'git push origin HEAD:develop' "$T/wt2"
 eq "  no second base run" "0 1" "$(pyruns harnest-base-tree) $(pyruns wt2)"
 ok "  the cache is in the common git dir" test -f "$gitdir/harnest-base-failures-$base"
+# a passing push keeps its own run as the base of the develop it makes: the next push,
+# merged onto it, runs only its own tree
+pushed="$(git -C "$T/wt1" rev-parse HEAD)"
+ok "  worktree 1's run kept as its commit's base" test -f "$gitdir/harnest-base-failures-$pushed"
+g "$T/wt1" push -q origin HEAD:develop; g "$T/wt2" fetch -q origin; g "$T/wt2" merge -q --no-edit origin/develop
+push 0 "from worktree 2, after worktree 1 landed" 'git push origin HEAD:develop' "$T/wt2"
+eq "  no base run: worktree 1's push ran it" "0 1" "$(pyruns harnest-base-tree) $(pyruns wt2)"
+g "$T/origin.git" update-ref refs/heads/develop "$base"; g "$w" fetch -q origin  # develop as the checks below expect
 
 # a push that does not descend from the develop tip (no merge of it) is refused, never left to git
 # (a forced refspec in config would land it), and stamps nothing that frees the label gate
