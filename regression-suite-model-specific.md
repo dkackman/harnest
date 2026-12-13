@@ -10185,7 +10185,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F622 — `templates/kandinsky6/upscale-clip` is a catalog template that reads the caller's clip, with its frame and size rules, its fps/audio chain and its limits stated, and the `kandinsky-6` skill routes a user's own clip to it
-pending: #1936
 source: tester, spec for #1936 from #1934's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: Kandinsky 6.0 `Kandinsky6SRPipeline` (the VSR checkpoint the template pins; M-F626 checks the pin), via
 `templates/kandinsky6/upscale-clip`. **Free**: discovery calls and a skill read only, no GPU.
@@ -10222,7 +10221,6 @@ cleanup: none. Discovery only.
 metrics: none.
 
 ### M-F623 — `kandinsky6/upscale-clip` validates a real clip clean with no download on lem, and refuses off-rule frame counts and sizes and the bare call
-pending: #1936
 source: tester, spec for #1936 from #1934's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: as M-F622. **Free**: `validate_workflow` and `list_models` only, on lem (CUDA). Every call passes
 `workspace="regression-model-specific"`. A = `asset:qa-cast/ep6-cold-open.mp4` (shared; 960×544, 124 frames, 24 fps,
@@ -10247,7 +10245,6 @@ cleanup: none. Validation only.
 metrics: none.
 
 ### M-F624 — `kandinsky6/upscale-clip` doubles a 25 fps H3 clip at and under the 864×480 ceiling, keeping 121 frames, 25 fps and its own audio
-pending: #1936
 source: tester, spec for #1936 from #1934's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: as M-F622. **Paid**: two Kandinsky SR jobs on lem (CUDA, a 24 GB card), one at a time. The first run
 on a worker pays the flex-attention compile. Setup: fixtures `asset:k6up/h3-25fps-864x480-121f.mp4` and
@@ -10277,7 +10274,6 @@ conditions `25fps-864x480-121f` and `25fps-432x240-121f`, plus the checkpoint sh
 in each record, to `regression-perf/M-F624.jsonl`. The first run seeds the file.
 
 ### M-F625 — `kandinsky6/upscale-clip` on off-shape sources: a short 24 fps clip comes back at its own length and rate, a long larger 30 fps clip is cut to its first 121 frames at 30 fps and 2× in pixels, and a silent clip fails at the audio step
-pending: #1936
 source: tester, spec for #1936 from #1934's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: as M-F622. **Paid**: up to three Kandinsky SR jobs on lem, one at a time; none is a refusal (validate
 passes each, M-F623). Workspace `regression-model-specific`. Each arm: `get_gallery_metadata` on its source first,
@@ -10652,7 +10648,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F640 — `kandinsky6/upscale-clip`'s render size is 16n in 256–864: validate refuses a side under the 256-px SR tile floor or past 864 at the variable's path, and accepts both edges
-pending: #1936
 source: tester, spec for #1936 from #1934's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: as M-F622. **Free**: `get_workflow` and `validate_workflow` only, on lem (CUDA), no GPU, no job. Every
 call passes `workspace="regression-model-specific"` where it takes one. A = `asset:qa-cast/ep6-cold-open.mp4` (shared;
