@@ -134,6 +134,14 @@ gate's base" under the fallback below) and stamps nothing: config can force a no
 it is never left to git. When `HARNEST_DEVELOP_REMOTE` is unset or `ls-remote` fails the push gate
 falls back to `HARNEST_BASE_COMMIT` and says so on stderr.
 
+Code slots gate their pushes one at a time (`push_lock`, 2026-12-13): an flock in the checkout's
+common git dir, which every code tree shares, held for the gate. The push itself runs after the hook
+exits, so a passing gate hands the turn to a detached holder that keeps it until `develop`'s tip on
+the remote is the pushed commit, or `HARNEST_PUSH_HOLD_SECS` (90) pass; the next slot then gates
+against the tip that push made, instead of losing the race to a push that landed while its gate ran.
+A refused gate lets go at once. A slot waits at most 900 s for its turn (inside the hook's 1800 s),
+then is refused with "push again in a few minutes"; that is not counted as a refused push.
+
 Every role: no `-c alias.*` or `--config-env alias.*` on any git command line, and no shell alias
 (`!…`) whose text runs `git … push`.
 

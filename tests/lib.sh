@@ -26,6 +26,8 @@ export DW_TOKEN=test-token; unset DW_TOKEN_LEM DW_TOKEN_MINI_AI
 export HARNEST_ENV_FILE=/dev/null
 # the guard's e2e port lock (guard.py E2E_LOCK) is this run's own, never a live hand-off's
 export HARNEST_E2E_LOCK="$T/e2e.lock"
+# and no push turn outlives its hook: these tests gate pushes they never make (guard.py PUSH_HOLD_SECS)
+export HARNEST_PUSH_HOLD_SECS=0
 # R19's delegate is on by default; the suite's fixture boards and driver runs
 # predate it and expect every owner:don ask to stay Don's. The delegate's own
 # tests (classify-cases.json, test-delegate.sh, test-guard.sh) turn it on.

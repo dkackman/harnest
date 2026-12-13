@@ -842,7 +842,8 @@ class Loop:
             rows[srv.name] = board.snapshot(srv.name, self.board_env(srv))
         self.rows = rows
         was = self.readable
-        self.readable = bool(rows) and all(r is not None for r in rows.values())
+        # no server left to read for (a drain with every one stopping) is no failed read
+        self.readable = all(r is not None for r in rows.values()) if rows else was
         if not self.readable and was:
             bad = " ".join(n for n, r in rows.items() if r is None)
             self.say(f"[loop] could not read the issue board ({bad}); nothing new starts until it reads")

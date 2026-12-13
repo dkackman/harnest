@@ -1454,6 +1454,75 @@ def e2e_lock():
     )
 
 
+# Code slots push develop side by side (R17 1b). Gated one at a time, each gate reads the tip the
+# last push left, so a slow gate no longer loses the race to a push that landed during it. The
+# lock lives in the checkout's common git dir, which every code tree of it shares.
+PUSH_LOCK_SECS = 900  # the wait for a turn, inside the hook's 1800 s with room for this push's own gate
+# After a passing gate a detached holder keeps the turn until develop's tip is the pushed commit
+# (the push runs after this hook exits), at most this long. The offline tests set 0: they never push.
+PUSH_HOLD_SECS = (
+    int(os.environ.get("HARNEST_PUSH_HOLD_SECS", "90"))
+    if os.environ.get("HARNEST_PUSH_HOLD_SECS", "90").isdigit()
+    else 90
+)
+
+
+def push_lock(checkout):
+    """This checkout's push turn (an flock held for the gate), or a refusal after PUSH_LOCK_SECS."""
+    common = subprocess.run(
+        ["git", "-C", checkout, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    if not common:
+        return None  # not a checkout: the gate below has nothing to compare either
+    fh = open(os.path.join(common, "harnest-push.lock"), "a")
+    t0 = time.monotonic()
+    said = False
+    while True:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fh
+        except BlockingIOError:
+            if not said:
+                print(
+                    "harness guard: another code slot is gating its push to develop; waiting for the turn",
+                    file=sys.stderr,
+                )
+                said = True
+            if time.monotonic() - t0 > PUSH_LOCK_SECS:
+                fh.close()
+                deny(
+                    "other code slots have held the push turn for over %d s (each gates its push to develop "
+                    "in turn). Nothing landed. Push again in a few minutes." % PUSH_LOCK_SECS
+                )
+            time.sleep(2)
+
+
+def hold_push_turn(fh, checkout, commit):
+    """Keeps the push turn past this hook, in a detached child, until develop's tip is <commit> or
+    PUSH_HOLD_SECS pass, so the next slot's gate reads the tip this push makes. The child closes
+    stdin, stdout and stderr: the hook's caller waits on them, not on it."""
+    if fh is None:
+        return
+    if PUSH_HOLD_SECS <= 0 or not os.environ.get("HARNEST_DEVELOP_REMOTE"):
+        fh.close()
+        return
+    if os.fork():
+        fh.close()  # the child's copy keeps the lock
+        return
+    try:
+        os.setsid()
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        end = time.monotonic() + PUSH_HOLD_SECS
+        while time.monotonic() < end and develop_tip(checkout) != commit:
+            time.sleep(3)
+    finally:
+        os._exit(0)
+
+
 def develop_tip(checkout):
     """The push gate's base: develop's tip on the remote (`git ls-remote` of
     HARNEST_DEVELOP_REMOTE, the ticket repo's URL from the target profile),
@@ -4146,7 +4215,14 @@ def main():
                     if issue
                     else None,
                 )
+                turn = push_lock(push[0])
                 handoff_gate(push[0], base=develop_tip(push[0]), ref=push[1], push=True)
+                pushed = subprocess.run(
+                    ["git", "-C", push[0], "rev-parse", "--verify", "-q", push[1] + "^{commit}"],
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+                hold_push_turn(turn, push[0], pushed)
         elif role == "consumer":
             # A tester HANDOFF session applies a harness-side edit the
             # implementer asked for and closes the issue as done: nothing

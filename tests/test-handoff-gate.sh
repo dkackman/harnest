@@ -174,6 +174,34 @@ g "$w" checkout -q red-test
 push 0 "a green ref pushed from a red HEAD" 'git push origin green-head:develop'
 g "$w" checkout -q -B fixed red-test; g "$w" rm -q pytest-fails; g "$w" commit -m fixed
 push 0 "the push after fixing the test" 'git push origin HEAD:develop'
+# code slots gate their pushes one at a time (guard.py push_lock): a push waits for the turn
+plock="$(git -C "$w" rev-parse --path-format=absolute --git-common-dir)/harnest-push.lock"
+held() { python3 -c 'import fcntl, sys
+f = open(sys.argv[1], "a")
+try:
+    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit(0)
+sys.exit(1)' "$plock"; }
+python3 -c 'import fcntl, sys, time; f = open(sys.argv[2], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[1], "w").close(); time.sleep(3)' "$T/pheld" "$plock" &
+holder=$!
+for _ in $(seq 1 50); do [ -e "$T/pheld" ] && break; python3 -c 'import time; time.sleep(0.1)'; done
+t0=$(date +%s)
+push 0 "a push while another slot holds the turn: waits, then gates" 'git push origin HEAD:develop'
+ok "  it waited" test $(( $(date +%s) - t0 )) -ge 2
+wait "$holder" 2>/dev/null
+# a passing gate keeps the turn past the hook until develop shows the push (here it never does)
+t0=$(date +%s)
+HARNEST_PUSH_HOLD_SECS=4 push 0 "a passing push keeps the turn for its push" 'git push origin HEAD:develop'
+ok "  the hook itself returned at once" test $(( $(date +%s) - t0 )) -lt 4
+ok "  the turn is still held after the hook" held
+for _ in $(seq 1 80); do held || break; python3 -c 'import time; time.sleep(0.1)'; done
+fails "  and let go when the hold ran out" held
+# a refused gate lets go at once
+printf 'tests/test_new.py::test_it\n' > "$w/pytest-fails"; g "$w" add -A; g "$w" commit -m "red again"
+HARNEST_PUSH_HOLD_SECS=4 push 2 "a refused push" 'git push origin HEAD:develop'
+fails "  holds no turn" held
+g "$w" reset -q --hard HEAD~1
 echo dirty >> "$w/dw/x.txt"
 push 2 "HEAD with uncommitted changes" 'git push origin HEAD:develop'
 g "$w" checkout -q -- dw/x.txt

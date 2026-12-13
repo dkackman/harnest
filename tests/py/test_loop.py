@@ -127,6 +127,20 @@ class OfferTest(unittest.TestCase):
         lp.readable = False
         self.assertEqual(self.queues(lp), [])
 
+    def test_a_drain_with_every_server_stopping_is_not_an_unreadable_board(self):
+        # stop-after-cycle on every server left no board to read; that read as a failure and
+        # the dashboard said the board could not be read
+        lp = mk(servers=("lem", "mini-ai"))
+        lp.readable = True
+        for srv in lp.srv.values():
+            srv.stopping = True
+        said = []
+        with mock.patch.object(lp, "say", side_effect=said.append), mock.patch.object(loop.board, "snapshot") as snap:
+            lp.snapshot()
+        snap.assert_not_called()
+        self.assertTrue(lp.readable)
+        self.assertFalse([x for x in said if "could not read" in x], said)
+
     def test_a_stopping_server_leaves_the_candidates(self):
         lp = mk(servers=("lem", "mini-ai"))
         lp.items = [Item("implementer:fix", 5, None, ("lem", "mini-ai")), Item("tester:verify", 6, "mini-ai")]
