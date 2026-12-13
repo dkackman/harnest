@@ -3,73 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>harnest regression</title>
+<title>harnest · regression</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231f9d55'/><path d='M8 17l5 5 11-12' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="stylesheet" href="/ui.css">
 <style>
-/* Same chrome as the loop dashboard (index.html): the dataviz reference tokens.
+/* The regression page's own pieces; the shared chrome (tokens, header, cards, tiles, badges,
+   tables, folds, controls) is dashboard/ui.css.
    Outcomes use the status palette (pass good, fail critical, skip warning). Green and red
    are too close under red-green colour blindness, so a failed segment also carries a 135°
    hatch, every segment is set off by a 2 px gap, and the counts are written out beside it. */
-:root {
-  color-scheme: light;
-  --bg: #f4f5f7; --panel: #ffffff; --sunk: #f7f8fa; --ink: #191919; --muted: #666666; --faint: #8a8f98;
-  --line: #e7e7e7; --rule: #c2c2c2; --ring: rgba(11,11,11,.10);
-  --ok: #0aac23; --ok-ink: #006c10; --warn: #e09b00; --warn-ink: #8a5a00; --bad: #dc3c3d; --bad-ink: #b42526;
-  --idle: #a3a8b0; --accent: #2370cd; --accent-ink: #1b64be;
-  --run: #257de0; --run-ink: #1b64be; --skip: #fbb315; --pend: #6a4ce2; --pend-ink: #5a3cd0; --track: #eceef1;
-  --code: #f1f3f6;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #0b0b0b; --panel: #191919; --sunk: #141414; --ink: #efefef; --muted: #9c9c9c; --faint: #7c7c7c;
-    --line: #303030; --rule: #474747; --ring: rgba(255,255,255,.10);
-    --ok: #0aac23; --ok-ink: #53c556; --warn: #fbb315; --warn-ink: #fbb315; --bad: #eb6263; --bad-ink: #f07a7b;
-    --idle: #5d6573; --accent: #338ced; --accent-ink: #6aabf1;
-    --run: #338ced; --run-ink: #6aabf1; --skip: #fbb315; --pend: #9887ef; --pend-ink: #9887ef; --track: #262626;
-    --code: #121212;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.45 var(--sans); }
-a { color: var(--accent-ink); text-decoration: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
-header { display: flex; align-items: center; gap: 14px; padding: 10px 20px; position: sticky; top: 0; z-index: 3; flex-wrap: wrap;
-  background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-header .brand { display: flex; align-items: center; gap: 8px; }
-header h1 { font-size: 15px; margin: 0; font-weight: 700; letter-spacing: -.01em; }
-#hsummary { font-weight: 550; }
-header nav a { font-size: 13px; }
-header .spacer { flex: 1; }
-header .stamp { color: var(--faint); font-size: 12px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-main { padding: 14px 20px 40px; display: grid; gap: 14px; max-width: 1560px; margin: 0 auto; }
-.row { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); align-items: start; }
-.row > * { min-width: 0; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px 14px; min-width: 0;
-  box-shadow: 0 1px 2px var(--ring); }
-.card h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; color: var(--ink);
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.card h2 .r { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
-.card h2 .mono { font-weight: 400; color: var(--faint); }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); display: inline-block; flex: none; }
-.dot.ok { background: var(--ok); animation: pulse 1.8s infinite; }
-.dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); } .dot.done { background: var(--ok); }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } 100% { box-shadow: 0 0 0 6px transparent; } }
-.muted { color: var(--muted); } .mono { font-family: var(--mono); font-size: 12px; }
-.empty { color: var(--muted); font-style: italic; margin: 4px 0; }
-/* the fleet's figures as stat tiles; progress is the hero */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin-bottom: 14px; }
-.kpi { background: var(--sunk); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
-.kpi .lbl { color: var(--muted); font-size: 11.5px; }
-.kpi .val { font-size: 18px; font-weight: 650; line-height: 1.3; }
-.kpi.hero { background: none; border: 1px solid var(--line); }
-.big { font-size: 28px; font-weight: 700; line-height: 1.1; }
+
 /* progress: a stacked bar of outcomes over the cases in scope */
 .bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); }
 .bar.thin { height: 8px; border-radius: 4px; }
-.bar.big { height: 16px; border-radius: 6px; }
+.bar.big { height: 16px; border-radius: 6px; margin-bottom: 8px; }
 .bar span { display: block; height: 100%; }
 .bar span + span { border-left: 2px solid var(--panel); }
 .lane .bar span + span { border-left-color: var(--sunk); }
@@ -78,38 +25,20 @@ main { padding: 14px 20px 40px; display: grid; gap: 14px; max-width: 1560px; mar
 .s-pending { background: var(--pend); } .s-other { background: var(--idle); }
 .s-running { background: var(--run); background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(255,255,255,.28) 6px 12px);
   animation: stripe 1s linear infinite; background-size: 17px 17px; }
-@media (prefers-reduced-motion: reduce) { .s-running, .dot.ok { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .s-running { animation: none; } }
 @keyframes stripe { to { background-position: 17px 0; } }
-.legend { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 12px; margin-top: 8px; color: var(--muted); }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
-th { color: var(--faint); font-weight: 500; font-size: 11.5px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
-tr:hover td { background: var(--sunk); }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.barcell { width: 40%; min-width: 120px; }
-/* lanes, side by side as on the loop dashboard */
-.lanes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
-.lane { border-radius: 8px; padding: 8px 12px 10px; background: var(--sunk); min-width: 0; }
-.lane .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+
+/* the fleet's lanes, inside the fleet card */
+#lanes-wrap { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.lane { padding: 8px 12px 10px; }
+.lane .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .lane .top b { font-size: 13.5px; }
 .lane .top .st { margin-left: auto; font-size: 12px; color: var(--muted); }
 .lane .live { font-family: var(--mono); font-size: 12px; margin: 8px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.45em; }
 .lane .meta { font-size: 12px; color: var(--muted); display: flex; gap: 4px 12px; flex-wrap: wrap; margin-top: 4px; }
-.pill { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; color: var(--muted); }
-.pill.excl { border-color: var(--pend); color: var(--pend-ink); }
-.pill.down { border-color: var(--bad); color: var(--bad-ink); background: color-mix(in srgb, var(--bad) 8%, transparent); }
-.events { max-height: 300px; overflow: auto; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
-.events div { border-left: 3px solid var(--accent); padding: 1px 8px; }
-.events time { color: var(--muted); font-family: var(--mono); font-size: 12px; margin-right: 6px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; background: var(--panel);
-  display: inline-flex; gap: 6px; align-items: center; }
-details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-.cases { max-height: 420px; overflow: auto; margin-top: 4px; }
-.o-pass { color: var(--ok-ink); } .o-fail { color: var(--bad-ink); } .o-skip { color: var(--warn-ink); } .o-running { color: var(--run-ink); }
-.o-pending { color: var(--pend-ink); }
-.unplaced { margin: 10px 0 0; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); }
+
+/* failures: each failed case with the issues it raised */
 .fails td { white-space: normal; vertical-align: top; }
 .fails td.note { color: var(--muted); max-width: 520px; }
 .issue { display: inline-flex; gap: 6px; align-items: baseline; margin: 0 12px 3px 0; text-decoration: none; color: var(--ink); }
@@ -119,93 +48,88 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .issue .repo { font-size: 11px; border-radius: 4px; padding: 0 5px; background: var(--sunk); border: 1px solid var(--pend); color: var(--pend-ink); }
 .issue .st.closed { border-color: var(--pend); color: var(--pend-ink); }
 .issue:hover span.t { text-decoration: underline; }
+.unplaced { margin: 10px 0 0; }
 .gen { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; }
-.filter { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; font: inherit; font-size: 12.5px; }
-@media (max-width: 700px) { main { padding: 12px; } header { padding: 10px 14px; } .big { font-size: 22px; } }
+td.wrap { white-space: normal; }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><span class="dot" id="hdot"></span><h1>harnest regression</h1></div>
+  <div class="brand"><span class="dot" id="hdot"></span><h1>harnest</h1></div>
+  <nav class="pages" aria-label="pages"><a href="/">Loop</a><a href="/regression" aria-current="page">Regression</a></nav>
   <span id="hsummary">loading…</span>
+  <span class="hsub" id="hcost" title="spent so far by the running fleet run"></span>
   <span class="spacer"></span>
-  <nav><a href="/">← loop dashboard</a></nav>
+  <div id="drivers" aria-label="running drivers"></div>
+  <div class="actions">
+    <button type="button" class="btn" id="control-toggle" hidden aria-expanded="false" aria-controls="control">Controls</button>
+    <section class="card" id="control" hidden aria-label="controls"></section>
+  </div>
   <span class="stamp" id="stamp" title="last state read"></span>
 </header>
 <main>
-  <section class="card" id="control" hidden aria-label="controls"></section>
   <section class="card" id="fleet-card">
-    <h2><span class="dot" id="fdot"></span>Fleet run <span class="muted mono" id="fid"></span>
-      <span class="r muted" id="fmeta"></span></h2>
-    <div id="fleet"><p class="empty">no fleet run yet: python3 -m harness.drivers.fleet smoke</p></div>
+    <h2><span class="dot" id="fdot"></span>Fleet run <span class="meta mono" id="fid"></span>
+      <span class="meta end" id="fmeta"></span></h2>
+    <div id="fleet"><p class="empty">no fleet run yet: start one from Controls in the header, or
+      <span class="mono">python3 -m harness.drivers.fleet smoke</span></p></div>
+    <div id="lanes-wrap" hidden>
+      <div class="lsec">Lanes <span id="lanes-meta"></span></div>
+      <div class="lanes" id="lanes"></div>
+    </div>
   </section>
 
   <section class="card" id="fails-card" hidden>
-    <h2><span class="dot bad"></span>Failures <span class="r muted" id="fails-meta"></span></h2>
-    <div id="fails"></div>
+    <h2><span class="dot bad"></span>Failures <span class="meta end" id="fails-meta"></span></h2>
+    <div class="scroll tall" id="fails"></div>
   </section>
 
-  <div class="row" id="breakdowns" hidden>
+  <div class="row three" id="breakdowns" hidden>
     <section class="card"><h2>By level</h2><div id="by-level"></div></section>
     <section class="card"><h2>By server</h2><div id="by-server"></div></section>
     <section class="card"><h2>By load</h2><div id="by-load"></div></section>
   </div>
 
-  <section class="card" id="lanes-card" hidden>
-    <h2>Lanes <span class="r muted" id="lanes-meta"></span></h2>
-    <div class="lanes" id="lanes"></div>
-  </section>
-
   <div class="row">
     <section class="card" id="events-card" hidden>
-      <h2>Events</h2>
-      <div class="events" id="events"></div>
+      <h2>Events <span class="meta">this run, newest first</span></h2>
+      <div class="evlist" id="events"></div>
     </section>
     <section class="card" id="cases-card" hidden>
-      <h2>Cases <span class="r"><select class="filter" id="case-filter">
-        <option value="">all</option><option value="fail">failed</option><option value="skip">skipped</option>
-        <option value="running">running</option><option value="queued">queued</option><option value="other">other</option>
-      </select></span></h2>
-      <div class="cases" id="cases"></div>
+      <h2>Cases <span class="meta" id="cases-meta"></span>
+        <select class="field end" id="case-filter" aria-label="show cases">
+          <option value="">all</option><option value="fail">failed</option><option value="skip">skipped</option>
+          <option value="running">running</option><option value="queued">queued</option><option value="other">other</option>
+        </select></h2>
+      <div class="scroll" id="cases"></div>
     </section>
   </div>
 
   <section class="card">
-    <h2>One-server runs <span class="r muted">run-regression.sh and harness.drivers.regression, from each loop log</span></h2>
-    <div id="single"><p class="empty">loading…</p></div>
+    <h2>One-server runs <span class="meta end">run-regression.sh and harness.drivers.regression, from each loop log</span></h2>
+    <div class="scroll" id="single"><p class="empty">loading…</p></div>
   </section>
 
   <div class="row">
     <section class="card">
-      <h2>Requirements coverage <span class="r muted">cases with a current entry; the rest run on lem only</span></h2>
-      <div id="coverage"></div>
+      <h2>Recent fleet runs</h2>
+      <div class="scroll" id="runs"></div>
     </section>
     <section class="card">
-      <h2>Recent fleet runs</h2>
-      <div id="runs"></div>
+      <h2>Requirements coverage <span class="meta end">cases with a current entry; the rest run on lem only</span></h2>
+      <div id="coverage"></div>
     </section>
   </div>
 </main>
+<script src="/ui.js"></script>
 <script src="/control.js" defer></script>
 <script>
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// the shared helpers ($, esc, LS, ago, pct, clock, keepScroll) and the header (UI) are dashboard/ui.js
 const POLL_MS = 3000;
 const DONE = new Set(["pass", "fail", "skip", "pending", "unreported", "not run", "unplaced"]);
 const SEG = ["pass", "fail", "skip", "pending", "other", "running"]; // order on the bar
 const seg = (o) => (o === "pass" || o === "fail" || o === "skip" || o === "pending") ? o
   : o === "running" || o === "next" ? "running" : DONE.has(o) ? "other" : null; // null: queued
-const LS = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
-             set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
-
-function ago(sec) {
-  if (sec == null || isNaN(sec)) return "–";
-  sec = Math.max(0, Math.round(sec));
-  if (sec < 60) return sec + "s";
-  if (sec < 3600) return Math.floor(sec / 60) + "m " + (sec % 60) + "s";
-  return Math.floor(sec / 3600) + "h " + Math.floor(sec % 3600 / 60) + "m";
-}
-const pct = (n, d) => d ? Math.round(100 * n / d) : 0;
 
 // counts: {pass, fail, skip, pending, other, running, queued, total}
 function tally(cases) {
@@ -221,7 +145,7 @@ function bar(t, cls = "") {
 }
 const legend = (t) => `<div class="legend">${[["pass", "passed"], ["fail", "failed"], ["skip", "skipped"],
   ["pending", "pending"], ["other", "unreported / not run"], ["running", "running"]].map(([k, l]) =>
-  `<span><i class="s-${k}"></i>${l}${t ? ` <b>${t[k]}</b>` : ""}</span>`).join("")}<span><i style="background:var(--track)"></i>queued${t ? ` <b>${t.queued}</b>` : ""}</span></div>`;
+  `<span><i class="s-${k}"></i>${l}${t ? ` <b>${t[k]}</b>` : ""}</span>`).join("")}<span><i style="background:var(--track);box-shadow:inset 0 0 0 1px var(--rule)"></i>queued${t ? ` <b>${t.queued}</b>` : ""}</span></div>`;
 
 function breakdown(cases, key, order) {
   const groups = {};
@@ -236,7 +160,7 @@ function breakdown(cases, key, order) {
 function renderFleet(st) {
   const f = st.fleet;
   const live = f && (f.status === "running" || f.status === "sweeping" || f.status === "starting");
-  $("breakdowns").hidden = $("lanes-card").hidden = $("events-card").hidden = $("cases-card").hidden = !f;
+  $("breakdowns").hidden = $("lanes-wrap").hidden = $("events-card").hidden = $("cases-card").hidden = !f;
   if (!f) { $("fdot").className = "dot"; return null; }
   const cases = Object.entries(f.cases).map(([id, c]) => ({ id, ...c }));
   const t = tally(cases);
@@ -247,21 +171,21 @@ function renderFleet(st) {
   $("fdot").className = "dot " + (live ? "ok" : f.status === "done" ? "done" : f.status === "stopped" ? "warn" : "bad");
   $("fid").textContent = f.id;
   $("fmeta").textContent = `${f.levels.join(", ")} · ${f.model} · ${f.cases_per_session} cases/session`;
+  const scls = live ? "o-running" : f.status === "done" ? "o-pass" : f.status === "stopped" ? "o-skip" : "o-fail";
+  const kpi = (v, label, cls = "") => `<div class="kpi"><b class="${cls}">${v}</b><span>${label}</span></div>`;
   $("fleet").innerHTML = `
     <div class="kpis">
-      <div class="kpi hero"><div class="lbl">progress</div><div class="big">${pct(t.done, t.total)}%</div></div>
-      <div class="kpi"><div class="lbl">cases</div><div class="val">${t.done} / ${t.total}</div></div>
-      <div class="kpi"><div class="lbl">passed</div><div class="val o-pass">${t.pass}</div></div>
-      <div class="kpi"><div class="lbl">failed</div><div class="val o-fail">${t.fail}</div></div>
-      <div class="kpi"><div class="lbl">skipped</div><div class="val o-skip">${t.skip}</div></div>
-      <div class="kpi"><div class="lbl">running</div><div class="val o-running">${t.running}</div></div>
-      <div class="kpi"><div class="lbl">status</div><div class="val">${esc(f.status)}</div></div>
-      <div class="kpi"><div class="lbl">${f.finished ? "took" : "elapsed"}</div><div class="val">${ago(elapsed)}</div></div>
-      ${eta ? `<div class="kpi"><div class="lbl">left, at this pace</div><div class="val">~${ago(eta)}</div></div>` : ""}
-      <div class="kpi"><div class="lbl">cost</div><div class="val">$${cost.toFixed(2)}</div></div>
+      <div class="kpi hero"><b>${pct(t.done, t.total)}%</b><span>${live ? "progress" : "of cases reached"}</span></div>
+      ${kpi(esc(f.status), "status", scls)}
+      ${kpi(`${t.done} / ${t.total}`, "cases")}
+      ${kpi(t.pass, "passed", "o-pass")}${kpi(t.fail, "failed", t.fail ? "o-fail" : "")}${kpi(t.skip, "skipped", t.skip ? "o-skip" : "")}
+      ${live ? kpi(t.running, "running", "o-running") : ""}
+      ${kpi(ago(elapsed), f.finished ? "took" : "elapsed")}
+      ${eta ? kpi("~" + ago(eta), "left, at this pace") : ""}
+      ${kpi("$" + cost.toFixed(2), "cost")}
     </div>
     ${bar(t, "big")}${legend(t)}
-    ${f.unplaced && f.unplaced.length ? `<p class="o-fail unplaced">unplaced: ${f.unplaced.map((u) =>
+    ${f.unplaced && f.unplaced.length ? `<p class="banner bad unplaced">unplaced: ${f.unplaced.map((u) =>
       esc(u.cases.join(" "))).join("; ")}</p>` : ""}`;
 
   $("by-level").innerHTML = breakdown(cases, "level", f.levels);
@@ -271,7 +195,7 @@ function renderFleet(st) {
   // lanes
   const byLane = {};
   for (const c of cases) (byLane[c.lane] ??= []).push(c);
-  $("lanes-meta").textContent = `${f.lanes.length} lanes on ${Object.keys(f.servers).length} servers`;
+  $("lanes-meta").textContent = `· ${f.lanes.length} on ${Object.keys(f.servers).length} server${Object.keys(f.servers).length === 1 ? "" : "s"}`;
   $("lanes").innerHTML = f.lanes.map((l) => {
     const lt = tally(byLane[l.name] || []);
     const srv = f.servers[l.server] || {};
@@ -279,8 +203,8 @@ function renderFleet(st) {
     const excl = l.status === "exclusive" || l.status === "waiting for the server";
     return `<div class="lane">
       <div class="top"><span class="dot ${busy ? "ok" : /done/.test(l.status) ? "done" : /failed/.test(l.status) ? "bad" : ""}"></span>
-        <b>${esc(l.name)}</b>${srv.down ? '<span class="pill down">server down</span>' : ""}
-        ${excl ? '<span class="pill excl">exclusive</span>' : ""}<span class="st">${esc(l.status)}</span></div>
+        <b>${esc(l.name)}</b>${srv.down ? '<span class="badge bad">server down</span>' : ""}
+        ${excl ? '<span class="badge pend">exclusive</span>' : ""}<span class="st">${esc(l.status)}</span></div>
       ${bar(lt, "thin")}
       <div class="live">${l.live_case ? `▶ <b>${esc(l.live_case)}</b>` : busy ? "▶ starting…" : ""}
         ${l.batch && l.batch.length ? `<span class="muted">${esc(l.level || "")}: ${esc(l.batch.join(" "))}</span>` : ""}</div>
@@ -291,18 +215,19 @@ function renderFleet(st) {
   }).join("");
 
   $("events").innerHTML = [...(f.events || [])].reverse().map((e) =>
-    `<div><time>${new Date(e.time * 1000).toLocaleTimeString([], { hour12: false })}</time>${esc(e.text)}</div>`).join("")
+    `<div title="${esc(e.text)}"><time>${clock(e.time)}</time>${esc(e.text)}</div>`).join("")
     || '<p class="empty">none yet</p>';
 
   const want = $("case-filter").value;
   const shown = cases.filter((c) => !want || (want === "other" ? seg(c.outcome) === "other"
     : want === "queued" ? seg(c.outcome) == null : seg(c.outcome) === want || c.outcome === want));
+  $("cases-meta").textContent = want ? `${shown.length} of ${cases.length}` : `${cases.length}`;
   $("cases").innerHTML = shown.length ? `<table><tr><th>case</th><th>level</th><th>lane</th><th>load</th><th>outcome</th></tr>
     ${shown.sort((a, b) => a.id.localeCompare(b.id)).map((c) => `<tr><td class="mono">${esc(c.id)}</td><td>${esc(c.level)}</td>
       <td>${esc(c.lane || "–")}</td><td class="muted">${esc(c.load)}</td>
       <td class="o-${esc(seg(c.outcome) || "")}">${esc(c.outcome)}${c.issue ? " " + esc(c.issue) : ""}${c.note ? ` <span class="muted">${esc(c.note)}</span>` : ""}</td></tr>`).join("")}
     </table>` : '<p class="empty">no cases match</p>';
-  return { live, t, f };
+  return { live, t, f, cost };
 }
 
 function renderFailures(st) {
@@ -358,7 +283,7 @@ function renderCoverage(st) {
     ${cov.map((c) => `<tr><td><b>${esc(c.level)}</b></td>
       <td class="barcell"><div class="bar thin"><span class="s-pass" style="width:${pct(c.current, c.cases)}%"></span></div></td>
       <td class="num">${c.current}/${c.cases}</td><td class="num muted">${pct(c.current, c.cases)}%</td>
-      <td class="muted" style="white-space:normal">${Object.entries(c.loads).map(([k, n]) => `${n} ${esc(k)}`).join(" · ")}</td></tr>`).join("")}
+      <td class="muted wrap">${Object.entries(c.loads).map(([k, n]) => `${n} ${esc(k)}`).join(" · ")}</td></tr>`).join("")}
     </table>`) + (live ? `<p class="gen"><span class="dot ok"></span> generating ${esc(live.level)}:
       session ${live.sessions_done}${live.sessions_total ? " of " + live.sessions_total : ""},
       ${live.recorded} recorded · $${live.cost.toFixed(2)}</p>
@@ -369,29 +294,35 @@ function renderCoverage(st) {
 function renderRuns(st) {
   $("runs").innerHTML = st.fleet_runs.length ? `<table><tr><th>run</th><th>levels</th><th>status</th><th class="num">pass</th>
     <th class="num">fail</th><th class="num">skip</th><th class="num">took</th><th class="num">cost</th></tr>
-    ${st.fleet_runs.map((r) => `<tr><td class="mono">${esc(r.id)}</td><td>${esc((r.levels || []).join(", "))}</td><td>${esc(r.status)}</td>
+    ${st.fleet_runs.map((r) => `<tr><td class="mono">${esc(r.id)}</td><td class="wrap">${esc((r.levels || []).join(", "))}</td><td>${esc(r.status)}</td>
       <td class="num o-pass">${r.outcomes.pass || 0}</td><td class="num o-fail">${r.outcomes.fail || 0}</td>
       <td class="num o-skip">${r.outcomes.skip || 0}</td>
       <td class="num">${r.finished ? ago(r.finished - r.started) : "–"}</td><td class="num">$${r.cost.toFixed(2)}</td></tr>`).join("")}
     </table>` : '<p class="empty">none yet</p>';
 }
 
+// a failed fetch and a failed render are told apart, as on the loop page
 async function poll() {
+  let st;
   try {
-    const st = await (await fetch("/api/regression")).json();
+    st = await (await fetch("/api/regression")).json();
+  } catch (e) {
+    return UI.status("bad", "dashboard server unreachable");
+  }
+  try {
+    UI.drivers(st);
     const fl = renderFleet(st);
     renderFailures(st);
     const single = renderSingle(st);
     const gen = renderCoverage(st);
     renderRuns(st);
     const busy = (fl && fl.live) || single || gen;
-    $("hdot").className = "dot " + (busy ? "ok" : "");
-    $("hsummary").textContent = fl && fl.live ? `fleet ${fl.f.id}: ${fl.t.done}/${fl.t.total} cases, ${fl.t.fail} failed`
-      : single ? "a one-server run is going" : gen ? "generating requirements" : "idle";
-    $("stamp").textContent = new Date(st.now * 1000).toLocaleTimeString([], { hour12: false });
+    UI.status(busy ? "ok" : "", fl && fl.live ? `fleet ${fl.f.id}: ${fl.t.done}/${fl.t.total} cases, ${fl.t.fail} failed`
+      : single ? "a one-server run is going" : gen ? "generating requirements" : "idle");
+    $("hcost").textContent = fl && fl.live ? `· $${fl.cost.toFixed(2)} this run` : "";
+    UI.stamp(st.now);
   } catch (e) {
-    $("hsummary").textContent = "dashboard server unreachable";
-    $("hdot").className = "dot bad";
+    UI.status("bad", `dashboard render error: ${e && e.message || e}`);
   }
 }
 $("case-filter").value = LS.get("rcase", "");

@@ -38,7 +38,10 @@ const st = {
   drivers: [],
 };
 global.fetch = async () => ({ json: async () => st });
-const page = fs.readFileSync(process.argv[2], "utf8"); eval(page.match(/<script>([\s\S]*)<\/script>/)[1].replace(/^poll\(\);$/m, ""));
+// the page's script runs after the shared one (dashboard/ui.js), as in the browser
+const page = fs.readFileSync(process.argv[2], "utf8");
+const ui = fs.readFileSync(require("path").join(require("path").dirname(process.argv[2]), "ui.js"), "utf8");
+eval(ui + "\n" + page.match(/<script>([\s\S]*)<\/script>/)[1].replace(/^poll\(\);$/m, ""));
 (async () => {
   await poll();
   const out = (id) => els[id].innerHTML + els[id].textContent;
@@ -50,6 +53,6 @@ const page = fs.readFileSync(process.argv[2], "utf8"); eval(page.match(/<script>
     ["hsummary", "fleet 20261018-120000"]];
   let bad = 0;
   for (const [id, s] of want) if (!out(id).includes(s)) { bad++; console.log("MISSING in #" + id + ": " + s); }
-  const pctText = els.fleet.innerHTML.match(/<div class="big">(\d+)%/);
+  const pctText = els.fleet.innerHTML.match(/<div class="kpi hero"><b>(\d+)%/);
   if (bad || !pctText || pctText[1] !== "67") { console.log("FAIL", bad, pctText && pctText[1]); process.exit(1); } console.log("ok");
 })();

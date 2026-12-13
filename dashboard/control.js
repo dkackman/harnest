@@ -1,47 +1,32 @@
-// The controls card (dashboard/control.py): start and stop the loop and a
-// regression fleet run. Shown only to a viewer on this machine whose browser
-// opened the unlock link (else a "locked" hint); the server
-// refuses everyone else whatever this script does. Built once, then only its
-// status and buttons update, so a half-filled form survives the polls.
+// The controls (dashboard/control.py): start and stop the loop and a regression
+// fleet run. Every page has the same "Controls" button in its header; it opens
+// one panel (#control) beside it, the same on every page and reachable from
+// anywhere on it. The button shows only to a viewer on this machine: unlocked,
+// it opens the controls; without the unlock link's cookie it opens a "locked"
+// hint. Anyone else sees nothing, and the server refuses them whatever this
+// script does. The panel is built once, then only its states and buttons
+// update, so a half-filled form survives the polls and a close.
 // Every server-sent string goes in through textContent.
 (() => {
-  const host = document.getElementById("control");
-  if (!host) return;
-  // inside a fold (the main page) the fold's summary carries the title and the states
-  const fold = host.closest("details"), sum = fold && fold.querySelector(".csum");
-  const css = document.createElement("style");
-  css.textContent = `
-#control .cgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
-#control fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 0; min-width: 0; }
-#control legend { font-weight: 650; padding: 0 4px; }
-#control .crow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0; }
-#control .crow > .k { color: var(--muted); min-width: 52px; }
-#control label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-#control input[type=text] { flex: 1; min-width: 160px; font: 12px var(--mono); padding: 3px 6px;
-  border: 1px solid var(--rule); border-radius: 5px; background: var(--sunk); color: var(--ink); }
-#control select { font: inherit; padding: 2px 4px; border: 1px solid var(--rule); border-radius: 5px; background: var(--sunk); color: var(--ink); }
-#control button { font: inherit; padding: 3px 12px; border-radius: 6px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); cursor: pointer; }
-#control button.go { border-color: var(--accent); color: var(--accent-ink); }
-#control button.stop { border-color: var(--bad); color: var(--bad-ink); }
-#control button:disabled { opacity: .45; cursor: default; }
-#control .cstate { font-size: 12px; color: var(--muted); font-weight: 400; }
-#control .cstate.on { color: var(--ok-ink); }
-#control pre.cmsg { white-space: pre-wrap; margin: 10px 0 0; font: 12px var(--mono); padding: 6px 8px; border-radius: 6px; background: var(--sunk); max-height: 160px; overflow: auto; }
-#control pre.cmsg.bad { color: var(--bad-ink); }
-#control pre.cmsg:empty { display: none; }`;
-  document.head.appendChild(css);
+  const host = document.getElementById("control"), toggle = document.getElementById("control-toggle");
+  if (!host || !toggle) return;
 
-  let opts = null, token = "", busy = false;
+  let opts = null, token = "", busy = false, mode = "";
+  host.tabIndex = -1;
   const el = (tag, attrs = {}, kids = []) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k === "text") e.textContent = v; else e.setAttribute(k, v);
     for (const k of kids) e.append(k);
     return e;
   };
+  const check = (attrs, text, title) => {
+    const box = el("input", { type: "checkbox", ...attrs });
+    return el("label", { class: "check", ...(title ? { title } : {}) }, [box, text]);
+  };
   const checks = (name, names) => names.map((n) => {
-    const box = el("input", { type: "checkbox", name, value: n });
-    box.checked = true;
-    return el("label", {}, [box, n]);
+    const l = check({ name, value: n }, n);
+    l.firstChild.checked = true;
+    return l;
   });
   const picked = (name) => {
     const boxes = [...host.querySelectorAll(`input[name="${name}"]`)];
@@ -50,40 +35,63 @@
     return on.length === boxes.length ? [] : on; // all of them: the driver's default
   };
   const flag = (id) => host.querySelector("#" + id).checked;
+  const row = (k, kids) => [el("span", { class: "k", text: k }), el("div", { class: "v" }, kids)];
+  const btn = (cls, id, text, title) => el("button", { type: "button", class: "btn " + cls, id, text, ...(title ? { title } : {}) });
+
+  // ---- open and close: the button, Escape, a click outside ----
+  function show(open) {
+    host.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (open) host.focus({ preventScroll: true }); // the panel, not a button: Enter must not start anything
+  }
+  toggle.addEventListener("click", () => show(host.hidden));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !host.hidden) { show(false); toggle.focus(); }
+  });
+  document.addEventListener("mousedown", (e) => {
+    if (!host.hidden && !host.contains(e.target) && !toggle.contains(e.target)) show(false);
+  });
+
+  function head(note) {
+    return el("div", { class: "card-h" }, [
+      "Controls", el("span", { class: "meta", text: note }),
+      el("button", { type: "button", class: "btn ghost end", title: "close (Esc)", "aria-label": "close", text: "✕" }),
+    ]);
+  }
 
   function build() {
     const loopFs = el("fieldset", {}, [
-      el("legend", {}, ["Loop ", el("span", { class: "cstate", id: "c-loop-state" })]),
-      el("div", { class: "crow" }, [el("span", { class: "k", text: "servers" }), ...checks("c-loop-srv", opts.loop_servers)]),
-      el("div", { class: "crow" }, [el("label", { title: "exit once only deferred issues are left (DRAIN=1)" },
-        [el("input", { type: "checkbox", id: "c-drain" }), "drain"])]),
-      el("div", { class: "crow" }, [
-        el("button", { type: "button", class: "go", id: "c-loop-start", text: "Start" }),
-        el("button", { type: "button", class: "stop", id: "c-loop-stop", title: "running sessions finish first", text: "Stop" }),
-        el("button", { type: "button", class: "stop", id: "c-loop-kill", title: "kill -TERM: sessions stop where they are", text: "Stop now" }),
+      el("legend", {}, ["Loop", el("span", { class: "badge", id: "c-loop-state" })]),
+      el("div", { class: "cform" }, [
+        ...row("servers", checks("c-loop-srv", opts.loop_servers)),
+        ...row("options", [check({ id: "c-drain" }, "drain", "exit once only deferred issues are left (DRAIN=1)")]),
+      ]),
+      el("div", { class: "cacts" }, [
+        btn("go", "c-loop-start", "Start"),
+        btn("stop", "c-loop-stop", "Stop", "no new sessions; running ones finish first"),
+        btn("stop", "c-loop-kill", "Stop now", "kill -TERM: sessions stop where they are"),
       ]),
     ]);
-    const lv = el("select", { id: "c-level" }, opts.levels.map((l) => el("option", { value: l, text: l })));
+    const lv = el("select", { id: "c-level", class: "field" }, opts.levels.map((l) => el("option", { value: l, text: l })));
     const regFs = el("fieldset", {}, [
-      el("legend", {}, ["Regression fleet ", el("span", { class: "cstate", id: "c-reg-state" })]),
-      el("div", { class: "crow" }, [el("span", { class: "k", text: "level" }), lv,
-        el("label", { title: "an over-budget level runs the slice that fits, least recently run first" },
-          [el("input", { type: "checkbox", id: "c-rotate" }), "rotate"])]),
-      el("div", { class: "crow" }, [el("span", { class: "k", text: "servers" }), ...checks("c-reg-srv", opts.fleet_servers)]),
-      el("div", { class: "crow" }, [el("span", { class: "k", text: "cases" }),
-        el("input", { type: "text", id: "c-cases", placeholder: "optional: C-F1538 SE-F085 …", spellcheck: "false", autocomplete: "off" })]),
-      el("div", { class: "crow" }, [
-        el("button", { type: "button", class: "go", id: "c-reg-start", text: "Start" }),
-        el("button", { type: "button", class: "stop", id: "c-reg-stop", text: "Stop" }),
+      el("legend", {}, ["Regression fleet", el("span", { class: "badge", id: "c-reg-state" })]),
+      el("div", { class: "cform" }, [
+        ...row("level", [lv, check({ id: "c-rotate" }, "rotate", "an over-budget level runs the slice that fits, least recently run first")]),
+        ...row("servers", checks("c-reg-srv", opts.fleet_servers)),
+        ...row("cases", [el("input", { type: "text", class: "field", id: "c-cases", placeholder: "optional: C-F1538 SE-F085 …",
+          spellcheck: "false", autocomplete: "off" })]),
+      ]),
+      el("div", { class: "cacts" }, [
+        btn("go", "c-reg-start", "Start", "spends GPU time and tokens"),
+        btn("stop", "c-reg-stop", "Stop", "kill -TERM: its sessions stop where they are"),
       ]),
     ]);
-    const note = "this machine, unlocked browsers only · each action is logged to logs/dashboard-control.log";
     host.replaceChildren(
-      fold ? el("p", { class: "cstate", style: "margin:0 0 10px", text: note })
-        : el("h2", {}, ["Controls ", el("span", { class: "cstate", text: note })]),
+      head("this Mac, unlocked browsers only · each action is logged to logs/dashboard-control.log"),
       el("div", { class: "cgrid" }, [loopFs, regFs]),
       el("pre", { class: "cmsg", id: "c-msg", "aria-live": "polite" }),
     );
+    host.querySelector(".card-h .btn").onclick = () => { show(false); toggle.focus(); };
     host.querySelector("#c-loop-start").onclick = () => {
       const servers = picked("c-loop-srv");
       if (!servers) return say("pick at least one server", true);
@@ -105,12 +113,14 @@
 
   function paint() {
     const loopOn = opts.loop.length > 0, regOn = opts.regression.length > 0;
-    const ls = host.querySelector("#c-loop-state"), rs = host.querySelector("#c-reg-state");
-    ls.textContent = loopOn ? `running · pid ${opts.loop.join(", ")}` : "stopped";
-    ls.className = "cstate" + (loopOn ? " on" : "");
-    rs.textContent = regOn ? `running · pid ${opts.regression.join(", ")}` : "not running";
-    rs.className = "cstate" + (regOn ? " on" : "");
-    if (sum) sum.textContent = `loop ${loopOn ? "running" : "stopped"} · regression ${regOn ? "running" : "not running"}`;
+    const state = (id, on, pids, off) => {
+      const s = host.querySelector("#" + id);
+      s.textContent = on ? `running · pid ${pids.join(", ")}` : off;
+      s.className = "badge" + (on ? " ok" : "");
+    };
+    state("c-loop-state", loopOn, opts.loop, "stopped");
+    state("c-reg-state", regOn, opts.regression, "not running");
+    toggle.title = `loop ${loopOn ? "running" : "stopped"} · regression ${regOn ? "running" : "not running"}`;
     const set = (id, off) => { host.querySelector("#" + id).disabled = busy || off; };
     set("c-loop-start", loopOn); set("c-loop-stop", !loopOn); set("c-loop-kill", !loopOn);
     set("c-reg-start", regOn); set("c-reg-stop", !regOn);
@@ -148,20 +158,23 @@
       const o = await r.json();
       if (!o.enabled) {
         opts = null;
-        // on this machine without the unlock cookie: say how to unlock; anyone else sees nothing
-        host.hidden = fold ? false : !o.locked;
-        if (fold) fold.hidden = !o.locked;
-        if (o.locked) {
-          host.replaceChildren(el("p", { class: "cstate", style: "margin:0", text: "locked: " + o.why }));
-          if (sum) sum.textContent = "locked";
+        // on this machine without the unlock cookie: the button opens how to unlock; anyone else sees nothing
+        toggle.hidden = !o.locked;
+        if (!o.locked) { show(false); mode = ""; return; }
+        toggle.textContent = "🔒 Controls";
+        toggle.title = "locked: " + o.why;
+        if (mode !== "locked") {
+          host.replaceChildren(head("locked"), el("p", { class: "locked", text: "Locked: " + o.why + ", in this browser." }));
+          host.querySelector(".card-h .btn").onclick = () => { show(false); toggle.focus(); };
+          mode = "locked";
         }
         return;
       }
-      const first = !opts;
+      const first = mode !== "open";
       opts = o; token = o.token;
-      if (first) build();
-      host.hidden = false;
-      if (fold) fold.hidden = false;
+      if (first) { build(); mode = "open"; }
+      toggle.hidden = false;
+      toggle.textContent = "Controls";
       paint();
     } catch {
       /* the page's own polls report a dashboard that is down */

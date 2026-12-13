@@ -91,6 +91,34 @@ class MacOrGpu(unittest.TestCase):
         self.assertIn("st.mac_sessions", page)
 
 
+class SharedChrome(unittest.TestCase):
+    """Both pages wear the same chrome (dashboard/ui.css, ui.js) and put the controls in
+    the same place: the header's Controls button and its panel."""
+
+    def test_both_pages_share_the_header_and_controls(self):
+        for name, here in (
+            ("index.html", 'href="/" aria-current="page"'),
+            ("regression.html", 'href="/regression" aria-current="page"'),
+        ):
+            page = (HERE / "dashboard" / name).read_text()
+            for needle in (
+                '<link rel="stylesheet" href="/ui.css">',
+                '<script src="/ui.js"></script>',
+                '<script src="/control.js" defer></script>',
+                '<nav class="pages"',
+                here,
+                'id="drivers"',
+                'id="control-toggle"',
+                '<section class="card" id="control" hidden',
+            ):
+                self.assertIn(needle, page, f"{name}: {needle}")
+            # ui.js loads before the page's own script, which uses its names
+            self.assertLess(page.index('src="/ui.js"'), page.index("<script>\n"), name)
+            # the shared helpers are defined once, in ui.js
+            for dup in ("const esc =", "function ago(", "const LS ="):
+                self.assertNotIn(dup, page, f"{name}: {dup}")
+
+
 class Progress(unittest.TestCase):
     def test_runs_read_from_the_log(self):
         with tempfile.TemporaryDirectory() as d:

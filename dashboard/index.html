@@ -3,89 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>harnest dashboard</title>
+<title>harnest · loop</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%233b6fd8'/><g fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'><path d='M7.5 13.5A9 9 0 0 1 23 9'/><path d='M24.5 18.5A9 9 0 0 1 9 23'/></g><path d='M25.5 4.5v6.5h-6.5z' fill='%23fff'/><path d='M6.5 27.5v-6.5h6.5z' fill='%23fff'/><circle cx='16' cy='16' r='3.2' fill='%233ccf7a'/></svg>">
+<link rel="stylesheet" href="/ui.css">
 <style>
-/* Tokens: the dataviz chrome (surface, plane, inks, hairlines) plus status colours.
-   Status text uses a darker step than the dot so it reads on the light surface; a
-   status colour never carries meaning alone (each sits beside a word or a symbol). */
-:root {
-  color-scheme: light;
-  --bg: #f4f5f7; --panel: #ffffff; --sunk: #f7f8fa; --ink: #191919; --muted: #666666; --faint: #8a8f98;
-  --line: #e7e7e7; --rule: #c2c2c2; --ring: rgba(11,11,11,.10);
-  --ok: #0aac23; --ok-ink: #006c10; --warn: #e09b00; --warn-ink: #8a5a00; --bad: #dc3c3d; --bad-ink: #b42526;
-  --idle: #a3a8b0; --accent: #2370cd; --accent-ink: #1b64be;
-  --code: #f1f3f6; --tool: #2370cd; --result: #7a828f; --usage: #006c10; --hdr: #6a4ce2;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* the loop progress chart, bottom of the stack first: an order that passes
-     the palette validator's adjacent-pair checks in both modes */
-  --s-closed: #1baf7a; --s-other: #eda100; --s-agents: #2a78d6; --s-don: #eb6834;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #0b0b0b; --panel: #191919; --sunk: #141414; --ink: #efefef; --muted: #9c9c9c; --faint: #7c7c7c;
-    --line: #303030; --rule: #474747; --ring: rgba(255,255,255,.10);
-    --ok: #0aac23; --ok-ink: #53c556; --warn: #fbb315; --warn-ink: #fbb315; --bad: #eb6263; --bad-ink: #f07a7b;
-    --idle: #5d6573; --accent: #338ced; --accent-ink: #6aabf1;
-    --code: #121212; --tool: #6aabf1; --result: #7c7c7c; --usage: #53c556; --hdr: #9887ef;
-    --s-closed: #199e70; --s-other: #c98500; --s-agents: #3987e5; --s-don: #d95926;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.45 var(--sans); }
-a { color: var(--accent-ink); text-decoration: none; }
-a:hover { text-decoration: underline; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+/* The loop page's own pieces; the shared chrome (tokens, header, cards, tiles, badges,
+   tables, folds, controls) is dashboard/ui.css. */
 
-/* header: the one-line status of everything, always in view */
-header { display: flex; align-items: center; gap: 14px; padding: 10px 20px; position: sticky; top: 0; z-index: 3;
-  background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--line); }
-header .brand { display: flex; align-items: center; gap: 8px; }
-header h1 { font-size: 15px; margin: 0; font-weight: 700; letter-spacing: -.01em; }
-#hsummary { font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-header .spacer { flex: 1; }
-header .stamp { color: var(--faint); font-size: 12px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
-header nav a { font-size: 13px; }
-header button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
-  padding: 3px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
-header button:hover { border-color: var(--rule); }
-header button.on { border-color: var(--ok); color: var(--ok-ink); }
-
-main { padding: 14px 20px 40px; display: grid; gap: 14px; max-width: 1560px; margin: 0 auto; }
-.row > * { min-width: 0; }
-.row { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); }
-#targets { grid-template-columns: repeat(auto-fill, minmax(min(460px, 100%), 1fr)); align-items: start; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px 14px; min-width: 0;
-  box-shadow: 0 1px 2px var(--ring); }
-.card > h2 { margin: 0 0 10px; font-size: 14px; font-weight: 650; color: var(--ink);
-  display: flex; align-items: center; gap: 8px; min-width: 0; }
-.card > h2 .meta, .card > .sub { font-size: 12px; font-weight: 400; color: var(--muted); }
-.card > .sub { margin: -6px 0 10px; }
-.card > h2 .file { font: 400 12px var(--mono); color: var(--faint); }
-
-/* the drivers, in the header: one small chip each, details in the tooltip */
-#drivers { display: flex; flex-wrap: wrap; gap: 4px; }
-#drivers .chip { padding: 0 8px; font-size: 12px; }
-
-.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--idle); display: inline-block; flex: none; }
-.dot.ok { background: var(--ok); animation: pulse 1.8s infinite; }
-.dot.warn { background: var(--warn); }
-.dot.bad { background: var(--bad); }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); }
-  100% { box-shadow: 0 0 0 6px transparent; } }
-@media (prefers-reduced-motion: reduce) { .dot.ok { animation: none; } }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px;
-  display: inline-flex; gap: 6px; align-items: center; background: var(--panel); }
-.chip b { font-weight: 600; }
-.chip.warn { border-color: var(--warn); color: var(--warn-ink); }
-.muted { color: var(--muted); }
-.nw { white-space: nowrap; }
-.mono { font-family: var(--mono); font-size: 12px; }
-.empty { color: var(--muted); font-style: italic; margin: 4px 0; }
+/* events: one line (the latest) until opened */
+#events-card summary .lbl { flex: none; }
+#events-count { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11.5px; font-weight: 600; flex: none; }
+#events-latest { flex: 1; }
+#events-card[open] #events-latest { visibility: hidden; }
+#events-clear { font-size: 12px; font-weight: 400; flex: none; }
 
 /* a stream card's "now" block */
 .now { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 12px; padding: 8px 10px;
@@ -94,72 +24,38 @@ main { padding: 14px 20px 40px; display: grid; gap: 14px; max-width: 1560px; mar
 .now dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .big { font-size: 15px; font-weight: 650; }
 
-/* tables */
-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+/* session tables */
 table.sess, table.sess .mono { font-size: 12px; }
-th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th { color: var(--faint); font-weight: 500; font-size: 11.5px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
-tbody tr:hover td, table.sess tr:hover td { background: var(--sunk); }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr.live td { background: color-mix(in srgb, var(--ok) 9%, transparent); }
 tr.live td:first-child { box-shadow: inset 3px 0 0 var(--ok); }
-tr.total td { border-bottom: 0; padding-top: 6px; }
 tr.note td { color: var(--muted); }
-td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; }
-.scroll { max-height: 360px; overflow: auto; }
-#attn .scroll { max-height: 60vh; }
 .gates div { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
 .gates .pass { color: var(--ok-ink); } .gates .fail { color: var(--bad-ink); }
 
 /* log */
-#logbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-#logbar select, #logbar input { background: var(--panel); color: var(--ink); border: 1px solid var(--line);
-  border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; }
-#logbar input[type=text] { flex: 1; min-width: 180px; }
-#logbar label { font-size: 13px; color: var(--muted); display: flex; gap: 4px; align-items: center; }
 #log { background: var(--code); border: 1px solid var(--line); border-radius: 8px; height: 520px; overflow: auto;
   font-family: var(--mono); font-size: 12px; line-height: 1.5; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; }
 #log .t { color: var(--tool); } #log .r { color: var(--result); } #log .u { color: var(--usage); font-weight: 600; }
 #log .h { color: var(--hdr); font-weight: 600; } #log .c { color: var(--result); opacity: .7; }
 #log .w { color: var(--bad-ink); }
 
-/* events */
-#events-card { padding: 8px 16px; }
-#events-card summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
-  font-size: 13px; min-width: 0; }
-#events-card summary::-webkit-details-marker { display: none; }
-#events-card summary::before { content: "▸"; color: var(--muted); flex: none; }
-#events-card[open] summary::before { content: "▾"; }
-#events-card summary .lbl { font-weight: 650; flex: none; }
-#events-count { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11.5px; flex: none; }
-#events-latest { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
-#events-card[open] #events-latest { visibility: hidden; }
-#events { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; margin-top: 8px; }
-#events div { font-size: 13px; border-left: 3px solid var(--accent); padding: 2px 8px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#events div.fail { border-color: var(--bad); } #events div.pass { border-color: var(--ok); }
-#events time { color: var(--muted); font-family: var(--mono); font-size: 12px; margin-right: 6px; }
-
 /* needs you */
 #attn table td { vertical-align: top; }
 #attn td.title { white-space: normal; width: 100%; }
+#attn td.title .badge { margin-left: 4px; }
 #attn tr.parked { opacity: .55; }
 #attn tr.grp th { padding-top: 10px; color: var(--ink); font-weight: 650; font-family: var(--mono); font-size: 12px; position: static; }
 #attn tr.grp:first-child th { padding-top: 2px; }
 #attn td.stale { color: var(--warn-ink); }
 #attn .hidden-note { margin: 8px 0 0; font-size: 12px; }
-#attn .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px;
-  color: var(--muted); white-space: nowrap; margin-left: 4px; }
-#attn .tag.hot { border-color: var(--warn); color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+#attn .err { color: var(--bad-ink); margin: 4px 0; }
 #attn-count { background: var(--warn); color: #0b0b0b; border-radius: 999px; padding: 0 7px; font-size: 11.5px; font-weight: 650; }
 #attn-count.zero { background: var(--line); color: var(--muted); }
 
 /* the progress chart */
 .prog { margin: 0 0 12px; }
-.prog .kpis, .prog .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--muted); }
-.prog .kpis { margin-bottom: 4px; }
+.prog .facts { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
 .prog b { color: var(--ink); font-weight: 600; }
-.prog .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .prog .legend button { font: inherit; color: inherit; background: none; border: 0; padding: 2px 0; cursor: pointer; }
 .prog .legend button:hover { color: var(--ink); }
 .prog .legend button[aria-pressed="false"] { opacity: .45; }
@@ -183,28 +79,11 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
 /* the R17 loop card */
 #loop.stalled { border-color: var(--warn); }
 #loop.gone { border-color: var(--bad); }
-#loop.unknown > :not(.lbanner:first-child) { opacity: .45; }
-#loop h2 .state { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); }
-#loop .state.ok { color: var(--ok-ink); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); }
-#loop .state.warn { color: var(--warn-ink); border-color: var(--warn); } #loop .state.bad { color: var(--bad-ink); border-color: var(--bad); }
-.lbanner { margin: 0 0 10px; padding: 6px 10px; border-radius: 6px; font-size: 13px;
-  border: 1px solid var(--warn); color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 10%, transparent); }
-.lbanner.bad { border-color: var(--bad); color: var(--bad-ink); background: color-mix(in srgb, var(--bad) 10%, transparent); }
-/* totals as stat tiles */
-.ltotals { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0 0 12px; }
-.kpi { background: var(--sunk); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; }
-.kpi b { font-size: 18px; font-weight: 650; line-height: 1.25; }
-.kpi span { font-size: 11.5px; color: var(--muted); }
-.lsec { margin: 2px 0 6px; font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+#loop.unknown > :not(.banner:first-child) { opacity: .45; }
 .lservers { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); margin-bottom: 12px; }
 .lsrv-d { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; min-width: 0; }
-.lane.released { opacity: .5; }
 .lsrv-d h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650;
   display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
-.lbadge { font-size: 11px; font-weight: 500; border: 1px solid var(--line); border-radius: 999px;
-  padding: 0 7px; color: var(--muted); font-family: var(--mono); }
-.lbadge.warn { border-color: var(--warn); color: var(--warn-ink); } .lbadge.bad { border-color: var(--bad); color: var(--bad-ink); }
-.lbadge.ok { border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok-ink); }
 .lgrid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; font-size: 13px; }
 .lgrid > .k { color: var(--faint); font-size: 12px; padding-top: 1px; }
 .lgrid > .v { min-width: 0; overflow-wrap: anywhere; }
@@ -217,30 +96,30 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
 .lbusy { color: var(--ok); }
 .lbad { color: var(--bad-ink); } .lwarn { color: var(--warn-ink); }
 .lsrv-d h3 .m, .lane-h .m { font-weight: 400; }
-/* this Mac: the lanes side by side, since they run side by side */
-.lanes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); margin-bottom: 8px; }
-.lane { background: var(--sunk); border-radius: 8px; padding: 7px 10px 8px; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-.lane-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.lane-h b { font-size: 13px; }
-.lane-b { display: flex; flex-wrap: wrap; gap: 4px; }
-.lane-b > .lslot { flex: 0 0 auto; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 1px 7px; gap: 0 5px; color: var(--faint); }
-.lane-b > .lslot .who { flex: none; }
-.lane-b > .lslot { min-width: 0; max-width: 100%; }
-.lane-b > .lslot:has(.lbusy) { flex: 1 0 100%; border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line));
-  background: var(--panel); color: var(--ink); padding: 4px 8px; font-size: 13px; }
-.lane-f { margin-top: auto; }
-/* Now: the GPU lanes and the Mac lanes, side by side on a wide screen */
+/* Now: the GPU lanes and the Mac lanes, side by side on a wide screen; within each, the lanes side by side
+   since they run side by side */
 .lgroups { display: grid; gap: 10px 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 4fr); }
 @media (max-width: 1100px) { .lgroups { grid-template-columns: minmax(0, 1fr); } }
-.lgroups .lanes { margin-bottom: 0; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
-.lane.idle { background: none; border: 1px dashed var(--line); }
+.lgroups .lanes { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
+.lane { display: flex; flex-direction: column; gap: 5px; }
+.lane.released { opacity: .5; }
+.lane-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.lane-h b { font-size: 13px; }
+.lane .badge { margin-left: 4px; }
 .lane.idle .lane-h b { color: var(--muted); }
-.lane-f { color: var(--faint); }
+.lane-b { display: flex; flex-wrap: wrap; gap: 4px; }
+.lane-b > .lslot { flex: 0 0 auto; font-size: 12px; border: 1px dashed var(--line); border-radius: 6px; padding: 1px 7px; gap: 0 5px;
+  color: var(--faint); min-width: 0; max-width: 100%; }
+.lane-b > .lslot .who { flex: none; }
+.lane-b > .lslot:has(.lbusy) { flex: 1 0 100%; border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--line));
+  background: var(--panel); color: var(--ink); padding: 4px 8px; font-size: 13px; }
+.lane-f { margin-top: auto; color: var(--faint); }
 .lane-f b { color: var(--ink); }
-.lane .lbadge { margin-left: 4px; }
 .doing { display: block; flex: 1 0 100%; min-width: 0; width: 100%; font: 11.5px var(--mono); color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .lrecent { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+#loop h2 .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; }
+
 /* the sessions card: one tab per log */
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; font-weight: 400; }
 .tabs button { font: inherit; font-size: 12.5px; color: var(--muted); background: none; border: 1px solid transparent;
@@ -248,37 +127,28 @@ td a, .link { color: var(--accent-ink); cursor: pointer; text-decoration: none; 
 .tabs button:hover { color: var(--ink); background: var(--sunk); }
 .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--line); background: var(--sunk); font-weight: 600; }
 .tabs .n { color: var(--faint); font-weight: 400; }
-.panel > .sub { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
-/* folds: detail that is not work in progress, one line until opened */
-details.fold { padding: 10px 16px; }
-details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
-  font-size: 14px; font-weight: 650; min-width: 0; }
-details.fold > summary::-webkit-details-marker { display: none; }
-details.fold > summary::before { content: "▸"; color: var(--muted); font-weight: 400; }
-details.fold[open] > summary::before { content: "▾"; }
-details.fold > summary .meta { font-size: 12px; font-weight: 400; color: var(--muted);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-details.fold[open] > summary { margin-bottom: 10px; }
-#control { padding: 0; border: 0; box-shadow: none; background: none; }
-@media (max-width: 700px) { header { flex-wrap: wrap; padding: 10px 14px; } #hsummary { order: 9; flex: 1 0 100%; } main { padding: 12px; } }
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><span class="dot" id="hdot"></span><h1>harnest</h1></div>
+  <nav class="pages" aria-label="pages"><a href="/" aria-current="page">Loop</a><a href="/regression">Regression</a></nav>
   <span id="hsummary">loading…</span>
-  <span class="muted mono" id="hcost" title="spent since each running loop began: every session in its log"></span>
+  <span class="hsub" id="hcost" title="spent since each running loop began: every session in its log"></span>
   <span class="spacer"></span>
   <div id="drivers" aria-label="running drivers"></div>
-  <nav><a href="/regression">regression →</a></nav>
-  <button id="notify" title="Browser notifications when a driver exits or a gate result lands">🔔 notify</button>
+  <div class="actions">
+    <button type="button" class="btn" id="notify" title="Browser notifications when a driver exits or a gate result lands">🔕 notify</button>
+    <button type="button" class="btn" id="control-toggle" hidden aria-expanded="false" aria-controls="control">Controls</button>
+    <section class="card" id="control" hidden aria-label="controls"></section>
+  </div>
   <span class="stamp" id="stamp" title="last state read"></span>
 </header>
 <main>
-  <details class="card" id="events-card" hidden>
+  <details class="card fold" id="events-card" hidden>
     <summary><span class="lbl">Events</span><span id="events-count">0</span>
-      <span id="events-latest"></span><span class="link" id="events-clear">clear</span></summary>
-    <div id="events"></div>
+      <span class="meta" id="events-latest"></span><span class="link" id="events-clear">clear</span></summary>
+    <div class="evlist" id="events"></div>
   </details>
 
   <section class="card" id="loop" hidden aria-label="now"></section>
@@ -291,8 +161,7 @@ details.fold[open] > summary { margin-bottom: 10px; }
   <div class="row">
     <section class="card">
       <h2>Needs you <span id="attn-count" class="zero">–</span>
-        <span class="spacer" style="flex:1"></span>
-        <span class="meta"><span id="attn-when"></span> ·
+        <span class="meta end"><span id="attn-when"></span> ·
           <span class="link" id="attn-refresh">refresh</span></span></h2>
       <div id="attn"><p class="empty">asking GitHub…</p></div>
     </section>
@@ -309,38 +178,22 @@ details.fold[open] > summary { margin-bottom: 10px; }
     <div id="servers"></div>
   </details>
 
-  <details class="card fold" id="control-fold" hidden>
-    <summary>Controls <span class="meta csum"></span></summary>
-    <section id="control" hidden aria-label="controls"></section>
-  </details>
-
   <section class="card">
     <h2>Log</h2>
-    <div id="logbar">
-      <select id="logfile"></select>
-      <input type="text" id="filter" placeholder="filter, e.g. [regression:complete.2] or usage:">
-      <label><input type="checkbox" id="hidenoise"> hide turns &amp; result sizes</label>
-      <label><input type="checkbox" id="follow" checked> follow</label>
+    <div class="toolbar">
+      <select class="field" id="logfile" aria-label="log file"></select>
+      <input type="text" class="field grow" id="filter" placeholder="filter, e.g. [regression:complete.2] or usage:" aria-label="filter">
+      <label class="check muted"><input type="checkbox" id="hidenoise"> hide turns &amp; result sizes</label>
+      <label class="check muted"><input type="checkbox" id="follow" checked> follow</label>
     </div>
     <div id="log"></div>
   </section>
 </main>
+<script src="/ui.js"></script>
 <script src="/control.js" defer></script>
 <script>
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// the shared helpers ($, esc, LS, ago, dur, keepScroll) and the header (UI) are dashboard/ui.js
 const STATE_MS = 3000, LOG_MS = 2000, MAX_LINES = 4000, MAX_EVENTS = 200;
-const LS = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
-             set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
-
-function ago(sec) {
-  if (sec == null) return "–";
-  sec = Math.max(0, Math.round(sec));
-  if (sec < 60) return sec + "s";
-  if (sec < 3600) return Math.floor(sec / 60) + "m " + (sec % 60) + "s";
-  return Math.floor(sec / 3600) + "h " + Math.floor(sec % 3600 / 60) + "m";
-}
-function dur(sec) { return sec == null ? "–" : ago(sec); }
 // A header carries a clock time, not a date: the most recent past instance of it
 function sinceClock(hms, now) {
   const [h, m, s] = hms.split(":").map(Number);
@@ -352,12 +205,11 @@ function sinceClock(hms, now) {
 // ---- state -------------------------------------------------------------
 // a failed poll says which half failed, and the loop card stops claiming to be current
 function stateUnknown(msg) {
-  $("hsummary").textContent = msg;
-  $("hdot").className = "dot bad";
+  UI.status("bad", msg);
   const el = $("loop");
   if (!el.hidden && !el.classList.contains("unknown")) {
     el.classList.add("unknown");
-    el.insertAdjacentHTML("afterbegin", '<p class="lbanner bad">state unknown: what follows is the last good read</p>');
+    el.insertAdjacentHTML("afterbegin", '<p class="banner bad">state unknown: what follows is the last good read</p>');
   }
 }
 async function pollState() {
@@ -369,7 +221,7 @@ async function pollState() {
   }
   try {
     render(st);
-    $("stamp").textContent = new Date(st.now * 1000).toLocaleTimeString([], { hour12: false });
+    UI.stamp(st.now);
   } catch (e) {
     stateUnknown(`dashboard render error: ${e && e.message || e}`);
   }
@@ -448,10 +300,7 @@ $("notify").addEventListener("click", async () => {
   if (p === "granted") new Notification("harnest", { body: "Notifications on: a driver exiting or a gate result will show here." });
 });
 paintNotify();
-for (const id of ["servers-fold", "control-fold"]) {
-  $(id).open = LS.get(id, "") === "1";
-  $(id).addEventListener("toggle", () => LS.set(id, $(id).open ? "1" : ""));
-}
+UI.folds(["servers-fold"]);
 
 const attnKey = (i) => i.repo === "advisory" ? i.number : `${i.repo}#${i.number}`;
 // parked, or blocked by an open issue: nothing to act on, so not shown
@@ -477,7 +326,7 @@ function renderAttention(a) {
   $("attn-count").textContent = acting.length;
   $("attn-count").className = acting.length ? "" : "zero";
   $("attn-count").title = `${acting.length} to act on, ${hidden} parked or waiting on another issue`;
-  const errs = a.errors.map((e) => `<p class="w" style="color:var(--bad);margin:4px 0">${esc(e)}</p>`).join("");
+  const errs = a.errors.map((e) => `<p class="err">${esc(e)}</p>`).join("");
   const now = Date.now() / 1000;
   let rows = "", repo = null;
   for (const i of items) {
@@ -488,7 +337,7 @@ function renderAttention(a) {
     const age = i.updated ? now - Date.parse(i.updated) / 1000 : null;
     rows += `<tr class="${live(i) ? "" : "parked"}">
       <td class="mono"><a href="${esc(i.url)}" target="_blank" rel="noopener" title="${esc(i.number)}">${i.repo === "advisory" ? esc(String(i.number).slice(0, 9)) + "…" : "#" + i.number}</a></td>
-      <td class="title">${esc(i.title)}${i.tags.map((t) => `<span class="tag ${HOT.test(t) ? "hot" : ""}">${esc(t.replace(/^status:/, ""))}</span>`).join("")}${i.waiting.length ? `<span class="tag">waiting on ${i.waiting.map((b) =>
+      <td class="title">${esc(i.title)}${i.tags.map((t) => `<span class="badge ${HOT.test(t) ? "hot" : ""}">${esc(t.replace(/^status:/, ""))}</span>`).join("")}${i.waiting.length ? `<span class="badge">waiting on ${i.waiting.map((b) =>
         `<a href="${esc(b.url)}" target="_blank" rel="noopener">#${b.number}</a>`).join(", ")}</span>` : ""}</td>
       <td class="num ${age > STALE_SECS ? "stale" : "muted"}" title="last activity ${age == null ? "unknown" : ago(age) + " ago"}">${age == null ? ""
         : age >= 2 * 86400 ? `${Math.floor(age / 86400)}d ${Math.floor(age % 86400 / 3600)}h` : ago(age).replace(/ \d+s$/, "")}</td></tr>`;
@@ -505,12 +354,6 @@ $("attn").addEventListener("click", (e) => {
   LS.set("attn-all", LS.get("attn-all", "") === "1" ? "" : "1");
   renderAttention(lastAttn);
 });
-// A redraw replaces a panel's tables: keep where each was scrolled to
-function keepScroll(el, draw) {
-  const tops = [...el.querySelectorAll(".scroll, .prog ul")].map((x) => x.scrollTop);
-  draw();
-  el.querySelectorAll(".scroll, .prog ul").forEach((x, n) => { if (tops[n]) x.scrollTop = tops[n]; });
-}
 $("attn-refresh").addEventListener("click", async () => {
   $("attn-when").textContent = "checking GitHub…";
   try { await fetch("/api/attention"); } catch {}
@@ -565,16 +408,8 @@ $("tabs").addEventListener("click", (e) => {
 function render(st) {
   events(st);
   renderAttention(st.attention);
-  // drivers
   const d = st.drivers;
-  const dname = (x) => String(x.name || `run-${x.driver}.sh`).replace(/^harness\.drivers\./, "");
-  $("drivers").innerHTML = d.length ? d.map((x) =>
-    `<span class="chip" title="${esc(`${x.name || `run-${x.driver}.sh`} ${x.args}`.trim())} · pid ${x.pid}${x.local ? " · mac" : ""}${x.parent ? ` · under ${x.parent}` : ""} · up ${x.elapsed}"><span class="dot ok"></span><b>${esc(dname(x))}</b>
-     ${x.args ? `<span class="muted">${esc(x.args)}</span>` : ""}</span>`).join("")
-    + `<span class="chip" title="claude -p sessions running on this Mac"><span class="muted">claude -p</span> <b>${st.claude_sessions}</b></span>`
-    : '<span class="chip muted">no drivers running</span>';
-  for (const f of st.stop_flags)
-    $("drivers").insertAdjacentHTML("beforeend", `<span class="chip warn">⚑ logs/${esc(f)}</span>`);
+  UI.drivers(st);
 
   // targets
   let anyLive = false, summary = [];
@@ -646,12 +481,9 @@ function render(st) {
       `<div class="${/\bpass\b|success/.test(l) ? "pass" : /\bfail|failure/.test(l) ? "fail" : ""}">${esc(l)}</div>`).join("");
   }
 
-  $("hdot").className = "dot " + (anyLive ? "ok" : d.length ? "warn" : "");
-  $("hsummary").textContent = anyLive ? summary.join("  ·  ") : d.length ? "drivers running, no session live" : "idle";
-  if (lh) { // the new loop speaks for itself: live, stopping, stalled or gone is its own state, never the old log's guess
-    $("hdot").className = "dot " + lh.cls;
-    $("hsummary").textContent = lh.text;
-  }
+  // the new loop speaks for itself: live, stopping, stalled or gone is its own state, never the old log's guess
+  if (lh) UI.status(lh.cls, lh.text);
+  else UI.status(anyLive ? "ok" : d.length ? "warn" : "", anyLive ? summary.join("  ·  ") : d.length ? "drivers running, no session live" : "idle");
 }
 
 
@@ -806,7 +638,7 @@ function deployLine(lp, st, srv) {
   const d = srv.deploy || {}, last = d.last;
   const cls = d.state === "failed" ? "bad" : d.state && d.state !== "idle" ? "warn" : "";
   const differs = srv.deployed && srv.develop && srv.deployed !== srv.develop;
-  let h = `<span class="lbadge ${cls}">${esc(d.state || "–")}</span> running <b class="mono">${esc(shortSha(srv.deployed))}</b>
+  let h = `<span class="badge ${cls}">${esc(d.state || "–")}</span> running <b class="mono">${esc(shortSha(srv.deployed))}</b>
     · develop <b class="mono">${esc(shortSha(srv.develop))}</b>${differs ? ' <span class="muted">(not deployed)</span>' : ""}`;
   if ((d.waiting || []).length) h += ` · waiting: ${d.waiting.map((n) => issueLink(lp, n)).join(" ")}`;
   if (d.state === "failed") h += ` <span class="lbad">· deploy failed: the GPU stays held until a deploy succeeds</span>`;
@@ -839,8 +671,8 @@ function gpuLane(lp, st, name, srv, freeKeys) {
   const busy = (srv.slots || []).some((x) => x.session);
   const d = srv.deploy || {}, differs = srv.deployed && srv.develop && srv.deployed !== srv.develop;
   const dcls = d.state === "failed" ? "bad" : "warn";
-  const dep = d.state && d.state !== "idle" ? `<span class="lbadge ${dcls}" title="deploy">deploy ${esc(d.state)}</span>`
-    : differs ? `<span class="lbadge" title="develop ${esc(shortSha(srv.develop))} is not deployed; running ${esc(shortSha(srv.deployed))}">behind develop</span>` : "";
+  const dep = d.state && d.state !== "idle" ? `<span class="badge ${dcls}" title="deploy">deploy ${esc(d.state)}</span>`
+    : differs ? `<span class="badge" title="develop ${esc(shortSha(srv.develop))} is not deployed; running ${esc(shortSha(srv.deployed))}">behind develop</span>` : "";
   return `<div class="lane lsrv${busy ? "" : " idle"}"><div class="lane-h"><b>${esc(name)} <span class="m">GPU</span>${dep}</b>
       <span class="m">${busy ? '<span class="lbusy">busy</span>' : "idle"}</span></div>
     <div class="lane-b">${slotRows(lp, st, srv, freeKeys)}</div>
@@ -910,13 +742,13 @@ function renderLoop(st0) {
   const t = lp.totals || {}, perClose = t.closed ? "$" + (t.cost / t.closed).toFixed(2) : "—";
   const history = (lp.board || {}).history || [];
   const strayProbs = ((lp.suite || {}).problems || []).filter((p) => !lp.servers[p.server]);
-  const banner = stalled ? `<p class="lbanner ${lp.health === "gone" ? "bad" : ""}"><b>${esc(label)}.</b>
+  const banner = stalled ? `<p class="banner ${lp.health === "gone" ? "bad" : ""}"><b>${esc(label)}.</b>
       ${lp.health === "gone" ? `pid ${+lp.pid} is not running` : `pid ${+lp.pid} is alive but has not written state for ${ago(lp.age)}`}.
       The sessions below were last seen at ${hhmm(lp.heartbeat)}; they may not still be running.</p>`
-    : lp.health === "stopping" ? `<p class="lbanner">Stopping: no new sessions; waiting for deploys to finish. The heartbeat is paused until it exits.</p>`
-    : lp.status === "paused-rate-limit" && lp.health === "live" ? `<p class="lbanner">Paused: the account hit its rate limit; sessions resume when it clears.</p>`
-    : lp.status === "paused-day-budget" && lp.health === "live" ? `<p class="lbanner">Paused: DAY_BUDGET_USD is spent for today; sessions resume at midnight.</p>`
-    : lp.status === "draining" && lp.health === "live" ? `<p class="lbanner" style="color:var(--muted);border-color:var(--line);background:none">Draining: no new sessions start; running ones finish.</p>` : "";
+    : lp.health === "stopping" ? `<p class="banner">Stopping: no new sessions; waiting for deploys to finish. The heartbeat is paused until it exits.</p>`
+    : lp.status === "paused-rate-limit" && lp.health === "live" ? `<p class="banner">Paused: the account hit its rate limit; sessions resume when it clears.</p>`
+    : lp.status === "paused-day-budget" && lp.health === "live" ? `<p class="banner">Paused: DAY_BUDGET_USD is spent for today; sessions resume at midnight.</p>`
+    : lp.status === "draining" && lp.health === "live" ? `<p class="banner quiet">Draining: no new sessions start; running ones finish.</p>` : "";
   const lanes = [
     code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? lane("code", "implementer sessions: one per issue, each in its own branch", code, codeRows(st, code), codeWaiting(lp, st, code)) : "",
     lead && (+lead.cap || (lead.slots || []).length || (lead.waiting || []).length) ? lane("lead", "design and decompose", lead, codeRows(st, lead, "lead"), leadWaiting(lp, st, lead)) : "",
@@ -927,11 +759,10 @@ function renderLoop(st0) {
     dlg && (+dlg.cap || (dlg.slots || []).length || (dlg.waiting || []).length) ? lane("delegate", "rules on Don's asks", dlg, codeRows(st, dlg, "delegate"), poolWaiting(lp, st, dlg, "a delegate slot")) : "",
   ].join("");
   // Now: what runs, where, and what waits for it; then what just landed or is held
-  el.innerHTML = `<h2><span class="dot ${cls}"></span>Now <span class="state ${cls}">loop ${esc(label)}</span>
-      <span class="spacer" style="flex:1"></span>
-      <span class="meta mono">pid ${+lp.pid} · up ${ago(st0.now - lp.started)} · heartbeat ${lp.age == null ? "never" : ago(lp.age) + " ago"}</span></h2>
+  el.innerHTML = `<h2><span class="dot ${cls}"></span>Now <span class="badge ${cls}">loop ${esc(label)}</span>
+      <span class="meta mono end">pid ${+lp.pid} · up ${ago(st0.now - lp.started)} · heartbeat ${lp.age == null ? "never" : ago(lp.age) + " ago"}</span></h2>
     ${banner}
-    ${lp.board_readable === false ? '<p class="lbanner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
+    ${lp.board_readable === false ? '<p class="banner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
     <div class="lgroups">
       <div class="lgroup"><div class="lsec">GPU servers · one session each</div>
         <div class="lanes">${Object.entries(lp.servers).map(([n, v]) => gpuLane(lp, st, n, v, freeKeys)).join("")}</div></div>
@@ -945,7 +776,7 @@ function renderLoop(st0) {
     </div>` : ""}`;
   // Board: this run's totals and the ticket board after each cycle
   $("board").innerHTML = `<h2>Board <span class="meta">this run</span></h2>
-    <div class="ltotals">${kpi(((lp.board || {}).rows || []).length, "open")}${kpi(t.closed || 0, "closed")}
+    <div class="kpis">${kpi(((lp.board || {}).rows || []).length, "open")}${kpi(t.closed || 0, "closed")}
       ${kpi("$" + (t.cost || 0).toFixed(2), "spent")}${kpi(perClose, "per close", "cost / closed issues this run")}
       ${kpi(t.sessions || 0, "sessions")}</div>
     ${loopChart(lp, history) || '<p class="empty">the chart starts once a cycle logs its board</p>'}`;
@@ -1009,7 +840,7 @@ function progress(name, lr, looping) {
   const list = (key, label, items) => items.length ? `<details data-list="${esc(name)}:${key}" ${openLists.has(`${name}:${key}`) ? "open" : ""}>
     <summary>${items.length} ${label}</summary><ul>${items.map(item).join("")}</ul></details>` : "";
   return `<div class="prog">
-    <div class="kpis"><span>loop since <b>${esc(lr.start)}</b></span><span>cycle <b>${lr.cycle}</b></span>
+    <div class="facts"><span>loop since <b>${esc(lr.start)}</b></span><span>cycle <b>${lr.cycle}</b></span>
       <span><b>${lr.closed.length}</b> closed</span><span><b>${lr.arrived.length}</b> arrived</span>
       <span><b>${lr.sessions}</b> sessions · <b>$${lr.cost.toFixed(2)}</b></span></div>
     <div class="legend">${legendItems(lr, last)}</div>

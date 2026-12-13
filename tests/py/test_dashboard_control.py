@@ -318,6 +318,16 @@ class Http(unittest.TestCase):
         self.assertEqual(r.status, 200)
         self.assertIn(b"/api/control", data)
 
+    def test_the_shared_files_are_served_and_nothing_else_by_name(self):
+        for path, ctype, needle in (("/ui.js", "text/javascript", b"const UI"), ("/ui.css", "text/css", b"#control")):
+            r, data = self.req("GET", path)
+            self.assertEqual(r.status, 200, path)
+            self.assertTrue(r.getheader("Content-Type").startswith(ctype), path)
+            self.assertIn(needle, data)
+        for path in ("/serve.py", "/control.py", "/ui.js/../serve.py", "/index.html"):
+            r, _ = self.req("GET", path)
+            self.assertEqual(r.status, 404, path)
+
 
 if __name__ == "__main__":
     unittest.main()

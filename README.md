@@ -1033,13 +1033,14 @@ raw events.
   that holds the issue (its own claim, else its feature's) and `(parked) ` on a parked issue.
 - `python3 dashboard/serve.py` (port 8780, or `--port`/`DASHBOARD_PORT`), then open
   http://127.0.0.1:8780. It's a local page, served from this machine only, that
-  refreshes every few seconds. It only reads, except for its Controls card (below). `--host 0.0.0.0` shares it on the LAN
+  refreshes every few seconds. It only reads, except for its Controls (below). `--host 0.0.0.0` shares it on the LAN
   (`http://<this-mac>.local:8780`). Whatever it binds to, it answers only loopback,
   private-range and link-local clients, and only an IP, `localhost` or `.local` in the
   `Host` header, so a port-forward can't publish it and a web page can't reach it through
   DNS rebinding. It shows, most current first:
-  - in the header, the loop's one-line state, this run's cost and a chip per running driver
-    (pid, args and uptime in its tooltip), plus any stop flag;
+  - in the header, shared by both pages (`/`, the loop, and `/regression`): tabs between
+    the two pages, the page's one-line state, this run's cost and a chip per running driver
+    (pid, args and uptime in its tooltip), plus any stop flag, and the Controls button;
   - **Now**: every place work runs, as lanes: each GPU server's slot beside this Mac's code,
     lead, review and delegate lanes. A busy slot names its session, model, time, cost so far
     and its last tool call (what it last said in the tooltip); each lane's foot says what waits
@@ -1059,9 +1060,9 @@ raw events.
     context and last tool call, and, while `run-loop.sh` holds its lock, that run's burn-up;
   - folded, one line until opened (the choice is remembered): **GPU servers & pools**
     (deployed and develop SHAs, deploy history, GPU busy sparklines and 24 h figures, cards,
-    pool use) and **Controls**;
+    pool use);
   - a live tail of any file in `logs/`, with a filter;
-  - Controls (on both pages): start the loop (which servers, drain) and stop it (graceful
+  - **Controls**, the same panel from the header button on both pages: start the loop (which servers, drain) and stop it (graceful
     or now), through `scripts/loop.zsh`; start a regression fleet run (level, servers,
     rotate, or a list of case IDs) and stop it with `kill -TERM`. A fleet run refuses to start
     while another regression run is up or another driver holds a chosen server's lock.
@@ -1076,7 +1077,7 @@ raw events.
   and restart the dashboard to rotate it, which locks every browser out. The cookie is what
   stops a proxy or tunnel on this Mac (nginx, ngrok, cloudflared) from handing the controls
   to whoever reaches it: such a proxy makes every request look local. Without the cookie,
-  the Controls fold says "locked". The link is printed only to a terminal, never into
+  the Controls button opens a "locked" note. The link is printed only to a terminal, never into
   the controls' own output or log. Browsers send `127.0.0.1` cookies to every port on
   it, so another local service could see the cookie; it would be running as you, and so
   could read the key file anyway. Each POST must also carry the page's per-process token,
@@ -1101,7 +1102,7 @@ run-bench.sh                        replay benchmark of the implementer (offline
 run-curate.sh                       suite curation audit: one proposal issue per level
 run-retro.sh                        retro: evidenced harness proposals, filed on this repo
 run-digest.sh                       one-line-per-issue digest of the owner:don queue
-dashboard/                          local dashboard of running drivers and logs (serve.py), with loop and fleet controls (control.py)
+dashboard/                          local dashboard of running drivers and logs (serve.py), with loop and fleet controls (control.py; the two pages share ui.css and ui.js)
 contract/                           script-run regression cases and their MCP client
 bench/                              benchmark cases, replay note, results (see bench/README.md)
 providers.sh                        provider table and shared helpers (isolation, permissions, logging, audits, queues)

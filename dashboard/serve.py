@@ -41,7 +41,12 @@ from harness.scheduler import GPU_QUEUES  # noqa: E402 - the queues that hold a 
 LOGS = ROOT / "logs"
 PAGE = Path(__file__).resolve().parent / "index.html"
 REGRESSION_PAGE = Path(__file__).resolve().parent / "regression.html"
-CONTROL_JS = Path(__file__).resolve().parent / "control.js"
+# the pages' shared files: served by name from this list only
+STATIC = {
+    "/control.js": ("control.js", "text/javascript; charset=utf-8"),
+    "/ui.js": ("ui.js", "text/javascript; charset=utf-8"),
+    "/ui.css": ("ui.css", "text/css; charset=utf-8"),
+}
 FLEET = LOGS / "fleet"
 
 # The script must be what runs (`bash ./run-loop.sh …` or `./run-loop.sh …`),
@@ -1172,8 +1177,9 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/attention":
                 ATTENTION.poke(_loop_key(), force=True)
                 self._json(ATTENTION.snapshot())
-            elif u.path == "/control.js":
-                self._send(200, CONTROL_JS.read_bytes(), "text/javascript; charset=utf-8")
+            elif u.path in STATIC:
+                name, ctype = STATIC[u.path]
+                self._send(200, (PAGE.parent / name).read_bytes(), ctype)
             elif u.path == "/api/control":
                 self._control_get()
             elif u.path == "/unlock":
