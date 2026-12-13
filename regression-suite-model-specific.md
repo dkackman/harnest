@@ -277,6 +277,33 @@ fixture) when nothing uses it anymore.
   2. `run_workflow(...)` with the same arguments, `wait_seconds=1500`, then `wait_for_job` until done.
   3. `get_gallery_metadata` on the job's video: 24 fps, `duration_seconds` 26 ± 0.1, `frame_count` about 624,
      an audio stream. Then `keep_output` it as `qa-1230/chain-26s.mp4` and `delete_output(job_id=<id>)`.
+- Sources for the #1934 Kandinsky SR cases (M-F624, M-F625), in `regression-model-specific` under
+  `asset:k6up/`. They are cut from the shared H3 take `asset:qa-cast/ep6-cold-open.mp4` (960×544, 124
+  frames, 24 fps, with audio), relabelled where a line says so, with no frame added or dropped. Keep them
+  across runs, never sweep them. A case that needs one and finds it missing
+  (`get_gallery_metadata(path="asset:k6up/<file>")` says "Unknown asset") makes it first, all on CPU, with no
+  model:
+  1. `save_workflow(name="m-k6up-sources", ...)`: a task-only workflow. Each `crop_*` step is `save: false`;
+     each kept step's `result` is `{"content_type": "video/mp4", "fps": <rate>}` with the rate given.
+     - `crop_a`: `fit_to_model(video="asset:qa-cast/ep6-cold-open.mp4", width=864, height=480, num_frames=121, mode="crop")`;
+     - `pic_a`: `loop_frames(video="previous_result:crop_a.video", num_frames=121)`, fps **25**;
+     - `crop_b`: the same as `crop_a` with `width=432, height=240`;
+     - `pic_b`: `loop_frames(video="previous_result:crop_b.video", num_frames=121)`, fps **25**;
+     - `crop_c`: the same as `crop_a` with `width=640, height=360, num_frames=49`;
+     - `pic_c`: `loop_frames(video="previous_result:crop_c.video", num_frames=49)`, fps **24**.
+     `validate_workflow`, then `run_workflow(workflow_path="m-k6up-sources", workspace="regression-model-specific",
+     acknowledged_cost=..., wait_seconds=55)`. `keep_output`: `pic_a` → `k6up/h3-25fps-864x480-121f-silent.mp4`,
+     `pic_b` → `k6up/h3-25fps-432x240-121f-silent.mp4`, `pic_c` → `k6up/src-24fps-640x360-49f-silent.mp4`.
+  2. `save_workflow(name="m-k6up-pair", ...)`: three steps, each `result` `video/mp4` with **no** `fps`, each
+     `pair_audio(video="asset:k6up/<silent file>", audio="asset:qa-cast/ep6-cold-open.mp4", fit="video")`, one per
+     silent file. Run it the same way (`audio_trimmed_to_video` warnings are expected), then `keep_output` each as the
+     same name without `-silent`: `k6up/h3-25fps-864x480-121f.mp4`, `k6up/h3-25fps-432x240-121f.mp4`,
+     `k6up/src-24fps-640x360-49f.mp4`.
+  3. Confirm with `get_gallery_metadata`: 864×480 and 432×240, each **121 frames at 25 fps** (4.84 s); 640×360,
+     **49 frames at 24 fps** (≈2.04 s); each with an audio stream whose duration matches the picture within one
+     frame. A file at 8 fps means the rate was not carried: `delete_asset` it, pass `fps` to `pair_audio`, remake.
+  4. `delete_output(job_id=<id>)` for both jobs, then `delete_workflow` both workflows. The `-silent` assets may be
+     deleted with `delete_asset`; no case uses them.
 - `asset:bench/runner.png` (M-F499 steps 7–8; also C-F714/C-F715 in the complete suite). An RGB PNG, mostly background, in the shared library `common/assets/bench/runner.png` on both mini-ai and lem. Made per dkackman/diffusers-workflow#1258 (job 443fb76f2d31, FLUX 3 Klein seed 1258, 960x544); re-create it from that recipe if it's lost. Until it resolves, M-F499 records "fixture missing" for steps 7–8.
 
 ## Functional
@@ -10158,6 +10185,172 @@ expected:
 - e. `valid: true`, no warning mentioning the anchor; its `plan.fingerprint` equals arm a's, which shows that a really
   runs the full `segment_1` anchor.
 It is a **finding** if a is silent or refused, or if any of b to e carries the anchor warning.
+cleanup: none.
+metrics: none.
+
+### M-F622 — `templates/kandinsky6/upscale-clip` is a catalog template that reads the caller's clip, with its frame and size rules, its fps/audio chain and its limits stated, and the `kandinsky-6` skill routes a user's own clip to it
+pending: #1936
+source: tester, spec for #1936 from #1934's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: Kandinsky 6.0 `Kandinsky6SRPipeline` (the VSR checkpoint the template pins; M-F626 checks the pin), via
+`templates/kandinsky6/upscale-clip`. **Free**: discovery calls and a skill read only, no GPU.
+expected:
+1. **Listed.** `list_workflows(shape=<S>)`, where S is the shape `templates/ltx2/upscale-clip` lists under (`shot` today),
+   lists `templates/kandinsky6/upscale-clip`. Its traits include `needs-input-media` and not `image-conditioned`; its
+   `cost` is non-null (it has been run on a real device). `list_workflows(shape=<S>, traits="needs-input-media")` lists it too.
+2. **Variables and rules.** `get_workflow(name="templates/kandinsky6/upscale-clip", variables_only=true)`:
+   - `width` 864 and `height` 480 by default, each with `modulus: 16, remainder: 0` and a non-empty `reason`;
+   - `num_frames` 121 by default, with `modulus: 4, remainder: 1`, `min_frames: 5`, `max_frames: 121` and a non-empty
+     `reason` (the 1+4k rule lives in the template; no engine code knows Kandinsky SR);
+   - a `source_video` variable.
+3. **Description.** The full description (`get_workflow` without `variables_only`) says each of:
+   1. the output is 2× the source's width and height, at the source's frame count;
+   2. the source's own frame rate is kept (not relabelled to 24), and the source's own audio is carried;
+   3. a clip longer than `num_frames` (at most 121) keeps its **first** `num_frames` frames; a shorter one is held and
+      trimmed back to its own length;
+   4. the size ceiling: a source larger than the 864×480 class is fit down, so its result is 2× in pixels but not in
+      detail (bilinear back to 2×);
+   5. it is CUDA-only;
+   6. it is a faithful super-resolution, not a generative re-render (the contrast with `ltx2/upscale-clip`).
+   The `cost` entry also says CUDA-only, as `templates/kandinsky6/generate-and-upscale`'s does.
+4. **The chain keeps the rate.** In `get_workflow`'s full document the steps run, in order:
+   - a `fit_to_model` on `variable:source_video` at `width`/`height`/`num_frames`, letterbox by default, not saved;
+   - the `Kandinsky6SRPipeline` step, with **no** `result.fps` (neither `variable:frame_rate` nor a literal);
+   - `restore_to_source` with `fps: "source"`, reading the fit;
+   - `pair_audio` with `audio: variable:source_video` and `fit: "video"`, its result final.
+5. **Skill.** Load `dw:kandinsky-6` with the `Skill` tool: it has a shape for the user's own clip that names
+   `templates/kandinsky6/upscale-clip`, states the 121-frame cut and the 4n+1 / 16-multiple rules, says it is CUDA-only,
+   and says the source needs an audio track.
+It is a **finding** if the template is missing from the shape, a rule or default above differs, the SR step carries an
+`fps`, restore doesn't take the source's rate, the description omits any of the six, or the skill has no own-clip shape.
+cleanup: none. Discovery only.
+metrics: none.
+
+### M-F623 — `kandinsky6/upscale-clip` validates a real clip clean with no download on lem, and refuses off-rule frame counts and sizes and the bare call
+pending: #1936
+source: tester, spec for #1936 from #1934's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: as M-F622. **Free**: `validate_workflow` and `list_models` only, on lem (CUDA). Every call passes
+`workspace="regression-model-specific"`. A = `asset:qa-cast/ep6-cold-open.mp4` (shared; 960×544, 124 frames, 24 fps,
+with audio). Each arm is `validate_workflow(name="templates/kandinsky6/upscale-clip", arguments={"source_video": A} + the arm's keys)`.
+expected:
+1. **Clean.** No extra keys: `valid: true`, `warnings: []`, a `plan.estimate`, `checked_arguments` including
+   `source_video`. If `list_models()` lists the VSR repo the template pins (M-F626), `plan.downloads_required` is `[]`;
+   if not, it names that repo. Record which arm ran.
+2. **`num_frames` refused**, each `valid: false` with one error at `arguments.num_frames` naming the 4n+1 rule or its
+   bound: `120`; `123`; `125` (on the grid but past 121); `129`; `1` (on the grid but under 5).
+3. **`num_frames` accepted**: `121`, `117` and `5` are each `valid: true` (both bounds inclusive). `121` with a
+   124-frame A is clean too: validate can't know the source length, and M-F625 covers the cut.
+4. **Size refused**: `width: 870` → `valid: false`, one error at `arguments.width` naming 16; `height: 490` → at
+   `arguments.height`.
+5. **Size accepted**: `width: 432, height: 240` and `width: 864, height: 480` are each `valid: true`.
+6. **Bare call refused**: `validate_workflow(name="templates/kandinsky6/upscale-clip")` with no `arguments` is
+   `valid: false` with an error at `variables.source_video` (a missing default asset or a required variable), never
+   `valid: true` against a clip that isn't there.
+It is a **finding** if an off-rule value passes, a boundary in 3 or 5 is refused, an error lands at another path, a
+download is planned for a repo `list_models` shows present, or the bare call is clean.
+cleanup: none. Validation only.
+metrics: none.
+
+### M-F624 — `kandinsky6/upscale-clip` doubles a 25 fps H3 clip at and under the 864×480 ceiling, keeping 121 frames, 25 fps and its own audio
+pending: #1936
+source: tester, spec for #1936 from #1934's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: as M-F622. **Paid**: two Kandinsky SR jobs on lem (CUDA, a 24 GB card), one at a time. The first run
+on a worker pays the flex-attention compile. Setup: fixtures `asset:k6up/h3-25fps-864x480-121f.mp4` and
+`asset:k6up/h3-25fps-432x240-121f.mp4` (see Fixtures; make any missing first). Workspace `regression-model-specific`.
+Steps, per arm (a: the 864×480 file; b: the 432×240 file):
+1. `get_gallery_metadata` on the source: pin size, frame count, fps, audio sample rate, channels and duration.
+2. `validate_workflow(name="templates/kandinsky6/upscale-clip", arguments={"source_video": <src>})`, `valid: true`;
+   bind its `acknowledged_cost`.
+3. `run_workflow` with the same arguments, `wait_seconds=55`, then `wait_for_job` to the end.
+expected:
+- Both jobs succeed. The only warnings allowed are `pair_audio`'s `audio_padded_to_video` / `audio_trimmed_to_video`
+  for a length off by under a frame.
+- `get_gallery_metadata` on the final file: a. **1728×960**, b. **864×480**; each **121 frames at 25 fps**
+  (`duration_seconds` 4.84 ± one frame). 24 fps (relabelled), 8 fps (no rate carried) or any other count is a finding.
+- **The audio is the source's.** `get_output_audio` on the final has the source's sample rate and channel count, a
+  duration within one frame (40 ms) of the source's, and RMS and peak within 1 dB of the source's. `assess_output` on
+  the final has no sync-length finding.
+- **Faithful.** `compare_outputs` of the final against the source at `frame:0`, `frame:60` and `frame:120`: the same
+  subject in the same place, no crop, stretch or letterbox bar, and frame N matches source frame N (no shift in time).
+- The job's events carry a peak device-memory reading for the SR step; record it. A job that OOMs at arm a on a 24 GB
+  card is a finding (the template's default canvas must fit the card it is priced on).
+It is a **finding** if a final is not exactly 2× the source, not 121 frames, not 25 fps, carries no or different audio,
+or is reframed.
+cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")` for each job.
+metrics: `latency` (job `started_at`→`finished_at`, s) and `peak_vram_gb` (the SR step's peak from `get_job_events`),
+conditions `25fps-864x480-121f` and `25fps-432x240-121f`, plus the checkpoint short name (`vsr1` or `vsr2`, per M-F626)
+in each record, to `regression-perf/M-F624.jsonl`. The first run seeds the file.
+
+### M-F625 — `kandinsky6/upscale-clip` on off-shape sources: a short 24 fps clip comes back at its own length and rate, a long larger 30 fps clip is cut to its first 121 frames at 30 fps and 2× in pixels, and a silent clip fails at the audio step
+pending: #1936
+source: tester, spec for #1936 from #1934's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: as M-F622. **Paid**: up to three Kandinsky SR jobs on lem, one at a time; none is a refusal (validate
+passes each, M-F623). Workspace `regression-model-specific`. Each arm: `get_gallery_metadata` on its source first,
+`validate_workflow` then `run_workflow(name="templates/kandinsky6/upscale-clip", arguments={"source_video": <src>},
+acknowledged_cost=..., wait_seconds=55)`, `wait_for_job` to the end, and `get_gallery_metadata` on its final. If a
+fixture is missing and can't be made, record "fixture missing" for that arm and skip it.
+expected:
+1. **Short 24 fps clip.** `asset:k6up/src-24fps-640x360-49f.mp4` (49 frames, 24 fps, with audio):
+   - the job succeeds; the final is **1280×720, 49 frames at 24 fps** (held to the canvas length, trimmed back), with
+     the source's audio within one frame of 49/24 s;
+   - frame 48 of the final matches source frame 48 (`compare_outputs`), with no held tail past it.
+2. **Long, larger, 30 fps clip.** `asset:fps-1090/priya-30fps-124f.mp4` (960×544, 124 frames, 30 fps, with audio):
+   - the job succeeds; the final is **1920×1088, 121 frames at 30 fps**: the first 121 frames, at the source's rate,
+     2× in pixels (the source is above the 864×480 class, so it was fit down and brought back);
+   - its audio is the source's opening 121/30 s (≈4.033 s), within one frame; a `pair_audio` trim warning is expected;
+   - final frame 0 and frame 120 match source frames 0 and 120 in content (`compare_outputs`), whole frame, no bars.
+3. **Silent source.** `asset:upscale/src-480x272-silent.mp4` (480×272, 121 frames, 24 fps, no audio stream):
+   - the job **fails at the `pair_audio` step**, not at the SR step and not at validate;
+   - its error says the source has no audio;
+   - the SR output is already saved (an intermediate), so the GPU work isn't lost.
+   A success with silent or invented audio in `final/` is a finding.
+It is a **finding** if a final's size, count or rate differs from the above, a short clip keeps a held tail, a long one
+keeps other than its first 121 frames, a 30 fps source comes back at 24 or 25, or the silent arm succeeds.
+cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")` for each arm's job, the failed one included.
+metrics: `latency` (s) and `peak_vram_gb` per arm, conditions `short-24fps-49f`, `long-30fps-960x544-124f`,
+`silent-fail`, with the checkpoint short name as in M-F624, to `regression-perf/M-F625.jsonl`. The first run seeds it.
+
+### M-F626 — `kandinsky6/upscale-clip`'s SR step names a VSR checkpoint at a pinned revision, present on lem, and `generate-and-upscale` keeps its own pin
+pending: #1937
+source: tester, spec for #1937 from #1934's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: `templates/kandinsky6/upscale-clip` and `templates/kandinsky6/generate-and-upscale`. **Free**:
+`get_workflow`, `list_models` and `validate_workflow` only, on lem.
+expected:
+1. In `get_workflow(name="templates/kandinsky6/upscale-clip")`'s full document, the `Kandinsky6SRPipeline` step loads
+   one of these, with a `revision` that is a full 40-hex commit (never `main`, a branch or absent):
+   - `kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers` (stage B's audit passed), or
+   - the VSR 1.0 repo `generate-and-upscale` uses, at that template's revision (`627b5841…`; the audit failed and the
+     template stayed on 1.0).
+   Record which (`vsr2` or `vsr1`): M-F624 and M-F625 tag their metrics with it.
+2. If it names the 2.0 repo, the description or the `kandinsky-6` skill says the template runs VSR 2.0, and
+   `generate-and-upscale`'s SR step is unchanged: VSR 1.0 at its own pinned revision (re-pinning it is not part of
+   #1934).
+3. `list_models()` lists the repo from 1, and `validate_workflow(name="templates/kandinsky6/upscale-clip",
+   arguments={"source_video": "asset:qa-cast/ep6-cold-open.mp4"}, workspace="regression-model-specific")` is `valid: true`
+   with `plan.downloads_required: []`.
+It is a **finding** if the SR step is unpinned or on a moving ref, names a repo other than the two above, the 2.0 pin
+also moved `generate-and-upscale`, or validate on lem plans a download for the pinned checkpoint.
+cleanup: none.
+metrics: none.
+
+### M-F627 — every dw skill sends "upscale my clip 2x" to the one template stage C's verdict picked, and still names the other as the alternative with its trade
+pending: #1938
+source: tester, spec for #1938 from #1934's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: `templates/kandinsky6/upscale-clip` (faithful Kandinsky SR) and `templates/ltx2/upscale-clip`
+(generative LTX re-render). **Free**: skill reads and `list_workflows` only, no GPU.
+Setup: P, the picked template, is the one named in the verdict that closed dkackman/diffusers-workflow#1938 (Don's
+by-eye ruling on the A/B); O is the other one.
+expected:
+1. Load `dw:ltx-2-5` and read its intents reference (the "upscale my clip" row) and its repair reference (the user's own
+   footage): each routes a 2x upscale of a clip the user supplies to **P**.
+2. Load `dw:kandinsky-6`: its own-clip shape names `templates/kandinsky6/upscale-clip`, and says it is (P) the routed
+   answer or (O) a named option.
+3. Load `dw:choosing-a-model`: if it routes a clip upscale at all, it routes it to **P**.
+4. Wherever P is routed, O is still named as the alternative, with its trade in one line: Kandinsky is a faithful SR,
+   CUDA-only, up to 121 frames; LTX is a generative re-render. If Kandinsky lost, its template is still named as an
+   option (it is not dropped).
+5. `list_workflows(shape="shot")` (or the shape M-F622 found) lists both P and O.
+It is a **finding** if two skills route the same ask to different templates, any route names a template the catalog
+doesn't hold, the route disagrees with #1938's verdict, or O is no longer named anywhere.
 cleanup: none.
 metrics: none.
 
