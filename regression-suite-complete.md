@@ -30017,13 +30017,12 @@ expected:
   which one held.
 - Step 4: Q(BA) equals Q(AB) within 0.1: order doesn't matter.
 - Step 5: Q(AA) is 2 × Q(A), less one setup under the shared rule, within 3%.
-- Step 6: Q(swap) differs from Q(AB) and matches the same sum rule from its own one-shot quotes (Q of `<shot(175, R1)>`
-  and of `<shot(124, R3)>`, two more calls). A list priced from summed frames and a total reference count would give
-  the two the same figure.
+- Step 6: Q(swap) equals Q(AB) within 0.1 and matches the same sum rule from its own one-shot quotes (Q of
+  `<shot(175, R1)>` and of `<shot(124, R3)>`, two more calls).
 - Every call of steps 1 to 7: `basis: "derived"`, not `observed`, and `scaled` names frames and references.
 - Step 7: `minutes` > 0 and `derived`, whatever observed runs of the default list lem holds.
-It is a **finding** if AB is priced as one shot, if the sum misses both rules' bands, if BA ≠ AB, if step 6 equals
-AB within 0.1, or if any list quote is `observed`.
+It is a **finding** if AB is priced as one shot, if the sum misses both rules' bands, if BA ≠ AB, or if any list quote is
+`observed`.
 cleanup: none.
 metrics: none.
 
