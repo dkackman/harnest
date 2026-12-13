@@ -39,6 +39,14 @@ fi
 # Tokens never ride in an argv: env(1) with a *TOKEN= assignment shows the
 # value in ps. A bash prefix assignment (TOKEN=x cmd) does not.
 fails "no token passed through env(1)" grep -nE '(^|[;&|(] *)env +([A-Za-z_]+=[^ ]* +)*[A-Za-z_]*TOKEN[A-Za-z_]*=' run-*.sh providers.sh scripts/*.sh
+# The same over run-loop.sh with its continuation lines joined, so an env(1)
+# split across lines (or after then/do) is caught: the token reaches nested
+# drivers through the environment, never env's argv
+env_token_lines() {
+  awk '/\\$/ { sub(/\\$/, ""); printf "%s", $0; next } { print }' run-loop.sh \
+    | grep -E '(^|[;&|(]|then|do)[[:space:]]*env [^#]*DW_TOKEN='
+}
+fails "run-loop.sh: no DW_TOKEN in an env command line" env_token_lines
 # Knobs: ${NAME:-...} reads in the drivers and scripts/*.sh, and
 # environ.get("NAME"...) reads in lib/, scripts/ and harness/ Python, less
 # the few that aren't settings.

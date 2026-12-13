@@ -54,13 +54,6 @@ loop() { # loop <cycles>: run the real driver against the board
 }
 labels_of() { jq -r --arg n "$1" '.["o/r"][] | select((.number|tostring) == $n) | [.labels[].name] | sort | join(",")' "$T/board.json"; }
 
-# --- 1. a GitHub outage: the cycle finishes, nothing runs
-board '[{"number": 1, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
-FAKE_GH_FAIL=1 loop 1; rc=$?
-eq  "outage: the driver finishes the cycle" 0 "$rc"
-has "outage: logged, not fatal" "could not" "$(cat "$T/loop.out")"
-eq  "outage: no session launched" 0 "$(wc -l < "$FAKE_CLAUDE_LOG" | tr -d ' ')"
-
 # --- 1a. an idle board, gh healthy: the passes share one board snapshot
 # (SNAPSHOT_TTL_SECS) rather than listing it again for every queue
 board '[{"number": 1, "state": "OPEN", "labels": [{"name": "owner:don"}, {"name": "status:needs-approval"}]}]'
@@ -79,43 +72,6 @@ eq  "ledger: the driver exits cleanly" 0 "$rc"
 eq  "ledger: one fix session per cycle" 2 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
 eq  "ledger: parked with Don after two (lem's claim stays)" "owner:don,status:needs-approval,target:lem" "$(labels_of 1)"
 has "ledger: the park says why" "sessions in a row ended without changing" "$(jq -r '.["o/r"][0].comments[-1].body' "$T/board.json")"
-
-# --- 3. a session that hands off: the tester verifies it the same cycle
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 2, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
-FAKE_CLAUDE_DO='case "$*" in *"fix session"*) gh issue edit 2 --repo o/r --remove-label owner:implementer --add-label owner:tester --add-label status:fixed-pending-verify ;; *"VERIFY session"*) gh issue edit 2 --repo o/r --remove-label status:fixed-pending-verify --add-label status:verified; gh issue close 2 --repo o/r --reason completed ;; esac' \
-  loop 1
-eq  "hand-off: fix then verify in one cycle" 2 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
-eq  "hand-off: closed as verified" "CLOSED" "$(jq -r '.["o/r"][0].state' "$T/board.json")"
-eq  "hand-off: no audit warnings" "" "$(grep '\[audit\]' "$T/loop.out" || true)"
-has "mcp config: handed to claude as a file in logs" "--mcp-config $T/h/logs/.mcp." "$(cat "$FAKE_CLAUDE_LOG.argv")"
-# ui-check reads DW_URL (fail closed without it): the tester session carries the
-# target's endpoint even when the caller set no DW_URL (resolve_target filled it in)
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 4, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}]}]'
-( unset DW_URL; FAKE_CLAUDE_DO='case "$*" in *"VERIFY session"*) echo "${DW_URL:-unset}" > "$T/verify.url"; echo "${HARNEST_MCP_CONFIG:-unset}" > "$T/verify.mcp" ;; esac' T="$T" loop 1 )
-eq  "plain loop: the tester session carries DW_URL" "http://lem:8765/mcp" "$(cat "$T/verify.url" 2>/dev/null)"
-# and the path of its MCP config, where ui-check reads the UI's bearer token
-has "plain loop: the tester session is told its mcp config file" "$T/h/logs/.mcp." "$(cat "$T/verify.mcp" 2>/dev/null)"
-fails "mcp config: no token in argv" grep -q "$DW_TOKEN" "$FAKE_CLAUDE_LOG.argv"
-has "lem loop: makes sure its claim label exists" "gh label create target:lem --repo o/r" "$(cat "$T/gh-calls")"
-has "lem loop: and the backend labels its prompts file with" "gh label create backend:shared --repo o/r" "$(cat "$T/gh-calls")"
-
-# --- 3a. a stranded issue: triage runs for it alone (no fix waits), and its
-# unstrand lets the tester verify it the same cycle; a second it can't place
-# goes to Don with a bare owner add, which the guard allows on an ownerless issue
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 12, "state": "OPEN", "labels": [{"name": "owner:implementer"}, {"name": "status:fixed-pending-verify"}]},
-        {"number": 13, "state": "OPEN", "labels": []}]'
-FAKE_CLAUDE_DO='case "$*" in *"TRIAGE session"*) printf "%s" "$*" > "$T/triage-prompt"; gh issue edit 12 --repo o/r --remove-label owner:implementer --add-label owner:tester; gh issue edit 13 --repo o/r --add-label owner:don --add-label status:needs-approval ;; *"VERIFY session"*) gh issue edit 12 --repo o/r --remove-label status:fixed-pending-verify --add-label status:verified; gh issue close 12 --repo o/r --reason completed ;; esac' \
-  T="$T" loop 1
-has "unstrand: triage names the stranded issue and why" "#12: owner:implementer with status:fixed-pending-verify" "$(cat "$T/triage-prompt")"
-has "unstrand: and the ownerless one" "#13: owner labels: none" "$(cat "$T/triage-prompt")"
-has "unstrand: with no fix to triage, says so" "only the stranded ones below" "$(cat "$T/triage-prompt")"
-eq  "unstrand: triage, then the tester's verify" 2 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
-eq  "unstrand: verified the same cycle" "CLOSED" "$(jq -r '.["o/r"][] | select(.number == 12) | .state' "$T/board.json")"
-eq  "unstrand: the other parked with Don" "owner:don,status:needs-approval" "$(labels_of 13)"
-eq  "unstrand: no audit warnings" "" "$(grep '\[audit\]' "$T/loop.out" || true)"
 
 # --- 3a2. triage sees only what has no triage: comment by the repo owner; one
 # by another login (Review Focus 5) does not count, and brief context shows
@@ -192,53 +148,16 @@ eq  "docs review: closed as reviewed" "CLOSED owner:tester,status:reviewed" "$(j
 eq  "docs review: runs in the plugin tree" "$(cd "$T/plugin" && pwd -P)" "$(cd "$(cat "$FAKE_CLAUDE_LOG.cwd")" && pwd -P)"
 eq  "docs review: no audit warnings" "" "$(grep '\[audit\]' "$T/loop.out" || true)"
 
-# --- 3b2. an architecture review (stage C): a hand-off whose session moved
-# develop under dw/ is queued for the reviewer by the driver, reviewed from
-# the plugin tree against the map as it stands there, then verified. The
-# map reaches the reviewer only through its tree, never its prompt.
+# --- 3b2. the architecture map on develop, for 5b's arch review: the map
+# reaches the reviewer only through its tree, never its prompt (the review
+# queue itself is test-loop-py's code-arch)
 printf '# Architecture: the seam map\n| Concept | Owner |\n| SENTINEL-ROW | dw/owner.py |\n' > "$T/seed/docs-ARCH.tmp"
 git -C "$T/seed" pull -q origin develop 2>/dev/null; mkdir -p "$T/seed/docs"; mv "$T/seed/docs-ARCH.tmp" "$T/seed/docs/ARCHITECTURE.md"
 git -C "$T/seed" add -A; git -C "$T/seed" -c user.name=t -c user.email=t@t commit -qm map; git -C "$T/seed" push -q origin HEAD:develop 2>/dev/null
-export SHIP='git pull -q origin develop 2>/dev/null; mkdir -p dw; echo "$RANDOM" >> dw/owner.py; git add -A; git -c user.name=t -c user.email=t@t commit -qm "fix: #$N"; git push -q origin HEAD:develop 2>/dev/null; gh issue edit $N --repo o/r --remove-label owner:implementer --add-label owner:tester --add-label status:fixed-pending-verify'
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 6, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
-FAKE_CLAUDE_DO='case "$*" in *"fix session"*) N=6; eval "$SHIP" ;; *"ARCHITECTURE REVIEW session"*) pwd > "$FAKE_CLAUDE_LOG.cwd"; grep -c SENTINEL-ROW docs/ARCHITECTURE.md > "$FAKE_CLAUDE_LOG.map"; gh issue edit 6 --repo o/r --remove-label arch-review ;; *"VERIFY session"*) gh issue edit 6 --repo o/r --remove-label status:fixed-pending-verify --add-label status:verified; gh issue close 6 --repo o/r --reason completed ;; esac' \
-  loop 1
-eq  "arch review: fix, review, verify in one cycle" "implementer:#6 reviewer:#6 tester:#6" "$(grep '^=== ' "$T/loop.out" | sed 's/.*cycle 1: \([a-z]*:#[0-9]*\).*/\1/' | tr '\n' ' ' | sed 's/ $//')"
-has "arch review: the driver queued it, naming the range" "<!-- harnest:arch-review " "$(jq -r '.["o/r"][0].comments[].body' "$T/board.json")"
-eq  "arch review: then verified and closed" "CLOSED owner:tester,status:verified,target:lem" "$(jq -r '.["o/r"][0].state' "$T/board.json") $(labels_of 6)"
-eq  "arch review: runs in the plugin tree" "$(cd "$T/plugin" && pwd -P)" "$(cd "$(cat "$FAKE_CLAUDE_LOG.cwd")" && pwd -P)"
-eq  "arch review: the fixture map is there, read at run time" 1 "$(cat "$FAKE_CLAUDE_LOG.map")"
-has "arch review: its system prompt points at the map" "docs/ARCHITECTURE.md" "$(cat "$T/h/logs/.prompt.reviewer.arch.md")"
-fails "arch review: and never inlines it" grep -q SENTINEL-ROW "$T/h/logs/.prompt.reviewer.arch.md" "$FAKE_CLAUDE_LOG"
-eq  "arch review: no audit warnings" "" "$(grep '\[audit\]' "$T/loop.out" || true)"
-# a finding bounces it to the implementer, and the tester never sees it
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 7, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
-FAKE_CLAUDE_DO='case "$*" in *"fix session"*) N=7; eval "$SHIP" ;; *"ARCHITECTURE REVIEW session"*) gh issue edit 7 --repo o/r --remove-label arch-review --remove-label status:fixed-pending-verify --remove-label owner:tester --add-label owner:implementer ;; esac' \
-  loop 1
-eq  "arch review bounce: no verify" 0 "$(grep -c 'VERIFY session' "$FAKE_CLAUDE_LOG")"
-eq  "arch review bounce: back with the implementer" "owner:implementer,target:lem" "$(labels_of 7)"
-# a hand-off that moved nothing under dw/ or dw_mcp/ goes straight to the tester
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 8, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
-FAKE_CLAUDE_DO='case "$*" in *"fix session"*) git pull -q origin develop 2>/dev/null; echo y >> plugins/dw/README; git add -A; git -c user.name=t -c user.email=t@t commit -qm "fix: #8"; git push -q origin HEAD:develop 2>/dev/null; gh issue edit 8 --repo o/r --remove-label owner:implementer --add-label owner:tester --add-label status:fixed-pending-verify ;; esac' \
-  loop 1
-eq  "no dw/ change: no review, verified directly" "0 1" "$(grep -c 'ARCHITECTURE REVIEW' "$FAKE_CLAUDE_LOG") $(grep -c 'VERIFY session' "$FAKE_CLAUDE_LOG")"
 # what follows expects lem, the seed and origin/develop on one commit
 git -C "$T/seed" pull -q origin develop 2>/dev/null; git -C "$T/src" fetch -q origin
 sha="$(git -C "$T/src" rev-parse origin/develop)"
 printf '#!/usr/bin/env bash\necho "develop @ %s"\n' "${sha:0:9}" > "$T/bin/ssh"
-
-# --- 3c. stop-after-cycle: the loop finishes the cycle it is in, then exits,
-# and consumes the file so the next start runs normally
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 5, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
-mkdir -p "$T/h/logs" && touch "$T/h/logs/stop-after-cycle"
-FAKE_CLAUDE_DO='' loop 5
-eq  "stop file: one cycle, not five" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
-has "stop file: says why it stopped" "stop-after-cycle found" "$(cat "$T/loop.out")"
-eq  "stop file: consumed" "gone" "$([ -e "$T/h/logs/stop-after-cycle" ] && echo present || echo gone)"
 
 # --- 3d. a release freeze: only the release-blocker gets a session, and the
 # standing task is held even on a cycle it is due
@@ -278,42 +197,6 @@ head -c 2048 /dev/zero | tr '\0' x > "$T/h/qa-bible.md"
 FAKE_CLAUDE_DO='' TESTER_TASK_EVERY=1 loop 1
 fails "bible cap: one under the cap is not" grep -q "qa-bible.md is" "$T/loop.out"
 rm -f "$T/h/qa-bible.md"
-
-# --- 3d3. the dry-round rule: standing-task sessions that file nothing and
-# add no case slow the task down (loop() turns the rule off everywhere else)
-: > "$FAKE_CLAUDE_LOG"; rm -f "$T/h/logs/task-dry"
-board '[]'
-FAKE_CLAUDE_DO='' TESTER_TASK_EVERY=1 TESTER_TASK_DRY_ROUNDS=2 loop 4
-eq  "dry rounds: cycles 1, 2 and 4 run the task, 3 is skipped" 3 "$(grep -c 'TASK session' "$FAKE_CLAUDE_LOG")"
-has "dry rounds: the second halves the cadence" "dry round 2 (no issue filed, no suite case added); the standing task now runs at 1/2 of its cadence" "$(cat "$T/loop.out")"
-eq  "dry rounds: the count is kept in logs/task-dry" 3 "$(cat "$T/h/logs/task-dry")"
-: > "$FAKE_CLAUDE_LOG"
-FAKE_CLAUDE_DO='' TESTER_TASK_EVERY=1 TESTER_TASK_DRY_ROUNDS=2 TESTER_TASK_DRY_MAX=2 loop 2
-eq  "dry rounds: TESTER_TASK_DRY_MAX caps the slowdown" 1 "$(grep -c 'TASK session' "$FAKE_CLAUDE_LOG")"
-echo 3 > "$T/h/logs/task-dry"; : > "$FAKE_CLAUDE_LOG"
-FAKE_CLAUDE_DO='' FAKE_CLAUDE_SAY='echo "> Bash {\"command\":\"gh issue create --repo o/r --title x\"}"' \
-  TESTER_TASK_EVERY=1 TESTER_TASK_DRY_ROUNDS=2 loop 4
-eq  "dry rounds: at 1/4 cadence only cycle 4 runs it" 1 "$(grep -c 'TASK session' "$FAKE_CLAUDE_LOG")"
-has "dry rounds: a round that files an issue ends the slowdown" "found something after 3 dry round(s): the standing task is back on its cadence" "$(cat "$T/loop.out")"
-eq  "dry rounds: and clears the count" 0 "$(cat "$T/h/logs/task-dry")"
-: > "$FAKE_CLAUDE_LOG"
-FAKE_CLAUDE_DO='' TESTER_TASK_EVERY=1 TESTER_TASK_DRY_ROUNDS=0 loop 3
-eq  "dry rounds: 0 turns the rule off" 3 "$(grep -c 'TASK session' "$FAKE_CLAUDE_LOG")"
-rm -f "$T/h/logs/task-dry"
-
-# --- 3d4. the day budget: once DAY_BUDGET_USD is spent no session starts,
-# and a drain exits at the next cycle boundary rather than wait for midnight
-: > "$FAKE_CLAUDE_LOG"; rm -f "$T/h/logs/spend.tsv" "$T/h/logs/progress-ledger"*
-board '[{"number": 41, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}, {"number": 42, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
-DAY_BUDGET_USD=0.01 DRAIN=1 loop 3; rc=$?
-eq  "day budget: the driver exits cleanly" 0 "$rc"
-eq  "day budget: the session that reaches it is the last" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
-has "day budget: a later one in the cycle is not started" "] not started: day budget reached (\$0.01 of DAY_BUDGET_USD=\$0.01 today)" "$(cat "$T/loop.out")"
-has "day budget: a drain exits at the cycle boundary" "day budget reached (\$0.01 of DAY_BUDGET_USD=\$0.01 today); drain: exiting" "$(cat "$T/loop.out")"
-eq  "day budget: an issue whose session never started is not counted against" "" "$(labels_of 42 | grep -o status:needs-approval || true)"
-: > "$FAKE_CLAUDE_LOG"
-DAY_BUDGET_USD=x loop 1; eq "day budget: a value that is not a number is refused" 1 $?
-rm -f "$T/h/logs/spend.tsv"
 
 # --- 3e. run-release.sh: freeze, check, the gates' lock refusal, accept,
 # status, and cut refusing without its gates. (pr/run/release/workflow have
@@ -446,20 +329,10 @@ loop 1
 eq  "external: parked before any session" "owner:don,status:needs-approval" "$(labels_of 3)"
 eq  "external: no session ran on it" 0 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
 
-# --- 5. a feature stage builds only once its plan is specced
-: > "$FAKE_CLAUDE_LOG"
-plan='"comments": [{"author": {"login": "dkackman"}, "body": "<!-- harnest:plan v1 -->\nplan"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:decomposed v1 -->"}]'
-board "[{\"number\": 10, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"owner:lead\"}, {\"name\": \"status:plan-approved\"}], $plan, \"subIssuesSummary\": {\"total\": 1, \"completed\": 0}},
-        {\"number\": 11, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"stage\"}, {\"name\": \"owner:lead\"}], \"parent\": {\"number\": 10}}]"
-loop 1
-eq  "spec race: no build before specced" 0 "$(grep -c 'BUILD session' "$FAKE_CLAUDE_LOG")"
-jq '.["o/r"][0].comments += [{"author": {"login": "dkackman"}, "body": "<!-- harnest:specced v1 -->"}]' "$T/board.json" > "$T/b2" && mv "$T/b2" "$T/board.json"
-loop 1
-eq  "spec race: builds once specced" 1 "$(grep -c 'BUILD session for stage #11' "$FAKE_CLAUDE_LOG")"
-
 # --- 5b. markers count only from TICKET_OWNER: a stranger's later plan comment
 # never reaches a build prompt, and a stranger's arch-review marker is no range
 : > "$FAKE_CLAUDE_LOG"; rm -f "$FAKE_CLAUDE_LOG.build"
+plan='"comments": [{"author": {"login": "dkackman"}, "body": "<!-- harnest:plan v1 -->\nplan"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:decomposed v1 -->"}]'
 board "[{\"number\": 10, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"owner:lead\"}, {\"name\": \"status:plan-approved\"}], $plan, \"subIssuesSummary\": {\"total\": 1, \"completed\": 0}},
         {\"number\": 11, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"stage\"}, {\"name\": \"owner:lead\"}], \"parent\": {\"number\": 10}}]"
 FAKE_GH_BOARD="$T/board.json" FAKE_GH_AUTHOR=dkackman gh issue comment 10 --repo o/r --body '<!-- harnest:specced v1 -->' >/dev/null
@@ -471,8 +344,12 @@ fails "plan text: a stranger's marker never reaches a session" grep -q 'harnest:
 : > "$FAKE_CLAUDE_LOG"; rm -f "$FAKE_CLAUDE_LOG.arch"
 board '[{"number": 12, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}, {"name": "arch-review"}]}]'
 FAKE_GH_BOARD="$T/board.json" FAKE_GH_AUTHOR=stranger gh issue comment 12 --repo o/r --body '<!-- harnest:arch-review abc1234 def5678 -->' >/dev/null
-FAKE_CLAUDE_DO='case "$*" in *"ARCHITECTURE REVIEW session"*) printf "%s" "$*" > "$FAKE_CLAUDE_LOG.arch"; gh issue edit 12 --repo o/r --remove-label arch-review ;; esac' loop 1
+FAKE_CLAUDE_DO='case "$*" in *"ARCHITECTURE REVIEW session"*) printf "%s" "$*" > "$FAKE_CLAUDE_LOG.arch"; pwd > "$FAKE_CLAUDE_LOG.cwd"; grep -c SENTINEL-ROW docs/ARCHITECTURE.md > "$FAKE_CLAUDE_LOG.map"; gh issue edit 12 --repo o/r --remove-label arch-review ;; esac' loop 1
 has   "arch range: a stranger's marker is no range" "There is no arch-review marker from the driver" "$(cat "$FAKE_CLAUDE_LOG.arch" 2>/dev/null)"
+eq  "arch review: runs in the plugin tree" "$(cd "$T/plugin" && pwd -P)" "$(cd "$(cat "$FAKE_CLAUDE_LOG.cwd")" && pwd -P)"
+eq  "arch review: the fixture map is there, read at run time" 1 "$(cat "$FAKE_CLAUDE_LOG.map")"
+has "arch review: its system prompt points at the map" "docs/ARCHITECTURE.md" "$(cat "$T/h/logs/.prompt.reviewer.arch.md")"
+fails "arch review: and never inlines it" grep -q SENTINEL-ROW "$T/h/logs/.prompt.reviewer.arch.md" "$FAKE_CLAUDE_LOG"
 
 # --- 6. run-features: an idea with owner:lead gets a design session
 : > "$FAKE_CLAUDE_LOG"
@@ -505,18 +382,6 @@ board '[{"number": 20, "state": "OPEN", "labels": [{"name": "idea"}, {"name": "o
 features FAKE_CLAUDE_DO='for o in 20 23; do case "$*" in *"issue #$o only"*) ;; *) gh issue edit $o --repo o/r --remove-label owner:lead --add-label owner:don ;; esac; done'
 eq  "still ready: one design session, not two" 1 "$(grep -c 'DESIGN session for issue' "$FAKE_CLAUDE_LOG")"
 has "still ready: the other is skipped" "no longer ready, skipping" "$(cat "$T/h/logs/loop.log")"
-
-# --- 6b. run-loop runs the design queue itself (features_pass), unless told not to
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 22, "state": "OPEN", "labels": [{"name": "idea"}, {"name": "owner:lead"}]}]'
-LEAD_DESIGN_IN_LOOP=0 loop 1
-eq  "loop design: off leaves it alone" 0 "$(grep -c 'DESIGN session' "$FAKE_CLAUDE_LOG")"
-loop 1
-eq  "loop design: the cycle designs the idea" 1 "$(grep -c 'DESIGN session for issue #22' "$FAKE_CLAUDE_LOG")"
-: > "$FAKE_CLAUDE_LOG"
-board '[{"number": 1, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:needs-info"}]}]'
-loop 1
-eq  "loop design: nothing waiting, run-features not started" "" "$(grep 'feature run\|no feature waiting' "$T/loop.out" || true)"
 
 # --- 6c. dw's stabilization freeze (FREEZE on origin/develop): no design, no
 # build; the feature with a ready stage parks with Don; lifting it is dw's
@@ -576,21 +441,6 @@ loop 1
 eq  "unpark retry: the next cycle hands it back" "feature,owner:lead,status:plan-approved,target:lem" "$(labels_of 10)"
 ok  "unpark retry: and stamps the lift done" test -e "$T/h/logs/.unparked-stabilization"
 eq  "unpark retry: one 'left' comment per lift, not per attempt" 2 "$(jq -r '[.["o/r"][] | select(.number == 40) | .comments[] | select(.body | startswith("Left with Don"))] | length' "$T/board.json")"
-# a stage parked after four bounces that Don hands back gets a build, not
-# another park (#499 was re-parked twice with no session in between)
-fpv='{"event": "labeled", "label": {"name": "status:fixed-pending-verify"}}'
-board "[{\"number\": 10, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"owner:lead\"}, {\"name\": \"status:plan-approved\"}], $specced, \"subIssuesSummary\": {\"total\": 1, \"completed\": 0}},
-        {\"number\": 11, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"stage\"}, {\"name\": \"owner:lead\"}], \"parent\": {\"number\": 10},
-         \"events\": [$fpv, $fpv, $fpv, $fpv, {\"event\": \"labeled\", \"label\": {\"name\": \"owner:don\"}}, {\"event\": \"unlabeled\", \"label\": {\"name\": \"owner:don\"}}]}]"
-: > "$FAKE_CLAUDE_LOG"
-loop 1
-eq  "hand-back: the four-bounce stage is built" 1 "$(grep -c 'BUILD session for stage #11' "$FAKE_CLAUDE_LOG")"
-eq  "  and not re-parked" "" "$(grep 'stage bounced' "$T/loop.out" || true)"
-jq '(.["o/r"][] | select(.number == 11) | .events) |= .[0:4]' "$T/board.json" > "$T/b2" && mv "$T/b2" "$T/board.json"
-jq '(.["o/r"][] | select(.number == 11) | .labels) = [{"name": "feature"}, {"name": "stage"}, {"name": "owner:lead"}]' "$T/board.json" > "$T/b2" && mv "$T/b2" "$T/board.json"
-: > "$FAKE_CLAUDE_LOG"
-loop 1
-eq  "without a hand-back, four bounces still park" "stage bounced 4 times; parking with owner:don" "$(grep -o 'stage bounced 4 times; parking with owner:don' "$T/loop.out")"
 
 # --- 7. run-regression: a two-case override suite, one case per session
 : > "$FAKE_CLAUDE_LOG"; : > "$FAKE_CLAUDE_LOG.argv"
@@ -630,15 +480,6 @@ eq  "results: named for the session that ran it" "regression:smoke.2 of 2 lem cl
     "$(tail -1 "$T/h/regression-results/S-F002.jsonl" | jq -r '[.session, .server, .model] | join(" ")')"
 has "results: committed with the run" "regression-results/S-F001.jsonl" "$(git -C "$T/h" diff --name-only "$reg_before" HEAD)"
 
-# a suite whose case ids can't be read (not UTF-8) stops the run, saying so, before any session
-printf '# unreadable\n## Fixtures\nnone\n### S-F001 \xe2\x80 first\nsteps\n' > "$T/h/unreadable-suite.md"
-: > "$FAKE_CLAUDE_LOG"
-(cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman SOURCE_DIR="$T/src" \
-   PLUGIN_TREE="$T/plugin" CASES_PER_SESSION=1 SESSION_RETRY_PAUSE_SECS=0 ./run-regression.sh smoke unreadable-suite.md) > "$T/reg-bad.out" 2>&1
-eq  "case ids unreadable: the run stops" 1 $?
-has "  saying so" "[regression:smoke] could not read case ids from $T/h/unreadable-suite.md" "$(cat "$T/h/logs/loop.log")"
-eq  "  before any session" 0 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
-rm -f "$T/h/unreadable-suite.md"
 
 # --- 7b. run-regression against the mini-ai test bed (harnest#15), with
 # the loop's lock held: it must not wait on lem's. ssh: lem reports its
@@ -727,97 +568,20 @@ rm -f "$T/bin/curl"
 eq  "loop: the retired local target is refused" 1 $?
 has "  naming the targets there are" "must be one of: lem mini-ai" "$(cat "$T/loop-local.out")"
 
-# --- 10. the loop on the mini-ai test bed (harnest#15 part 2): its own lock,
-# log and clones; it claims what it works, leaves lem's and cuda issues
-# alone, and deploys develop there over ssh, as lem's loop does to lem
+# --- 10. lib/features-pass.sh on the mini-ai test bed, and the closures it
+# answers (the mini-ai loop's claims, deploys and code passes are
+# test-loop-py's code-mini, deploy and shared-off-lem)
 mini_health
 mini_loop() {
   (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
      DW_TARGET=mini-ai SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin-mini" LEAD_TREE="$T/lead-mini" \
      MAX_CYCLES=1 SLEEP_SECS=0 SESSION_RETRY_PAUSE_SECS=0 "$@" ./run-loop.sh) > "$T/loop-mini.out" 2>&1
 }
-: > "$FAKE_CLAUDE_LOG"; : > "$T/deploys"; : > "$T/ssh-calls"
-board '[{"number": 30, "state": "OPEN", "labels": [{"name": "owner:implementer"}, {"name": "backend:shared"}]},
-        {"number": 31, "state": "OPEN", "labels": [{"name": "owner:implementer"}, {"name": "backend:cuda"}]},
-        {"number": 32, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}]},
-        {"number": 33, "state": "OPEN", "labels": [{"name": "owner:implementer"}, {"name": "target:lem"}]}]'
-mkdir "$T/h/logs/.driver.lock"; echo "$$ run-loop" > "$T/h/logs/.driver.lock/owner"   # lem's loop, live
-echo 0000000 > "$T/mini-head"   # mini-ai behind develop
-mini_loop TESTER_TASK_EVERY=1 FAKE_CLAUDE_DO='printf "%s\n" "$@" > "$FAKE_PROMPT.args"; echo "${HARNEST_TARGET:-unset}/${HARNEST_ROLE:-unset}/${HARNEST_TARGET_HOST:-unset}" >> "$FAKE_PROMPT.env"' FAKE_PROMPT="$T/mini-loop"
-eq  "mini-ai loop: runs beside lem's lock" 0 $?
-eq  "mini-ai loop: claims the shared issue" "backend:shared,owner:implementer,target:mini-ai" "$(labels_of 30)"
-eq  "mini-ai loop: leaves the cuda issue alone" "backend:cuda,owner:implementer" "$(labels_of 31)"
-eq  "mini-ai loop: leaves lem's claim alone" "owner:implementer,target:lem" "$(labels_of 33)"
-eq  "mini-ai loop: one session, the shared fix (lem's hand-off waits)" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
-has "mini-ai loop: the prompt names the test bed" "the mini-ai server (mps on mini-ai.lan) is running: " "$(cat "$T/mini-loop.args")"
-has "mini-ai loop: the implementer's settings are the test bed's" "agent-settings/implementer.mini-ai.json" "$(cat "$T/mini-loop.args")"
-has "mini-ai loop: deploy command in the system prompt" "ssh -o ConnectTimeout=8 -o BatchMode=yes mini-ai '~/diffusers-workflow/scripts/deploy.sh develop'" "$(cat "$T/h/logs/.prompt.implementer.mini-ai.fix.md")"
-eq  "mini-ai loop: the guard is told the target and its host" "mini-ai/implementer/mini-ai" "$(head -1 "$T/mini-loop.env")"
-ok  "mini-ai loop: its own log" test -s "$T/h/logs/loop.mini-ai.log"
-ok  "mini-ai loop: its own implementer log" test -s "$T/h/logs/implementer.mini-ai.log"
-has "mini-ai loop: shared passes stay with lem's loop" "skipping: lem's loop runs it" "$(cat "$T/h/logs/loop.mini-ai.log")"
-has "mini-ai loop: no standing task" "standing task: lem only" "$(cat "$T/h/logs/loop.mini-ai.log")"
-eq  "mini-ai loop: lem's lock untouched" "$$ run-loop" "$(cat "$T/h/logs/.driver.lock/owner")"
-has "mini-ai loop: behind develop, it deploys develop" "deploy develop" "$(cat "$T/deploys")"
-eq  "mini-ai loop: over ssh to mini-ai, never lem" "" "$(grep 'deploy.sh' "$T/ssh-calls" | grep -v ' mini-ai ' || true)"
-# the Mac lock is held and nothing answers: the loop waits for the lock before
-# its startup deploy, so no deploy.sh reaches the test bed under another run
-: > "$T/ssh-calls"
-printf '#!/usr/bin/env bash\nexit 7\n' > "$T/bin/curl"; chmod +x "$T/bin/curl"
-sleep 300 & holder=$!
-mkdir "$T/h/logs/.driver.lock.mini-ai"; echo "$holder run-regression" > "$T/h/logs/.driver.lock.mini-ai/owner"
-mini_loop & mini_pid=$!
-for _ in $(seq 1 100); do grep -q 'waiting for' "$T/loop-mini.out" 2>/dev/null && break; sleep 0.1; done
-cp "$T/ssh-calls" "$T/ssh-before-lock"
-has "mini-ai lock: the loop waits for the held lock" "[lock] run-loop waiting for '$holder run-regression' to finish" "$(cat "$T/loop-mini.out")"
-eq  "mini-ai lock: no deploy.sh before it holds the lock" "" "$(grep 'deploy.sh' "$T/ssh-before-lock" || true)"
 killtree() { local c; for c in $(pgrep -P "$1"); do killtree "$c"; done; kill -KILL "$1" 2>/dev/null; }
-killtree "$mini_pid"; kill -KILL "$holder" 2>/dev/null; wait "$mini_pid" "$holder" 2>/dev/null
-rm -rf "$T/h/logs/.driver.lock.mini-ai"
-mini_health
-
-# IMPLEMENTER_CLAIM_MAX: a pass claims at most N, oldest first; the rest stay unclaimed
-board '[{"number": 40, "state": "OPEN", "labels": [{"name": "owner:implementer"}, {"name": "backend:shared"}]},
-        {"number": 41, "state": "OPEN", "labels": [{"name": "owner:implementer"}, {"name": "backend:shared"}]},
-        {"number": 42, "state": "OPEN", "labels": [{"name": "owner:implementer"}, {"name": "backend:shared"}]}]'
-mini_loop IMPLEMENTER_CLAIM_MAX=2
-eq  "claim cap: first claimed" "backend:shared,owner:implementer,target:mini-ai" "$(labels_of 40)"
-eq  "claim cap: second claimed" "backend:shared,owner:implementer,target:mini-ai" "$(labels_of 41)"
-eq  "claim cap: third left unclaimed" "backend:shared,owner:implementer" "$(labels_of 42)"
-has "claim cap: logged" "claim cap reached (IMPLEMENTER_CLAIM_MAX=2)" "$(cat "$T/h/logs/loop.mini-ai.log")"
-
-# a feature is claimed whole: the Mac builds the stage of an unclaimed feature
-# (claiming parent and stage), and leaves a feature lem holds alone
-specced='"comments": [{"author": {"login": "dkackman"}, "body": "<!-- harnest:plan v1 -->\nplan"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:decomposed v1 -->"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:specced v1 -->"}]'
-: > "$FAKE_CLAUDE_LOG"
-board "[{\"number\": 50, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"owner:lead\"}, {\"name\": \"status:plan-approved\"}], $specced, \"subIssuesSummary\": {\"total\": 1, \"completed\": 0}},
-        {\"number\": 51, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"stage\"}, {\"name\": \"owner:lead\"}], \"parent\": {\"number\": 50}},
-        {\"number\": 52, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"owner:lead\"}, {\"name\": \"status:plan-approved\"}, {\"name\": \"target:lem\"}], $specced, \"subIssuesSummary\": {\"total\": 1, \"completed\": 0}},
-        {\"number\": 53, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"stage\"}, {\"name\": \"owner:lead\"}], \"parent\": {\"number\": 52}}]"
-mini_loop
-eq  "feature claim: the parent is claimed" "feature,owner:lead,status:plan-approved,target:mini-ai" "$(labels_of 50)"
-eq  "feature claim: so is the stage" "feature,owner:lead,stage,target:mini-ai" "$(labels_of 51)"
-eq  "feature claim: lem's feature is left alone" "feature,owner:lead,stage" "$(labels_of 53)"
-eq  "feature claim: one build session, the unclaimed feature's" 1 "$(grep -c 'BUILD session' "$FAKE_CLAUDE_LOG")"
-eq  "mini-ai loop: and the test bed is on develop after" "$(git -C "$T/src" rev-parse --short=9 origin/develop)" "$(cat "$T/mini-head")"
-# arch review follows the claim: with lem's loop live, the Mac reviews what it
-# holds (an issue, or a stage of a feature it holds) and leaves the rest
-board '[{"number": 70, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}, {"name": "arch-review"}, {"name": "target:mini-ai"}]},
-        {"number": 71, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}, {"name": "arch-review"}]},
-        {"number": 72, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}, {"name": "arch-review"}, {"name": "target:lem"}]},
-        {"number": 73, "state": "OPEN", "labels": [{"name": "feature"}, {"name": "owner:lead"}, {"name": "status:plan-approved"}, {"name": "target:mini-ai"}], "subIssuesSummary": {"total": 1, "completed": 0}},
-        {"number": 74, "state": "OPEN", "labels": [{"name": "feature"}, {"name": "stage"}, {"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}, {"name": "arch-review"}], "parent": {"number": 73}}]'
-: > "$FAKE_CLAUDE_LOG"
-mini_loop
-eq  "arch review here: the two the Mac holds" "70 74" "$(grep -o 'It is for issue #[0-9]* only' "$FAKE_CLAUDE_LOG" | tr -dc '0-9 \n' | awk '{print $NF}' | sort -n | tr '\n' ' ' | sed 's/ $//')"
-has "arch review here: the unclaimed one is left to lem's loop" "[reviewer:#71] skipping: unclaimed, lem's loop runs it" "$(cat "$T/h/logs/loop.mini-ai.log")"
-# design follows the claim too: with lem's loop live, the Mac designs the idea
-# Don labeled target:mini-ai and leaves the unclaimed one to lem's loop
+: > "$T/deploys"; : > "$T/ssh-calls"
+mkdir "$T/h/logs/.driver.lock"; echo "$$ run-loop" > "$T/h/logs/.driver.lock/owner"   # lem's loop, live
 board '[{"number": 75, "state": "OPEN", "labels": [{"name": "idea"}, {"name": "owner:lead"}, {"name": "target:mini-ai"}]},
         {"number": 76, "state": "OPEN", "labels": [{"name": "idea"}, {"name": "owner:lead"}]}]'
-: > "$FAKE_CLAUDE_LOG"
-mini_loop LEAD_DESIGN_IN_LOOP=1
-eq  "design here: only the claimed idea" "75" "$(grep -o 'DESIGN session for issue #[0-9]*' "$FAKE_CLAUDE_LOG" | tr -dc '0-9\n' | sort -n | tr '\n' ' ' | sed 's/ $//')"
 # run-features on the Mac re-checks per session: lem's loop came up after the
 # run began (#1229, 2026-11-07), so it leaves the unclaimed idea; SHARED_PASSES=1 overrides
 features_mini() { (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman DW_TARGET=mini-ai \
@@ -830,46 +594,7 @@ board '[{"number": 77, "state": "OPEN", "labels": [{"name": "idea"}, {"name": "o
 : > "$FAKE_CLAUDE_LOG"
 features_mini SHARED_PASSES=1
 eq  "features mini-ai: SHARED_PASSES=1 designs the unclaimed idea" "77" "$(grep -o 'DESIGN session for issue #[0-9]*' "$FAKE_CLAUDE_LOG" | tr -dc '0-9\n' | sort -n | tr '\n' ' ' | sed 's/ $//')"
-# a stage Don sent to the Mac (its own target:mini-ai) of a feature lem holds:
-# built here, and the parent keeps lem's claim alone
-mk='"comments": [{"author": {"login": "dkackman"}, "body": "<!-- harnest:plan v1 -->\nplan"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:decomposed v1 -->"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:specced v1 -->"}]'
-board "[{\"number\": 110, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"owner:lead\"}, {\"name\": \"status:plan-approved\"}, {\"name\": \"target:lem\"}], $mk, \"subIssuesSummary\": {\"total\": 2, \"completed\": 0}},
-        {\"number\": 111, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"stage\"}, {\"name\": \"owner:lead\"}, {\"name\": \"target:mini-ai\"}], \"parent\": {\"number\": 110}},
-        {\"number\": 112, \"state\": \"OPEN\", \"labels\": [{\"name\": \"feature\"}, {\"name\": \"stage\"}, {\"name\": \"owner:lead\"}], \"parent\": {\"number\": 110}}]"
-: > "$FAKE_CLAUDE_LOG"
-mini_loop
-eq  "stage sent here: the Mac builds it" 1 "$(grep -c 'BUILD session for stage #111' "$FAKE_CLAUDE_LOG")"
-eq  "stage sent here: not the feature's other stage" 0 "$(grep -c 'BUILD session for stage #112' "$FAKE_CLAUDE_LOG")"
-eq  "stage sent here: the parent keeps lem's claim alone" "feature,owner:lead,status:plan-approved,target:lem" "$(labels_of 110)"
 rm -rf "$T/h/logs/.driver.lock"
-# tie: lem's claim lands in the same moment; the Mac yields
-board '[{"number": 40, "state": "OPEN", "labels": [{"name": "owner:implementer"}, {"name": "backend:shared"}]}]'
-: > "$FAKE_CLAUDE_LOG"
-mini_loop FAKE_GH_ON_EDIT_40=target:lem
-eq  "tie: no session on the Mac" 0 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
-eq  "tie: lem keeps it" "backend:shared,owner:implementer,target:lem" "$(labels_of 40)"
-# behind develop again: the driver deploys develop there, and the claimed hand-off is verified
-: > "$T/deploys"; echo 0000000 > "$T/mini-head"
-board '[{"number": 41, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}, {"name": "target:mini-ai"}]}]'
-: > "$FAKE_CLAUDE_LOG"
-mini_loop
-has "deploy: the develop check deploys to the test bed" "deploy develop" "$(cat "$T/deploys")"
-eq  "deploy: the claimed hand-off is verified here" 1 "$(grep -c 'VERIFY session' "$FAKE_CLAUDE_LOG")"
-# a failed deploy is logged, and the tester still runs
-echo 1 > "$T/deploy-rc"
-: > "$FAKE_CLAUDE_LOG"; echo 0000000 > "$T/mini-head"
-mini_loop
-has "deploy fails: logged" "driver deploy of develop failed" "$(cat "$T/h/logs/loop.mini-ai.log")"
-eq  "deploy fails: the tester still verifies" 1 "$(grep -c 'VERIFY session' "$FAKE_CLAUDE_LOG")"
-rm -f "$T/deploy-rc"
-# no server answering (the test bed left stopped): the loop deploys develop there, then checks it
-rm -f "$T/up"; echo 0000000 > "$T/mini-head"
-mini_health mini-ai.lan "[ -e '$T/up' ] || exit 7; "
-board '[]'
-mini_loop
-eq  "bootstrap: the loop starts with the test bed stopped" 0 $?
-has "bootstrap: by deploying develop to it" "no server answering at http://mini-ai:8765/mcp; deploying develop to mini-ai" "$(cat "$T/h/logs/loop.mini-ai.log")"
-mini_health
 # closures: the Mac tester answers only closures it holds; lem's skip them
 board '[{"number": 60, "state": "CLOSED", "labels": [{"name": "owner:tester"}, {"name": "wontfix"}, {"name": "target:mini-ai"}]},
         {"number": 61, "state": "CLOSED", "labels": [{"name": "owner:tester"}, {"name": "wontfix"}]}]'
@@ -881,15 +606,6 @@ eq  "closures: not lem's" "" "$(grep 'CLOSURES session' "$T/prompts" | grep '#61
 : > "$T/prompts"
 FAKE_CLAUDE_DO='printf "%s\n" "$2" >> "'"$T"'/prompts"' loop 1
 has "closures: lem takes its own" "CLOSURES session for #61 only" "$(cat "$T/prompts")"
-# a mini-ai regression run waits on the mini-ai loop's lock, not lem's
-mkdir "$T/h/logs/.driver.lock.mini-ai"; echo "$$ run-loop" > "$T/h/logs/.driver.lock.mini-ai/owner"
-(cd "$T/h" && exec env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman SOURCE_DIR="$T/src" \
-   PLUGIN_TREE="$T/plugin-mini" DW_TARGET=mini-ai CASES_PER_SESSION=0 ./run-regression.sh smoke regression-suite-tiny.md) > "$T/reg-wait.out" 2>&1 &
-regpid=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q waiting "$T/reg-wait.out" 2>/dev/null && break; sleep 1; done
-kill "$regpid" 2>/dev/null; wait "$regpid" 2>/dev/null
-has "regression waits on the mini-ai loop" "waiting for '$$ run-loop'" "$(cat "$T/reg-wait.out")"
-rm -rf "$T/h/logs/.driver.lock.mini-ai"; rm -f "$T/bin/curl"
 
 # --- 8. run-curate: a forced audit of one level runs one session
 # the chunk table: a chunked run, then a fleet run of smoke and complete, with a session turned away
@@ -1006,40 +722,6 @@ case "$d" in *"- #13 ("*) _report 1 "  and is not in the deferred section" ;; *)
 case "$m" in *"## #11:"*) _report 1 "digest: a parked issue is not in the table too" ;; *) _report 0 "digest: a parked issue is not in the table too" ;; esac
 has "digest: the count covers all four" "4 parked" "$d"
 
-# --- 9b. the nightly regression run: once a day, inside the loop, under its lock
-: > "$FAKE_CLAUDE_LOG"; rm -f "$T/h/logs/.nightly-regression"
-board '[]'
-REGRESSION_NIGHTLY_AT=0 REGRESSION_NIGHTLY_LEVEL="smoke regression-suite-tiny.md" loop 1
-has "nightly: runs at the cycle boundary" "[nightly] run-regression.sh smoke regression-suite-tiny.md" "$(cat "$T/loop.out")"
-has "nightly: under the loop's lock, not waiting on it" "run-regression runs under" "$(cat "$T/h/logs/loop.log")"
-has "nightly: the level ran, logged apart" "regression run (" "$(cat "$T/h/logs/nightly-regression.log")"
-REGRESSION_NIGHTLY_AT=0 REGRESSION_NIGHTLY_LEVEL="smoke regression-suite-tiny.md" loop 1
-eq  "nightly: once a day" 1 "$(grep -c '\[nightly\] run-regression' "$T/h/logs/loop.log")"
-loop 1
-eq  "nightly: off unless asked" 1 "$(grep -c '\[nightly\] run-regression' "$T/h/logs/loop.log")"
-# a TERM to the loop mid-nightly stops the nested run-regression.sh and its
-# claude session, and releases the lock (the child is waited on, not foreground)
-rm -f "$T/h/logs/.nightly-regression"
-(cd "$T/h" && exec env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
-   SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" LEAD_TREE="$T/lead" MAX_CYCLES=1 SLEEP_SECS=0 SESSION_RETRY_PAUSE_SECS=0 \
-   REGRESSION_NIGHTLY_AT=0 REGRESSION_NIGHTLY_LEVEL="smoke regression-suite-tiny.md" FAKE_CLAUDE_DO='sleep 30.4' \
-   ./run-loop.sh) > "$T/loop-term.out" 2>&1 &
-drv=$!
-for _ in $(seq 150); do pgrep -f 'sleep 30.4' >/dev/null && break; sleep 0.1; done
-ok  "loop TERM: the nightly's fake claude is running" pgrep -f 'sleep 30.4'
-kill -TERM "$drv"
-for _ in $(seq 50); do { pgrep -f 'sleep 30.4' || pgrep -f 'run-regression.sh' || [ -d "$T/h/logs/.driver.lock" ]; } >/dev/null || break; sleep 0.1; done
-eq  "loop TERM: no claude child is left" "" "$(pgrep -f 'sleep 30.4')"
-eq  "loop TERM: no run-regression.sh is left" "" "$(pgrep -f "$T/h/run-regression.sh")"
-eq  "loop TERM: the lock is released" "" "$(ls -d "$T/h/logs/.driver.lock" 2>/dev/null)"
-wait "$drv"; eq "loop TERM: the loop exits 143" 143 "$?"
-pkill -f 'sleep 30.4' 2>/dev/null; pkill -f "$T/h/run-regression.sh" 2>/dev/null
-# the token reaches nested drivers through the environment, never env's argv
-env_token_lines() { # every `env ... DW_TOKEN=` command line in run-loop.sh, continuations joined
-  awk '/\\$/ { sub(/\\$/, ""); printf "%s", $0; next } { print }' "$HARNEST/run-loop.sh" \
-    | grep -E '(^|[;&|(]|then|do)[[:space:]]*env [^#]*DW_TOKEN='
-}
-fails "run-loop.sh: no DW_TOKEN in an env command line" env_token_lines
 
 # --- 10. run-release.sh across a moving develop: a waiver holds check, and
 # gates carry across the notes and a verified blocker's fix (last: it moves
@@ -1084,8 +766,9 @@ FAKE_CLAUDE_DO=''
 eq  "drift: a suite request alone passes the gate" 0 "$rc"
 has "drift: and is listed, not counted" "h/r#1 suite: C-F037 - the template plans 8 steps" "$(jq -r '.["o/r"][] | select(.number == 70) | .comments[].body' "$T/board.json")"
 
-# --- 18. DRAIN=1: work the board, exit once only deferred issues are left;
-# a decision waiting on Don keeps it going, and the idle sleep backs off
+# --- 18. DRAIN=1's drain_left (live: lib/board.sh drain): a decision waiting
+# on Don keeps a drain going, as does a feature claimed here that is out at
+# another loop (the drain that exits is test-loop-py's drain)
 dloop() { # dloop <cycles> [VAR=value...]: loop() with DRAIN=1 and the sleeps settable
   local c="$1"; shift
   (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
@@ -1094,26 +777,11 @@ dloop() { # dloop <cycles> [VAR=value...]: loop() with DRAIN=1 and the sleeps se
 }
 deferred='{"number": 81, "state": "OPEN", "labels": [{"name": "owner:don"}, {"name": "parked"}]},
           {"number": 82, "state": "OPEN", "labels": [{"name": "owner:don"}, {"name": "stabilization"}]}'
-: > "$FAKE_CLAUDE_LOG"
-board "[{\"number\": 80, \"state\": \"OPEN\", \"labels\": [{\"name\": \"owner:implementer\"}]}, $deferred]"
-FAKE_CLAUDE_DO='case "$*" in *"fix session"*) gh issue close 80 --repo o/r --reason completed ;; esac' dloop 5
-eq  "drain: exits cleanly" 0 $?
-eq  "drain: the fix ran, once" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
-has "drain: then stops, only deferred issues left" "drain: nothing left but deferred issues, exiting after cycle 1." "$(cat "$T/loop.out")"
 board "[{\"number\": 83, \"state\": \"OPEN\", \"labels\": [{\"name\": \"owner:don\"}, {\"name\": \"status:needs-approval\"}]}, $deferred]"
 dloop 3
 fails "drain: a decision waiting on Don does not end it" grep -q "drain: nothing left" "$T/loop.out"
 has "drain: it backs off instead" "idle, only Don's decisions left: sleeping up to 0s" "$(cat "$T/loop.out")"
 eq  "drain: until MAX_CYCLES" 1 "$(grep -c 'Reached MAX_CYCLES=3' "$T/loop.out")"
-# the backoff doubles to SLEEP_MAX_SECS, without DRAIN too (two real sleeps: 1s, 2s, then 2s)
-(cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
-   SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" LEAD_TREE="$T/lead" MAX_CYCLES=4 SLEEP_SECS=1 SLEEP_MAX_SECS=2 SESSION_RETRY_PAUSE_SECS=0 \
-   ./run-loop.sh) > "$T/loop.out" 2>&1
-eq  "backoff: doubles, then holds at the cap" "1 2 2" "$(grep -o "sleeping up to [0-9]*s" "$T/loop.out" | grep -o '[0-9]*' | tr '\n' ' ' | sed 's/ $//')"
-board "[$deferred]"
-loop 2
-has "backoff: none when only deferred issues wait" "idle, sleeping 0s" "$(cat "$T/loop.out")"
-fails "backoff: so no backoff line" grep -q "sleeping up to" "$T/loop.out"
 # a feature claimed here whose stage went to another loop's tester comes back
 # here for its close-out, which only this loop runs: the drain waits for it
 # (dw#1095, 2026-11-01: mini-ai drained with its stage at lem's tester)

@@ -17,10 +17,14 @@ Twenty files:
   `run-release.sh`, `run-curate.sh` and `run-retro.sh` against `tests/fake-gh.py` (a JSON
   board that edits change; it lists newest first within `--limit`, honours the `--search`
   qualifiers the drivers use, and stamps comments with `FAKE_GH_AUTHOR` and the time) and a
-  throwaway git origin. It covers a GitHub outage, the ledger parking an issue,
-  fix-then-verify in one cycle, an outside filing, the closures window, withheld comments, the dry-round rule, the day budget (a
-  session not started, a drain exiting), the retro's applied proposals to check,
-  the curator's audited removals, the spec race, `DRAIN=1` with the idle backoff (and waiting out a claimed feature's stage at another loop), and item mode (`lib/run-item.sh`: one session for one issue, no lock, no deploy, no suite commit, the suite tree as the tester's cwd, the task and closures split, `park`, the queue as part of the item: a feature parent's spec item runs no stage verify).
+  throwaway git origin. It keeps what the live loop still reaches through `lib/run-item.sh`,
+  `lib/board.sh` or the bash drivers it runs, and leaves to `test-loop-py.sh`, `tests/py` and
+  `test-regression-py.sh` what they already cover for the Python loop. It covers triage's
+  owner-only context, the closures window, withheld comments, a docs review, the arch reviewer's
+  map, a release freeze, the curator held by one and its audited removals, an outside filing,
+  stranger markers, the features pass (and the dw freeze and its unpark), the regression chunks
+  and the mini-ai test bed, release, curate, retro and digest, the Mac's closures, `drain_left`
+  waiting on Don or on a claimed feature's stage at another loop, and item mode (`lib/run-item.sh`: one session for one issue, no lock, no deploy, no suite commit, the suite tree as the tester's cwd, the task and closures split, `park`, the queue as part of the item: a feature parent's spec item runs no stage verify).
 - `test-fleet.sh`: a whole regression fleet run (`harness/drivers/fleet.py`) against three
   `tests/fake-mcp.py` servers, and `REGRESSION_CASES` narrowing its plan and a run.
 - `test-guard.sh`: `guard.py` as a table (role, session kind, command, allowed or refused),
