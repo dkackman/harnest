@@ -262,11 +262,16 @@ class SchedulerTest(unittest.TestCase):
         p.take(it("implementer:fix", 1, "lem"), "lem")
         self.assertFalse(p.can_take(it("implementer:fix", 2, "mini-ai"), "mini-ai"))
 
-    def test_at_most_two_features_build_and_never_the_last_code_unit(self):
+    def test_at_most_three_features_build_and_never_the_last_code_unit(self):
         p = Pool({"lem": 1}, free_slots=8, code_slots=4)
         self.assertTrue(p.take(Item("lead:build", 10, "lem"), "lem"))
         self.assertTrue(p.take(Item("lead:build", 20, "lem"), "lem"))
-        self.assertFalse(p.can_take(Item("lead:build", 30, "lem"), "lem"))  # a third feature
+        self.assertTrue(p.take(Item("lead:build", 30, "lem"), "lem"))
+        self.assertFalse(p.can_take(Item("lead:build", 40, "lem"), "lem"))  # the last unit
+        p = Pool({"lem": 1}, free_slots=10, code_slots=6)
+        for n in (10, 20, 30):
+            p.take(Item("lead:build", n, "lem"), "lem")
+        self.assertFalse(p.can_take(Item("lead:build", 40, "lem"), "lem"))  # a fourth feature
         p = Pool({"lem": 1}, free_slots=8, code_slots=4)
         p.take(Item("implementer:fix", 1, "lem"), "lem")
         p.take(Item("implementer:fix", 2, "lem"), "lem")
@@ -293,14 +298,15 @@ class SchedulerTest(unittest.TestCase):
         self.assertEqual(s.next_dispatches(), [(f, "lem")])
 
     def test_the_build_cap_counts_features_by_parent(self):
-        p = Pool({"lem": 1}, free_slots=8, code_slots=4)
+        p = Pool({"lem": 1}, free_slots=10, code_slots=6)
         self.assertTrue(p.take(Item("lead:build", 11, "lem", parent=10), "lem"))
         self.assertTrue(p.take(Item("lead:build", 21, "lem", parent=20), "lem"))
-        self.assertFalse(p.can_take(Item("lead:build", 31, "lem", parent=30), "lem"))
+        self.assertTrue(p.take(Item("lead:build", 31, "lem", parent=30), "lem"))
+        self.assertFalse(p.can_take(Item("lead:build", 41, "lem", parent=40), "lem"))
         # a feature's stages never build at once
         self.assertFalse(p.can_take(Item("lead:build", 12, "lem", parent=10), "lem"))
-        p.release(Item("lead:build", 21, "lem", parent=20), "lem")
-        self.assertTrue(p.can_take(Item("lead:build", 31, "lem", parent=30), "lem"))
+        p.release(Item("lead:build", 31, "lem", parent=30), "lem")
+        self.assertTrue(p.can_take(Item("lead:build", 41, "lem", parent=40), "lem"))
 
     def test_one_code_slot_still_builds(self):
         p = Pool({"lem": 1}, free_slots=2)

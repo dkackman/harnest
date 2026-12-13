@@ -44,8 +44,8 @@ _DELEGATE = frozenset({"delegate:rule", "delegate:suite"})
 # of LOOP_CODE_SLOTS units for every server (R17 1b).
 _SRC = frozenset({"implementer:fix", "lead:build", "lead:closeout"})
 CODE_QUEUES = _SRC
-# Features in build at once (Don, 2026-12-04).
-MAX_BUILDS = 2
+# Features in build at once (Don, 2026-12-04: 2; 2026-12-13: 3, as builds queued behind idle code units).
+MAX_BUILDS = 3
 # The lead's design and decompose read a tree and write only to issues: one
 # "leadtree" pool of LOOP_LEAD_SLOTS units for every server, a detached tree
 # per unit (harness/drivers/loop.py lead_slot).

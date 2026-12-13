@@ -223,7 +223,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   call it makes is bounded (120 s); a SIGTERM during a deploy waits for the deploy, lock held.
 - The loop driver's modules (R17, all in `harness/`, stdlib only; the driver is `drivers/loop.py`):
   `scheduler.py` (pure: resources `gpu:S`, `free`, `suite`, one `code` pool of
-  `LOOP_CODE_SLOTS` for every server, with at most 2 features in build and never a build into the
+  `LOOP_CODE_SLOTS` for every server, with at most 3 features in build and never a build into the
   last code unit, and one `leadtree` pool of `LOOP_LEAD_SLOTS` for design and decompose; priority,
   the reserved free slot for `reviewer:arch`, the gpu hold; no I/O, tested on a fake clock).
   A design or decompose item reads its lead slot's own tree, `<LEAD_TREE>-s<N>` (N up to
