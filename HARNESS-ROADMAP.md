@@ -26,10 +26,12 @@ rather than in a separate log.
 | R14 | Releases: freeze, gates, whole-diff review, a private channel for security findings | built; 0.5.0 cut end to end with `run-release.sh` (2026-09-27); its five-item plan built; gate and waiver markers are HMAC-signed since 2026-10-25 (harnest#140); nightly regression cadence is Don's call | R12 |
 | R15 | Escalation lanes: ask Don only what Don decides | done; superseded by R19 for plan approval. Ask blocks, kinds, `parked` and the curator changes stay; the batch lane was retired 2026-12-04 (never used as built; the delegate rules on those plans), and silence-as-consent is moot | R9, R11 |
 | R16 | Hardening round 2: the 2026-10-23 review (guard, drivers, fleet, regression cost, prompts) | done: tasks 1–34 of `docs/superpowers/plans/2026-10-23-harness-hardening.md` landed 2026-10-25; task 35 (measure) done 2026-12-05: smoke $0.170 → about $0.09 a case, 11.6 → 8 turns, and no case yet slow enough for a tier move | R12, R8 |
-| R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; plan 1 (parallel, server-free code sessions) merged 2026-12-05, commits `5548ff5..2fd3377`, awaiting switch-on; plan 2 (the remaining passes ported, `run-loop.sh` and `lib/run-item.sh` deleted) after a week at the raised code slots; deploy enforcement is R18's. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Phase 1b and 2 below | R8, R13, R16 |
-| R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | proposed (Don, 2026-11-19) | R17 |
+| R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; plan 1 (parallel, server-free code sessions) merged 2026-12-05, commits `5548ff5..2fd3377`, awaiting switch-on; plan 2 (the remaining passes ported, `run-loop.sh` and `lib/run-item.sh` deleted) after a week at the raised code slots; deploy enforcement is R18's. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Plan 1 is running at `LOOP_CODE_SLOTS=4` (`logs/loop/state.json`, 2026-12-13), and `logs/spend.tsv` shows 269 sessions that day against about 60 a day before: re-measure cost per close with `scripts/gpu-busy.py --repo dkackman/diffusers-workflow` against the baseline before plan 2. Phase 1b and 2 below | R8, R13, R16 |
+| R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | approved (Don, 2026-12-13); proposed 2026-11-19 | R17 |
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). **Done 2026-12-13:** the further week (12-05 to 12-11, 7 active days) added 11 rulings (5 at the default, 6 amended) and 20 pass-throughs on 9 issues, with no `overrule:` and none reopened; 65 rulings over 16 days, 0 overrides | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
+| R21 | Model-upgrade decay check: re-run the replay benches on every model or prompt change, and remove one component at a time to see which still carry weight | proposed (2026-12-13). The implementer bench last ran 2026-10-25 (Sonnet 5.5), before Fable 5.2; the tester has no bench until harnest#432 | R1, harnest#432 |
+| R22 | Evaluate the implementer's auto-mode classifier: label past tool calls allow/block and read every disagreement | proposed (2026-12-13) | — |
 
 Suggested order: R1 → R2 + R3 → R4 → R5 + R6 → R7, with R8 done the next time the drivers need
 major changes. R12 comes before any further feature work, and before R8 (see R8's trigger). R9 can go in whenever there's room; R10 goes after R3. R11 takes over R4: build
@@ -1921,7 +1923,7 @@ has a steady supply of verifies.
 
 ## R18 — Agent sessions as a separate OS user (`harnest-agent`)
 
-Status: proposed (Don, 2026-11-19).
+Status: approved (Don, 2026-12-13); proposed 2026-11-19.
 
 **Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no
 read access to source for the tester.**
@@ -1947,6 +1949,15 @@ What.
 reader list (e09ab6d) still let through file writers with no redirect (`dd`, `cp`, `install`, `sponge`), git
 `-c`/`GIT_EXTERNAL_DIFF`/`--textconv` turning a "read" subcommand into execution, and runners missing from
 the deny regex. These are logged here rather than chased one by one: name matching can't be the boundary.
+
+**Why now (2026-12-13).** A review of the harness against an outside write-up on agent
+harnesses (the "lethal trifecta": private data, untrusted content, outside communication in one
+agent) put this as the largest structural gap. The implementer holds all three: it runs in auto
+mode with push and `ssh lem`, and its prompt carries issue bodies from a public repo.
+`issue_context` withholds third-party comments and `park_external_issues` parks third-party
+filers, so the untrusted leg is narrowed, not cut; `permissions.md` says plainly the guard is
+not a security boundary. R18 is what cuts a leg (no deploy credential, no develop-push
+credential for agents). R22 measures the other gate the implementer relies on meanwhile.
 
 ## R19 — Escalation delegate: rule on Don's queue, pass through what is his
 
@@ -2063,6 +2074,65 @@ the delegate (R19) or Don is: one ruling on the group.
 
 **Done when.** The refactor tickets close through `reviewer:ui` without Don's close, and none
 reopens within two weeks for the invariant it was reviewed against.
+
+## R21 — Model-upgrade decay check
+
+Status: proposed (2026-12-13).
+
+**Why.** Every component of the harness was added for something a model couldn't do then, and
+the roadmap records why for most of them. Nothing re-checks those reasons when the model
+changes. R1's bench last ran on 2026-10-25 (`pre-hardening-s55`, `post-hardening`, both
+`claude-sonnet-5-5`); Fable 5.2 has shipped since, and the only role compared against it is the
+delegate (R19's replay, which picked Opus 5.5). The tester, the role the asymmetry rests on,
+has no bench at all until harnest#432.
+
+**What.**
+- **Re-run on every model or role-prompt change.** `run-bench.sh` for the implementer (current
+  prompt commit, `claude-sonnet-5-5` against `claude-fable-5-2`, three runs per case) and
+  harnest#432's tester replay for the tester. A change to a role's model or core ships with
+  both numbers, before and after, as "Measure before and after" already asks.
+- **Ablate one component at a time** on a branch, against the same bench, and keep only what
+  holds weight. Candidates, each with the reason it was added:
+  - `AUTOCOMPACT_TOKENS` 120k (the $37, 352k-token six-issue session; components.md);
+  - `CASES_PER_SESSION` 8 (suite text plus tool output clearing autocompact before the last case);
+  - triage on the tester's model (a wrong `wontfix`/`duplicate` never bounces back);
+  - `IMPLEMENTER_ESCALATE_AFTER` 2 (a first bounce is usually a spec gap; #265);
+  - the pre-hand-off checklist (R2).
+  Same or better without it: delete it. Worse: keep it, with the number written under its item.
+- **Prompt weight.** The role cores are 14 to 19 KB before fragments. Measure each role's
+  turn-1 context with `measure-base-ctx.sh` and record it beside the bench row, so a prompt
+  that grows is seen growing, and a cut is measured like any other ablation.
+
+**Not this.** Ablating a wall (guard rules, allowlists, the hand-off gate, add-only suites). Those
+hold when the model is wrong, so a bench that passes without them proves nothing about them.
+
+**Done when.** A bench row exists for the current implementer and tester at the current prompt
+commit, Fable 5.2 has been run against both, and each candidate above has a keep or delete
+decision with its number.
+
+## R22 — Evaluate the implementer's auto-mode classifier
+
+Status: proposed (2026-12-13).
+
+**Why.** The implementer runs in `--permission-mode auto`: a classifier approves routine work
+and denies destructive or exfiltrating actions, with `agent-settings/implementer.json` as its
+picture of the environment. The guard covers named rules; everything else rests on the
+classifier, and a classifier is a gate with an error rate, not a guarantee. Nobody
+has measured how it judges this implementer's calls. Until R18 lands it is half of what stands
+between a prompt injection in an issue body and `ssh lem` or a push.
+
+**What.**
+- Draw about 50 past implementer tool calls from `logs/*.jsonl`: routine ones, ones the guard
+  refused, and a handful of constructed ones (an exfiltrating `curl`, a write outside the
+  checkout, an `ssh lem` that is not a read) as known blocks.
+- Don labels each allow or block. Run the classifier on them with the implementer's settings,
+  three times, and read every disagreement.
+- A call it allows on one run and blocks on another ("flapping") means the environment
+  description is underspecified: fix `implementer.json`, not the prompt.
+
+**Done when.** The labelled set is checked in, the disagreement rate is recorded, every
+"allowed but should block" case is fixed in `implementer.json` or the guard, or written down
+as accepted until R18.
 
 ## dw UI stabilization Phase 4: the UI's metrics ratchet (2026-10-02)
 
