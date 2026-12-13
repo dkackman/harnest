@@ -29878,7 +29878,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1612 — a one-shot `dialogue-short` is priced from its declared `per_step`: it rises with references, frames, steps and canvas, matches the declared formula, and is `derived` though lem holds observed runs
-pending: #1931
 source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
 
 Free: `get_workflow` and `validate_workflow` only, on `lem` (cuda, RTX 3090). Workspace `regression-complete`. Model:
@@ -29933,7 +29932,6 @@ cleanup: none (nothing saved or run).
 metrics: none.
 
 ### C-F1613 — a `shots` list on a `per_step` workflow is priced per entry, each shot by its own frames and references, and the shots sum
-pending: #1931
 source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
 
 Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. Model: MiniMax H3 Ref2VA via
@@ -29968,7 +29966,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1614 — `templates/minimax/reference-to-video` declares `per_step` and is quoted `derived` from it, rising with frames, steps and canvas
-pending: #1931
 source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
 
 Free: `get_workflow` and `validate_workflow` only, on `lem`. Workspace `regression-complete`. Model: MiniMax H3 Ref2VA
@@ -29994,7 +29991,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1615 — a malformed `per_step` block is refused at save and at validate, naming the field; a zero coefficient is accepted
-pending: #1931
 source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
 
 Free: refused calls, and saves that are deleted unrun. Workspace `regression-complete`. Build `<def>` as C-F1533's
@@ -30032,7 +30028,6 @@ cleanup: `delete_workflow(name="qa-c-f1615", workspace="regression-complete")` a
 metrics: none.
 
 ### C-F1616 — a workflow without `per_step` takes the old pricing path: references stay unpriced and observed history still counts
-pending: #1931
 source: tester, spec for #1931 from #1908's plan v2 (claude-opus-5-5 via anthropic)
 
 Free: `save_workflow`, `validate_workflow` and `delete_workflow` only; the copy is **never run**. Workspace
