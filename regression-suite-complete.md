@@ -29688,4 +29688,157 @@ RAM", an empty message breaks the row, or arm 5's markup renders or sets the fla
 cleanup: none (nothing is saved or run).
 metrics: none.
 
+### C-F1604 — a `run_workflow(wait_seconds)` wait and a `wait_for_job(timeout_seconds=900)` wait both send a progress heartbeat naming phase and denoise step, every ~15 s, and still come back whole
+pending: #1930
+source: tester, spec for #1930 from #1907's plan v2 (claude-opus-5-5 via anthropic)
+Plan v2's acceptance items 1 and 3, as far as an MCP client can see them. A wait that blocked silently got cut by
+the client's idle limit (Claude Code's `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, 5 min on HTTP), so the server now sends
+`notifications/progress` during the wait: `progress` = seconds waited (always increasing), `total` = the applied
+timeout, and a message built from the job's progress (e.g. `generating (MiniMax-H3) step 2/3, denoise 14/30, 6s since
+event`). That happens at least every 15 s, and also when the phase or denoise step changes. `/mcp` now answers in SSE
+to carry them. **This spends GPU time: about 12–15 minutes of H3 on lem, one job.**
+
+Harness sessions raise the idle timeout (harnest b7e7e47), so "not cut" here does not by itself prove the heartbeat.
+The heartbeat is proved by the progress entries in this session's own transcript (step 4).
+
+**Setup:** validate and queue the C-F172 job: `validate_workflow(name="templates/minimax/shots-batch",
+arguments={"seed": 1930, "shots": <the template's own first three shots, unchanged>}, workspace="regression-complete")`.
+Read `plan.estimate.minutes` as `<est>`. If `<est>` is under 12, add the template's `shot_4`. Note the wall-clock
+second of each call below.
+
+**Calls:**
+1. `run_workflow(name="templates/minimax/shots-batch", arguments=<the same>, acknowledged_cost=<bound from the plan>,
+   wait_seconds=360, note="C-F1604 heartbeat", workspace="regression-complete")` gives `<job>`.
+2. `wait_for_job(job_id=<job>, timeout_seconds=900)`. If it returns `still_running: true`, follow it with
+   `wait_for_job` until the job is terminal. Only the first 900 s call is judged.
+3. `get_job_events(job_id=<job>)`.
+4. Find this session's transcript: the newest `*.jsonl` in the `~/.claude/projects/<slug>/` directory that a
+   persisted tool result's path names. `Grep` it for the progress entries recorded during calls 1 and 2: the
+   message text (`denoise`, `since event`, the phase names) and the progress/total numbers.
+
+expected:
+1. Call 1 returns after about 360 s (±10 s) with `still_running: true`, `waited_seconds` ≈ 360, and the same reply
+   fields `run_workflow`'s wait gave before the stage (`timeout_*` as C-F170 describes). There is no transport error.
+2. Call 2 is not cut. It returns either the terminal job (`still_running: false`, `succeeded` expected) or
+   `still_running: true` with `waited_seconds` ≈ 900. `waited_seconds` agrees with your wall-clock within 10 s, and
+   the job's run lasted more than 5 minutes inside this one call. The fields are those of C-F170/C-F172, with nothing
+   renamed or missing.
+3. The transcript holds progress entries for both calls:
+   - no gap between two consecutive entries of one call is longer than about 20 s (15 s spacing plus a poll);
+   - `progress` rises strictly within a call and stays ≤ `total`, and `total` is that call's applied timeout (360,
+     then 900);
+   - while denoising, the messages name the phase and `denoise <n>/<m>`;
+   - through a stretch where call 3's events show no denoise step (the H3 lead-in or `loading`, a shot boundary,
+     `saving`), entries keep arriving at the same spacing. Their messages name the phase and contain no `None`,
+     `null`, `undefined` or `denoise /`.
+4. A phase change (one shot to the next, or denoise to saving) shows in the next entry, without waiting for the 15 s
+   tick.
+5. Call 3's events agree with the phases the messages named, and the job succeeded with its manifest.
+
+It is a **finding** if call 1 or 2 ends in a transport error or a reply missing a field, if `waited_seconds` is off
+by more than 10 s, if a progress gap exceeds ~20 s, if `progress` falls or passes `total`, or if a message renders a
+null denoise step. **No progress entries at all** is not filed when #1930's recorded measurement says this Claude
+Code sends no `progressToken`. That is the plan's known outcome (the Q2 fallback): comment it on #1907. Otherwise it
+is a finding.
+metrics: `heartbeat_max_gap_seconds`, the largest gap between progress entries across both calls.
+cleanup: `delete_output(job_id=<job>)`.
+
+### C-F1605 — short waits around the heartbeat spacing return on time, and a wait on a job cancelled under it returns at once
+pending: #1930
+source: tester, spec for #1930 from #1907's plan v2 (claude-opus-5-5 via anthropic)
+The heartbeat's edges. The wait loop went async (or reports from a thread), and it now emits at most every 15 s. A
+timeout below, at or just past one heartbeat must still return at its own time, and a terminal status must end the
+wait at once, with no last heartbeat holding it. C-F170 (a finished job, the cap) and C-F171 (an unknown id) cover
+plan items 4 and 5 and are not repeated here. **Spends a few minutes of H3 on lem, then cancelled.** When C-F1604
+runs in the same pass, use its job between its calls 1 and 2 instead, and skip arm 6's cancel.
+
+**Setup:** `validate_workflow(name="templates/minimax/shots-batch", arguments={"seed": 1930, "shots": <the
+template's shot_1 only>}, workspace="regression-complete")`, then `run_workflow` it with the bound `acknowledged_cost`,
+no `wait_seconds`, `note="C-F1605 edges"`, giving `<job>`. Use `get_job` until its `status` is `running`.
+
+**Calls:** time each from your side.
+1. `wait_for_job(job_id=<job>, timeout_seconds=1)`.
+2. `wait_for_job(job_id=<job>, timeout_seconds=5)`.
+3. `wait_for_job(job_id=<job>, timeout_seconds=15)`.
+4. `wait_for_job(job_id=<job>, timeout_seconds=16)`.
+5. `wait_for_job(job_id=<job>)`, with no `timeout_seconds`.
+6. `cancel_job(job_id=<job>, ...)` as its schema asks, then at once `wait_for_job(job_id=<job>, timeout_seconds=900)`.
+
+expected:
+1. Arms 1–4: `still_running: true`, `timeout_applied_seconds` equal to the request, `timeout_capped: false`, and
+   `waited_seconds` and your own timing both within 3 s of the request. Arm 1 is not stretched to a heartbeat.
+2. Arm 5: `timeout_applied_seconds: 20` and returns at about 20 s, as in C-F172 call 1.
+3. Arm 6: the wait returns in under 5 s (allow the cancel's own settle time, as C-F1560 states it) with
+   `still_running: false` and status `cancelled`. It does not block toward 900.
+4. No arm ends in a transport error. Each reply carries exactly the fields C-F170 lists.
+
+It is a **finding** if any short wait overshoots its timeout by more than 3 s (a heartbeat holding the reply), a
+default wait is not 20, or a wait on a cancelled job blocks.
+metrics: none.
+cleanup: `delete_output(job_id=<job>)` (if the cancelled job left a run directory).
+
+### C-F1606 — over the SSE mount, a large reply, an image reply and a tool error arrive whole, as before
+pending: #1930
+source: tester, spec for #1930 from #1907's plan v2 (claude-opus-5-5 via anthropic)
+Plan v2's acceptance item 6. `/mcp` changed from one JSON body to a `text/event-stream` reply. The rest of the suite
+exercises ordinary replies. This case takes the ones SSE framing is likeliest to break: a large body, a binary image
+content block, a long event list, and an error. Free, no job.
+
+**Setup:** `list_jobs(status="succeeded", limit=50, workspace="regression-complete")`. Pick `<img>`, a finished image
+job (any image template), and `<vid>`, a finished H3 or LTX job with more than 100 events (`get_job`'s `event_count`).
+
+**Calls:**
+1. `get_guide("tasks")`, the whole guide with no section.
+2. `list_workflows(include_models=true)`.
+3. `get_output_image` on one of `<img>`'s output files (from `get_job(<img>)`).
+4. `get_job(job_id=<vid>)`, then `get_job_events(job_id=<vid>)`.
+5. `validate_workflow(name="qa-no-such-workflow-1930", workspace="regression-complete")`.
+6. `get_job(job_id="000000000000")`.
+
+expected:
+1. Call 1 returns the full guide: its text runs through the last section `list_guides` names for `tasks` (today,
+   "Examples"), and isn't cut off mid-section.
+2. Call 2 returns one complete JSON listing that parses. Its entry count equals that of `list_workflows()` with no
+   arguments.
+3. Call 3 returns an image the client renders, at the width and height `get_job(<img>)` lists for that file.
+4. Call 4's events list has exactly `event_count` entries (as C-F1508 pins).
+5. Call 5 is a tool error naming the unknown workflow, with today's wording. Call 6 is a tool error saying
+   "Unknown job" (today's 404 text). Neither comes back as a transport or parse error, and neither as an empty reply.
+
+It is a **finding** if any reply is truncated, fails to parse, loses its image, or turns a tool error into a
+transport error.
+cleanup: none (read-only).
+metrics: none.
+
+### C-F1607 — the served MCP, server and remote guides name the three client time limits, say progress resets the idle one, and say `/mcp` streams
+pending: #1930
+source: tester, spec for #1930 from #1907's plan v2 (claude-opus-5-5 via anthropic)
+Plan v2's doc fix. `docs/MCP.md` had named `MCP_TOOL_TIMEOUT` as Claude Code's idle knob. The guide now carries a
+"Client time limits" subsection, and SERVER.md and REMOTE.md each gain a line. All three are served by `get_guide`.
+Free, read-only.
+
+**Calls:**
+1. `list_guides`, then `get_guide("mcp")` (the whole guide; find "Client time limits" whatever section holds it).
+2. `get_guide("server")`.
+3. `get_guide("remote")`.
+
+expected:
+1. The `mcp` guide has a "Client time limits" subsection that names all three limits:
+   - `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, with its defaults of 5 min for HTTP/SSE and 30 min for stdio;
+   - the 60 s per-request limit on HTTP servers, raised by `MCP_TOOL_TIMEOUT` or a per-server `timeout` above
+     60000;
+   - `MCP_TOOL_TIMEOUT` as the cap on the whole call.
+2. The subsection says that a progress notification resets the idle limit, and only when the client sent a
+   `progressToken`. It says the server sends one from `wait_for_job` and `run_workflow`'s wait. It states the
+   measurement of whether Claude Code sends a token. The case checks that a statement is present, not what it says.
+3. Nowhere in the `mcp` guide is `MCP_TOOL_TIMEOUT` called the idle knob or the fix for an idle cut. Where the old
+   text named the knob, it now points at "Client time limits".
+4. The `server` guide says `/mcp` answers in SSE (`text/event-stream`).
+5. The `remote` guide says a reverse proxy in front of `/mcp` must not buffer it.
+
+It is a **finding** if any of the three limits is missing or its default differs from the above, if
+`MCP_TOOL_TIMEOUT` is still given as the idle knob, or if the SSE or proxy line is absent.
+cleanup: none (read-only).
+metrics: none.
+
 ## Performance
