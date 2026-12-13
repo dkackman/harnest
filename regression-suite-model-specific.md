@@ -10676,4 +10676,181 @@ refused.
 cleanup: none. Validation only.
 metrics: none.
 
+### M-F641 — `templates/flux3/typography` lists as an `image` template: a `compose_text` step appends the measured typography suffix ahead of Klein's own text-to-image step, and its description names the suffix, Klein's gating and the 2048² result
+pending: #1960
+source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
+Model/pipeline: FLUX 3 Image Klein (`Flux3KleinTypography`, `templates/flux3/typography`), compared with
+`templates/flux3/text-to-image`. lem (cuda). **Free**: catalog reads only. The suffix S is, verbatim:
+`Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.`
+Steps:
+1. `list_workflows(shape="image")`; find `templates/flux3/typography`.
+2. `get_workflow(name="templates/flux3/typography")` (full) and `get_workflow(name="templates/flux3/text-to-image")` (full).
+expected:
+1. Step 1 lists `templates/flux3/typography` with `shape` `image`. Its `traits` include neither `needs-input-media` nor
+   `image-conditioned`. Its `variable_names` are exactly `prompt`, `width`, `height` and `seed`. In particular there is no
+   `num_inference_steps`, `guidance_scale` or suffix variable.
+2. `constraints.width` and `constraints.height` each carry `modulus: 16` (`remainder: 0`), as `text-to-image` does.
+3. The definition has two steps, in this order:
+   - a. a `compose_text` step whose `parts` are `variable:prompt` then S, character for character, joined with
+     `separator: " "`, and whose result is not saved (`save: false`);
+   - b. a Klein step whose `prompt` is `previous_result:<the compose step's name>`. Its pipeline matches
+     `text-to-image`'s Klein step in components, dtype (bf16), device (all `cuda`), `remove_blocks: ["prompt_upsampler"]`
+     and 16 inference steps, with no guidance argument. The one allowed difference is the VAE's component setup, which
+     carries `"enable_tiling": true` (the literal boolean, not an object) and may also carry `"residency": "on_demand"`.
+4. The id is `Flux3KleinTypography`, and no other catalog entry uses that id.
+5. The description:
+   - a. quotes S, or names the typography suffix and says it was measured in stage A's lettering bench
+     (`bench/records/ideogram4.md`);
+   - b. carries the same gating/licence line that `text-to-image`'s description carries;
+   - c. states the 2048² result as exactly one of two things. Either 2048² is a **measured** size, with its minutes, or
+     2048² is **not available on a 24 GB card** and 1024² is the tested size. A description that says neither, or both,
+     fails. Record which: M-F643 and M-F644 branch on it.
+It is a **finding** if the template is missing or under another shape, a variable is added or missing, the modulus is
+missing, the suffix differs by any character from S or is reached by a variable, the Klein step differs from
+`text-to-image`'s other than the VAE setting, tiling is anything but `true`, or the description misses 5a–5c.
+cleanup: none.
+metrics: none.
+
+### M-F642 — `templates/flux3/typography` validates clean at its defaults with no download and the text step planned first; validate refuses an off-16 size and undeclared step/guidance arguments, and accepts on-grid edges
+pending: #1960
+source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
+Model/pipeline: `templates/flux3/typography` (FLUX 3 Image Klein). lem (cuda). Klein's weights are already cached there.
+**Free**: `validate_workflow` only, with no job. Every call is `validate_workflow(name="templates/flux3/typography",
+workspace="regression-model-specific", arguments=<the arm's>)`.
+Steps (one call per arm):
+1. Defaults: no `arguments`.
+2. Off the 16 grid, each alone: `width: 1000`; `height: 1000`; `width: 1032` (8 past a multiple); `height: 2040`.
+3. Undeclared, each alone: `num_inference_steps: 8`; `guidance_scale: 4.0`.
+4. On-grid edges: `width: 1024, height: 1024`; `width: 1008, height: 1360`; `width: 2048, height: 2048`.
+expected:
+1. Arm 1: `valid: true`, `errors: []`. `plan.downloads_required` is `[]`, and `plan.estimate` has positive `minutes`.
+   `plan.steps` lists the `compose_text` step **before** the Klein step. No warning names steps, guidance or the
+   upsampler, and none names a missing seed.
+2. Arm 2: each `valid: false`, with an error at `arguments.width` (or `arguments.height`) naming the multiple-of-16 rule
+   and no `plan`. A warning that the value will be rounded does not meet the plan, which promises a refusal before any
+   load.
+3. Arm 3: each `valid: false`, with an error at `arguments.<name>` saying the workflow declares no such variable. One
+   accepted, or silently dropped with `valid: true`, fails.
+4. Arm 4: `1024×1024` and `1008×1360` are `valid: true` with no size error. `2048×2048`: if M-F641 recorded 2048² as
+   measured, it is `valid: true` with no size error and no download (a VRAM warning is allowed). If M-F641 recorded it
+   as not available on 24 GB, either answer is allowed: list what came back.
+It is a **finding** if the defaults don't validate clean, a download is required, the text step isn't planned first, an
+off-grid size or an undeclared argument validates, or an on-grid size in arm 4 is refused (2048² only in the measured
+branch).
+cleanup: none. Validation only.
+metrics: none.
+
+### M-F643 — `templates/flux3/typography` spells its words exactly: the default honey-jar label at seed 1945, and a short sign prompt
+pending: #1960
+source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
+Model/pipeline: `templates/flux3/typography` (FLUX 3 Image Klein, bf16, cuda). lem only, weights cached. Workspace
+`regression-model-specific`. Two runs at 1024² of about 0.5 min each (`text-to-image`'s cold figure on lem's RTX 3090
+was 0.33–0.5 min on 2026-12-13).
+Steps:
+1. `get_workflow(name="templates/flux3/typography", variables_only=true)`. Read the default `prompt`. If it is a
+   `prompt:` reference, `get_prompt` it. Note every word inside quotation marks in it: the label text. Per the plan it
+   is stage A's prompt 4, a honey-jar label of 16 words in small text.
+2. Arm A (the default): `validate_workflow(name="templates/flux3/typography", workspace="regression-model-specific",
+   arguments={"seed": 1945})`, binding its `acknowledged_cost`. Then `run_workflow` with the same arguments,
+   `acknowledged_cost=<bound>`, `note="M-F643 A"` and `wait_seconds=55`, then `wait_for_job` if it is still running.
+   Finish with `get_job`, then `get_output_image` on the output, once whole and once at `max_dimension=1024` cropped to
+   the label.
+3. Arm B (a short sign): the same calls with `arguments={"prompt": "A weathered wooden sign nailed to a beach boardwalk
+   railing at sunset. Painted on it in white capital letters: \"NO LIFEGUARD ON DUTY\". Below that, in smaller letters:
+   \"Swim at your own risk\".", "seed": 1945}` and `note="M-F643 B"`.
+expected:
+1. Both jobs `succeeded` with one image each, at 1024×1024 (the default size), with no download event and no
+   out-of-memory error.
+2. Arm A, by eye: every quoted word of the label is present and spelled exactly (16/16, case aside), with no extra,
+   missing or doubled letter. Nothing else is written anywhere in the picture: no stray or garbled text and no
+   watermark-like marks. One misspelled word, or any stray text, fails.
+3. Arm B, by eye: **NO LIFEGUARD ON DUTY** and **Swim at your own risk** appear exactly (case aside), and nothing else
+   is written.
+4. `job.warnings` and `get_job_events` show no warning naming steps, guidance or the upsampler.
+It is a **finding** if either job fails or needs a download, if any quoted word is misspelled, missing or extra, or if
+any unrequested text appears. This prompt is n=1 per seed (plan v3's risk). A miss is still reported, with the crop.
+cleanup: `delete_output(job_id=<each job>)`.
+metrics: none.
+
+### M-F644 — Klein at 2048² through `templates/flux3/typography`: when the description says measured, it completes on a 24 GB card with no seam through letters at the tile midlines; when it says unavailable, nothing promises it
+pending: #1960
+source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
+Model/pipeline: `templates/flux3/typography` (FLUX 3 Image Klein with a tiled VAE decode, perhaps also on-demand). lem
+only. lem's cards are 24 GB, so the run must land on one: record the card from `get_job_events`. Workspace
+`regression-model-specific`. Branch on M-F641 expected 5c (rerun its step 2 if M-F641 wasn't run this pass).
+Measured branch, one run of the description's stated 2048² minutes (a few minutes). Unavailable branch: **free**, reads
+only.
+Steps, measured branch:
+1. `validate_workflow(name="templates/flux3/typography", workspace="regression-model-specific", arguments={"width":
+   2048, "height": 2048, "seed": 1945})`, binding its `acknowledged_cost`. Stop if `downloads_required` isn't `[]`.
+2. `run_workflow` with the same arguments, `acknowledged_cost=<bound>`, `note="M-F644 2048"` and `wait_seconds=55`,
+   then `wait_for_job` until done. Then `get_job` and `get_job_events`.
+3. `get_output_image` with `max_dimension=2048`: once whole, then with `crop=[700, 920, 700, 440]` (x 700–1400,
+   y 920–1360, the record's own check across both 1024-pixel midlines). Then `crop=[0, 1004, 2048, 40]` and
+   `crop=[1004, 0, 40, 2048]`, the full midline bands.
+Steps, unavailable branch:
+1. Read the `flux3-klein` skill's `SKILL.md` from the loaded plugin's path (its size line), and
+   `workflows/templates/flux3/README.md` if `get_guide`/`list_guides` serves it.
+expected, measured branch:
+1. The job `succeeded` on a 24 GB card with one 2048×2048 image. There is no out-of-memory error and no event saying
+   it retried or fell back to another size.
+2. By eye, at full resolution: no seam, step, tone shift or misaligned stroke runs through any letter, or through the
+   image, along x = 1024 or y = 1024. The label's quoted words are spelled exactly, as in M-F643 arm A.
+3. Wall minutes are no more than 1.10 × the description's stated 2048² minutes on a run whose models were cached. A
+   run that loaded is judged on the figure without the load (the M-F420 rule).
+expected, unavailable branch:
+1. The template description and the `flux3-klein` skill both say 2048² is not available on a 24 GB card. Neither names
+   2048 as a supported or tested size, and the skill's size line does not offer it.
+It is a **finding** if, in the measured branch, the run fails, runs out of memory, shows a seam through a letter at a
+midline, misspells, or runs over the timing rule. In the unavailable branch, it is a finding if any of those texts
+promises 2048².
+cleanup: `delete_output(job_id=<the job>)` (measured branch).
+metrics: wall minutes, peak VRAM if an event reports it, and the card → `regression-perf/M-F644.jsonl` (measured
+branch; seed it on the first passing run).
+
+### M-F645 — adding `templates/flux3/typography` leaves the `text_to_image` ladder and `templates/flux3/text-to-image` as they were
+pending: #1960
+source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
+Model/pipeline: the `preference:text_to_image` ladder, and FLUX 3 Image Klein's `templates/flux3/text-to-image`. lem.
+**Free**: reads and a validate. The plan's non-goal: no `preference:` ladder change. A request names Klein typography
+only from inside `flux3-klein`.
+Steps:
+1. `get_preferences(key="text_to_image")`.
+2. `validate_workflow(name="templates/flux3/text-to-image", workspace="regression-model-specific")` at defaults.
+expected:
+1. No tier of the ladder (`draft`, `standard`, `best`) names `templates/flux3/typography`, and no tier's `resolutions`
+   target is it. When `source` is `shipped`, every tier's entries are the ones `source: shipped` listed before #1960
+   shipped (pinned 2026-12-13: draft `templates/text-to-image`; standard `models/z-image`, `models/z-image-sdnq`; best
+   `models/minimax-h3-image` (cuda), `models/qwen-image-2.1`), unless a later verified issue changed the ladder on
+   purpose. Name that issue if so.
+2. `valid: true`, `errors: []`, `downloads_required: []`. The VAE in `text-to-image`'s definition carries no
+   `enable_tiling` and no `residency` (the tiling belongs to typography only).
+It is a **finding** if the ladder names or resolves to typography, the shipped ladder changed with no issue behind it,
+or `text-to-image` doesn't validate clean or has gained the VAE settings.
+cleanup: none.
+metrics: none.
+
+### M-F646 — the `flux3-klein` skill and its intents table send a still whose point is legible text to `templates/flux3/typography`, with its prompting note, upsampler exception and 2048² line
+pending: #1960
+source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
+Model/pipeline: the `dw:flux3-klein` plugin skill (FLUX 3 Image Klein). **Free**: read the loaded plugin's files from the
+path the session prompt (or the Skill tool's base directory) names, never `~/.claude/plugins`. Also
+`get_workflow(name="templates/flux3/typography")` for the description's 2048² line (M-F641 5c).
+Steps: read `skills/flux3-klein/SKILL.md` and `skills/flux3-klein/references/intents.md`.
+expected:
+1. `SKILL.md`'s "which shape is the request" section has a bullet for words in the picture (signs, posters, labels,
+   title cards) that names `templates/flux3/typography`.
+2. `SKILL.md` lists typography among the templates that run without the prompt upsampler, beside the existing ones.
+3. `SKILL.md` tells the caller to write the prompt as hand-written prose, with the words to render in quotes, not as a
+   short request. That is the length and form the suffix was measured on.
+4. `SKILL.md`'s size line agrees with the template description's 2048² line. If measured, it gives 2048² with the
+   same minutes. If unavailable, it says 2048² is not available on 24 GB and offers no 2048 size.
+5. `intents.md` has a row for a still whose point is legible text, pointing at `templates/flux3/typography`, with
+   status `confirmed`. Its evidence names a `<file.md> § <heading>` whose file is `bench/records/ideogram4.md` (or
+   cites it), and that heading is a real one there if the record is readable over `get_guide`; if not, say so.
+It is a **finding** if the bullet, the upsampler exception, the prose note or the intents row is missing, the row
+points elsewhere or isn't `confirmed`, or the size line disagrees with the description.
+cleanup: none.
+metrics: none.
+
 ## Performance
