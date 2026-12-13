@@ -212,7 +212,9 @@ could spell a call so this misses it, which audit_issue still catches.
 
 import calendar
 import codecs
+import copy
 import fcntl
+import functools
 import json
 import os
 import re
@@ -381,6 +383,32 @@ def inline_cat_subs(cmd):
 SHELLS = r"(?<![\w.-])(?:bash|sh|zsh|dash|ksh|eval|source)(?![\w.-])|(?<![\w./-])\.(?=[ \t])"
 
 
+def _memo(copier=None):
+    """Caches a pure function of its arguments for this one guard run: the rules re-parse the
+    same command text many times (a 50 KB line took 0.65 s, most of it the same splits again).
+    Each call gets its own copy (copier) of a result a caller could change."""
+
+    def deco(f):
+        cache = {}
+
+        @functools.wraps(f)
+        def g(*a, **kw):
+            key = (a, tuple(sorted(kw.items())))
+            try:
+                hash(key)
+            except TypeError:
+                return f(*a, **kw)
+            if key not in cache:
+                cache[key] = f(*a, **kw)
+            r = cache[key]
+            return copier(r) if copier else r
+
+        return g
+
+    return deco
+
+
+@_memo()
 def live_text(text, keep_quoted=False, heredocs=True):
     """The parts of text bash substitutes in: unquoted and double-quoted text,
     without single-quoted strings, $'...' strings, or the bodies of
@@ -524,6 +552,7 @@ UNQUOTE = re.compile(r"[\"'\\]")  # what bash drops from a word: quotes and back
 UNBALANCED = False  # set by segments() when a line had an unmatched quote
 
 
+@_memo()
 def join_continuations(cmd):
     """cmd with each line continuation removed, as bash and zsh join lines: an
     unescaped backslash right before a newline, outside single quotes, $'...'
@@ -589,6 +618,7 @@ def join_continuations(cmd):
     return "".join(out)
 
 
+@_memo(lambda r: [list(x) for x in r])
 def segments(cmd):
     """Split a shell line into simple commands on ; & | ( ) and unquoted
     newlines, respecting quotes, so text inside a comment body is never
@@ -2204,6 +2234,7 @@ def heredoc_fed(text, i, k, ls, tainted):
     return False
 
 
+@_memo()
 def command_text(text, keep=None):
     """text as written, less what is not a command: the body of a heredoc fed
     to anything but a shell. A quoted-delimiter body is dropped; an unquoted
@@ -2362,6 +2393,7 @@ def gh_git_backtick(text):
     return any(re.search(GH_WORD, seg) and unescaped_backtick(seg) for seg in segs)
 
 
+@_memo(list)
 def raw_words(seg):
     """seg split at unquoted blanks into words as written (quotes kept);
     quotes, $(...), ${...} and backticks nest."""
@@ -2449,6 +2481,7 @@ WILD = ("eval", "source", ".")  # may set any variable
 NAME = r"[A-Za-z_]\w*"
 
 
+@_memo(bytearray)
 def single_quoted_mask(text):
     """mask[i] is True where text[i] is inside single quotes or $'...': what
     bash never substitutes in."""
@@ -2487,6 +2520,7 @@ COMPOUND_OPEN = ("{", "if", "while", "until", "for", "select", "case")
 COMPOUND_CLOSE = ("}", "fi", "done", "esac")
 
 
+@_memo(copy.deepcopy)
 def top_statements(text):
     """(statements, groups) for text at nesting depth 0. A statement is
     (text, start, same_shell) for each simple command, split at unquoted ; &
@@ -2588,6 +2622,7 @@ def literal_value(word):
 ASSIGN = re.compile(r"(" + NAME + r")(\[[^]]*\])?(\+?)=")
 
 
+@_memo(copy.deepcopy)
 def var_sets(text):
     """(literal, tainted, sublit, wild) for text: literal maps a name to the
     start of its first plain `NAME=literal` assignment statement (alone, or
