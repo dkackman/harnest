@@ -30148,7 +30148,7 @@ unchanged. GPU, seconds. Workspace `default`. Read gap frames **by index**: `tri
    "output:<x4>", start_frame=44, num_frames=5)`. Run it, then `get_output_frames` on every frame of both trimmed files.
 3. `get_job_events(<job 1>, kinds=["log"])`.
 expected:
-- Frame counts: `joined` 24, `x2` 47, `x4` 93, `solo` 23. `x2`'s shots put `b` at 24 and `x4`'s at 48, each with
+- Frame counts: `joined` 24, `x2` 47, `x4` 93, `solo` 23. `x2`'s shots put `b` at 24 and `x4`'s at 47 (a = 0 + 47, b = 47 + 46), each with
   `hard_cut: true`.
 - x2 trim (source 22–24): frames 0–1 are clean shot A (the man in the grey shirt), and frame 2 is clean shot B.
 - x4 trim (source 44–48): frames 0–2 are clean shot A, and frames 3–4 are clean shot B.
