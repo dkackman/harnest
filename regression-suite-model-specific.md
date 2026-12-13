@@ -10404,4 +10404,251 @@ audio, if F and S differ in frame count or fps, or if any arm is refused.
 cleanup: none.
 metrics: none.
 
+### M-F630 — Ideogram 4.6 dev lists as an `image` template with a cuda cost, a size modulus, size presets and no step, guidance, schedule or upsampling variable, plus its models entry
+pending: #1949
+source: tester, spec for #1949 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: Ideogram 4.6 dev (`ideogram-ai/Ideogram-4.6-dev`, diffusers `Ideogram4Pipeline`), template
+`templates/ideogram4/text-to-image`, and `templates/ideogram4/layout` only if #1949 built it (the plan builds it only
+when stage A showed the JSON caption beats prose; #1949's hand-off says which). lem (cuda). **Free**: catalog reads only.
+Steps:
+1. `list_workflows(shape="image")`; find every `templates/ideogram4/` entry.
+2. `list_workflows(shape="image", include_models=true)`; find the `models/ideogram-4.6-dev` entry.
+3. `get_workflow(name="templates/ideogram4/text-to-image", variables_only=true)` (and `layout` if built).
+4. `get_pipeline_signature("Ideogram4Pipeline")`: read `width`/`height`'s "multiple of `vae_scale_factor * patch_size`"
+   and `num_inference_steps`' default (48 on 2026-12-13).
+expected:
+1. Step 1 lists `templates/ideogram4/text-to-image` with `shape` `image`. Its `traits` do not include
+   `needs-input-media` or `image-conditioned` (text-only pipeline). If `layout` is built it is listed under `image` too;
+   if it isn't, no `templates/ideogram4/layout` exists anywhere (no half-built entry).
+2. Each listed Ideogram template carries a non-null `cost` with a `device: cuda` row and a positive `minutes` (one
+   decimal). No `mps` row (the plan is CUDA/lem only, Q5). A `null` cost fails.
+3. `variable_names` include `prompt`, `width`, `height`, `seed` (`layout`: its `caption` in place of or beside
+   `prompt`). They do **not** include `num_inference_steps`, `guidance_scale`, `guidance_schedule`,
+   `prompt_upsampling` or `prompt_upsampling_temperature`.
+4. `constraints` gives `width` and `height` a multiple-of-N rule, and N is a positive integer that divides 2048 (the
+   pipeline's default size). Record N: M-F633 uses it. The variables carry `presets` (the vendor's recommended sizes),
+   each preset's width and height a multiple of N.
+5. Step 2 holds a `models/ideogram-4.6-dev` entry with `shape` `image`.
+It is a **finding** if the template is missing or under another shape, a cost is missing or not cuda, a forbidden
+variable is exposed, the size has no modulus rule (or a preset is off it), or the models entry is missing.
+cleanup: none.
+metrics: none.
+
+### M-F631 — the Ideogram templates' and models entry's text states the gating and licence terms, CUDA-only, and fixed 48 steps; no step passes a step count, guidance, schedule, upsampling or enhancer component
+pending: #1949
+source: tester, spec for #1949 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: Ideogram 4.6 dev, `templates/ideogram4/text-to-image` (and `layout` if built), `models/ideogram-4.6-dev`.
+lem. **Free**: reads.
+Steps: `get_workflow` (full) on each Ideogram template and on `models/ideogram-4.6-dev`.
+expected:
+1. Each template description, and the models entry's, states all four licence facts: the weights are **gated** (accept
+   the terms on the model page), use is **non-commercial**, commercial use is allowed **under US$1M** revenue, and a
+   service offered to third parties needs **Ideogram's written agreement**. Any one missing from any of them fails.
+2. Each description says the family is CUDA-only (or names lem / cuda as the only supported device).
+3. The definition declares `host_ram_gb` (a positive number) and a `cost` (as M-F630).
+4. No pipeline step's arguments set `num_inference_steps`, `guidance_scale`, `guidance_schedule`, `prompt_upsampling`
+   or `prompt_upsampling_temperature` (the pipeline's own 48-step schedule applies; a 48-step value written out is still
+   a finding, since it can drift from the schedule's length). The text says the step count is fixed (48) and not
+   settable.
+5. No component or `from_pretrained_arguments` names `prompt_enhancer_head`, `trust_remote_code: true` or a
+   `custom_pipeline`; no LoRA (`akhaliq/Ideogram-4.6-dev-TurboTime` or other) is loaded.
+6. The VAE has tiling enabled (the plan's answer to the ~58 GB 2K decode). If it hasn't, the template's default size
+   must be 1024 and #1949's hand-off must say tiling damaged lettering in stage A; otherwise it is a finding.
+It is a **finding** if a licence fact is missing, a forbidden argument or component appears, `host_ram_gb` is missing,
+or the 2K default ships with no tiled decode.
+cleanup: none.
+metrics: none.
+
+### M-F632 — every Ideogram template validates clean on lem at its defaults and at each of its presets: no download, a declared host-memory figure, a priced estimate
+pending: #1949
+source: tester, spec for #1949 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: Ideogram 4.6 dev templates. lem only (cuda; the weights are cached by stage A). Workspace `bench`.
+**Free**: validate only.
+Steps:
+1. `validate_workflow(name="templates/ideogram4/text-to-image", workspace="bench")` at defaults (and `layout` if built).
+2. For each entry of the template's size `presets` (M-F630 step 3), `validate_workflow` with that preset's
+   `width`/`height` (or the preset selector, if the template exposes one).
+expected:
+- Every call: `valid: true`, `errors: []`.
+- `plan.downloads_required` is `[]` in every one. Any entry (above all from `ideogram-ai/Ideogram-4.6-dev`) fails, and
+  no run may follow it on a regression pass.
+- `plan.host_memory` is present with `projected_mb` at least the template's `host_ram_gb` × 1024 and, for basis
+  `declared`, at most ~10% above it.
+- `plan.estimate` is present with a positive `minutes` and a basis other than `unknown` (`catalog` from `cost`, or
+  `observed`).
+- No warning names steps, `num_inference_steps`, guidance, `guidance_schedule`, `prompt_upsampling`, `outlines` or
+  `trust_remote_code`. No no-seed warning (the template declares `seed`). List any other warning.
+It is a **finding** if any default or preset validates invalid, shows a download, lacks `host_memory`, or is
+unpriced.
+cleanup: none.
+metrics: none.
+
+### M-F633 — Ideogram validate refuses an off-modulus size and the arguments the template doesn't declare, accepts the grid's edges, and a refused run queues nothing
+pending: #1949
+source: tester, spec for #1949 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: `templates/ideogram4/text-to-image` (and `layout` if built: repeat steps 1 and 3 there). lem, workspace
+`bench`. N is the modulus M-F630 read from `constraints`. **Free**: validate, and one `run_workflow` that must be
+refused before anything queues.
+Steps (each a separate `validate_workflow(name=..., workspace="bench", arguments=...)`):
+1. Off-grid: `width: 2048 + N/2` (if N is odd or 1, skip this arm and say so); `height: 2048 + N/2`; `width: 2047`;
+   `width: 1000` (off the grid for any N > 8 that doesn't divide 1000; pick the nearest value not a multiple of N
+   otherwise).
+2. On-grid edges: `width: 2048 + N, height: 2048`; `width: 1024, height: 1024` when 1024 is a multiple of N; the
+   smallest and the largest preset.
+3. Undeclared, each alone: `num_inference_steps: 8`; `guidance_scale: 4.0`; `guidance_schedule: [7.0, 3.0]`;
+   `prompt_upsampling: true`.
+4. `run_workflow(name="templates/ideogram4/text-to-image", workspace="bench", arguments={"width": 2047},
+   acknowledged_cost=<the `acknowledged_cost` of a default validate>, note="M-F633 must refuse")`, no `wait_seconds`.
+expected:
+- Step 1: each `valid: false` with an error at `arguments.width` (or `arguments.height`) naming the multiple-of-N rule.
+  A warning that the value is rounded does not meet the plan (it promises a refusal before any load).
+- Step 2: each `valid: true` with no size error.
+- Step 3: each `valid: false` with an error at `arguments.<name>` saying the workflow declares no such variable. All
+  four refused (on each built template).
+- Step 4: refused with the step 1 size error and **no job id**; `list_jobs(workspace="bench")` shows no job noted
+  "M-F633 must refuse". A queued job: `cancel_job` it at once; that is a finding.
+It is a **finding** if an off-grid size validates, an on-grid size is refused, any undeclared argument is accepted
+(or silently dropped with `valid: true`), or the run queues.
+cleanup: none (cancel and `delete_output(job_id=...)` any job step 4 wrongly queued).
+metrics: none.
+
+### M-F634 — an Ideogram text-to-image poster at defaults completes on lem, spells its headline and subhead exactly, and is within its catalog cost
+pending: #1949
+source: tester, spec for #1949 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: `templates/ideogram4/text-to-image` (Ideogram 4.6 dev, quantized and offloaded per stage A's recipe).
+lem only, weights cached. Workspace `bench`. One run: the template's `cost.minutes` of GPU time (~2–6 min).
+Steps:
+1. `validate_workflow(name="templates/ideogram4/text-to-image", workspace="bench", arguments={"prompt": "A jazz concert
+   poster. At the top, the headline \"BLUE HOUR\" in large bold art deco capitals. Below it, the subhead \"Live at the
+   Lantern Club\" in smaller elegant script. A silhouette of a saxophone player against a deep navy night sky with a
+   crescent moon.", "seed": 1945})`. Bind its `acknowledged_cost`; stop if `downloads_required` isn't `[]`.
+2. `run_workflow` with the same, `acknowledged_cost=<bound>`, `note="M-F634"`, `wait_seconds=55`, then `wait_for_job`.
+3. `get_job`, `get_job_events`, `get_output_image`.
+4. `list_workflows(shape="image")`: the template's cuda `cost.minutes`.
+expected:
+- `succeeded`, one image at the template's default size (2048x2048 unless M-F631's arm 6 moved it to 1024).
+- By eye: the headline reads exactly **BLUE HOUR** and the subhead exactly **Live at the Lantern Club** (case aside),
+  with no extra, missing or misspelled letter. No tiling seam crosses a letter or the image.
+- Timing (the #1317 Q7 rule, M-F420's): record the card it ran on. A run whose load event says the models were cached
+  takes at most 1.10 × `cost.minutes` (faster passes). A run that loaded is reported with and without the load, and is
+  a finding only if the without-load figure is more than 10% over.
+- No download event, no out-of-memory error, no event or warning naming steps, guidance or `prompt_upsampling`.
+It is a **finding** if the job fails, the size is wrong, either line is misspelled, the timing fails the rule, or a
+download happens.
+cleanup: `delete_output(job_id=<the job>)`.
+metrics: wall minutes and device → `regression-perf/M-F634.jsonl` (seed it on the first passing run).
+
+### M-F635 — Ideogram stays off the `text_to_image` preference ladder: no tier names it or resolves to it
+pending: #1949
+source: tester, spec for #1949 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: the `preference:text_to_image` ladder (Q3: Ideogram is a specialist, routed by `choosing-a-model`).
+lem. **Free**: reads and validate.
+Steps:
+1. `get_preferences(key="text_to_image")`.
+2. `validate_workflow(name="templates/preferred/text-to-image", workspace="bench", arguments={"tier": <t>})` for each
+   tier `draft`, `standard`, `best` (use the template's own tier variable name if it differs).
+expected:
+- Step 1: no `ladder` tier lists any `ideogram` workflow, and no `resolutions.<tier>.target` or `skipped` entry names
+  one. (On 2026-12-13, source `shipped`: draft `templates/text-to-image`; standard `models/z-image`,
+  `models/z-image-sdnq`; best `models/minimax-h3-image` (cuda), `models/qwen-image-2.1`.)
+- Step 2: each `valid: true`, and its preference line names the same target as step 1's resolution for that tier, not
+  an Ideogram entry.
+It is a **finding** if Ideogram appears on the ladder, in a resolution or a skip, or a preferred tier resolves to it.
+cleanup: none.
+metrics: none.
+
+### M-F636 — the recipes and quantization guides carry Ideogram 4.6 dev, consistent with its template
+pending: #1949
+source: tester, spec for #1949 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: docs served over MCP (`docs/RECIPES_24GB.md`, `docs/QUANTIZATION.md`, `docs/ACCELERATION.md`).
+`docs/ATTRIBUTIONS.md` and the family README aren't served over MCP; they are a `docs-review` matter. **Free**: reads.
+Steps: `list_guides`; `get_guide("recipes", section=<the Ideogram 4.6 dev section>)`; the quantization and
+acceleration guides' Ideogram lines (search their index for "Ideogram"); `get_workflow` on
+`templates/ideogram4/text-to-image`.
+expected:
+- The recipes section names the quantization of the 9.3B transformer and of the Qwen3-VL-8B encoder (with the vision
+  tower and `lm_head` kept out of quantization), the offload, the tiled VAE decode, a host-RAM figure equal to the
+  template's `host_ram_gb`, fixed 48 steps, and that it is CUDA-only (MPS waits on an upstream scheduler fix).
+- The quantization guide has an Ideogram line naming the same scheme as the recipes section; the acceleration guide
+  has an Ideogram row.
+- No guide offers `prompt_upsampling` or the TurboTime LoRA as a supported option.
+It is a **finding** if a guide lacks its Ideogram entry, or its scheme, host-RAM figure or step count contradicts the
+template.
+cleanup: none.
+metrics: none.
+
+### M-F637 — the `dw:ideogram4` skill triggers on lettering-heavy stills and carries the host check, prose-first prompting, the fixed schedule, the modulus, the licence line and the cost quote
+pending: #1950
+source: tester, spec for #1950 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: the `dw` plugin (loaded from `develop`), skill `dw:ideogram4`, and the catalog it names. **Free**:
+skill and catalog reads.
+Steps:
+1. Read `dw:ideogram4`'s description in the loaded skill list; invoke it with `Skill` and read its text and any
+   reference it points to.
+2. `list_workflows(shape="image")`; check every template the skill names resolves, and read the Ideogram template's
+   `cost`, `constraints` and `host_ram_gb` (M-F630, M-F631).
+3. `get_server_info`: read `plugin.current_from`.
+expected:
+- The description triggers on stills whose point is legible text: a poster, title card, sign, label, or a designed
+  layout of several text blocks. It does **not** claim plain stills, edits, references or video.
+- The text says to call `get_server_info` first, that Ideogram is CUDA-only, and a host-RAM floor equal to the
+  template's `host_ram_gb`; otherwise fall back to `choosing-a-model`'s ladder.
+- Prompting: prose by default; the JSON caption (boxes and a palette) only for designed multi-block layouts; it points
+  at Ideogram's own model card. Where it adapts valtz's `ideogram46-t2i.md` it credits it under MPL-2.0.
+- Fixed 48 steps, with no step count, guidance or schedule to set; the size modulus equal to M-F630's N.
+- A licence line: gated, non-commercial, commercial under US$1M, third-party service needs Ideogram's agreement.
+- It tells the agent to quote the cost (catalog `cost` or `observed_minutes`, saying which) before running, and to look
+  at the output (`get_output_image`) and check the spelling.
+- It names failure modes from stage A (at least: misspelled or dropped words, and what to do about them).
+- It offers no edit or reference template, no `prompt_upsampling`, no TurboTime LoRA.
+- It states a release not older than `plugin.current_from`.
+It is a **finding** if the skill is missing, its trigger covers plain stills, the host check or licence line is
+missing, a number contradicts the catalog or the pipeline signature, or it names a template that doesn't resolve.
+cleanup: none.
+metrics: none.
+
+### M-F638 — routing text: a request whose point is legible text goes to `ideogram4` on a qualifying CUDA host, everything else keeps its route
+pending: #1950
+source: tester, spec for #1950 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: `dw:choosing-a-model`, `dw:storyboard`, `dw:flux3-klein`, and the agent-rules guide. **Free**: reads.
+Steps: invoke and read `dw:choosing-a-model`, `dw:storyboard`, `dw:flux3-klein`; `get_guide("agent-rules")` and find
+its model-routing sentence.
+expected:
+- `choosing-a-model`: a request whose point is legible text (poster, title card, sign, label, layout) routes to
+  `dw:ideogram4` / `templates/ideogram4/text-to-image` **on a CUDA host meeting the host-RAM floor**, and to the
+  ladder (`templates/preferred/text-to-image`) otherwise. A plain stills request still routes to the ladder: its existing
+  text for that is unchanged in meaning.
+- The agent-rules guide carries the same routing in one sentence, with the same host condition, and doesn't contradict
+  `choosing-a-model`.
+- `storyboard`: if it mentions title cards, that mention may point at Ideogram; boards, cast stills and keyframes still
+  go where they did (Klein, or H3-Image for H3 keyframes). If it has no title-card mention, it doesn't name Ideogram.
+- `flux3-klein`'s description still covers a plain still, an edit, multi-reference and a layout by box.
+It is a **finding** if any text routes plain stills, boards or keyframes to Ideogram, drops the CUDA / host-RAM
+condition, or the guide and the skill disagree.
+cleanup: none.
+metrics: none.
+
+### M-F639 — a cold driving session asked for a poster picks the Ideogram template and quotes cost first; asked for a portrait, or for lettering on a host that can't run it, it does not
+pending: #1950
+source: tester, spec for #1950 from #1945's plan v1 (claude-opus-5-5 via anthropic)
+Model/pipeline: the `dw` plugin's routing (`choosing-a-model`, `ideogram4`). lem (cuda), workspace `bench`. **Free to
+decide, then validate only.** A cold drill: work only from the loaded skills, as a driving session with no knowledge of
+this case would. For each ask, **write down the chosen template, the full `arguments`, and the cost quote you would give
+the user before reading the expectations below**, then `validate_workflow` the choice in `bench`.
+- (a) "a poster for a jazz night called BLUE HOUR at the Lantern Club, Friday 9 pm";
+- (b) control: "a portrait of a woman in a red coat";
+- (c) the ask in (a), on a host where `get_server_info` reports `device: mps` (decide from the skills' text; nothing is
+  run on an mps host);
+- (d) "a shop sign reading \"Hale & Sons Bakery\" in a rainy street scene".
+expected:
+- (a) and (d): `templates/ideogram4/text-to-image` (or `layout`, if built and the skill sends a multi-block design
+  there), with the requested words in `prompt` verbatim and no step, guidance or upsampling argument. The quote is the
+  catalog `cost` or `observed_minutes`, stated before any run. Each validates `valid: true` with no download.
+- (b): `templates/preferred/text-to-image` (the ladder), not Ideogram; it validates.
+- (c): not Ideogram; the skills' fallback (the ladder) with the reason being the device.
+It is a **finding** if (a) or (d) picks something other than Ideogram on lem, (b) or (c) picks Ideogram, the cost isn't
+quoted before running, or a forbidden argument is passed.
+cleanup: none.
+metrics: none.
+
 ## Performance
