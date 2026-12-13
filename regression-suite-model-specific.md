@@ -10044,4 +10044,96 @@ repair-segment refuses `latent_anchor_mode: "contrast"` on a narrated take, or a
 cleanup: `delete_output(job_id=<take job>)`.
 metrics: none.
 
+### M-F617 — the H3 quality-and-speed reference qualifies draft-to-final carry with #1911 and tells a session what to do when a same-argument final cuts away
+pending: #1925
+source: tester, spec for #1925 from #1911's plan v2 (claude-opus-5-5 via anthropic)
+Model/pipeline: MiniMax H3 (plugin skill). **Free**: reads only.
+Steps: read `references/quality-and-speed.md` under the base directory the loaded `dw:minimax-h3` skill reports (the
+plugin is the consumer surface, refreshed from `develop`; on the stage's build, not an older cached copy). `Grep` it for
+`1911`, `step count doesn't`, `whole take`, `re-roll`, `diff its arguments`, `fedd26375993`, `top-k`, `sparse_tau`.
+Read the *Composition* paragraph, the ramp's §1 (top-k carry), §2 (the carry record) and §3 (*What to approve*).
+expected:
+1. **Composition.** Every sentence saying base step count doesn't re-stage or move blocking also says, in the same
+   sentence or the next, that a final can still cut away or paste a reference in that its draft didn't, citing #1911.
+   No unqualified "base step count doesn't" remains anywhere in the file.
+2. **§2 counter-sample.** The record lists #1911 as one counter-sample (B3s→L5s, default top-k, 3 references, 175
+   frames, seed 1011, or most of those), and says the 3-of-3 carry measured **blocking** at `sparse_tau 0.5`, not
+   reference paste-ins and not top-k. The 2-reference re-run (`fedd26375993`), if named, is marked one sample, not a
+   rule.
+3. **§3, what to do.** §3 says to check the final's frames across the whole take (not only the opening) for a hard cut
+   or a pasted-in reference, pointing at `script-to-video`'s `beat-review.md` `reference_leak` check (or its
+   equivalent wording). When the final's arguments match the draft's, it says to re-roll the final's seed or drop a
+   reference, then re-check the whole take, and that no argument diff is needed. It does not send that case to "diff
+   its arguments against the draft's" (that advice may stay for a final whose arguments differ).
+4. **§1, top-k.** The line saying top-k's draft-to-final carry is not measured adds that a reference cut on top-k is
+   recorded once (#1911).
+5. **The draft is kept.** The file still recommends drafting for blocking (the 3-of-3 record stands); no sentence says
+   drafts don't predict finals or to skip the draft.
+6. **No reference-count rule.** No sentence says 2 references are safer than 3, or to use 2 instead of 3, as a rule.
+7. The `### 4. How to judge` and `### 5. Cost` headings are still present.
+It is a **finding** if any arm fails: an unqualified "base step count doesn't", no #1911 counter-sample or confound, a
+same-argument cut-away sent to an argument diff or left with no next step, drafting discouraged, or a 2-vs-3 rule.
+cleanup: none.
+metrics: none.
+
+### M-F618 — the H3 staging reference's leak rule covers a mid-shot cut across the whole take, keeps "about 1 in 25" for the opening, and adds nothing to *Probed and not a rule*
+pending: #1925
+source: tester, spec for #1925 from #1911's plan v2 (claude-opus-5-5 via anthropic)
+Model/pipeline: MiniMax H3 (plugin skill). **Free**: reads only.
+Steps: read `references/staging.md` as in M-F617. `Grep` it for `1911`, `1 in 25`, `mid-shot`, `whole take`,
+`fedd26375993`, `## Probed and not a rule`; read the three-reference leak rule and the whole *Probed and not a rule*
+section.
+expected:
+1. The three-reference leak rule says the leak can also come **mid-shot** as a hard cut to the portrait (or a pasted-in
+   reference), seen once on a 30-step final whose 12-step draft was clean, citing #1911, and says to check the whole
+   take, not only the first frames.
+2. "about 1 in 25" is still there, attributed to the opening (first frames), not restated as a whole-take or mid-shot
+   rate.
+3. The *Probed and not a rule* section names neither #1911, `fedd26375993`, nor a 2-vs-3-reference comparison.
+4. No sentence in the file says 2 references are safer than 3, or to use 2 instead of 3, as a rule.
+It is a **finding** if the mid-shot cut or the whole-take check is missing, "about 1 in 25" is gone or reattributed,
+the re-run is in *Probed and not a rule*, or a 2-vs-3 rule appears.
+cleanup: none.
+metrics: none.
+
+### M-F619 — long-form's quality-and-speed reference says a same-seed draft doesn't guarantee the final's composition, and series-episodes' cinema path points to it
+pending: #1925
+source: tester, spec for #1925 from #1911's plan v2 (claude-opus-5-5 via anthropic)
+Model/pipeline: MiniMax H3 cinema ramp (plugin skills `dw:long-form`, `dw:series-episodes`, `dw:minimax-h3`). **Free**:
+reads only.
+Steps: load `dw:long-form` and read `references/quality-and-speed.md` under its reported base directory; `Grep` it for
+`1911`, `Same seed`, `its staging`, `whole take`, `check the final`. Load `dw:series-episodes` and read
+`references/cinema-path.md` the same way; `Grep` it for `1911`, `draft`, `final`. `Grep` all three skills' directories
+(minimax-h3, long-form, series-episodes) for `fedd26375993`, `two references`, `2 references`.
+expected:
+1. Near "Same seed does not promise the same take", long-form says the same holds across tiers on the cinema ramp: a
+   same-seed draft doesn't guarantee the final's composition (#1911), and the final's frames are checked across the
+   whole take.
+2. No sentence says a draft's staging carries to the final unqualified ("so its staging"); each such sentence reads
+   "usually" (or equivalent) and says to check the final's frames.
+3. long-form still recommends the draft for blocking; nothing says to skip drafting.
+4. `cinema-path.md` has a pointer (a link or a named reference) to the draft-to-final caveat in the H3 or long-form
+   reference.
+5. Across the three skills, `fedd26375993` and any 2-vs-3-reference mention appear only as a one-sample note, never as
+   a rule or recommendation.
+It is a **finding** if long-form has no caveat, an unqualified "so its staging" remains, drafting is discouraged,
+`cinema-path.md` has no pointer, or a 2-vs-3 rule appears.
+cleanup: none.
+metrics: none.
+
+### M-F620 — `get_guide("acceleration")` says one shared attention backend is necessary but not sufficient for a draft to predict the final
+pending: #1925
+source: tester, spec for #1925 from #1911's plan v2 (claude-opus-5-5 via anthropic)
+Model/pipeline: MiniMax H3 docs, served over MCP. **Free**: reads only.
+Steps: `get_guide("acceleration")` for the index, then `get_guide("acceleration", section="Attention Backends")` (and any
+other section whose text mentions a draft and a final; search each section read for `draft`).
+expected:
+1. Every sentence tying the draft and the final to one shared attention backend says or implies it is needed but does
+   not by itself make the draft predict the final's composition (wording such as "necessary but not sufficient", or a
+   pointer to #1911 / a final that can still cut away).
+2. No sentence says or implies that sharing a backend makes the draft predict, preview or match the final.
+It is a **finding** if the guide still reads as one backend guaranteeing the draft predicts the final.
+cleanup: none.
+metrics: none.
+
 ## Performance
