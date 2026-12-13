@@ -30263,7 +30263,7 @@ stand. Before B, six skills carried the "~60 and loop" fallback: `flux3-klein`, 
 session prompt names (the plugin under test, never a copy under `~/.claude/plugins`).
 
 **Calls:**
-1. `Grep` every `SKILL.md`, and any file beside it, under the plugin's `skills/` for `~60`, `60 and loop`,
+1. `Grep` every `SKILL.md`, and any file beside it, under the plugin's `skills/` for `~60 and`, `60 and loop`,
    `timeout_seconds=60`, `timeout_seconds ~60` and `tool-call budget`.
 2. In each of the six skills above, read the part that says how to wait on a job (`Grep` for `wait_for_job`).
 
