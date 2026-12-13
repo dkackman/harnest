@@ -29550,7 +29550,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1600 — validate states how many of a job this host's RAM holds at once: `plan.host_memory.concurrent` with a "one at a time" warning below the card count, never a refusal
-pending: #1926
 source: tester, spec for #1926 from #1909's plan v1 (claude-opus-5-5 via anthropic)
 Validate only, no GPU, no job. Workspace `regression-complete`; every call passes `workspace="regression-complete"`.
 Needs a host with two or more cards (`get_health().workers` has ≥ 2 entries; lem has two RTX 3090s); on a one-card host
@@ -29610,7 +29609,6 @@ cleanup: none (nothing runs or is saved).
 metrics: none.
 
 ### C-F1601 — the `validate_workflow` description, the OpenAPI schema and the minimax-h3 skill say what `concurrent` means and how to quote a batch
-pending: #1926
 source: tester, spec for #1926 from #1909's plan v1 (claude-opus-5-5 via anthropic)
 Free, no job. Three reads:
 1. The `validate_workflow` tool description as this session's MCP tool listing gives it.
