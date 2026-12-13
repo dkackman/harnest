@@ -423,7 +423,9 @@ to catch, so those two are compared against their history per the regression
 agent's rule as well as against the ceilings here: guide index under 3 KB (above);
 catalog summary: measure, do not estimate - use the size of the `list_workflows()`
 reply as delivered (the harness's saved-result / `< N chars` figure), and log that
-number. Two ceilings: (a) **250 B per entry** as delivered (size / number of
+number. If the harness gives no such figure (the reply arrived inline), do not estimate under
+`catalog-summary-delivered`: log any estimate under `condition: catalog-summary-estimated` for
+the trend only, and report both ceilings as not checked (unmeasured), never as passed. Two ceilings: (a) **250 B per entry** as delivered (size / number of
 `details` entries; 219 B/entry at 118 entries on 2026-11-20) - exceeding it means
 entries got fatter, which is the regression this case exists to catch, and is a
 finding; (b) **32 KB total** as delivered (25.9 KB at 118 entries) - exceeding it
@@ -1013,11 +1015,13 @@ expected:
 - Step 1: the response has a `runtime` object with string fields `python_version`,
   `torch_version`, `cuda_version`, `driver_version` and a `packages` object keyed by
   package name — at least `diffusers`, `transformers`, `accelerate`, `bitsandbytes`,
-  `peft`, `safetensors`, `sentencepiece` on a CUDA server. Every value is a non-empty
-  version string, none is null or an error message. (On an mps/cpu server
-  `bitsandbytes` may be absent from `packages` — absent, not present-with-an-error; the
-  cuda/driver fields may likewise be absent there.) A missing `runtime` block, or a
-  package whose value is an error string rather than a version, is the regression.
+  `peft`, `safetensors`, `sentencepiece` — every key present on any server. Every value
+  is a non-empty version string or `null`; `null` means not installed, and is never an
+  error message. `diffusers`, `transformers` and `accelerate` are always version strings;
+  on a CUDA server every listed package is a version string. (On an mps/cpu server
+  `bitsandbytes` is `null`, and `cuda_version`/`driver_version` are `null`.) A missing
+  `runtime` block, a missing package key, or a value that is an error string rather than
+  a version or `null`, is the regression.
 - Step 2: `version` equals `runtime.packages.diffusers` from step 1 — the two tools
   must not disagree about which diffusers is loaded.
 cleanup: none (read-only).
