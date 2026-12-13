@@ -697,6 +697,13 @@ has "digest: counts the cases missing a requirements entry, with the regen comma
     "$(cat "$T/digest.out")"
 git -C "$T/h" checkout -q -- regression-requirements.json
 
+# --- 9a1. run-digest and run-retro: a stale bench is said, built without the model (harnest#434)
+want="$(cd "$T/h" && python3 -m harness.bench_status | head -1)"
+has "bench status: the helper says something" "Bench" "$want"
+has "digest: carries the bench verdict" "$want" "$(cat "$T/digest.out")"
+(cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r RETRO_EVIDENCE_ONLY=1 ./run-retro.sh) > "$T/retro-ev.out" 2>&1
+has "retro evidence: carries the bench verdict" "$want" "$(cat "$T/retro-ev.out")"
+
 # --- 9a2. run-digest: parked issues get a section of their own (R15); the batch
 # lane is retired (R19's delegate rules on those plans), so a plan still
 # carrying lane:batch is an ordinary ask

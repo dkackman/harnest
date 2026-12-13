@@ -349,7 +349,14 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
     proposals first: the digest lists each applied `retro:` issue that has no
     `retro-outcome:` comment yet, with its `measure:` text counted in this window, and the
     session posts one verdict comment per issue before proposing anything new.
-  - **Digest:** a tool-less summary of the `owner:don` queue.
+  - **Digest:** a tool-less summary of the `owner:don` queue. Its "Benches" section
+    (harnest#434, roadmap R21 trigger 1) comes from `harness/bench_status.py`, built
+    without the model: per benched role, the bench row closest to what runs now (on the
+    role's current model if any is, then fewest commits since its prompt) and whether a
+    commit since touched the prompt files `role_prompt` assembles for the bench's kind, or
+    the model default (`role_model` in `harness/drivers/loop.py`) moved. "Benches: current."
+    when nothing did; a failure says so. The retro's evidence carries the same lines, and
+    `python3 -m harness.bench_status --json` is the verdict R21's later triggers read.
 - `harness/` (R8) is the Python port, stdlib only. `harness.drivers.regression` is
   `run-regression.sh` at parity (`tests/test-regression-py.sh` diffs the two). The
   **regression fleet** runs a level across every server's lanes at once:

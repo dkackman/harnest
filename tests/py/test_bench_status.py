@@ -1,0 +1,176 @@
+"""harness/bench_status.py: is a replay bench stale against the prompt and model it measures (harnest#434)."""
+
+import json
+import pathlib
+import re
+import subprocess
+import tempfile
+import unittest
+
+from harness import bench_status as bs
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+class Repo:
+    """A throwaway harness checkout: the implementer's prompt files and a bench results file."""
+
+    def __init__(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        git(self.root, "init", "-q")
+        git(self.root, "config", "user.email", "t@example.com")
+        git(self.root, "config", "user.name", "t")
+        for f in bs.prompt_files("implementer"):
+            self.write(f, "v1\n")
+        self.commit("prompt v1")
+
+    def write(self, rel, text):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def commit(self, msg):
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", msg)
+        return git(self.root, "rev-parse", "--short", "HEAD")
+
+    def rows(self, role, rows):
+        self.write(bs.BENCHES[role]["results"], "".join(json.dumps(r) + "\n" for r in rows))
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+def row(prompt, model="claude-sonnet-5-5", at="2026-10-25T13:52:14Z", label="x"):
+    return {"label": label, "at": at, "prompt": prompt, "model": model}
+
+
+class BenchStatus(unittest.TestCase):
+    def setUp(self):
+        self.repo = Repo()
+        self.addCleanup(self.repo.close)
+
+    def test_prompt_commit_after_last_row_is_stale_with_count(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base)])
+        self.repo.write("agents/implementer/core.md", "v2\n")
+        self.repo.commit("prompt v2")
+        self.repo.write("agents/implementer/fix.md", "v2\n")
+        self.repo.commit("fix v2")
+        s = bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")
+        self.assertEqual(s["state"], "stale")
+        self.assertEqual(s["prompt_commits"], 2)
+        self.assertFalse(s["model_changed"])
+
+    def test_commit_outside_the_prompt_files_does_not_count(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base)])
+        self.repo.write("agents/implementer/triage.md", "other kind\n")
+        self.repo.commit("triage only")
+        s = bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")
+        self.assertEqual(s["state"], "current")
+        self.assertEqual(s["prompt_commits"], 0)
+
+    def test_model_default_change_is_stale(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base)])
+        s = bs.status(self.repo.root, "implementer", "claude-fable-5-2")
+        self.assertEqual(s["state"], "stale")
+        self.assertTrue(s["model_changed"])
+
+    def test_alias_in_old_row_counts_as_changed(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base, model="sonnet")])
+        self.assertTrue(bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")["model_changed"])
+
+    def test_closest_prompt_wins_over_a_later_rerun_of_an_older_prompt(self):
+        # A before/after comparison benches the old prompt after the new one (R1 did, 2026-10-25).
+        old = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.write("agents/implementer/core.md", "v2\n")
+        new = self.repo.commit("prompt v2")
+        self.repo.rows("implementer", [row(new, at="2026-10-25T10:00:00Z"), row(old, at="2026-10-25T13:00:00Z")])
+        s = bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")
+        self.assertEqual(s["last"]["prompt"], new)
+        self.assertEqual(s["state"], "current")
+
+    def test_a_row_on_the_current_model_wins_over_a_closer_prompt_on_another(self):
+        old = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.write("agents/implementer/core.md", "v2\n")
+        new = self.repo.commit("prompt v2")
+        self.repo.rows("implementer", [row(new, model="claude-fable-5-2"), row(old)])
+        s = bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")
+        self.assertEqual(s["last"]["prompt"], old)
+        self.assertFalse(s["model_changed"])
+        self.assertEqual(s["prompt_commits"], 1)
+
+    def test_unknown_rows_are_skipped_when_a_known_one_exists(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row("0000000", at="2026-11-01T00:00:00Z"), row(base)])
+        self.assertEqual(bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")["state"], "current")
+
+    def test_dirty_prompt_id_counts_from_its_commit(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base + "+dirty")])
+        self.assertEqual(bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")["prompt_commits"], 0)
+
+    def test_unknown_prompt_commit_is_unknown_not_current(self):
+        self.repo.rows("implementer", [row("0000000")])
+        s = bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")
+        self.assertEqual(s["state"], "unknown")
+        self.assertIsNone(s["prompt_commits"])
+
+    def test_no_rows_is_none(self):
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertEqual(s["state"], "none")
+
+    def test_render_stale_names_role_date_label_and_counts(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base, label="post-hardening@" + base)])
+        self.repo.write("agents/implementer/core.md", "v2\n")
+        self.repo.commit("prompt v2")
+        text = bs.render(
+            [
+                bs.status(self.repo.root, "implementer", "claude-sonnet-5-5"),
+                bs.status(self.repo.root, "tester", "claude-opus-5-5"),
+            ]
+        )
+        self.assertIn("## Benches: due when what they measure changed", text)
+        self.assertIn(
+            "- implementer: stale. Last bench 2026-10-25 (post-hardening@" + base + ", claude-sonnet-5-5).", text
+        )
+        self.assertIn("1 commit to agents/implementer/{core,fix}.md since", text)
+        self.assertIn("Model: unchanged.", text)
+        self.assertIn("- tester: no bench yet (harnest#432).", text)
+
+    def test_render_all_current_is_one_line(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base)])
+        text = bs.render([bs.status(self.repo.root, "implementer", "claude-sonnet-5-5")])
+        self.assertEqual(text.strip(), "Benches: current.")
+
+    def test_render_model_change_names_both_ids(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base)])
+        text = bs.render([bs.status(self.repo.root, "implementer", "claude-fable-5-2")])
+        self.assertIn("Model: claude-sonnet-5-5 then, claude-fable-5-2 now.", text)
+
+
+class PromptFilesMatchRolePrompt(unittest.TestCase):
+    """The bench must count the files role_prompt assembles for the kind it replays, or the verdict drifts."""
+
+    def test_each_bench_matches_providers_role_prompt(self):
+        src = (ROOT / "providers.sh").read_text()
+        for role, b in bs.BENCHES.items():
+            m = re.search(rf"^\s*{role}:{b['kind']}\)\s+set -- ([^;]+);;", src, re.M)
+            self.assertIsNotNone(m, f"{role}:{b['kind']} not in role_prompt")
+            want = [f"agents/{role}/{p}.md" for p in m.group(1).split()]
+            self.assertEqual(bs.prompt_files(role), want)
+
+
+if __name__ == "__main__":
+    unittest.main()

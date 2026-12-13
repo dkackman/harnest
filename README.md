@@ -622,8 +622,9 @@ review session in `run-loop.sh` (below), which escalates judgment calls to a hum
   The first (harnest#3, applied) added a "Your shell" section to the tester and regression
   prompts, naming the tool to use for each pattern the fence denies.
 - **`run-digest.sh`** writes one line per `owner:don` issue: the ask, a recommendation and
-  the command that carries it out, plus the median days parked. It writes
-  `logs/digest.md`; `DIGEST_ISSUE=N` also posts it on issue N.
+  the command that carries it out, plus the median days parked, and says when a replay
+  bench no longer measures the prompt or model that runs now (`harness/bench_status.py`,
+  harnest#434). It writes `logs/digest.md`; `DIGEST_ISSUE=N` also posts it on issue N.
 - **`contract/run.py`** runs mechanical cases as a plain MCP client, with no LLM.
   `run-regression.sh` uses it for any suite case marked `runner: script`. The tester may
   add a case as a script case, after running its JSON once. See

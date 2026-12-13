@@ -167,7 +167,18 @@ print(sum(1 for f in glob.glob("regression-suite-*.md") for c, b in r.case_block
   printf '\n%s regression case(s) have no requirements entry (the fleet runs them as heavy, on the primary); regenerate: python3 -m harness.drivers.requirements\n' "$n"
 }
 
+# bench_section: whether each replay bench still measures the prompt and model
+# that run now (harnest#434, roadmap R21 trigger 1). Built without the model.
+# A failure says so: an absent section must never read as "current".
+bench_section() {
+  local s
+  s="$(cd "$REPO" && python3 -m harness.bench_status 2>/dev/null)" \
+    || s="Benches: status unavailable (python3 -m harness.bench_status failed)."
+  printf '\n%s\n' "$s"
+}
+
 curator="$(curator_section)"
+benches="$(bench_section)"
 delegate="$(delegate_section)"
 requirements="$(requirements_section)"
 advisories="$(advisories_section)"
@@ -217,7 +228,7 @@ if [ "${#issues[@]}" -eq 0 ]; then
   out="# owner:don digest — $(date '+%F %H:%M')
 
 nothing parked with owner:don
-$delegate$advisories$stranded$harness$curator$requirements"
+$delegate$advisories$stranded$harness$curator$requirements$benches"
   printf '%s\n' "$out" | tee "$LOGS/digest.md"
   exit 0
 fi
@@ -272,7 +283,7 @@ ${#issues[@]} parked; median $median days parked.
 
 $table
 $(deferred_section)
-$delegate$advisories$stranded$harness$curator$requirements"
+$delegate$advisories$stranded$harness$curator$requirements$benches"
 printf '%s\n' "$out" | tee "$LOGS/digest.md"
 if [ -n "$DIGEST_ISSUE" ]; then
   printf '%s\n' "$out" | gh issue comment "$DIGEST_ISSUE" --repo "$TICKET_REPO" --body-file - >/dev/null \

@@ -184,6 +184,12 @@ for i, age in sorted(due, key=lambda d: d[0].get("number", 0)):
 bench = subprocess.run([os.path.join(os.path.dirname(logs), "run-bench.sh"), "--summary"],
                        capture_output=True, text=True).stdout.strip()
 out.append("\n## Replay benchmark (all labels, bench/results/results.jsonl)\n" + (bench or "(no results)"))
+# Whether each bench still measures what runs now (harnest#434): the number a
+# proposal to re-bench, or its measure: line, starts from.
+stale = subprocess.run([sys.executable, "-m", "harness.bench_status"], cwd=os.path.dirname(logs),
+                       capture_output=True, text=True)
+out.append("\n" + (stale.stdout.strip() if stale.returncode == 0
+                    else "Benches: status unavailable (python3 -m harness.bench_status failed)."))
 
 json.dump({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "offsets": offsets}, open(next_path, "w"))
 print("\n".join(out))

@@ -1,0 +1,150 @@
+"""Is a replay bench stale? (harnest#434, roadmap R21 "Triggers", trigger 1.)
+
+A bench row records the prompt commit and the model it measured. The row
+that counts is the closest one to what runs now: on the role's current model
+if any row is (exact ids: an alias in an old row counts as changed), then the
+fewest commits since its prompt, then the newest. Not simply the newest row:
+a before/after comparison benches an old prompt after the new one. The bench
+is stale when a commit since that row touched the prompt files it replays
+(the ones `role_prompt` in providers.sh assembles for that kind), or when its
+model is not the role's model now. Built without the model; the digest prints it and
+the retro's evidence carries it. The later R21 triggers (the scheduled
+implementer bench, the loop's tester replay, the decay-check issue) read the
+same verdict through `--json`.
+
+    python3 -m harness.bench_status [--json] [--root DIR]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+
+# role -> the session kind its bench replays, the prompt parts role_prompt
+# assembles for that kind (tests/py/test_bench_status.py holds the two in
+# step), and the bench's append-only results file.
+BENCHES = {
+    "implementer": {
+        "kind": "fix",
+        "parts": ["core", "fix"],
+        "results": "bench/results/results.jsonl",
+        "missing": "no bench yet",
+    },
+    "tester": {
+        "kind": "verify",
+        "parts": ["core", "verify", "cases", "mcp-rules"],
+        "results": "bench/results/tester.jsonl",
+        "missing": "no bench yet (harnest#432)",
+    },
+}
+
+
+def prompt_files(role):
+    return [f"agents/{role}/{p}.md" for p in BENCHES[role]["parts"]]
+
+
+def read_rows(path):
+    """Every row with an `at`; [] when the file is missing."""
+    try:
+        lines = pathlib.Path(path).read_text().splitlines()
+    except FileNotFoundError:
+        return []
+    rows = []
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get("at"):
+            rows.append(r)
+    return rows
+
+
+def _prompt_commits(root, sha, files):
+    """Commits since `sha` that touched `files`; None when `sha` isn't in this history."""
+    ok = subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True)
+    if ok.returncode != 0:
+        return None
+    out = subprocess.run(
+        ["git", "-C", str(root), "rev-list", "--count", f"{sha}..HEAD", "--", *files], capture_output=True, text=True
+    )
+    return int(out.stdout.strip()) if out.returncode == 0 else None
+
+
+def status(root, role, model_now):
+    b = BENCHES[role]
+    rows = read_rows(pathlib.Path(root) / b["results"])
+    s = {"role": role, "model_now": model_now, "last": None, "prompt_commits": None, "model_changed": None}
+    if not rows:
+        return {**s, "state": "none"}
+    counts = {}
+    for r in rows:
+        sha = str(r.get("prompt", "")).split("+", 1)[0]
+        if sha not in counts:
+            counts[sha] = _prompt_commits(root, sha, prompt_files(role)) if sha else None
+
+    def key(r):
+        n = counts[str(r.get("prompt", "")).split("+", 1)[0]]
+        # known before unknown, current model first, fewest commits since.
+        return (n is None, r.get("model") != model_now, n or 0)
+
+    # min keeps the first of equal keys: newest first, so a tie goes to the newest row.
+    last = min(sorted(rows, key=lambda r: r["at"], reverse=True), key=key)
+    s["last"] = {k: last.get(k) for k in ("at", "label", "prompt", "model")}
+    s["model_changed"] = last.get("model") != model_now
+    s["prompt_commits"] = counts[str(last.get("prompt", "")).split("+", 1)[0]]
+    if s["prompt_commits"] is None:
+        state = "unknown"
+    elif s["prompt_commits"] or s["model_changed"]:
+        state = "stale"
+    else:
+        state = "current"
+    return {**s, "state": state}
+
+
+def _files_phrase(role):
+    return f"agents/{role}/{{{','.join(BENCHES[role]['parts'])}}}.md"
+
+
+def _line(s):
+    role, last = s["role"], s["last"]
+    if s["state"] == "none":
+        return f"- {role}: {BENCHES[role]['missing']}."
+    head = f"- {role}: {s['state']}. Last bench {str(last['at'])[:10]} ({last['label']}, {last['model']})."
+    if s["prompt_commits"] is None:
+        prompt = f"Prompt: commit {last['prompt']} is not in this checkout's history."
+    else:
+        n = s["prompt_commits"]
+        prompt = f"Prompt: {n} commit{'' if n == 1 else 's'} to {_files_phrase(role)} since."
+    model = f"Model: {last['model']} then, {s['model_now']} now." if s["model_changed"] else "Model: unchanged."
+    return f"{head}\n  {prompt} {model}"
+
+
+def render(statuses):
+    if all(s["state"] == "current" for s in statuses):
+        return "Benches: current."
+    lines = "\n".join(_line(s) for s in statuses)
+    return f"## Benches: due when what they measure changed\n\n{lines}"
+
+
+def all_statuses(root):
+    from harness.drivers.loop import role_model
+
+    return [status(root, role, role_model(role)) for role in BENCHES]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="python3 -m harness.bench_status")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--root", default=str(pathlib.Path(__file__).resolve().parents[1]))
+    a = ap.parse_args(argv)
+    statuses = all_statuses(a.root)
+    print(json.dumps(statuses, indent=2) if a.json else render(statuses))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
