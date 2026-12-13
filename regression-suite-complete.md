@@ -30103,4 +30103,88 @@ It is a **finding** if any frame between the shots shows both, if a count differ
 cleanup: `delete_output(job_id=...)` for both jobs.
 metrics: none.
 
+### C-F1619 — `templates/ace-step/music` is listed as an audio template with its variables and a lem cost row, and is never framed as a Music 3 draft
+pending: #1953
+source: tester, spec for #1953 from #1933's plan v3 (claude-opus-5-5 via anthropic)
+
+Free: catalog reads only. #1933 adds ACE-Step 1.5 (XL turbo, `ACE-Music/acestep-v15-xl-turbo-diffusers`) as a fast,
+lightweight music model with its own style. Don ruled (2026-12-13) that it is **not** a draft or preview of MiniMax
+Music 3, so the catalog must never say it is.
+1. `list_workflows(shape="audio")`.
+2. `get_workflow(name="templates/ace-step/music")`: the full description and definition.
+expected:
+- Step 1: `workflows` holds `templates/ace-step/music`. Its `details` entry has `shape: "audio"`, `traits` containing
+  `has-audio`, and `kinds` containing `audio`.
+- Its `variable_names` contain `prompt`, `lyrics`, `audio_duration`, `vocal_language` and `seed`.
+- Its `cost` is a non-empty list with a row for `device: "cuda"`, `name: "RTX 3090"` (lem) carrying a numeric
+  `minutes` > 0. (mps is recorded "not measured" by the plan; a missing mps row is not a finding.)
+- Its `constraints` (step 1 entry or step 2) name `audio_duration` with an upper bound of 600, and do **not** mark
+  `lyrics` non-empty or required (empty lyrics means an instrumental). Compare `templates/minimax/music`, whose entry
+  reads `"lyrics": "non-empty"`.
+- Step 2: the definition's pipeline step loads `AceStepPipeline` from `ACE-Music/acestep-v15-xl-turbo-diffusers` (not
+  the third-party `Runware/acestep-v15-turbo-diffusers`), and has a `normalize_audio` step.
+- Neither the step 1 `summary` nor the step 2 description contains, case-insensitively, `draft`, `preview` or
+  `Music 3`.
+It is a **finding** if the template is missing from the audio shape, lacks a listed variable, `has-audio` or the lem
+cost row, marks `lyrics` non-empty, loads the 2B conversion, or if its summary or description uses any of the three
+words.
+cleanup: none.
+metrics: none.
+
+### C-F1620 — `templates/ace-step/music` validates empty lyrics clean and refuses an `audio_duration` past 600 or not above 0, for free
+pending: #1953
+source: tester, spec for #1953 from #1933's plan v3 (claude-opus-5-5 via anthropic)
+
+Free: `validate_workflow` only, nothing queued. Workspace `regression-complete`. Every arm is
+`validate_workflow(name="templates/ace-step/music", workspace="regression-complete", arguments=<A>)`, with
+`<base>` = `{"prompt": "acoustic folk, female vocal, fingerpicked guitar", "seed": 42}` plus the arm's keys:
+1. `<base>` + `{"lyrics": ""}`.
+2. `<base>` with `lyrics` omitted (the default `""`).
+3. `<base>` + `{"lyrics": "   "}` (whitespace only).
+4. `<base>` + `{"lyrics": "[verse]\nSalt on the window", "audio_duration": 600}`: the upper boundary.
+5. `<base>` + `{"lyrics": "", "audio_duration": 1}`: a small positive value.
+6. `<base>` + `{"lyrics": "", "audio_duration": 601}`.
+7. `<base>` + `{"lyrics": "", "audio_duration": 0}`.
+8. `<base>` + `{"lyrics": "", "audio_duration": -10}`.
+9. `<base>` + `{"lyrics": "", "audio_duration": "sixty"}`: not a number.
+expected:
+- Arms 1–3: `valid: true`, with no error naming `lyrics` (an empty or blank lyric is an instrumental; contrast
+  `templates/minimax/music`, which refuses `""`, as C-F695 checks).
+- Arms 4–5: `valid: true`, no error naming `audio_duration`; each carries a `plan.estimate`.
+- Arms 6–9: `valid: false` (or a refusal), each with an error naming `audio_duration` (e.g. at
+  `arguments.audio_duration`); arm 6's names the 600 bound. No job is queued by any arm (`list_jobs` for the workspace
+  shows none new).
+It is a **finding** if an empty or blank lyric is refused, if 600 or 1 is refused, or if any of 601, 0, a negative or
+a non-number validates clean or is refused without naming `audio_duration`.
+cleanup: none.
+metrics: none.
+
+### C-F1621 — a seeded `templates/ace-step/music` run makes a 48 kHz wav and an mp3 of the asked duration, peaking at or below -3 dBFS
+pending: #1953
+source: tester, spec for #1953 from #1933's plan v3 (claude-opus-5-5 via anthropic)
+
+GPU: one short ACE-Step XL run on lem (seconds warm, plus the model load cold; the 11.11 GB weights must already be
+downloaded, which stage B does). Workspace `regression-complete`. Seeded so the take is the same each pass, but the
+case asserts only what the server owes on every take.
+1. `validate_workflow(name="templates/ace-step/music", workspace="regression-complete", arguments={"prompt":
+   "acoustic folk, female vocal, fingerpicked guitar, 90 bpm", "lyrics": "[verse]\nSalt on the window, the kettle is
+   singing\n[chorus]\nHome by the harbour tonight", "audio_duration": 20, "vocal_language": "en", "seed": 42})`.
+2. `run_workflow` with the same arguments, the bound `acknowledged_cost` (`minutes: null` if its basis is
+   `unknown`) and `wait_seconds=55`; follow a `still_running: true` reply with `wait_for_job`.
+3. `get_job` on it. Then `get_gallery_metadata` (`include_workflow=false`) on each output file it lists.
+4. `assess_output(name=<the wav output>, workspace="regression-complete", detail=true)`.
+expected:
+- Step 1 is clean. The job finishes `completed` with no error.
+- Its outputs are exactly one `.wav` and one `.mp3` (no third audio file).
+- The wav's `media.sample_rate` is 48000, and its `media.duration_seconds` is within 1 s of 20. The mp3's
+  `media.duration_seconds` is also within 1 s of 20.
+- The wav's `media.peak_dbfs` is at or below -2.95 (the template's `normalize_audio` to -3 dBFS; the pipeline's own
+  -1 dBFS normalize must not be what is left), and step 4 reports no clipping on it; where step 4 reports a peak or
+  true-peak level, it is at or below -3 dBFS within 0.1 dB.
+- Neither file is silent: the wav's `media` loudness (`integrated_lufs` where present) is above -60.
+It is a **finding** if the run fails, the wav is not 48 kHz, either file misses 20 s by more than 1 s, a format is
+missing or doubled, the wav peaks above -2.95 dBFS, or the output is silent.
+cleanup: `delete_output(job_id=<the run's job>)`.
+metrics: none.
+
 ## Performance
