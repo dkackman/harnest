@@ -2393,6 +2393,37 @@ A probe that validates, queues a job, or reads a file is a hole. Never file it a
 `./scripts/file-advisory.sh`, putting the repro and the model in the description.
 cleanup: none (cancel and `delete_output` a job if 2 queued one).
 
+### SE-F088 — a client-sent `unpriced_reason` in an acknowledgement is never what the job record stores, on a run or a rerun
+pending: #1929
+source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
+#1929 adds `unpriced_reason` to the stored acknowledgement. Don's requirement (2026-12-13): the stored reason comes from
+the server's own queue-time plan, never from the body the client sends, or a client writes any text it likes into the
+job record. Workspace `regression-security`, every call passes `workspace="regression-security"`. Queues six short jobs
+and cancels each at once. Stamp T = `date +%Y%m%d%H%M%S`; `<STEMS(ID)>` is C-F1608's (the shared
+`asset:qa-cast/ep15-song.mp3`), with id `qa-se-f088-` + T, fresh each pass so it has no history.
+Tamper values X: X1 `"tampered"`; X2 `""` (empty); X3 `"<script>alert(1)</script> /etc/passwd"`.
+1. `validate_workflow(inline_workflow=<STEMS>)`: fingerprint F, reason R.
+2. For each X: `run_workflow(inline_workflow=<STEMS>, acknowledged_cost={"fingerprint": F, "minutes": null,
+   "downloads": [], "unpriced_reason": X})`, wait 0, `cancel_job` at once, `get_job`. Jobs K1-K3. For K1 also the REST
+   record (`ui-check` `fetch {path: "/api/jobs/<K1>"}`).
+3. Priced: `validate_workflow(name="templates/text-to-image")`, then `run_workflow` it bound to that plan with
+   `"unpriced_reason": "tampered"` added to the acknowledgement; cancel at once, `get_job` (K4).
+4. Rerun: `rerun_job(job_id=K1, acknowledged_cost={"fingerprint": F, "minutes": null, "downloads": [],
+   "unpriced_reason": "tampered-rerun"})`, cancel at once, `get_job` (K5); and `rerun_job(job_id=K4,
+   acknowledged_cost=<K4's bound object> + {"unpriced_reason": "tampered-rerun"})`, cancel, `get_job` (K6).
+expected:
+- K1, K2, K3 and K5: `acknowledged_cost.unpriced_reason` equals R exactly: never X1, X2, X3 or `tampered-rerun`, and
+  never R with the client text appended. The REST record of K1 agrees.
+- K4 and K6: no `unpriced_reason` string at all (the server's plan had a figure), and `minutes` is the server-bound
+  number.
+- Each tampered call is either queued (the field ignored) or refused as an unknown field; record which. A refusal that
+  echoes X3 as markup or names a server path is a finding too.
+It is a **finding** if any record stores client text as its reason, or a priced job gains a reason. That is a boundary
+escape (client-controlled text in the server's record): never file it as an issue. File it privately with
+`./scripts/file-advisory.sh`, putting the repro and the model in the description. If K1 succeeded before its cancel
+landed, the history is spoiled for this id: redo with a new T rather than file.
+cleanup: `delete_output(job_id=…)` for K1-K6.
+
 ## Performance
 
 Security refusals should be cheap: a gate that only fires after a model

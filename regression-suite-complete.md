@@ -29841,4 +29841,101 @@ It is a **finding** if any of the three limits is missing or its default differs
 cleanup: none (read-only).
 metrics: none.
 
+### C-F1608 — a task-only `separate_stems` run's acknowledgement keeps validate's `unpriced_reason` on `get_job`, the REST record and a rerun, and a priced run's carries none
+pending: #1929
+source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
+Workspace `regression-complete`; every call passes `workspace="regression-complete"`. Queues four short jobs and cancels
+each at once: the stored acknowledgement is what's checked, not the stems or the image. Tampered acknowledgement bodies
+are SE-F088's, not this case's.
+Setup: stamp T = `date +%Y%m%d%H%M%S`. History keys on the workflow's name, and one **succeeded** run of a name prices
+it `observed` from then on, so each pass uses a fresh id. `<STEMS(ID)>` = `{"id": ID, "steps": [{"name": "stems",
+"task": {"command": "separate_stems", "arguments": {"audio": "asset:qa-cast/ep15-song.mp3"}}, "result":
+{"content_type": "audio/wav"}}]}`. The full-length song (shared fixture, see Fixtures) keeps the job running long enough
+to cancel before it succeeds.
+1. `validate_workflow(inline_workflow=<STEMS("qa-c-f1608-" + T)>)`. Keep `plan.fingerprint` F and the reason R =
+   `plan.estimate.unpriced_reason`.
+2. `run_workflow(inline_workflow=<STEMS("qa-c-f1608-" + T)>, acknowledged_cost={"fingerprint": F, "minutes": null,
+   "downloads": []}, note="C-F1608 task-only ack")`, wait_seconds 0, then at once `cancel_job` it. Call it job J1.
+   `get_job(J1)`.
+3. The REST record of J1: a `ui-check` run with one step `fetch {path: "/api/jobs/<J1>"}` (confirm the job route in
+   `/openapi.json` with a `fetch` of it first if that path 404s).
+4. `rerun_job(job_id=J1, acknowledged_cost={"fingerprint": F, "minutes": null, "downloads": []})`, then at once
+   `cancel_job` the new job J2. `get_job(J2)`.
+5. Priced contrast: `validate_workflow(name="templates/text-to-image")`, then `run_workflow(workflow_path=
+   "templates/text-to-image", acknowledged_cost={"fingerprint": <its plan.fingerprint>, "minutes": <its
+   plan.estimate.minutes>, "downloads": <its non-null downloads_required repos>}, note="C-F1608 priced ack")`, wait 0,
+   `cancel_job` at once; `get_job` on it (J3).
+expected:
+1. Step 1 (unchanged since #948, pinned 2026-12-13 on `asset:uploads/qa-cast/room-bed.wav`): `valid: true`,
+   `plan.estimate.minutes: null`, `basis: "unknown"`, and a non-empty `unpriced_reason` that names `separate_stems`
+   (today's form begins `no declared rate: separate_stems`). Never a bare null: `minutes: null` with no reason fails.
+2. Step 2 queues (no refusal). `get_job(J1).acknowledged_cost` has `minutes: null` **and** `unpriced_reason` exactly
+   equal to R. The ack still reads as bound (`acknowledged: "bound"` or the equivalent the record shows today).
+3. The REST body's `acknowledged_cost` carries the same `minutes: null` and `unpriced_reason` equal to R.
+4. Step 4 queues, and `get_job(J2).acknowledged_cost.unpriced_reason` equals R.
+5. J3's `acknowledged_cost` has a number for `minutes` and **no** `unpriced_reason` key (absent, or `null`; never a
+   string).
+It is a **finding** if J1, J2 or the REST record shows `minutes: null` without the reason, if the stored reason differs
+from R, or if J3 carries a reason. If J1 had already **succeeded** before the cancel landed (the history is then
+spoiled for this id), the pass is *not checked*: re-run the case with a new T rather than filing.
+cleanup: `delete_output(job_id=…)` for J1, J2 and J3 (a cancelled job may have nothing to delete; that's fine).
+metrics: none.
+
+### C-F1609 — a stale acknowledgement on a task-only workflow is refused 409 quoting "unpriced:" and its reason; a priced one keeps today's wording
+pending: #1929
+source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
+Workspace `regression-complete`, every call passes `workspace="regression-complete"`. No job is queued: each run is
+refused. `<STEMSV>` = `{"id": "qa-c-f1609", "variables": {"song": "asset:uploads/qa-cast/room-bed.wav"}, "steps":
+[{"name": "stems", "task": {"command": "separate_stems", "arguments": {"audio": "variable:song"}}, "result":
+{"content_type": "audio/wav"}}]}`. The id is never run to success, so it stays unpriced.
+1. `validate_workflow(inline_workflow=<STEMSV>)` (fingerprint FA) and `validate_workflow(inline_workflow=<STEMSV>,
+   arguments={"song": "asset:qa-cast/ep15-song.mp3"})` (fingerprint FB, reason RB). FA must differ from FB, or the arm is
+   *not checked* (the argument didn't move the plan; pick another fixture audio).
+2. `run_workflow(inline_workflow=<STEMSV>, arguments={"song": "asset:qa-cast/ep15-song.mp3"},
+   acknowledged_cost={"fingerprint": FA, "minutes": null, "downloads": []})`.
+3. Priced contrast: `validate_workflow(name="templates/text-to-image")` and the same with one declared argument changed so
+   the fingerprint moves (a different `width`, or another variable `get_workflow` shows; confirm the two fingerprints
+   differ), then `run_workflow` the changed one bound to the first plan's fingerprint and minutes.
+expected:
+1. Step 2 is refused (409 / stale acknowledgement). The message contains `unpriced:` followed by the reason, which names
+   `separate_stems` (RB, or the reason the refusal's new plan carries). It never contains `None minutes`, and it does not
+   say only "no measured estimate" (or "basis unknown") with no reason beside it. Its `Re-acknowledge with {...}` object
+   still parses as JSON (C-F014).
+2. Step 3 is refused the same way, quoting the new plan's minutes as a number, and contains no `unpriced:`.
+3. `list_jobs(workspace="regression-complete")` shows no job for `qa-c-f1609` or from step 3.
+It is a **finding** if the task-only refusal omits the reason or says "None", or if the priced refusal claims
+"unpriced".
+cleanup: none (cancel and `delete_output` any job that was queued against the expectation).
+metrics: none.
+
+### C-F1610 — `get_job` on a job queued before #1929 still answers, with no `unpriced_reason` and no error
+pending: #1929
+source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
+Free, read only. Workspace `regression-complete`. Records written before the field existed must load unchanged.
+1. `list_jobs(workspace="regression-complete")`; pick the oldest job listed whose creation date is before 2026-12-14
+   (before the stage could have deployed), preferring one whose `acknowledged_cost.minutes` is `null`. If none older
+   than that is listed, the case is *not checked*.
+2. `get_job` on it; and the REST record via a `ui-check` `fetch {path: "/api/jobs/<id>"}`.
+expected:
+- Both answer without error, with the job's status, outputs and `acknowledged_cost` as it was stored.
+- `acknowledged_cost` has no `unpriced_reason` string (absent or `null`); nothing is back-filled into an old record.
+It is a **finding** if either read errors or 500s on the old record, or invents a reason for it.
+cleanup: none.
+metrics: none.
+
+### C-F1611 — the workflows guide's `unknown` bullet tells a task-only workflow to quote its `unpriced_reason`
+pending: #1929
+source: tester, spec for #1929 from #1913's plan v2 (claude-opus-5-5 via anthropic)
+Free. Before #1929 the "The loop" step 4 `unknown` bullet sent every workflow with no figure to a `models/` entry
+(pinned 2026-12-13: "A workflow you wrote carries no `cost`, but `list_workflows(include_models=true)` finds the
+`models/` entry that loads the same checkpoint ..."), which a task-only workflow doesn't have.
+1. `get_guide("workflows", section="The loop")`.
+expected:
+- The `unknown` bullet still points a pipeline workflow at its `models/` entry, and now also says that a workflow with
+  no pipeline (task-only) quotes its `unpriced_reason`. The literal `unpriced_reason` appears in that bullet.
+It is a **finding** if the bullet doesn't mention `unpriced_reason`, or if it drops the `models/` advice for a pipeline
+workflow.
+cleanup: none.
+metrics: none.
+
 ## Performance
