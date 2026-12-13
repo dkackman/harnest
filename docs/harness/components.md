@@ -334,7 +334,9 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   overlap, and an Opus judge verdict. Results are one JSONL row per case in
   `bench/results/results.jsonl` (checked in, append-only); `--summary` groups them by
   `BENCH_LABEL`. Offline, so no driver lock. Use it before and after any change to
-  `agents/implementer/` or the implementer's model.
+  `agents/implementer/` or the implementer's model. `BENCH_RUN_MAX_USD` caps a whole
+  sequential run. `scripts/bench-if-stale.sh` is the weekly launchd job (R21 trigger 2): it
+  benches only when `harness/bench_status.py` says the implementer's bench is not current.
 - `run-curate.sh` / `agents/curator/` (R5; `audit` kind here, `review` kind in `run-loop.sh`), `run-retro.sh` / `agents/RETRO.agent.md`
   (R7) and `run-digest.sh` (R9; its "Deferred" section, R15, is built without the model)
   are standalone drivers that only propose changes. None of

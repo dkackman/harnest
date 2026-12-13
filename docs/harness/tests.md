@@ -8,6 +8,11 @@ Twenty files:
   `delegate_record` (run-loop.sh) logging a ruling, an amendment or a pass-through to
   `logs/delegate.jsonl` from the comment the session posted, and the digest's Delegate rulings
   section. The delegate's guard rows are in `test-guard.sh`, its queue in `classify-cases.json`.
+- `test-bench.sh`: the weekly implementer bench, `scripts/bench-if-stale.sh` (R21 trigger 2), in a
+  stub checkout: skips a current bench, runs a stale, absent or unknown one pinned to `HEAD` and
+  the verdict's model under a `weekly/` label with its run cap, one run at a time (a dead run's
+  pid file doesn't block), and runs nothing without a verdict. And `run-bench.sh`'s
+  `BENCH_RUN_MAX_USD`, with a stub `claude` and no cases, so no session starts.
 - `test-classify.sh`: `lib/classify.jq` over fixture boards in `tests/classify-cases.json`,
   one per protocol state. Add a board when you add or change a state; a board's
   `expect_reason` checks reasons too, for a state a driver reads by reason.
@@ -80,7 +85,7 @@ Twenty files:
 - `test-requirements-py.sh`: the requirements generator (`harness/drivers/requirements.py`)
   end to end.
 - `test-setup.sh`: `scripts/setup-mac-loop.sh` (twice, the second a no-op) and
-  `scripts/install-schedules.sh` (retro, digest, suite audit) under a throwaway `HOME`.
+  `scripts/install-schedules.sh` (retro, digest, suite audit, the weekly bench) under a throwaway `HOME`.
 - `test-sync.sh`: `scripts/sync-fixtures.sh` with fake curl, rsync and ssh.
 - `test-testbed.sh`: `scripts/testbed.sh` with fake ssh and curl.
 - `test-handoff-gate.sh`: the implementer's hand-off gate on a fixture dw checkout, with npm

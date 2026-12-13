@@ -9,6 +9,7 @@
 #   IMPLEMENTER_MODEL=opus ./run-bench.sh   # another configuration
 #   BENCH_PROMPT_REV=538f87f ./run-bench.sh # the implementer prompt as of a commit
 #   BENCH_JOBS=3 ./run-bench.sh             # cases in parallel (no lem involved)
+#   BENCH_RUN_MAX_USD=40 ./run-bench.sh     # stop starting cases once the label has spent $40
 #   ./run-bench.sh --summary                # pass rate / cost / turns per label
 #   BENCH_RESCORE=1 BENCH_LABEL=x ./run-bench.sh 289   # re-score a kept session, no new session
 #   BENCH_RESCORE=judge BENCH_LABEL=x ./run-bench.sh    # re-judge only, reusing that label's stored signals
@@ -56,6 +57,11 @@ JUDGE_TRIES="${JUDGE_TRIES:-3}"
 JUDGE_EFFORT="${JUDGE_EFFORT:-high}"
 AUTOCOMPACT_TOKENS="${AUTOCOMPACT_TOKENS:-120000}"
 BENCH_JOBS="${BENCH_JOBS:-1}"
+# A cap on the whole run, not one session: checked before each case against
+# the implementer cost already recorded under this run's label (the judge's
+# few cents a case are not in a row, so the run can pass it by about that).
+# 0 = none. Sequential runs only: parallel cases start before any row lands.
+BENCH_RUN_MAX_USD="${BENCH_RUN_MAX_USD:-0}"
 BENCH_PROMPT_REV="${BENCH_PROMPT_REV:-}"   # empty = working tree
 
 command -v claude >/dev/null || { echo "claude CLI not on PATH" >&2; exit 1; }
@@ -328,9 +334,27 @@ cases=("$@")
 if [ "${#cases[@]}" -eq 0 ]; then
   for d in "$BENCH"/cases/*/; do cases+=("$(basename "$d")"); done
 fi
+if [ "$BENCH_RUN_MAX_USD" != 0 ] && [ "$BENCH_JOBS" -gt 1 ]; then
+  echo "BENCH_RUN_MAX_USD needs BENCH_JOBS=1: parallel cases start before any cost is recorded" >&2
+  exit 2
+fi
+# label_spent: implementer dollars recorded under this run's label so far.
+label_spent() {
+  [ -s "$RESULTS" ] || { echo 0; return; }
+  jq -rs --arg l "$BENCH_LABEL" '[.[] | select(.label == $l) | .cost // 0] | add // 0' "$RESULTS"
+}
 echo "=== $(ts) bench: $BENCH_LABEL, ${#cases[@]} case(s), jobs=$BENCH_JOBS, work=$WORK ==="
 if [ "$BENCH_JOBS" -le 1 ]; then
-  for n in "${cases[@]}"; do run_case "$n"; done
+  for n in "${cases[@]}"; do
+    if [ "$BENCH_RUN_MAX_USD" != 0 ]; then
+      spent="$(label_spent)"
+      if jq -en --argjson s "$spent" --argjson m "$BENCH_RUN_MAX_USD" '$s >= $m' >/dev/null; then
+        echo "=== $(ts) stopping: \$$spent spent under $BENCH_LABEL, at or over BENCH_RUN_MAX_USD=$BENCH_RUN_MAX_USD ==="
+        break
+      fi
+    fi
+    run_case "$n"
+  done
 else
   # Each child rebuilds its own prompt/settings files, so pass the resolved
   # label down to keep the rows of one run under one label.

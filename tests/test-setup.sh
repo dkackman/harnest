@@ -36,7 +36,7 @@ eq  "setup: a rerun leaves the clone" "$head1" "$(git -C "$T/agent-mps" rev-pars
 # a copy of the script in a stub checkout, with launchctl stubbed to a log
 mkdir -p "$T/r/scripts" "$T/home"
 cp "$HARNEST/scripts/install-schedules.sh" "$T/r/scripts/"
-for d in run-retro.sh run-digest.sh run-curate.sh; do printf '#!/usr/bin/env bash\necho "%s ran in $PWD" >> "%s"\n' "$d" "$T/ran" > "$T/r/$d"; chmod +x "$T/r/$d"; done
+for d in run-retro.sh run-digest.sh run-curate.sh scripts/bench-if-stale.sh; do printf '#!/usr/bin/env bash\necho "%s ran in $PWD" >> "%s"\n' "$d" "$T/ran" > "$T/r/$d"; chmod +x "$T/r/$d"; done
 printf '#!/usr/bin/env bash\necho "launchctl $*" >> "%s"\n' "$T/launchctl" > "$T/bin/launchctl"; chmod +x "$T/bin/launchctl"
 sched() { HOME="$T/home" "$T/r/scripts/install-schedules.sh" "$@" 2>&1; }
 la="$T/home/Library/LaunchAgents"
@@ -53,12 +53,18 @@ eq  "  at 07:00" "7:0" "$(x digest StartCalendarInterval.Hour):$(x digest StartC
 ok  "schedules: the curate plist parses" plutil -lint "$la/com.harnest.curate.plist"
 eq  "schedules: the suite audit is weekly, Sunday" 0 "$(x curate StartCalendarInterval.Weekday)"
 eq  "  at 06:00" "6:0" "$(x curate StartCalendarInterval.Hour):$(x curate StartCalendarInterval.Minute)"
+ok  "schedules: the bench plist parses" plutil -lint "$la/com.harnest.bench.plist"
+eq  "schedules: the implementer bench is weekly, Saturday" 6 "$(x bench StartCalendarInterval.Weekday)"
+eq  "  at 03:00, so its rows are in before Sunday's audit and Monday's retro" "3:0" "$(x bench StartCalendarInterval.Hour):$(x bench StartCalendarInterval.Minute)"
 eq  "schedules: launchctl is not called without --load" "" "$(cat "$T/launchctl" 2>/dev/null)"
 # the job itself: skips with no loop lock, runs the driver in the checkout with one
 job="$(x retro ProgramArguments.2)"
 out="$(cd / && bash -c "$job")"
 has "schedules: no loop lock, the retro skips" "skipped, no loop running" "$out"
 eq  "  and runs nothing" "" "$(cat "$T/ran" 2>/dev/null)"
+(cd / && bash -c "$(x bench ProgramArguments.2)") >/dev/null
+has "schedules: the bench needs no loop (offline; it gates on staleness)" "scripts/bench-if-stale.sh ran in $T/r" "$(cat "$T/ran" 2>/dev/null)"
+: > "$T/ran"
 mkdir -p "$T/r/logs/.driver.lock"
 (cd / && bash -c "$job") >/dev/null
 (cd / && bash -c "$(x digest ProgramArguments.2)") >/dev/null

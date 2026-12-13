@@ -7,13 +7,17 @@
 # checkout and skips, saying so, when logs/.driver.lock is absent: no loop
 # is running, so there is nothing new to retro or to digest, and no curator
 # session to rule on an audit.
+# And the weekly implementer bench (scripts/bench-if-stale.sh, Saturday
+# 03:00, roadmap R21 trigger 2), which needs no loop: it is offline, and it
+# runs only when the bench is stale, so its rows land before Sunday's audit
+# and Monday's retro read them.
 #
 #   scripts/install-schedules.sh             # write the plists
 #   scripts/install-schedules.sh --load      # write them and load them into launchd
 #   scripts/install-schedules.sh --uninstall [--load]   # remove them (and unload)
 #
 # The plists go to ~/Library/LaunchAgents (com.harnest.retro.plist,
-# com.harnest.digest.plist, com.harnest.curate.plist). launchctl is called only with --load, so a
+# com.harnest.digest.plist, com.harnest.curate.plist, com.harnest.bench.plist). launchctl is called only with --load, so a
 # plain install or uninstall changes files and nothing else. A job's output
 # is appended to logs/schedule-<name>.log. PATH is the one this script ran
 # under, since launchd's own has neither claude nor gh. Rerunning rewrites
@@ -34,11 +38,12 @@ done
 
 xml() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
-# plist <name> <driver> <calendar dict body>
+# plist <name> <driver> <calendar dict body> [any: needs no loop]
 plist() {
-  local name="$1" driver="$2" when="$3" cmd
-  cmd="cd $(printf '%q' "$REPO") || exit 1
-if [ ! -e logs/.driver.lock ]; then echo \"\$(date '+%F %T') $name: skipped, no loop running (logs/.driver.lock absent)\"; exit 0; fi
+  local name="$1" driver="$2" when="$3" loopless="${4:-}" cmd gate=""
+  [ -n "$loopless" ] || gate="
+if [ ! -e logs/.driver.lock ]; then echo \"\$(date '+%F %T') $name: skipped, no loop running (logs/.driver.lock absent)\"; exit 0; fi"
+  cmd="cd $(printf '%q' "$REPO") || exit 1$gate
 echo \"\$(date '+%F %T') $name: start\"
 exec ./$driver"
   cat <<EOF
@@ -92,7 +97,14 @@ curate_when='    <key>Weekday</key>
     <key>Minute</key>
     <integer>0</integer>'
 
-for job in "retro run-retro.sh" "digest run-digest.sh" "curate run-curate.sh"; do
+bench_when='    <key>Weekday</key>
+    <integer>6</integer>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>0</integer>'
+
+for job in "retro run-retro.sh" "digest run-digest.sh" "curate run-curate.sh" "bench scripts/bench-if-stale.sh"; do
   name="${job% *}" driver="${job#* }"
   f="$AGENTS/com.harnest.$name.plist"
   if [ "$mode" = uninstall ]; then
@@ -101,8 +113,9 @@ for job in "retro run-retro.sh" "digest run-digest.sh" "curate run-curate.sh"; d
     continue
   fi
   mkdir -p "$AGENTS" "$REPO/logs"
-  case "$name" in digest) when="$digest_when" ;; curate) when="$curate_when" ;; *) when="$retro_when" ;; esac
-  plist "$name" "$driver" "$when" > "$f.tmp" && mv "$f.tmp" "$f"
+  loopless=""
+  case "$name" in digest) when="$digest_when" ;; curate) when="$curate_when" ;; bench) when="$bench_when" loopless=1 ;; *) when="$retro_when" ;; esac
+  plist "$name" "$driver" "$when" "$loopless" > "$f.tmp" && mv "$f.tmp" "$f"
   echo "wrote $f"
   if [ "$load" = 1 ]; then
     launchctl bootout "gui/$(id -u)/com.harnest.$name" 2>/dev/null || true

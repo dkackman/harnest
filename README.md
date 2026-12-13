@@ -779,14 +779,19 @@ either bound it KILLs what's left).
   `dw-serve` systemd user unit. The script falls back to a `screen` session if the unit
   isn't installed.
 
-**Schedules.** `scripts/install-schedules.sh` writes three launchd agents to
+**Schedules.** `scripts/install-schedules.sh` writes four launchd agents to
 `~/Library/LaunchAgents`: `com.harnest.retro.plist` runs `./run-retro.sh` every Monday at
 06:00, `com.harnest.digest.plist` runs `./run-digest.sh` daily at 07:00, and
 `com.harnest.curate.plist` runs `./run-curate.sh` every Sunday at 06:00 (the suite audit: it
 takes the levels that are due, and skips one whose last audit still waits on you). All `cd`
 to this checkout, append to `logs/schedule-<name>.log`, and skip when `logs/.driver.lock` is
 absent, since with no loop running there is nothing new to retro or digest and no curator
-session to rule on an audit. Add `--load` to
+session to rule on an audit. The fourth, `com.harnest.bench.plist`, runs
+`scripts/bench-if-stale.sh` every Saturday at 03:00 (roadmap R21, trigger 2) and needs no loop:
+it runs `./run-bench.sh` only when `harness.bench_status` says the implementer's bench no longer
+measures the prompt and model that run now, pinned to `HEAD` and the loop's model, labelled
+`weekly/<model>@<commit>`, under `BENCH_RUN_MAX_USD` (40; a full run measured about $20). A
+current week starts nothing. Add `--load` to
 load them into launchd as well; `--uninstall` (with `--load`, also unloads) removes them.
 Without `--load` the script only writes or removes files. The agents run with the `PATH` the
 installing shell had, frozen into the plist: a `gh` or `jq` installed somewhere new later
@@ -900,6 +905,7 @@ The standalone drivers have their own knobs:
 | `DIGEST_MODEL` / `DIGEST_PROVIDER` / `DIGEST_BUDGET_USD` | `claude-sonnet-5-5` / `$PROVIDER` / `1` | `run-digest.sh` |
 | `DIGEST_CURATOR_DAYS` | `7` | how far back the digest lists the curator's rulings |
 | `BENCH_BUDGET_USD` / `BENCH_JOBS` | `4` / `1` | `run-bench.sh`: per replayed session, and cases run in parallel |
+| `BENCH_RUN_MAX_USD` | `0` (none); `40` under `scripts/bench-if-stale.sh` | `run-bench.sh`: stop starting cases once the run's label has recorded this much implementer cost. Needs `BENCH_JOBS=1` |
 | `BENCH_LABEL` | `<provider>/<model>@<prompt commit>` | the label a run's results are grouped under in `--summary` |
 | `BENCH_WORK` / `BENCH_RESCORE` | `$TMPDIR/harnest-bench` / `0` | where replays run; `1` re-scores a kept session without a new one, `judge` re-judges only |
 | `JUDGE_MODEL` / `JUDGE_PROVIDER` / `JUDGE_EFFORT` / `JUDGE_BUDGET_USD` | `claude-opus-5-5` / `anthropic` / `high` / `1` | the bench's judge |
