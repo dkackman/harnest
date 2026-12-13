@@ -48,6 +48,9 @@ STATIC = {
     "/ui.css": ("ui.css", "text/css; charset=utf-8"),
 }
 FLEET = LOGS / "fleet"
+# A control POST body over control.MAX_BODY up to this many bytes is read and dropped before
+# the 413, so the client sees the answer, not a reset; a longer one is never read.
+DRAIN_MAX = 64 * 1024
 
 # The script must be what runs (`bash ./run-loop.sh …` or `./run-loop.sh …`),
 # not an argument: test-lint's shellcheck names every driver on one line
@@ -1227,13 +1230,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         # Read a bounded body first, so a refusal is an answer rather than a
-        # reset; a longer one is never read, and the connection closes.
+        # reset. One over MAX_BODY but under DRAIN_MAX is read and dropped (unread
+        # bytes make the close a reset the client sees instead of the 413); a
+        # longer one is never read. Either way the connection closes.
         try:
             n = int(self.headers.get("Content-Length") or "-1")
         except ValueError:
             n = -1
         raw = self.rfile.read(n) if 0 < n <= control.MAX_BODY else None
         if raw is None:
+            if control.MAX_BODY < n <= DRAIN_MAX:
+                self.rfile.read(n)
             self.close_connection = True
         if not self._local_only():
             return

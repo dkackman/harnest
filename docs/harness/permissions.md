@@ -105,7 +105,7 @@ failures then kept per base commit in `.git` (`harnest-base-e2e-<base>`); a gree
 build and about 5 minutes of e2e. A base that can't run e2e at all (no Chromium, no report)
 skips it; a HEAD that can't where the base could is refused. The implementer's hook timeout
 is 1800 s for it, so the gate does not time out mid-run. The fixture server's fixed port (8971) means two hand-offs on one box
-take turns on `/tmp/harnest-dw-e2e.lock`, and one that waits over 300 s is refused, to be
+take turns on `/tmp/harnest-dw-e2e.lock` (`HARNEST_E2E_LOCK`), and one that waits over 300 s is refused, to be
 retried. The result is stamped per tree in the worktree's git dir, and a stamp counts for any base
 the stamped one descends from. The base's pytest and e2e failures are kept per base commit in the
 checkout's common git dir (`git rev-parse --git-common-dir`), so its worktrees share one base run.

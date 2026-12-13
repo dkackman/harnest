@@ -24,6 +24,8 @@ export GH_CALLS="$T/gh-calls"; : > "$GH_CALLS"
 export DW_TOKEN=test-token; unset DW_TOKEN_LEM DW_TOKEN_MINI_AI
 # and the real secrets file is never read (a test that wants one names it)
 export HARNEST_ENV_FILE=/dev/null
+# the guard's e2e port lock (guard.py E2E_LOCK) is this run's own, never a live hand-off's
+export HARNEST_E2E_LOCK="$T/e2e.lock"
 # R19's delegate is on by default; the suite's fixture boards and driver runs
 # predate it and expect every owner:don ask to stay Don's. The delegate's own
 # tests (classify-cases.json, test-delegate.sh, test-guard.sh) turn it on.

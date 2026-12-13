@@ -133,7 +133,7 @@ eq "  kept as unrunnable" UNRUNNABLE "$(cat "$gitdir/harnest-base-e2e-$base")"
 g "$s" rm -q ui/e2e-noreport; g "$s" commit -m "browser back"; g "$s" push origin develop; g "$w" fetch -q origin
 base="$(git -C "$w" rev-parse origin/develop)"
 change locked ui/app.ts f
-python3 -c 'import fcntl, sys, time; f = open("/tmp/harnest-dw-e2e.lock", "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[1], "w").close(); time.sleep(3)' "$T/held" &
+python3 -c 'import fcntl, sys, time; f = open(sys.argv[2], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[1], "w").close(); time.sleep(3)' "$T/held" "$HARNEST_E2E_LOCK" &
 holder=$!
 for _ in $(seq 1 50); do [ -e "$T/held" ] && break; python3 -c 'import time; time.sleep(0.1)'; done
 t0=$(date +%s)

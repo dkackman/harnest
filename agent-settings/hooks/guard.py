@@ -1391,8 +1391,9 @@ def git_push_problem(words):
 
 
 # The UI's Playwright e2e (harnest#298): its fixture server takes a fixed port (8971,
-# ui/playwright.config.ts), so two hand-offs on one box take turns on this lock.
-E2E_LOCK = os.path.join("/tmp", "harnest-dw-e2e.lock")
+# ui/playwright.config.ts), so two hand-offs on one box take turns on this lock. The offline
+# tests point HARNEST_E2E_LOCK at their own file, so they never contend with a live hand-off.
+E2E_LOCK = os.environ.get("HARNEST_E2E_LOCK") or os.path.join("/tmp", "harnest-dw-e2e.lock")
 E2E_LOCK_SECS = 300
 
 
