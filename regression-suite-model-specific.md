@@ -10302,7 +10302,6 @@ metrics: `latency` (s) and `peak_vram_gb` per arm, conditions `short-24fps-49f`,
 `silent-fail`, with the checkpoint short name as in M-F624, to `regression-perf/M-F625.jsonl`. The first run seeds it.
 
 ### M-F626 — `kandinsky6/upscale-clip`'s SR step names a VSR checkpoint at a pinned revision, present on lem, and `generate-and-upscale` keeps its own pin
-pending: #1937
 source: tester, spec for #1937 from #1934's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: `templates/kandinsky6/upscale-clip` and `templates/kandinsky6/generate-and-upscale`. **Free**:
 `get_workflow`, `list_models` and `validate_workflow` only, on lem.
