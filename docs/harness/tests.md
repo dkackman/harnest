@@ -4,6 +4,16 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
 
 `tests/run.sh [name]` runs every `tests/test-*.sh` (plain bash on `tests/lib.sh`, no bats).
 Twenty files:
+- `test-agent-root-setup.sh`: R18's `scripts/agent-root-setup.sh` against a temp `AGENT_ROOT`.
+  It checks the layout's groups and modes, that no git metadata is group-writable, the clones
+  and the harnest checkout from local origins, the copied `.env`, the agents' git config
+  through a fake `sudo`, a rerun that adds nothing twice, and that a symlink in the layout is
+  refused. Needs the harnest-* groups and users; skips elsewhere.
+- `test-agent-exec.sh`: R18's `scripts/agent-exec` and `scripts/gh-route`, with a temp `HOME` and
+  a stub `gh`. `agent-exec` refuses a missing env file, or one its group or others can read (exit 78),
+  sources a 0600 one and fixes `PATH`. `gh-route` gives `-R`/`--repo`, `gh api repos/...`, a git
+  credential `path=` and the `origin` remote the dw or harnest token, any other repo none, never
+  `GITHUB_TOKEN`, and never picks itself as the real `gh`.
 - `test-delegate.sh`: R19's escalation delegate outside the guard and the classifier:
   `delegate_record` (run-loop.sh) logging a ruling, an amendment or a pass-through to
   `logs/delegate.jsonl` from the comment the session posted, and the digest's Delegate rulings

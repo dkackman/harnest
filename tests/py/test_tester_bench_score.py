@@ -46,6 +46,21 @@ class Judge(unittest.TestCase):
         self.assertEqual(a[a.index("--max-budget-usd") + 1], "1")
         self.assertEqual(a[a.index("--model") + 1], "claude-opus-5-5")
 
+    def test_judge_runs_as_the_consumer_user_when_on(self):
+        import os
+        from unittest import mock
+
+        seen = {}
+
+        def run(argv, **k):
+            seen.update(argv=argv, env=k.get("env"))
+            return proc(json.dumps({"result": '{"defect":"none","reason":"x"}'}))
+
+        with mock.patch.dict(os.environ, {"AGENT_USERS": "consumer", "GH_TOKEN": "dons"}):
+            sc.judge("the prompt", "claude-opus-5-5", 1, run=run)
+        self.assertEqual(seen["argv"][:4], ["sudo", "-n", "-u", "harnest-tester"])
+        self.assertNotIn("GH_TOKEN", seen["env"])
+
     def test_prompt_carries_the_three_texts(self):
         p = sc.judge_prompt({"issue": 1304, "title": "t"}, "REAL BOUNCE", "EVENTUAL FIX", "REPLAY BOUNCE")
         for s in ("REAL BOUNCE", "EVENTUAL FIX", "REPLAY BOUNCE", '{"defect"'):

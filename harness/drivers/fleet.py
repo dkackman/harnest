@@ -70,11 +70,13 @@ from pathlib import Path
 
 from .. import (
     REPO,
+    agent_user,
     deploy,
     durations,
     facts,
     lock,
     outcome,
+    plugin_export,
     prompts,
     providers,
     requirements,
@@ -85,7 +87,7 @@ from .. import (
 )
 from ..gitops import refresh_plugin_tree
 from ..log import Log, err, ts
-from ..profile import ProfileError, load, resolve_token, resolve_url
+from ..profile import ProfileError, clone_dir, load, resolve_token, resolve_url
 from ..stream import resolved_model
 from . import regression as reg
 
@@ -359,7 +361,11 @@ class ServerRun:
         self.down = False
         self.head = "unknown"
         mcp = fleet.profile.get("mcp.name", "dw")
-        self.plugin_tree = Path(os.path.expanduser(fleet.profile.get("clones.plugin") + server.clone_suffix))
+        # R18: with agent users on, the regression sessions load an export under
+        # AGENT_ROOT/plugins (harness/plugin_export.py), never the dw clone
+        export = agent_user.plugin_tree(server.name)
+        self.exported = export is not None
+        self.plugin_tree = Path(export or clone_dir(fleet.profile.get("clones.plugin") + server.clone_suffix))
         mcp_path = session.mcp_config(mcp, self.url, self.token)
         self.flags = [
             "--mcp-config",
@@ -545,10 +551,15 @@ class Fleet:
         FLEET_DIR.mkdir(parents=True, exist_ok=True)
         (FLEET_DIR / "runs").mkdir(exist_ok=True)
         primary_log = self.servers[self.lanes[0].server.name].log
-        src = Path(os.path.expanduser(self.profile.get("clones.source")))
+        src = Path(clone_dir(self.profile.get("clones.source")))
         for name, s in self.servers.items():
             lock.acquire(str(self.logs / f".driver.lock{s.server.suffix}"), "run-fleet", s.log.say)
-            if refresh_plugin_tree(src, s.plugin_tree, self.profile.get("integration_branch", "develop")) is None:
+            branch = self.profile.get("integration_branch", "develop")
+            if s.exported:
+                sub = self.profile.get("clones.plugin_subdir", "plugins/dw")
+                if plugin_export.refresh(src, sub, s.plugin_tree, branch) is None:
+                    raise ProfileError(f"could not export the plugin tree {s.plugin_tree} from {src}")
+            elif refresh_plugin_tree(src, s.plugin_tree, branch) is None:
                 raise ProfileError(f"could not create/refresh the plugin worktree {s.plugin_tree} from {src}")
             s.head = deploy.deployed_head(s.server)
             why = self.preflight(name, s)
@@ -602,7 +613,9 @@ class Fleet:
             return local + f" (ssh {s.server.host} true failed)"
         env_ = self.model_env.apply(session.base_env())
         env_.update(s.session_env)
-        status = session.mcp_status(s.flags, env=env_, cwd=str(REPO), name=self.profile.get("mcp.name", "dw"))
+        status = session.mcp_status(
+            s.flags, env=env_, cwd=str(REPO), name=self.profile.get("mcp.name", "dw"), role="regression"
+        )
         if status == "failed":
             return local + " (a claude session reported the MCP server failed at start)"
         if status is None:
@@ -852,6 +865,7 @@ class Fleet:
             log=s.log,
             on_line=on_line,
             clock=self.clock,
+            role="regression",
         )
         text = last.read_text(encoding="utf-8", errors="replace") if last.exists() else ""
         cost = sum(float(c) for c in COST_RE.findall(text))

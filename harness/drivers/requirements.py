@@ -227,6 +227,7 @@ def main(argv=None):
             logs=str(logs),
             last=str(last),
             log=log,
+            role="regression",  # the regression agent's own prompt (agents/regression/requirements.md)
         )
         text = last.read_text(encoding="utf-8", errors="replace") if last.exists() else ""
         got, problems = parse_answers(text, {c for c, _ in cases})

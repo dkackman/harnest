@@ -1,0 +1,26 @@
+#!/bin/bash
+# agent-exec <command...>: R18. What sudo runs as harnest-agent or
+# harnest-tester, before the session's own command (harness/agent_user.py
+# wrap). It loads the agent's own credentials, never don's: the env file
+# holds CLAUDE_CODE_OAUTH_TOKEN, GH_TOKEN_DW, GH_TOKEN_HARNEST and a default
+# GH_TOKEN (docs/harness/agent-users.md, step 5). A file anyone but its
+# owner can read is refused, as is a missing one: exit 78 (EX_CONFIG), so a
+# session that cannot start as its user fails rather than running as don.
+#
+# PATH is fixed, with gh-route first as `gh` (route/gh, next to this
+# script), so every gh call and every git push gets the token for the repo
+# it names.
+set -u
+envf="$HOME/.config/harnest/env"
+if [ ! -f "$envf" ] || [ ! -O "$envf" ] || [ -n "$(find "$envf" -perm +077 2>/dev/null)" ]; then
+  echo "agent-exec: no ~/.config/harnest/env (mode 0600, owned by $(id -un)) for this user" >&2
+  exit 78
+fi
+here="$(cd "$(dirname "$0")" && pwd)"
+set -a
+# shellcheck disable=SC1090
+. "$envf"
+set +a
+PATH="$here/route:$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+exec "$@"

@@ -74,6 +74,13 @@
 
 set -euo pipefail
 
+# R18: agent users need the Python drivers (harness.drivers.regression and
+# fleet), which put their trees under AGENT_ROOT; this one runs only at 0
+case "${AGENT_USERS:-0}" in
+  0) ;;
+  *) echo "AGENT_USERS=$AGENT_USERS needs the Python regression driver (python3 -m harness.drivers.regression); run-regression.sh runs only at AGENT_USERS=0" >&2; exit 1 ;;
+esac
+
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tsfx="$( [ "${DW_TARGET:-lem}" = lem ] || echo "-$DW_TARGET" )"   # per-target clones, as in run-loop.sh
 SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent$tsfx}"          # the agents' clone (see run-loop.sh)
@@ -275,7 +282,7 @@ run_session() {
   [ -z "$TARGET_SUFFIX" ] || { printf '\n'; target_note regression "$TARGET_HEALTH"; } >> "$prompt_file"
   # One fresh session, retried once if it dies, asleep through a rejected
   # rate limit (run_claude_session in providers.sh).
-  run_claude_session "regression${TARGET_SUFFIX:+-$DW_TARGET}:$level$tag" "$LOGNAME_REGRESSION" "$REPO" "$prompt_file" \
+  SESSION_ROLE=regression run_claude_session "regression${TARGET_SUFFIX:+-$DW_TARGET}:$level$tag" "$LOGNAME_REGRESSION" "$REPO" "$prompt_file" \
     "Tickets are GitHub Issues on $TICKET_REPO; use the gh CLI to file/comment on them. Your role instructions for this kind of session are in your system prompt; follow them exactly, with these specifics: suite file is $suite_file; level is '$level'; workspace is $workspace; $SERVER is running ${head:-unknown} - name that commit in anything you file or comment.${TARGET_SUFFIX:+ The Target section at the end of your system prompt applies to this whole run.} $instructions Then stop.
 
 $(runtime_note regression "$REGRESSION_PROVIDER" "$REGRESSION_MODEL")" \

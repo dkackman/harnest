@@ -24,10 +24,23 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .. import REPO, deploy, lock, outcome, prompts, providers, requirements, results, session, suite
+from .. import (
+    REPO,
+    agent_user,
+    deploy,
+    lock,
+    outcome,
+    plugin_export,
+    prompts,
+    providers,
+    requirements,
+    results,
+    session,
+    suite,
+)
 from ..gitops import refresh_plugin_tree
 from ..log import Log, err, ts
-from ..profile import ProfileError, load, resolve_token, resolve_url
+from ..profile import ProfileError, clone_dir, load, resolve_token, resolve_url
 from ..stream import resolved_model
 
 
@@ -155,8 +168,18 @@ class Regression:
         # A regression-only server (no loop) has no agents' clone of its own:
         # its plugin worktree comes from the primary's.
         source_sfx = clone_sfx if not self.server or self.server.loop else ""
-        self.source_dir = Path(os.path.expanduser(env("SOURCE_DIR", self.profile.get("clones.source") + source_sfx)))
-        self.plugin_tree = Path(os.path.expanduser(env("PLUGIN_TREE", self.profile.get("clones.plugin") + clone_sfx)))
+        knob = env("SOURCE_DIR", "")
+        self.source_dir = Path(
+            os.path.expanduser(knob) if knob else clone_dir(self.profile.get("clones.source") + source_sfx)
+        )
+        # R18: with agent users on, the session loads an export under
+        # AGENT_ROOT/plugins (harness/plugin_export.py), never the dw clone
+        self.export = agent_user.plugin_tree(self.target)
+        knob = env("PLUGIN_TREE", "")
+        self.plugin_tree = Path(
+            self.export
+            or (os.path.expanduser(knob) if knob else clone_dir(self.profile.get("clones.plugin") + clone_sfx))
+        )
         if not self.source_dir.is_dir():
             err(f"SOURCE_DIR not found: {self.source_dir}")
             raise Abort(1)
@@ -227,10 +250,13 @@ class Regression:
         lock.acquire(str(self.logs / f".driver.lock{sfx}"), "run-regression", self.log.say)
         self.last = self.logs / f".last-session.{self.logname}"
         plugin_dir = self.plugin_tree / self.profile.get("clones.plugin_subdir", "plugins/dw")
-        if (
-            refresh_plugin_tree(self.source_dir, self.plugin_tree, self.profile.get("integration_branch", "develop"))
-            is None
-        ):
+        branch = self.profile.get("integration_branch", "develop")
+        if self.export:
+            sub = self.profile.get("clones.plugin_subdir", "plugins/dw")
+            if plugin_export.refresh(self.source_dir, sub, self.plugin_tree, branch) is None:
+                err(f"could not export the plugin tree {self.plugin_tree} from {self.source_dir}")
+                raise Abort(1)
+        elif refresh_plugin_tree(self.source_dir, self.plugin_tree, branch) is None:
             err(f"could not create/refresh the plugin worktree {self.plugin_tree} from {self.source_dir}")
             raise Abort(1)
         if not plugin_dir.is_dir():
@@ -302,6 +328,7 @@ class Regression:
             logs=str(self.logs),
             last=str(self.last),
             log=self.log,
+            role="regression",
         )
         skips, differs = outcome.regression_counts(self.last)
         self.level_skips += skips

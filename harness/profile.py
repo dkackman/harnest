@@ -181,6 +181,18 @@ def load(target=None, path=None):
 _ENV_KEY = re.compile(r"DW_TOKEN(_[A-Z0-9_]*)?")
 
 
+def clone_dir(path, environ=None):
+    """A [clones] path (with its suffix): ~-expanded as always, or, with agent
+    users on (R18), AGENT_ROOT/clones/<its last name>, since the agents can't
+    search /Users/don. A knob that names a clone (SOURCE_DIR, ...) is used as
+    given, never passed through here."""
+    from . import agent_user
+
+    if agent_user.mode(environ) == "0":
+        return os.path.expanduser(path)
+    return os.path.join(agent_user.root(environ), "clones", os.path.basename(path.rstrip("/")))
+
+
 def load_env_file(path=None, environ=None, warn=None):
     """The secrets file into <environ> (os.environ by default), the way
     providers.sh's load_env_file reads it: HARNEST_ENV_FILE, default .env at
