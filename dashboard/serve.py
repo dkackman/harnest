@@ -718,7 +718,9 @@ def processes():
             }
             continue
         m = PY_DRIVER_RE.search(cmd)
-        if m and _cwd(pid) and Path(_cwd(pid)).resolve() == ROOT:
+        # One lsof: a second can come back empty (slow, or the process gone) (harnest#439).
+        cwd = _cwd(pid) if m else None
+        if m and cwd and Path(cwd).resolve() == ROOT:
             rows[pid] = {
                 "pid": int(pid),
                 "ppid": ppid,
