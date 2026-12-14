@@ -41,7 +41,7 @@ cat > "$T/bin/claude" <<'EOS'
 #!/usr/bin/env bash
 while [ $# -gt 0 ]; do [ "$1" = -p ] && { printf '%s' "$2" > "$FAKE_CLAUDE_PROMPT"; break; }; shift; done
 echo "{\"type\":\"system\",\"subtype\":\"init\",\"model\":\"claude-opus-5-5\"}"
-env | grep -E '^(GH_|GITHUB_)' | sort > "$FAKE_CLAUDE_PROMPT.env"
+env | grep -E '^(GH_|GITHUB_|HARNEST_BENCH_DENY=)' | sort > "$FAKE_CLAUDE_PROMPT.env"
 # in a bench copy (not the judge): which suite it sees, and whether that is committed (the guard's baseline)
 case "$PWD" in */tester-bench-*/harnest)
   printf '%s %s\n' "$(grep -c LATER-SUITE-CASE regression-suite-complete.md)" \
@@ -106,6 +106,7 @@ export FAKE_CLAUDE_DO='' FAKE_CLAUDE_HOOKCHECK="$T/hookcheck"
 r="$(session "$T/w4")"
 eq  "session: the guard refuses an H3 run on mini-ai" 2 "$(cat "$T/hookcheck" 2>/dev/null)"
 has "  naming the deny list's reason" "dw#1905" "$(cat "$T/hookcheck.err" 2>/dev/null)"
+eq  "  from a copy of the list outside the harness copy the session can reach" "$T/w4/tester-deny.tsv" "$(grep '^HARNEST_BENCH_DENY=' "$T/prompt.env" | cut -d= -f2-)"
 unset FAKE_CLAUDE_HOOKCHECK
 
 # --- a session that files an issue: it stays on the fake board
