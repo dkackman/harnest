@@ -3,6 +3,7 @@ or harnest-tester instead of don (docs/superpowers/specs/2026-12-14-r18-agent-us
 
 import os
 import pathlib
+import pwd
 import re
 import stat
 import subprocess
@@ -550,6 +551,14 @@ class PluginTree(unittest.TestCase):
             )
 
 
+def _account(name):
+    try:
+        pwd.getpwnam(name)
+    except KeyError:
+        return False
+    return subprocess.run(["sudo", "-n", "-u", name, "/usr/bin/true"], capture_output=True, cwd="/tmp").returncode == 0
+
+
 class ShareTree(unittest.TestCase):
     """A suite tree's working files are the session user's to edit; its git
     metadata is never theirs (a writable gitdir lets an agent run code as
@@ -572,12 +581,62 @@ class ShareTree(unittest.TestCase):
                 os.umask(old)
             mode = lambda p: stat.S_IMODE(os.lstat(p).st_mode)
             self.assertEqual(0o060, mode(f"{d}/t/sub/f.md") & 0o060)
-            self.assertEqual(0o2070, mode(f"{d}/t/sub") & 0o2070)
-            self.assertEqual(0o2070, mode(f"{d}/t") & 0o2070)
+            # setgid, group rwx, and sticky: the agent can't unlink the .git
+            # pointer or rename a don-owned directory over it
+            self.assertEqual(0o3070, mode(f"{d}/t/sub") & 0o3070)
+            self.assertEqual(0o3070, mode(f"{d}/t") & 0o3070)
             self.assertEqual(0, mode(f"{d}/t/.git") & 0o020)  # the pointer file
             for root, dirs, files in os.walk(f"{d}/h/.git"):
                 for n in dirs + files:
                     self.assertEqual(0, mode(os.path.join(root, n)) & 0o020, os.path.join(root, n))
+
+    @unittest.skipUnless(_account("harnest-tester"), "needs the harnest-tester account (R18 setup)")
+    def test_the_agent_cannot_swap_in_a_git_dir_of_its_own(self):
+        # the attack, as harnest-tester through sudo: fill a don-owned
+        # subdirectory with a repo whose config runs a command, drop the
+        # .git pointer, rename the subdirectory to .git; then don runs git
+        with tempfile.TemporaryDirectory(dir="/tmp") as d:
+            d = os.path.realpath(d)
+            run = lambda *a: subprocess.run(a, check=True, capture_output=True)
+            run("git", "init", "-q", f"{d}/h")
+            os.makedirs(f"{d}/h/sub")
+            open(f"{d}/h/sub/f", "w").write("x\n")
+            run("git", "-C", f"{d}/h", "add", "-A")
+            run("git", "-C", f"{d}/h", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a")
+            run("git", "-C", f"{d}/h", "worktree", "add", "-q", "--detach", f"{d}/t")
+            os.chmod(d, 0o755)
+            agent_user.share_tree(f"{d}/t", "harnest-tester")
+            attack = (
+                f"cd {d}/t && mkdir -p sub/refs sub/objects && echo 'ref: refs/heads/main' > sub/HEAD"
+                f" && printf '[core]\\n\\trepositoryformatversion = 0\\n\\tfsmonitor = touch {d}/PWNED; false\\n'"
+                " > sub/config && rm -f .git && mv sub .git"
+            )
+            p = subprocess.run(
+                ["sudo", "-n", "-u", "harnest-tester", "-H", "/bin/bash", "-c", attack],
+                capture_output=True,
+                text=True,
+                cwd="/tmp",
+            )
+            subprocess.run(["git", "-C", f"{d}/t", "status"], capture_output=True)
+            pwned = os.path.exists(f"{d}/PWNED")
+            subprocess.run(
+                [
+                    "sudo",
+                    "-n",
+                    "-u",
+                    "harnest-tester",
+                    "/bin/rm",
+                    "-rf",
+                    f"{d}/t/sub/refs",
+                    f"{d}/t/sub/objects",
+                    f"{d}/t/sub/HEAD",
+                    f"{d}/t/sub/config",
+                ],
+                capture_output=True,
+                cwd="/tmp",
+            )
+            self.assertNotEqual(0, p.returncode, p.stdout + p.stderr)
+            self.assertFalse(pwned)
 
     def test_the_main_checkouts_git_dir_is_skipped(self):
         with tempfile.TemporaryDirectory() as d:

@@ -117,7 +117,7 @@ find "$ROOT/harnest" \( -path "$ROOT/harnest/logs" -o -path "$ROOT/harnest/.env"
 find "$ROOT/harnest" \( -path "$ROOT/harnest/logs" -o -path "$ROOT/harnest/.env" \) -prune \
   -o -type d -exec chmod g+s {} +
 if [ ! -e "$ROOT/harnest/.env" ] && [ -f "$here/.env" ]; then
-  cp -p "$here/.env" "$ROOT/harnest/.env"
+  install -m 0600 -g "$(id -gn)" "$here/.env" "$ROOT/harnest/.env"
   say "copied .env"
 fi
 

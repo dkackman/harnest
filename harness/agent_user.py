@@ -178,14 +178,18 @@ def share_tree(path, user, gid_of=None):
     and the gitdir it names stays the driver's, mode 0755. An agent that can
     write a worktree's gitdir can point its `commondir` at a repository of
     its own, whose config (core.fsmonitor, ...) the driver's next git
-    command there runs as don (checked 2026-12-14). Symlinks are left alone."""
+    command there runs as don (checked 2026-12-14). Every shared directory
+    is sticky too: without it the agent unlinks the `.git` pointer and
+    renames a don-owned subdirectory it filled with a config of its own to
+    `.git`, which passes git's ownership check (also reproduced). Symlinks
+    are left alone."""
     gid = (gid_of or checked_gid)(user)
     for dirpath, dirs, files in os.walk(path):
         for d in list(dirs):
             if d == ".git" or os.path.islink(os.path.join(dirpath, d)):
                 dirs.remove(d)
         os.chown(dirpath, -1, gid, follow_symlinks=False)
-        os.chmod(dirpath, stat.S_IMODE(os.lstat(dirpath).st_mode) | 0o2070)
+        os.chmod(dirpath, stat.S_IMODE(os.lstat(dirpath).st_mode) | 0o3070)
         for f in files:
             fp = os.path.join(dirpath, f)
             if f == ".git" or os.path.islink(fp):
