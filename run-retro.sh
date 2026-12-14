@@ -173,7 +173,9 @@ for i, age in sorted(due, key=lambda d: d[0].get("number", 0)):
     measure, baseline, expect = field(body, "measure"), field(body, "baseline"), field(body, "expect")
     out.append(f"- #{i.get('number')} (applied {str(i.get('closedAt'))[:10]}, {age:.0f} days ago): {str(i.get('title'))[:120]}")
     if measure:
-        n = sum(1 for line in loop_lines if measure in line)
+        # A retro session quotes the measures it filed, and its final summary
+        # lands in this window: its own lines are never the thing measured (#441)
+        n = sum(1 for line in loop_lines if measure in line and not line.startswith("[retro]"))
         out.append(f"  - measure: `{measure[:160]}` | baseline when filed: {baseline or 'not stated'} | expected: {expect or 'not stated'}"
                    f" | this window: {n} loop.log lines in {len(usage)} sessions")
     else:
