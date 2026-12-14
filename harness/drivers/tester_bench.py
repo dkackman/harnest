@@ -45,6 +45,7 @@ from harness import profile as prof
 from harness import tester_bench_score as score
 from harness import tester_bench_server as srvmod
 from harness import tester_bench_session as sess
+from harness import tester_retire as retire
 from harness.drivers.loop import role_model
 
 REPO = Path(__file__).resolve().parents[2]
@@ -169,6 +170,23 @@ def deploy_case(server, sha, url, token):
             sys.exit(_deferred)
 
 
+def propose_retirements(label):
+    """Cases unrunnable in each of their last TESTER_BENCH_RETIRE_AFTER bench runs,
+    on one issue for Don (harnest#438). Never fatal."""
+    after = int(env("TESTER_BENCH_RETIRE_AFTER", "2"))
+    active = sorted(d.name for d in CASES.iterdir() if (d / "meta.json").exists())
+    props = retire.proposals(read_rows(), active, after)
+    if not props:
+        return
+    try:
+        n = retire.file_proposal(props, label)
+    except Exception as e:  # noqa: BLE001 - gh or the board; the run's rows stand
+        say(f"retire: could not file a proposal for {' '.join(c for c, _ in props)}: {e}")
+        return
+    if n:
+        say(f"proposed retiring {' '.join(c for c, _ in props)}: {retire._repo()}#{n}, for Don")
+
+
 def run(args) -> int:
     p = prof.load()
     server = p.server(TARGET)
@@ -181,6 +199,12 @@ def run(args) -> int:
     judge_budget = float(env("TESTER_BENCH_JUDGE_BUDGET_USD", "1"))
     watch_secs = float(env("TESTER_BENCH_WATCH_SECS", "60"))
     watch_fails = int(env("TESTER_BENCH_WATCH_FAILS", "3"))
+    # Retirements Don approved since the last run (harnest#438): never fatal.
+    try:
+        for c in retire.apply_approved(CASES):
+            say(f"retired {c} (approved): moved to bench/tester-cases/retired/")
+    except Exception as e:  # noqa: BLE001 - gh or the board; the run goes on
+        say(f"retire: could not apply approvals: {e}")
     names = (
         args.cases.split(",") if args.cases else sorted(d.name for d in CASES.iterdir() if (d / "meta.json").exists())
     )
@@ -288,6 +312,7 @@ def run(args) -> int:
             finally:
                 sess.remove_plugin_tree(src, plugin)
         say(score.summary(read_rows(), label))
+        propose_retirements(label)
     finally:
         # A second SIGTERM must not cut the restore short: mini-ai left on an
         # old commit is what the loop would verify against next.

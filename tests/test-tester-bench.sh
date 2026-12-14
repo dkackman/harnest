@@ -179,6 +179,10 @@ chmod +x "$T/bin/ssh"
 echo "develop @ ${dev:0:8}" > "$T/head"
 deploys() { sed -nE "s/.*deploy\.sh ([^ ']+).*/\1/p" "$T/ssh.log" | tr '\n' ' '; }
 results="$T/h/bench/results/tester.jsonl"
+# the driver's own gh (retirement proposals, harnest#438) is the fake one, on its own board
+ln -sf "$HARNEST/tests/fake-gh.py" "$T/bin/gh"
+export FAKE_GH_BOARD="$T/hboard.json" HARNESS_REPO=o/harness
+echo '{"o/harness": []}' > "$T/hboard.json"
 drive() { # drive [VAR=value...] -- [args]: the driver from the copy; rc in $rc, output in $T/drive.out
   local -a envs=(); while [ $# -gt 0 ] && [ "$1" != -- ]; do envs+=("$1"); shift; done; [ $# -eq 0 ] || shift
   (cd "$T/h" && env SOURCE_DIR="$T/src" ${envs[@]+"${envs[@]}"} python3 -m harness.drivers.tester_bench "$@") > "$T/drive.out" 2>&1
@@ -304,5 +308,34 @@ eq  "  with the token never on curl's command line" "" "$(grep '/api/jobs' "$T/c
 eq  "  develop is the last deploy" develop "$(deploys | awk '{print $NF}')"
 eq  "  the lock is gone" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2>/dev/null)"
 rm -f "$T/ssh-down"
+
+# --- retirement (harnest#438): a case handed back in every replay is proposed; once approved, the next run retires it
+: > "$T/ssh.log"; rm -f "$results"; echo '{"o/harness": []}' > "$T/hboard.json"
+handback='gh issue edit "$HARNEST_ISSUE" --repo "$HARNEST_TICKET_REPO" --remove-label target:mini-ai --add-label target:lem'
+FAKE_CLAUDE_DO="$handback" drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 2 --cases 1304-h1a --label R1
+eq  "retire: the run exits cleanly" 0 "$rc"
+eq  "retire: one proposal for Don" 1 "$(jq '[.["o/harness"][] | select(.title | startswith("tester bench: retire"))] | length' "$T/hboard.json")"
+has "  naming the case" "<!-- bench-retire: 1304-h1a -->" "$(jq -r '.["o/harness"][0].body' "$T/hboard.json")"
+has "  with owner:don and needs-approval" "owner:don status:needs-approval" "$(jq -r '[.["o/harness"][0].labels[].name] | join(" ")' "$T/hboard.json")"
+has "  and the run says so" "proposed retiring 1304-h1a" "$(cat "$T/drive.out")"
+FAKE_CLAUDE_DO="$handback" drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 1 --cases 1304-h1b --label R2
+eq  "retire: a case on an open proposal is not proposed again" 1 "$(jq '[.["o/harness"][] | select(.body | contains("1304-h1a"))] | length' "$T/hboard.json")"
+has "  while a new one gets its own" "<!-- bench-retire: 1304-h1b -->" "$(jq -r '.["o/harness"][1].body' "$T/hboard.json")"
+gh issue close 1 --repo o/harness --reason completed >/dev/null
+rm -f "$results"
+drive -- --runs 1 --label R3
+has "retire: approved, the next run retires it" "retired 1304-h1a" "$(cat "$T/drive.out")"
+ok  "  into bench/tester-cases/retired/" test -f "$T/h/bench/tester-cases/retired/1304-h1a/meta.json"
+eq  "  recording the issue" 1 "$(jq -r .retired.issue "$T/h/bench/tester-cases/retired/1304-h1a/meta.json")"
+eq  "  and it no longer runs" "1304-h1b" "$(jq -r .case "$results" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+mv "$T/h/bench/tester-cases/retired/1304-h1a" "$T/h/bench/tester-cases/1304-h1a"; rmdir "$T/h/bench/tester-cases/retired"
+
+# --- a gh that fails never fails the run
+: > "$T/ssh.log"; rm -f "$results"
+mv "$T/bin/gh" "$T/gh.keep"; printf '#!/usr/bin/env bash\nexit 1\n' > "$T/bin/gh"; chmod +x "$T/bin/gh"
+FAKE_CLAUDE_DO="$handback" drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 1 --cases 1304-h1a --label R4
+eq  "retire: a gh failure, still a clean exit" 0 "$rc"
+has "  said, not raised" "retire: could not" "$(cat "$T/drive.out")"
+rm -f "$T/bin/gh"; mv "$T/gh.keep" "$T/bin/gh"
 
 finish
