@@ -812,8 +812,14 @@ out. The copy's regression suites are as of the real verdict, so a case written 
 does not give the answer away. A replay deploys an old commit, without the server's later safety
 fixes, so `bench/tester-deny.tsv` lists, per server, the workflows a replay may not start (MiniMax
 H3 on mini-ai: it panicked the machine during the first baseline, harnest#438). The guard refuses
-them in the session, and the tester hands the case back to lem; every replay also starts as a
-first session, with the copy's progress ledger cleared. Rows go to
+them in the session, and the tester hands the case back to lem. A hand-off whose real verify names
+one is flagged, not dropped: `candidates` marks it in its `denied` column, `freeze` says so and
+records it in the case's meta, and the driver names it before running it (`--skip-denied` leaves
+such cases out). A case that only validated the workload still scores. A watchdog stops the run
+when the server stops answering ssh mid-session (`TESTER_BENCH_WATCH_SECS`). It limits how much of
+a run is wasted; it does not protect the machine: on 2026-12-13 a cancel did not stop an H3 load
+already under way, and mini-ai rebooted. The deny list is what keeps such a load from starting.
+Every replay also starts as a first session, with the copy's progress ledger cleared. Rows go to
 `bench/results/tester.jsonl`; `--summary` gives the bounce rate on known-bad cases, the verify rate
 on known-good ones, and cost per correct verdict. Add `--load` to
 load them into launchd as well; `--uninstall` (with `--load`, also unloads) removes them.
@@ -930,6 +936,7 @@ The standalone drivers have their own knobs:
 | `DIGEST_CURATOR_DAYS` | `7` | how far back the digest lists the curator's rulings |
 | `BENCH_BUDGET_USD` / `BENCH_JOBS` | `4` / `1` | `run-bench.sh`: per replayed session, and cases run in parallel |
 | `TESTER_BENCH_RUNS` / `TESTER_BENCH_MAX_USD` | `3` / `100` | the tester replay bench (`python3 -m harness.drivers.tester_bench`, harnest#432): sessions per case, and a whole-run cap checked before each session against the label's rows |
+| `TESTER_BENCH_WATCH_SECS` / `TESTER_BENCH_WATCH_FAILS` | `60` / `3` | the tester bench's watchdog: while a replay session runs, ssh to its server every WATCH_SECS; after WATCH_FAILS failures in a row the session is killed, the server's running and queued jobs are cancelled over HTTP, the row is `server_lost`, and the run stops (exit 4) and restores develop. It saves the run, not the machine: the deny list is what keeps a load like H3 from starting (harnest#438) |
 | `HARNEST_BENCH_DENY` | unset (set by the tester bench) | a tester bench replay session's deny list: a read-only copy of `bench/tester-deny.tsv` in the session's work dir, outside the harness copy it works in: `guard.py` refuses a `run_workflow` matching a pattern listed for the session's server (raw arguments and every path in them normalized) or a `save_workflow` of one, and any `rerun_job` there (harnest#438) |
 | `TESTER_BENCH_JUDGE_MODEL` / `TESTER_BENCH_JUDGE_BUDGET_USD` | `claude-opus-5-5` / `1` | the tester bench's judge: does a replayed bounce name the defect the real one did |
 | `BENCH_RUN_MAX_USD` | `0` (none); `40` under `scripts/bench-if-stale.sh` | `run-bench.sh`: stop starting cases once the run's label has recorded this much implementer cost. Needs `BENCH_JOBS=1` |

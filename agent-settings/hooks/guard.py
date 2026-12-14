@@ -223,7 +223,6 @@ import fcntl
 import functools
 import json
 import os
-import posixpath
 import re
 import shlex
 import shutil
@@ -234,6 +233,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
 import arch_ratchet  # noqa: E402  (lib/arch_ratchet.py, likewise)
+import bench_deny  # noqa: E402  (lib/bench_deny.py, shared with the tester bench)
 import freeze  # noqa: E402  (lib/freeze.py, shared with the driver)
 
 
@@ -250,11 +250,9 @@ def bench_deny_rule(tool, tool_input):
         return
     server = os.environ.get("HARNEST_TARGET", "") or "lem"
     try:
-        with open(path) as fh:
-            rows = [ln.rstrip("\n").split("\t") for ln in fh if ln.strip() and not ln.startswith(("#", "server\t"))]
+        rules = bench_deny.rules_for(bench_deny.load(path), server)
     except OSError as e:
         deny(f"HARNEST_BENCH_DENY names a deny list that cannot be read ({e}): no workflow runs in this replay.")
-    rules = [(r[1], r[2] if len(r) > 2 else "") for r in rows if len(r) > 1 and r[0] == server]
     if not rules:
         return
     back = (
@@ -263,24 +261,9 @@ def bench_deny_rule(tool, tool_input):
     )
     if name == "rerun_job":
         deny(f"rerun_job is off in a bench replay on {server}: the job may be one this server cannot hold.{back}")
-
-    # The raw arguments, plus every path-like string in them as the server would
-    # resolve it: templates//minimax/x and templates/flux3/../minimax/x are the same file.
-    def strings(v):
-        if isinstance(v, str):
-            yield v
-        elif isinstance(v, dict):
-            for x in v.values():
-                yield from strings(x)
-        elif isinstance(v, list):
-            for x in v:
-                yield from strings(x)
-
-    paths = [posixpath.normpath(s) for s in strings(tool_input) if "/" in s]
-    text = "\n".join([json.dumps(tool_input), *paths])
-    for pattern, reason in rules:
-        if re.search(pattern, text, re.I):
-            deny(f"{server} cannot run or save this workflow in a bench replay ({reason}; matches {pattern!r}).{back}")
+    hit = bench_deny.match_args(rules, tool_input)
+    if hit:
+        deny(f"{server} cannot run or save this workflow in a bench replay ({hit[1]}; matches {hit[0]!r}).{back}")
 
 
 HOOK_CWD = ""  # the tool call's cwd, set by main(): relative body-file paths are the agent's, not the hook's

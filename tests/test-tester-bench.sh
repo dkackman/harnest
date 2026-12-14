@@ -60,7 +60,15 @@ echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__
 [ -z "${FAKE_CLAUDE_SLEEP:-}" ] || sleep "$FAKE_CLAUDE_SLEEP"
 echo '{"type":"result","subtype":"success","num_turns":7,"duration_ms":1000,"total_cost_usd":0.25,"usage":{"input_tokens":1,"cache_read_input_tokens":1,"cache_creation_input_tokens":1,"output_tokens":1}}'
 EOS
-printf '#!/usr/bin/env bash\necho '"'"'{"status":"ok","device":"mps","hostname":"mini-ai.lan"}'"'"'\n' > "$T/bin/curl"
+cat > "$T/bin/curl" <<EOS
+#!/usr/bin/env bash
+echo "curl \$*" >> "$T/curl.log"
+case "\$*" in
+  */api/jobs/*/cancel*) echo '{}' ;;
+  */api/jobs*) echo '{"jobs":[{"id":"job1","status":"running"},{"id":"job2","status":"succeeded"},{"id":"job3","status":"queued"}],"total":3}' ;;
+  *) echo '{"status":"ok","device":"mps","hostname":"mini-ai.lan"}' ;;
+esac
+EOS
 printf '#!/usr/bin/env bash\necho "ssh $*" >> "%s"\necho " @ %s"\n' "$T/ssh.log" "${case_sha:0:8}" > "$T/bin/ssh"
 chmod +x "$T/bin/claude" "$T/bin/curl" "$T/bin/ssh"
 export FAKE_CLAUDE_PROMPT="$T/prompt"
@@ -163,6 +171,7 @@ case "\$*" in
     else [ -z "\${FAKE_DEPLOY_SLEEP:-}" ] || sleep "\$FAKE_DEPLOY_SLEEP"; echo " @ \${ref:0:8}" > "$T/head"; fi
     echo "end \$ref" >> "$T/deploy.order"
     echo "deployed \$ref" ;;
+  *" true") [ -e "$T/ssh-down" ] && exit 255; exit 0 ;;
   *) cat "$T/head" ;;
 esac
 EOS
@@ -266,5 +275,34 @@ eq  "  and still lets mini-ai go" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2
 rm -f "$T/never-develop"
 drive -- --runs 1 --cases 1304-h1a
 eq  "restore after a failed one: the marker goes" "" "$(ls "$T/h/logs/tester-bench/RESTORE-FAILED" 2>/dev/null)"
+
+# --- a case whose real verify names a workload mini-ai cannot run (the deny list): run, with a warning; --skip-denied skips it
+cp -R "$T/h/bench/tester-cases/1304-h1a" "$T/h/bench/tester-cases/1304-h1c"
+echo "Verified on lem: ran templates/minimax/chained-segments" > "$T/h/bench/tester-cases/1304-h1c/real_verdict.md"
+: > "$T/ssh.log"; rm -f "$results"
+drive -- --runs 1 --cases 1304-h1c,1304-h1a --label D1
+eq  "denied case: the run exits cleanly" 0 "$rc"
+has "denied case: a warning names it" "1304-h1c: its verify names" "$(cat "$T/drive.out")"
+eq  "  and it still runs (the guard stops the workload itself)" "1304-h1a 1304-h1c" "$(jq -r .case "$results" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+rm -f "$results"
+drive -- --runs 1 --cases 1304-h1c,1304-h1a --label D2 --skip-denied
+eq  "denied case: --skip-denied skips it" "1304-h1a" "$(jq -r .case "$results" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+rm -rf "$T/h/bench/tester-cases/1304-h1c"
+
+# --- the server stops answering mid-session: the session goes, jobs are cancelled, the run stops, develop comes back
+: > "$T/ssh.log"; : > "$T/curl.log"; rm -f "$results" "$T/ssh-down"
+FAKE_CLAUDE_DO="touch '$T/ssh-down'" FAKE_CLAUDE_SLEEP=30.8 \
+  drive TESTER_BENCH_WATCH_SECS=1 TESTER_BENCH_WATCH_FAILS=2 -- --runs 2 --cases 1304-h1a,1304-h1b --label W1
+eq  "watchdog: exits 4" 4 "$rc"
+has "watchdog: says the server was lost" "lost mini-ai" "$(cat "$T/drive.out")"
+eq  "watchdog: one server_lost row, and nothing after it" "server_lost" "$(jq -r .verdict "$results" | tr '\n' ' ' | sed 's/ $//')"
+eq  "  the session's processes are gone" "" "$(pgrep -f 'sleep 30.8' || true)"
+has "  its running job was cancelled" "/api/jobs/job1/cancel" "$(cat "$T/curl.log")"
+has "  and its queued one" "/api/jobs/job3/cancel" "$(cat "$T/curl.log")"
+eq  "  but not a finished one" "" "$(grep '/api/jobs/job2/cancel' "$T/curl.log")"
+eq  "  with the token never on curl's command line" "" "$(grep '/api/jobs' "$T/curl.log" | grep -i 'bearer')"
+eq  "  develop is the last deploy" develop "$(deploys | awk '{print $NF}')"
+eq  "  the lock is gone" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2>/dev/null)"
+rm -f "$T/ssh-down"
 
 finish
