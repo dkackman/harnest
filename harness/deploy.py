@@ -15,6 +15,21 @@ from .profile import short_host
 SSH_OPTS = ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes"]
 
 
+def ssh_ok(server) -> bool:
+    """The server answers `ssh <host> true` from a child process, as a
+    session's deploy and the agents' own ssh would (harnest#419). A local
+    server needs no ssh."""
+    if server.local:
+        return True
+    try:
+        p = subprocess.run(
+            ["ssh", *SSH_OPTS, server.host, "true"], stdin=subprocess.DEVNULL, capture_output=True, timeout=20
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return p.returncode == 0
+
+
 def deployed_head(server):
     """ "<branch> @ <sha>" the server's checkout is on, or "unknown". The
     checkout is what the server runs: only deploy.sh moves it."""

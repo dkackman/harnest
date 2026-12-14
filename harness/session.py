@@ -265,6 +265,53 @@ class Watchdog:
                 return
 
 
+def mcp_status(flags, *, env, cwd, timeout=60, name="dw", exe="claude"):
+    """<name>'s status ("connected", "failed", ...) in the init event of a
+    `claude -p` started with these flags, or None when no init names it in
+    <timeout> seconds. The session is stopped at its init, before it does any
+    work: the fleet's preflight that a session, not just this process, can
+    reach the server (harnest#419)."""
+    import selectors
+
+    argv = [exe, "-p", "HARNEST-PREFLIGHT: reply ok", *STREAM_FLAGS, *flags]
+    try:
+        p = subprocess.Popen(
+            argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, start_new_session=True,
+        )  # fmt: skip
+    except OSError:
+        return None
+    sel = selectors.DefaultSelector()
+    sel.register(p.stdout, selectors.EVENT_READ)
+    deadline, buf, found = time.time() + timeout, b"", None
+    try:
+        while found is None and time.time() < deadline:
+            if not sel.select(max(0.0, deadline - time.time())):
+                break
+            chunk = os.read(p.stdout.fileno(), 65536)
+            if not chunk:
+                break
+            buf += chunk
+            *lines, buf = buf.split(b"\n")
+            for line in lines:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("type") == "system" and e.get("subtype") == "init":
+                    found = next((s.get("status") for s in e.get("mcp_servers") or [] if s.get("name") == name), "")
+                    break
+    finally:
+        sel.close()
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        p.wait()
+        p.stdout.close()
+    return found or None
+
+
 def _attempt(argv, cwd, env, label, jsonl, logfile, last, log, on_line=None):
     """One claude process: raw events to <jsonl>, the rendering to
     <logfile> and <last>, and prefixed [label] to the loop log and stdout.

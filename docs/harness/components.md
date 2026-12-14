@@ -370,7 +370,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `python3 -m harness.drivers.fleet [--plan] <level|all>`. It's dispatched by each case's
   needs in `regression-requirements.json`, from `python3 -m harness.drivers.requirements`.
   Servers' policy is in `targets/dw/profile.toml`, and their facts come from the server at
-  startup. Live progress is on the dashboard's `/regression` page. Spec:
+  startup. Before any session it checks that this machine reaches each server the way a session
+  does (`ssh <host> true` and a `claude -p` stopped at its init event, harnest#419): the fleet's
+  own health check runs in-process and can pass while its child sessions are refused. Live
+  progress is on the dashboard's `/regression` page. Spec:
   `docs/superpowers/specs/2026-10-18-regression-fleet.md`. `--rotate` (harnest#408,
   `harness/rotation.py`) runs only the slice of an over-budget level that fits its budget
   minutes (`CURATE_BUDGET_<LEVEL>`): the least recently run cases by the results ledger,

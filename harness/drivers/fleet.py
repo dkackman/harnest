@@ -551,6 +551,9 @@ class Fleet:
             if refresh_plugin_tree(src, s.plugin_tree, self.profile.get("integration_branch", "develop")) is None:
                 raise ProfileError(f"could not create/refresh the plugin worktree {s.plugin_tree} from {src}")
             s.head = deploy.deployed_head(s.server)
+            why = self.preflight(name, s)
+            if why:
+                raise ProfileError(why)
             if not s.server.primary:
                 (REPO / self.profile.get("suite.perf_dir", "regression-perf") / name).mkdir(parents=True, exist_ok=True)
                 subprocess.run(
@@ -582,6 +585,34 @@ class Fleet:
             + ", ".join(f"{l.name} {len(self.queues[l.name])}" for l in self.lanes)
             + (f"; unplaced: {sum(len(g.cases) for _, g, _ in self.unplaced)}" if self.unplaced else "")
         )
+
+    def preflight(self, name, s):
+        """Why this machine can't reach <name> the way a session would, or None
+        (harnest#419). The fleet's own health check ran in this process; a
+        session is a child process, and on 2026-12-13 children were refused
+        while this process got through. FLEET_PREFLIGHT=0 skips the check."""
+        if env("FLEET_PREFLIGHT", "1") == "0":
+            return None
+        local = (
+            f"this machine cannot reach {name} from a session, though {name} answered the fleet's own "
+            "health check: a problem on this machine (its network or macOS Local Network privacy for "
+            "the process that started the fleet), not a server outage. No session was started."
+        )
+        if not deploy.ssh_ok(s.server):
+            return local + f" (ssh {s.server.host} true failed)"
+        env_ = self.model_env.apply(session.base_env())
+        env_.update(s.session_env)
+        status = session.mcp_status(s.flags, env=env_, cwd=str(REPO), name=self.profile.get("mcp.name", "dw"))
+        if status == "failed":
+            return local + " (a claude session reported the MCP server failed at start)"
+        if status is None:
+            s.log.say(f"[fleet] preflight: no session start seen for {name} in time; going on")
+        if s.head.endswith("unknown"):
+            s.log.say(
+                f"[fleet] warning: {name}'s deployed head is unknown though ssh answers: "
+                "its checkout may be missing or not a git repository"
+            )
+        return None
 
     def seed_for(self, lane, level):
         """A second lane on a server works in its own workspace: before its
