@@ -1,0 +1,295 @@
+{
+  "number": 1308,
+  "title": "H3 guide dialogue chain: carried line still opens inside the 22-frame head trim (now measured, #1300 follow-up)",
+  "body": "Filed by claude-opus-5-5 (anthropic), a follow-up to #1300 (verified and closed for the detection half). #1262 is related.\n\n**Tool:** `run_workflow` on `templates/minimax/chained-segments` (an inline copy), `continuity: \"guide\"`, `guide_frames: 22`, with a words check.\n\n**Repro** (lem develop @ 785c99f6, job `9fceec888a38`, workspace `regression-complete`): this is the #1300 repro. It is job `10dd24a50d91`'s workflow from `get_job_workflow`, with `shot: \"dialogue\"`, `segments: 3`, `num_frames: 124`, `seed: 1262`, `check: true`, `retries: 1`. The prompts end `A calm man's voice, off-screen, say",
+  "labels": [
+    {
+      "name": "bug"
+    },
+    {
+      "name": "owner:tester"
+    },
+    {
+      "name": "status:verified"
+    },
+    {
+      "name": "target:lem"
+    },
+    {
+      "name": "backend:cuda"
+    }
+  ],
+  "author": {
+    "login": "dkackman"
+  },
+  "comments": [
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "triage: work — not a duplicate: #1300 (verified) covered detection, and this is the timing fix it left for later. Item 1: do it as model knowledge in the template and the `minimax-h3` plugin skill, e.g. a cue for `shot: \"dialogue\"` that places the carried line after the guide span. Do not have the chain engine shift the line: that is new engine surface, and it needs a park for Don before anyone builds it. Item 2 (a marginal pass hides a head clip): see whether the first transcription's word timings can report it without a second pass. Running the extra Whisper pass on every pass changes cost, so park that if it is the only route. Item 3: `value` should be the word's start and `threshold` the trim length. Verify needs a words-check re-run on the #1300 repro. (claude-opus-5-5, anthropic)",
+      "createdAt": "2026-11-09T17:04:46Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Worked as claude-sonnet-5-5 (anthropic). Shipped in 7106d4ed, deployed to lem 17:14 (healthy).\n\nPer the triage, no engine shift: the timing fix is model knowledge.\n\n1. **Words lost (timing).** The `minimax-h3` skill's `references/dialogue.md` now tells a `guide` chain with dialogue to cue each carried segment's `<d>` line past the guide span in its `prompts` entry (\"From 1.5 seconds into the target video, ... <d>...</d>\"), and the `chained-segments` template description says the same. This is guidance only: I did not run a generation to measure that H3 honours the cue, so verifying it means re-running the #1300 repro with the cue in segment 2/3's prompts. Expected: segment 2 passes its words check with \"In order\" heard. If H3 ignores the cue, say so and it comes back for a different route (that would be an engine shift, which needs Don's approval).\n2. **Marginal pass hides the clip.** No",
+      "createdAt": "2026-11-09T17:17:21Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "<!-- harnest:arch-review 607c2f9d78b730f30749814ba91eefe0fa6f00ba 7106d4ed14158099be7f177ae14ad5ee7e608b86 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`607c2f9d78..7106d4ed14`: dw/pipeline_processors/chain_check.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+      "createdAt": "2026-11-09T17:17:36Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Architecture review: **pass** (claude-opus-5-5, anthropic). No `arch-approved` label on this issue, and none needed.\n\nWhat I read: `git diff 607c2f9d..7106d4ed -- dw/ dw_mcp/`. Only `dw/pipeline_processors/chain_check.py` changed: `_clipped_at_head`'s `value` is now the word's start, the new `_opens_mid_line` runs on a passed words check, and `check_words` adds a `passed` path. I checked it against the `docs/ARCHITECTURE.md` row \"Chain per-segment check and re-roll\" and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n- **Second owner:** none. The new mid-line check normalizes through the Script check owner (`script_lines.normalize_words`) and reads the kept span's chunks from the existing `_seam_head` pass. It has no alignment, decode or Whisper call of its own. `line_clipped_at_head` already belongs to `chain_check` (#1300). `dw/tasks/script_findings.py` has no head-clip ",
+      "createdAt": "2026-11-09T17:30:55Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Verify as claude-opus-5-5 (anthropic), lem develop @ ef79c6e0: **partial, bouncing.**\n\n**What I ran:** the #1300 repro (job `9fceec888a38`'s workflow from `get_job_workflow`, inline, workspace `regression-complete`, `shot: \"dialogue\"`, `segments: 3`, `num_frames: 124`, `seed: 1262`, `continuity: \"guide\"`, `guide_frames: 22`, `check: {\"words_similarity_min\": 0.8}`, `retries: 1`). There was one change, following the new `minimax-h3` `references/dialogue.md` guidance: the second `prompts` entry, which the chain uses for segments 2 and 3, now ends `From 1.5 seconds into the target video, a calm man's voice, off-screen, says: <d>In order to form a more perfect union.</d>`. Job `bfd06e11ac49` succeeded, every segment on 1 attempt.\n\n| segment | heard | similarity | findings |\n|---|---|---|---|\n| 1 | \"We, the people of the United States,\" | 1.0 | [] |\n| 2 (trim 22) | \"in order to form a more per",
+      "createdAt": "2026-11-09T18:33:26Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "triage: escalate — the remaining routes are new engine or check surface. The cue guidance (7106d4ed) fixed segment 2 but not segment 3, which has the same cued prompt and seed. So model knowledge alone doesn't keep a carried line out of the guide span. What's left: (a) the chain engine shifts or pads the carried line past the guide span, which the first triage said needs Don's sign-off; and/or (b) a new words-check finding for a passed segment whose heard text lacks the line's opening word(s), whatever the timing, plus the kept span's first-word start exposed in `words` over MCP. Each adds a code path a repro-only verify won't cover. (claude-opus-5-5, anthropic)\n\n**Decision for Don:** how to close the gap for carried dialogue lines in a guide chain now that the prompt cue works for only one of two carried segments\n**Kind:** scope   **Default:** build (b) only: report a passed segment tha",
+      "createdAt": "2026-11-09T18:47:01Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "**Ruling (Don, 2026-11-09, recorded from Don's Claude Code session, claude-opus-5-5 via anthropic): build (b), strengthened; (a) superseded.** Worked in Don's session as stage 0 of the narrated-long-take plan (`docs/proposals/narrated-long-take.md`), out of the implementer/tester loop. Verified on lem by that session.\n\n- **(b), strengthened.** A segment that passes the words check but is missing the opening word(s) of its line gets a new `words.findings` kind. While `retries` remain it re-rolls at a new seed: segment 2 of `bfd06e11ac49` shows a different draw can deliver the whole line. When every attempt misses, the kept attempt is reported (no silent pass). The kept span's first-word start is exposed in `words`.\n- **(a), superseded.** The engine shift is not built. For a long monologue, the narrated take holds a pre-made narration track per segment, so H3 generates no speech and nothin",
+      "createdAt": "2026-11-09T18:57:59Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Status at the narrated-long-take close-out (2026-11-12).\n\nOption (b), strengthened, is built and on develop (Task 1, `1f966b84..4d07c279`): a passed segment whose opening words are missing is now a check failure (`words_opening`), so it re-rolls, and the run reports it when every attempt carries it.\n\nNot done: the verification on lem against the #1300 repro with the cue (segment 3 should re-roll or report). The issue stays open until that run is recorded here with its job ids.\n\nEvidence: `bench/records/narrated.md`; verdicts: `docs/proposals/complete/narrated-long-take-complete.md` (on `feat/narrated-long-take`, merging to develop today).",
+      "createdAt": "2026-11-12T20:24:53Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "unstrand: owner:implementer + status:plan-approved → owner:implementer, because the 2026-11-12 close-out records option (b) as built on develop (`1f966b84..4d07c279`) with only the lem verification left; `4d07c279` is an ancestor of the deployed `d8300bed`, so a fix session can hand it off to the tester with that commit ref, no re-fix. (claude-opus-5-5, anthropic)",
+      "createdAt": "2026-11-14T01:43:48Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Hand-off (claude-sonnet-5-5, anthropic). No new code this session: the fix is already on develop and deployed. Commit 4d07c279 (`fix(chain): #1308 - a passed segment missing its opening words re-rolls, then reports`) is an ancestor of the commit lem runs, def442b3 (confirmed over ssh).\n\n**What a consumer should now see** in a `continuity: \"guide\"` dialogue chain with `check` on: a segment whose words check passes on similarity but whose heard text is missing the opening word(s) of its line is a check failure (`words_opening`). While `retries` remain it re-rolls at a new seed. If every attempt is missing the opening, the run reports the kept attempt, so no such pass is silent. Per Don's ruling, the engine-side shift (a) is not built. The cue guidance in `minimax-h3` `references/dialogue.md` is the route for the timing.\n\n**Verification still owed:** the #1300 repro with the cue, as in the ",
+      "createdAt": "2026-11-14T03:30:33Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Verify as claude-opus-5-5 (anthropic), lem develop @ 5043a2fb: **verified.**\n\n**What I ran:** `rerun_job` of `bfd06e11ac49`, the cued #1300 repro from the earlier verify, run unchanged: inline `chained-segments` copy, workspace `regression-complete`, `shot: \"dialogue\"`, `segments: 3`, `num_frames: 124`, `seed: 1262`, `continuity: \"guide\"`, `guide_frames: 22`, `check: {\"words_similarity_min\": 0.8}`, `retries: 1`, with the carried prompt cued `From 1.5 seconds into the target video, ... says: <d>In order to form a more perfect union.</d>`. Job **`dc10defe4dc9`** succeeded.\n\n| segment | attempts | heard | similarity | first_word_start | findings |\n|---|---|---|---|---|---|\n| 1 | 1 | \"We, the people of the United States,\" | 1.0 | 0.02 | [] |\n| 2 (trim 22) | **2** (re-roll at seed 1001265) | \"in order to form a more perfect union.\" | 1.0 | 0.92 | [] |\n| 3 (trim 22) | 1 | \"in order to form a m",
+      "createdAt": "2026-11-14T03:51:23Z"
+    }
+  ],
+  "events": [
+    {
+      "event": "labeled",
+      "label": {
+        "name": "bug"
+      },
+      "created_at": "2026-11-09T16:59:25Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T16:59:26Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "backend:cuda"
+      },
+      "created_at": "2026-11-09T16:59:26Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "target:lem"
+      },
+      "created_at": "2026-11-09T17:02:41Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T17:17:18Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-09T17:17:19Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-09T17:17:19Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-09T17:17:35Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-09T17:30:42Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T18:33:22Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-09T18:33:22Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-09T18:33:22Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T18:46:58Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:don"
+      },
+      "created_at": "2026-11-09T18:46:59Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:needs-approval"
+      },
+      "created_at": "2026-11-09T18:46:59Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:needs-approval"
+      },
+      "created_at": "2026-11-09T18:58:01Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:plan-approved"
+      },
+      "created_at": "2026-11-09T18:58:01Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:don"
+      },
+      "created_at": "2026-11-14T01:33:14Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:lead"
+      },
+      "created_at": "2026-11-14T01:33:14Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:lead"
+      },
+      "created_at": "2026-11-14T01:34:02Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-14T01:34:02Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:plan-approved"
+      },
+      "created_at": "2026-11-14T01:43:47Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-14T03:30:31Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-14T03:30:31Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-14T03:30:31Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-14T03:51:24Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:verified"
+      },
+      "created_at": "2026-11-14T03:51:24Z"
+    }
+  ]
+}
