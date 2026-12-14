@@ -205,3 +205,9 @@ Not code. `deploy.sh <ref>` does `git checkout <ref>` then `git pull --ff-only o
 ## Task 0 result
 
 (filled in by Task 0)
+
+## Task 0 result (2026-12-13)
+
+- **Sha deploy works.** `deploy_commit(mini-ai, 79da2c10…)` (develop as of 2026-11-01): rc 0, head `" @ 79da2c10"` (detached, empty branch, as `head_sha` expects), preflight OK, dw 0.18.0-alpha.1 healthy after 4s, 22s in all. The old commit's own `deploy.sh` restarted dw.serve fine. Task 3 stands as built.
+- **Restore works.** `restore(...)` with develop's tip read live: `develop @ 6624cd19` (origin's tip), dw 0.25.0-alpha.1 healthy after 3s, 19s, first try.
+- **Canary passes.** A real `claude -p` (claude-haiku-5-5, Bash tool) under `tester_bench_session._env`: `command -v gh` is `<work>/bin/gh` (first on PATH despite `~/.zprofile`'s brew shellenv), GH_TOKEN/GITHUB_TOKEN unset, and the real `/opt/homebrew/bin/gh auth status` says "You are not logged into any GitHub hosts".

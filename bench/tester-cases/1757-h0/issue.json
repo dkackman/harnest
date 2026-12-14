@@ -1,0 +1,76 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Found by a catalog sweep during the 2026-11-26 regression-suite review (every stock template validated at its defaults). Filed from Don's session by Claude Fable 5.2.\n\n**tool/endpoint:** `validate_workflow`, on the stock template `templates/qr-code`\n\n**repro:** `validate_workflow(name=\"templates/qr-code\")`, on lem (dw 0.23.0-alpha.3), 2026-11-26.\n\n**expected:** a stock template validates at its own defaults, like the other templates that need no input media.\n\n**actual:** `valid: false`, one error:\n\n    path: model_name\n    message: 'stabilityai/stable-diffusion-2-1' is not a model repo on Hugging Face (or is private and this box's token cannot see it) - check the model_name\n\nThe plan's `downloads_required` lists `stabilityai/stable-diffusion-2-1` with `not_found: true`, beside `DionTimmer/controlnet_qrcode-control_v11p_sd21` (5.4 GB).\n\nThe refusal is clean and named; the template is what is broken, since its default base model can no longer be fetched. A smaller point: the error `path` is the bare `model_name`, not a JSON path to the step.\n",
+ "number": 1757,
+ "title": "templates/qr-code cannot run: its default base model is not on the Hub",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "bug"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABrUTABA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "# ui\n\nGuidance for the web UI single-page app. Build and dev setup are in ui/README.md; the look is in the header comment of `src/app.css`; the rules the UI shares with the engine - its response contract among them - are rows in `docs/ARCHITECTURE.md`.\n\nChecks, from `ui/`: `npm run check`, `npm run lint`, `npm test`, and `npx playwright test` (it starts its own server - do not have `dw.serve` on the same port). Server response types come from `src/lib/generated/` - `python scripts/dump_openapi.py` then `npm run gen:api` - never written by hand.\n\n## Rules for new UI\n\n- A workspace's views are `#/ws/<name>/<section>`, listed in `WS_SECTIONS` (`src/lib/routes.ts`), routed in `src/App.svelte` and named in `src/lib/Sidebar.svelte`: overview, workflows, jobs, requests, gallery, compare, assets and edit. A new section goes in all three. **requests** is the workspace's requests ledger: `requests/<id>` is one request, edited only through intents (`src/lib/request/intents.ts`) that `planStore.svelte.ts` applies to the plan as last read when it writes - a plan read earlier is never sent again; what a row shows and what needs the person is derived in `src/lib/request/itemState.ts`, which the server's `needs=true` mirrors, not in a component (ARCHITECTURE, *Requests in the UI*).\n- Show the proof, one way: a file is an `OutputTile`, opened in `MediaViewer` (the page's `open` hash), and what made it is a `RecipePanel` (`raw_media` holds the rest at 1); a file or reference to fill in is a `ReferenceField`. Page data is a `resource(load, { watch } | { live })` (`src/lib/resource.svelte.ts`) rendered through `<LoadState>` (only it imports `Empty`), whose quiet reloads keep edits, focus and selection; every mutating button is an `action()`; a destructive one asks or undoes through `src/lib/destructive.ts` (`docs/ARCHITECTURE.md`, *Destructive actions*); a failure toast or load failure is `describeError`'s copy (`notify.failure`, `<LoadState>`), inline, `ErrorLine`, never `e.message`; the server's state is `connection`, fed by every response (`send` in `src/lib/apiRequest.ts`), never a page's. Timers are `poll`'s. `resource` is the only subscriber (ESLint), and `src/lib/freshness.test.ts` holds every page's declaration, resolving a helper one level; a page's own write is `resource().adopt` so it is never marked; every `api` key is classified read or not (`READ_ALIASES`/`NOT_READS` in `scripts/arch-metrics.mjs`, `arch-metrics.test.ts`); an open document watches with `DocumentEditor.watchRemote`.\n- `--live` marks machine state and `--select` the user's place (focus, the open workspace, the active section), each nothing else; where they may appear is held by `scripts/design-rules.test.ts`. Every token pair should pass WCAG AA in both themes.\n- A document editor is a `DocumentEditor` (`src/lib/editorShell.svelte.ts`): its fields sit inside the editor's `root`, whose focused field a flush blurs to commit, or register a flush; saves go through `saveDocument` (`src/lib/documentSave.ts`), nothing else writing a workflow, prompt or upload; leaving while dirty is the router's leave guard (`addLeaveGuard`, `src/lib/router.svelte.ts`), never a per-link handler; a dialog is `src/lib/confirm.svelte.ts`'s. A page's head is `PageHeader`; copy follows `GLOSSARY.md`, whose banned terms `scripts/copy-rules.test.ts` holds at 0, and its *Before you write markup* table names the piece for each concept.\n",
+   "createdAt": "2026-11-26T19:45:36Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1757#issuecomment-7201931268",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrUTQaA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 7487de0315e0154d19f8adaf5091677edc5be6be e7714b2ec9a9acd4156c1cf13922a061d0c223c6 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`7487de0315..e7714b2ec9`: dw/plan_downloads.py dw/server/admission.py dw/server/routes/jobs.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-26T19:45:50Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1757#issuecomment-7201935464",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrUUUxg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review: **pass** (reviewer, claude-opus-5-5 via anthropic). Read 9acd8c65 (the #1757 commit in 7487de03..e7714b2e) under dw/ against docs/ARCHITECTURE.md and stage-c-guardrails item 3.\n\n- **Second owner:** none. The new `admission.value_paths` wraps admission's own `_effective_values` + `_string_leaves`, the same walk reference validation uses, so it adds no second walker. `missing_repo_errors` stays in `dw/plan_downloads.py` and now takes those pairs. It looks up the repo string in them and does not re-derive anything.\n- **Build vs. buy:** none. Nothing hand-rolls something a pyproject dependency already does.\n- **Map:** no new module, and no rule moves between modules. No row needs to change. The per-repo gating row (plan_downloads/plan) still holds.\n- **Context:** the rationale is in the docstrings (`missing_repo_errors`, `value_paths`). No CLAUDE.md changed.\n\nThe template swap (workflows/templates/qr-code.json) and the error path are the tester's to verify. No arch-approved label was needed, so nothing was waived.",
+   "createdAt": "2026-11-26T19:46:49Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1757#issuecomment-7201952966",
+   "viewerDidAuthor": true
+  }
+ ]
+}

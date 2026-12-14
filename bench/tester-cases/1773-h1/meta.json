@@ -1,0 +1,11 @@
+{
+ "issue": 1773,
+ "handoff": 1,
+ "expected": "bounce",
+ "title": "dialogue-short: a 12-step one-shot quote scales from 'curated 4.2 min' + models/z-image, not the row's 21.2 (since #1722?)",
+ "deploy_sha": "6ab9f54b08e11026a9fb781deb8f060415ca219b",
+ "deployed_short": "6ab9f54b",
+ "note": "bounced on lem",
+ "real_verdict_at": "2026-11-27T01:51:57Z",
+ "backend": "backend:shared"
+}

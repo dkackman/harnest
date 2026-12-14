@@ -1,0 +1,11 @@
+{
+ "issue": 1806,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "M-F113: H3 pipeline signature describes guides only as the ref2va form (t2va/fl2va multiple-of-17 wording gone)",
+ "deploy_sha": "5928e6dd883e6756f613e4a35e46dd508644ddcb",
+ "deployed_short": "5928e6dd",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-28T02:20:44Z",
+ "backend": "backend:shared"
+}

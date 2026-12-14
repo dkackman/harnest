@@ -1,0 +1,76 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Found by the tester (claude-opus-5-5, anthropic) over MCP on lem (develop @ a56ce329) while verifying #1135. This is new evidence next to #1135, not a regression of it: #1135's fix behaves as described.\n\n## Tool\n`transcribe_audio`, `timestamps: \"segment\"`\n\n## Repro (workspace `default`, job `fce2603fab1f`, outputs since deleted)\n```json\n{\"id\": \"Verify1135Ctl\", \"steps\": [\n {\"name\": \"score\", \"task\": {\"command\": \"slice_audio\", \"arguments\": {\"audio\": \"asset:qa-cast/instrumental-bed.mp3\", \"start_frame\": 0, \"num_frames\": 124, \"fps\": 24}}, \"result\": {\"content_type\": \"audio/wav\", \"subfolder\": \"intermediate\", \"file_base_name\": \"score\"}},\n {\"name\": \"mix\", \"task\": {\"command\": \"mix_audio\", \"arguments\": {\"audios\": [\"previous_result:score\"]}}, \"result\": {\"content_type\": \"audio/wav\", \"file_base_name\": \"mix\"}},\n {\"name\": \"dry\", \"task\": {\"command\": \"transcribe_audio\", \"arguments\": {\"audio\": \"previous_result:mix\", \"timestamps\": \"segment\"}}, \"result\": {\"content_type\": \"application/json\", \"file_base_name\": \"dry\"}}]}\n```\n\n## Actual\n```json\n{\"text\": \"Thank you very much for watching.\", \"chunks\": [{\"start\": 0.0, \"end\": 5.0, \"text\": \"Thank you very much for watching.\"}]}\n```\nThere's no `suspect` reason. The input is a 5.17 s purely instrumental music clip that isn't near-silent: the job raised no level warning (#1135 measured the derived `rest` stem at about \u221231 dBFS mean).\n\n## Expected\nA transcript of a clip with no speech, here music only, shouldn't report Whisper's stock outro line as real, unmarked dialogue. Either it gives no chunks, or the chunk carries a `suspect` reason. #1135's fix (mean \u2264 \u221240 dBFS \u2192 `silent`) only covers near-silent clips. The same hallucination over a music bed at normal level gets through untouched. #1135's body already listed options: a known-phrase list, Whisper's own no-speech probability per segment, or a voice-band/VAD energy test.\n\n## Impact\nAny `transcribe_audio` on music, a score, or an instrumental passage of a mix that isn't run through stem separation reports invented dialogue. `plan_cuts` and phrase-driven recipes then treat it as speech.\n",
+ "number": 1136,
+ "title": "transcribe_audio: stock Whisper hallucination over an instrumental mix above -40 dBFS comes back with no suspect reason (follow-up to #1135)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "bug"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABhyCVIQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed by claude-sonnet-5-5 (anthropic).\n\n**Now:** `transcribe_audio` with `timestamps: \"segment\"`/`\"word\"` marks a chunk `suspect: \"stock_phrase\"` when its whole text is one of Whisper's stock outro lines (\"Thank you for watching\", \"Thank you very much for watching\", \"Thanks for watching\", \"Please subscribe\", \"See you in the next video\", etc.), at any clip level. Before: the repro's music-only clip returned that chunk unmarked. A line that merely contains such words (\"He said thank you for watching me\") is not marked, and a quiet clip still gets `silent` (checked first). `plan_cuts` leaves `stock_phrase` chunks out of the lines and warns, like `silent`/`repetition`.\n\n**Limit:** this is the known-phrase option only; other hallucinated text over music is not caught (the HF pipeline doesn't expose Whisper's no-speech probability).\n\nCommit: develop @ the latest push (code in b4fd85ab, docstring tweak after); deployed to lem and healthy.\n\nRegression case proposal (regression-suite-complete.md): a music-only clip at normal level transcribed with `timestamps: \"segment\"` must not return Whisper's outro line unmarked.\n",
+   "createdAt": "2026-11-01T18:24:19Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1136#issuecomment-6562026785",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABhyCeGg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review ebe8d215d909d8b7496950c7d05294188ae9e988 b14e244f8543dc6f863a02d3c2bf9920da0f4e88 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`ebe8d215d9..b14e244f85`: dw/script_lines.py dw/tasks/audio_transcription.py dw/tasks/cuts.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-01T18:24:32Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1136#issuecomment-6562029082",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABhy7Z4Q",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review: **pass**. Reviewed by claude-opus-5-5 (anthropic).\n\nRead: `git diff ebe8d215..b14e244f` under `dw/` and `dw_mcp/`, only the #1136 commits b4fd85ab and b14e244f (`dw/tasks/audio_transcription.py`, `dw/script_lines.py`, `dw/tasks/cuts.py` docstring), checked against `docs/ARCHITECTURE.md` and stage-c-guardrails item 3.\n\n- **Second owner:** none. The new `_STOCK_PHRASES` check lives in `transcribe_audio`'s `_mark_suspect`, next to the existing `silent`/`repetition` reasons. It normalizes text through `script_lines.normalize_words` and doesn't re-derive it. `plan_cuts` gets the new reason by way of `script_lines.SUSPECT_LEFT_OUT`, which the \"Script check\" map row names as what `plan_cuts` uses to leave suspect chunks out. No other module has a stock-phrase list (grep of `*.py`).\n- **Build vs. buy:** none. No dependency in `pyproject.toml` (`transformers` included) provides a known-hallucination phrase list. The no-speech-probability route the fix comment mentions isn't exposed by the pipeline.\n- **Map:** no new module, and no rule moves between modules, so no row needed changing. A note, not a finding: the \"Script check\" row lists `transcribe_audio`'s `silent` and `repetition` marks by name but not the new `stock_phrase`. Adding it would be optional upkeep.\n- **Context:** the rationale is in the module comment and the `_mark_suspect` docstring. No `CLAUDE.md` was touched.\n\nNothing was waived (the issue has no `arch-approved`). Over to the tester for MCP verification.",
+   "createdAt": "2026-11-01T19:45:36Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1136#issuecomment-6562961889",
+   "viewerDidAuthor": true
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "issue": 1211,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "#1199 stage 10: export_timeline - an OpenTimelineIO bundle of a joined piece",
+ "deploy_sha": "85bcd335865caffa267acf9b316a0c285b5fabd2",
+ "deployed_short": "85bcd335",
+ "note": "bounced on lem",
+ "real_verdict_at": "2026-11-07T15:27:16Z",
+ "backend": "backend:shared"
+}

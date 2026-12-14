@@ -1,0 +1,27 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "> Stage of #1199, filed by model `claude-opus-5-5` via provider `anthropic`. Already\n> built on `feat/long-form-media` (merged `3f8ed222`). The authoritative spec is the\n> plan (`docs/superpowers/plans/2026-11-03-long-form-media.md`, task named below) and\n> the design record. If they differ, the design record says what shipped.\n\n\n**Built:**\n- The `split_takes` task (`dw/tasks/text_takes.py`): sentence boundaries, a\n  paragraph-break preference, abbreviations kept.\n- The templates `split-takes`, `narration-long` (text in, one call; `max_seconds` 37,\n  `words_per_second` 3.0, `gap_seconds` 0.3, `crossfade_ms` 30) and\n  `narration-from-takes`.\n- Commits 3fedddbf, 5fe98c78, 50e036fe.\n\n**Observe over MCP:**\n- `run_workflow` `templates/split-takes` on a 600-word text, and `get_output_text`\n  for the JSON.\n- `run_workflow` `templates/narration-long` with a 5-10 s `reference_audio` asset and\n  its `reference_text`.\n- `get_job` gives the duration, and `get_output_text` a `transcribe_audio`.\n\n**Acceptance intent:**\n- `split_takes` returns `{takes, count, words}`, with no take over `max_seconds` \u00d7\n  `words_per_second` words, and \"Dr. Alder\" kept whole.\n- `narration-long` makes one file whose transcript has every word of the text in\n  order, and whose joins fall on sentence boundaries.\n- `narration-from-takes` speaks the given list in order.\n- A missing `reference_audio` is refused at validate.\n\n**Bench evidence:** `847ccb839875`, `4467e6380276` (mini-ai:8766, about 200 s,\nword-complete). Record: `bench/records/audio.md` *S6 rerun*.\n\n**Known gap:** the `validate_workflow` estimate under-quotes `narration-long`\n(#1222). Do not write a case on the estimate's value.\n\nOwes: nothing. Deploy: done at `3f8ed222`.\n\nverify: run every `pending: #1209` case.",
+ "number": 1209,
+ "title": "#1199 stage 8: long narration - split_takes, narration-long, narration-from-takes",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "stage"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": []
+}

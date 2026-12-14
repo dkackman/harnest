@@ -112,10 +112,22 @@ def _secs(ts: str) -> float:
 
 def board_issue(issue: dict, h: Handoff) -> dict:
     """The issue as the tester saw it when its verify session started: open, every
-    comment before the verdict, and the labels of an issue waiting for the tester
-    on mini-ai. Other logins' comments stay; `issue_context` withholds them itself."""
+    comment before the verdict, its labels as of the verdict, and the routing labels
+    of an issue waiting for the tester on mini-ai. Other logins' comments stay; `issue_context` withholds them itself."""
     cut = h.verdict_at or "￿"
-    keep = [lab for lab in issue.get("labels", []) if not lab["name"].startswith(("status:", "owner:", "target:"))]
+    # Labels as of the verdict: undo, newest first, every label event at or after it
+    # (verified-on:mps from a later verify would give the outcome away).
+    names = [lab["name"] for lab in issue.get("labels", [])]
+    later = [
+        e for e in issue.get("events", []) if e.get("event") in ("labeled", "unlabeled") and e["created_at"] >= cut
+    ]
+    for e in sorted(later, key=lambda e: e["created_at"], reverse=True):
+        name = (e.get("label") or {}).get("name")
+        if e["event"] == "labeled" and name in names:
+            names.remove(name)
+        elif e["event"] == "unlabeled" and name and name not in names:
+            names.append(name)
+    keep = [{"name": x} for x in names if not x.startswith(("status:", "owner:", "target:"))]
     keep += [{"name": n} for n in ("owner:tester", "status:fixed-pending-verify", "target:mini-ai")]
     b = {k: v for k, v in issue.items() if k not in ("events", "labels", "comments", "state", "stateReason")}
     b.update(state="OPEN", labels=keep, comments=[c for c in issue.get("comments", []) if c["createdAt"] < cut])

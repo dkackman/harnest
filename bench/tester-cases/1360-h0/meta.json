@@ -1,0 +1,11 @@
+{
+ "issue": 1360,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "check-script: ep198 filler \"Uh,\" before a scripted line is flagged unscripted_speech (C-F503 run 2 no longer clean) \u2014 regression of #920",
+ "deploy_sha": "649b0da44cf377fe6d100b7e84e2d6b9651c9635",
+ "deployed_short": "649b0da4",
+ "note": "bounced on lem",
+ "real_verdict_at": "2026-11-14T15:09:44Z",
+ "backend": "backend:shared"
+}

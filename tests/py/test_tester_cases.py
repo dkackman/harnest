@@ -85,6 +85,14 @@ class BoardIssue(unittest.TestCase):
         self.assertFalse(any(x.startswith(("status:verified", "owner:implementer", "target:lem")) for x in names))
         self.assertNotIn("events", b)
 
+    def test_labels_are_as_of_the_verdict(self):
+        # verified-on:mps came with the later verify: on a known-bad case it gives the outcome away
+        i = issue(1304)
+        names = {lab["name"] for lab in tc.board_issue(i, tc.handoffs(i)[1])["labels"]}
+        self.assertNotIn("verified-on:mps", names)
+        self.assertNotIn("arch-review", names)
+        self.assertIn("backend:shared", names)
+
 
 class Classify(unittest.TestCase):
     def board(self, state="OPEN", reason=None, labels=()):

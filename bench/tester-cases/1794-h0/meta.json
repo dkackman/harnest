@@ -1,0 +1,11 @@
+{
+ "issue": 1794,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "C-F123: composed dissolve-between-shots join no longer warns shot_name_collision (direct dissolve_videos still does)",
+ "deploy_sha": "b1bc44c2aa76ef3dda9e99706f70987f114f2b02",
+ "deployed_short": "b1bc44c2",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-28T01:02:30Z",
+ "backend": "backend:shared"
+}

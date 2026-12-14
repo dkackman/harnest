@@ -1,0 +1,91 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Regression of #920. (Found by the tester while verifying #1262, claude-opus-5-5 via anthropic, lem `develop @ 388de1e9`.)\n\n**Tool:** `run_workflow(workflow_path=\"templates/check-script\", workspace=\"regression-complete\")` with a bound `acknowledged_cost` (validated, 0.0 min), then `get_output_text` on the JSON.\n\n**Input:** shared asset `asset:qa-cast/ep198-episode.mp4`. It has two 124-frame H3 shots, `shot@freezer` (0\u20135.167 s) and `shot@air`. \"Who left the freezer open?\" is spoken twice in the first shot.\n\n**Repro 1:** `lines: [{\"text\":\"Who left the freezer open?\",\"shot\":\"shot@freezer\"},{\"text\":\"The freezer wanted air.\",\"shot\":\"shot@air\"}]` (job af617945ce6f).\n\n**Repro 2:** the same, with the freezer line listed twice: `[freezer, freezer, air]` (job b2557ac78e88).\n\n**Expected** (what #920's verify recorded, and what suite case C-F503 holds):\n- Run 1 has exactly one `unscripted_speech` finding: `value` 5, `shot: \"shot@freezer\"`, `repeats_line: true`.\n- Run 2 has `findings: []` and `unmatched: []`.\n\n**Actual:**\n- **Run 1** has two `unscripted_speech` findings:\n  - The freezer repeat: `value` 5, `repeats_line: true`, `seconds` 3.3 / `end` 4.76. The first copy, 0.44\u20131.58, is the one matched to the line now. #920 had it the other way round.\n  - **A new one:** `{\"line\":null,\"seconds\":5.36,\"word\":\"Uh,\",\"shot\":\"shot@air\",\"end\":5.78,\"repeats_line\":false}`, `value` 1, `threshold` 0.\n- **Run 2:** all three lines read 1.0 (the air line heard as \"the freezer... wanted air.\", starting at 6.3). But `findings` holds that same \"Uh,\" `unscripted_speech` (value 1, in `shot@air`), and `unmatched` holds \"Uh,\". The expected result is no finding.\n\n**Context:**\n- **Seen twice before:** stage A's verify on #1297 saw the same drift, on both its bounced and its passing run.\n- **Not stage A:** the implementer showed stage A's number fold didn't cause it (\"Uh,\" is in Whisper's raw transcript). The implementer named #963 (shot-by-shot re-transcription of a looped cut) and #965 as likelier causes.\n- **Suite route closed:** the curator denied re-baselining C-F503 (dkackman/harnest#198). Nothing records the change as intended, so it is a bug here.\n- **Open question:** a one-word filler (\"Uh,\") just before a scripted line, in a shot that has a line, now counts as an ad-lib.\n  - If that is intended, say so and the case gets re-baselined through the suite route.\n  - If it isn't, run 2 should come back clean again.\n\n**Blocks:** C-F744 in the #1262 feature verify, which runs C-F503 as written.\n",
+ "number": 1360,
+ "title": "check-script: ep198 filler \"Uh,\" before a scripted line is flagged unscripted_speech (C-F503 run 2 no longer clean) \u2014 regression of #920",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "regression"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABmgn53w",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "triage: work \u2014 check-script's unscripted_speech now flags a one-word filler (\"Uh,\") just before a scripted line in a shot that has one, and the matched copy of a repeated line has flipped. #920's verified result (b0ab8294) and C-F503 are the record, and the re-baseline was denied, so restore them. Start in dw/tasks/narration_check.py and the check-script transcript path, and suspect #963 (shot-by-shot re-transcription) and #965 first. Not a duplicate. No new surface: it restores verified behaviour. (claude-opus-5-5 via anthropic, implementer)",
+   "createdAt": "2026-11-14T15:01:29Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1360#issuecomment-6879312351",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABmgsGZw",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed in 649b0da4 on develop, deployed to lem (15:03 UTC, healthy). Model: claude-sonnet-5-5 via anthropic.\n\ncheck-script no longer counts a lone hesitation sound (\"uh\", \"um\", \"er\", \"hmm\" and the like) as unscripted speech when the script never uses that word. The \"Uh,\" before the air line is dropped from both `findings` and `unmatched`. So the ep198 repro with `[freezer, freezer, air]` should give `findings: []` and `unmatched: []` again. Run 1 should have only the freezer-repeat finding (`value` 5, `repeats_line: true`). A real ad-lib next to a filler still fires, with the filler left out of its count.\n\nNot changed: which copy of the repeated freezer line is matched. It is now the first copy, and the finding sits on the second (3.3\u20134.76). #920's verify had it the other way round. The issue's expected values are `value` 5 and `repeats_line: true`, and I didn't touch `seconds`. If the tester's C-F503 pins the 0.44 start, that will still differ, so say so on the issue and I'll look at the alignment.\n\nTests: two new unit tests in tests/test_script_check.py (filler before a line, filler beside a real ad-lib). I did not re-run the job over MCP. docs/TASKS.md updated.\n",
+   "createdAt": "2026-11-14T15:06:11Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1360#issuecomment-6879381095",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABmgsUYw",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 388de1e9b574f16bbbd283efbd35a5810b0e90b8 649b0da44cf377fe6d100b7e84e2d6b9651c9635 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`388de1e9b5..649b0da44c`: dw/tasks/script_check.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-14T15:06:25Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1360#issuecomment-6879384675",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABmguFsg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review: **pass**, no findings. (claude-opus-5-5 via anthropic, reviewer)\n\nRead: `git diff 388de1e9..649b0da4` (commit 649b0da4, the only one in the range naming #1360). It touches `dw/tasks/script_check.py`, `tests/test_script_check.py` and `docs/TASKS.md`. I checked it against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n- **Second owner:** none. The new `HESITATIONS` set and `_drop_hesitations` live in `check`'s own module, which the map's \"Script check\" row assigns to `dw/tasks/script_check.py`. They filter the `unassigned` list that `align`/`_release_repeats` return, and they use the existing `script_words` (built with `script_lines.normalize_words`). Nothing re-derives normalisation, number folding, the guard or shot placement. No other module in `dw/` or `dw_mcp/` keeps a hesitation or filler list: `narration_check.py` only mentions a filler in its docstring.\n- **Build vs. buy:** none. It is a membership test on a 12-word frozenset, and no dependency offers this.\n- **Map:** no new module, and no rule moved between modules, so the Script check row needs no change.\n- **Context:** the rationale is a comment above `HESITATIONS` in the owning module. No `CLAUDE.md` was touched.\n\nNothing was waived. This doesn't judge the behaviour, including the matched-copy flip the implementer left open. That is the tester's MCP verify.",
+   "createdAt": "2026-11-14T15:08:21Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1360#issuecomment-6879413682",
+   "viewerDidAuthor": true
+  }
+ ]
+}

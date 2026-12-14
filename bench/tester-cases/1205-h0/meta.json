@@ -1,0 +1,11 @@
+{
+ "issue": 1205,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "#1199 stage 4: per-segment check with a bounded re-roll",
+ "deploy_sha": "85bcd335865caffa267acf9b316a0c285b5fabd2",
+ "deployed_short": "85bcd335",
+ "note": "bounced on lem",
+ "real_verdict_at": "2026-11-07T14:41:36Z",
+ "backend": "backend:shared"
+}

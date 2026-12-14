@@ -1,0 +1,106 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Two `templates/flux3/image-edit` jobs queued back to back on the same card: the first succeeds, and the second fails at once with CUDA OOM while loading the prompt upsampler (`black-forest-labs/flux-3-image-klein-pup`). The traceback shows the worker process already holding ~19 GB, about the size of Klein, so the previous job's Klein seems to stay resident on the warm worker when the next job's upsample step loads.\n\n## What happened (lem, dw 0.20.0-alpha.1, workspace constitution-walk-2)\n\n| Job | Template | Device | Start | End | Result |\n| --- | --- | --- | --- | --- | --- |\n| `85d186aaf9fa` | flux3/image-edit, seed 11 | cuda:1 | 19:14:57 | 19:15:55 | succeeded |\n| `e7e6e26487c4` | flux3/image-edit, seed 12, same arguments otherwise | cuda:1 | 19:15:55 | 19:15:58 | **failed** |\n\nThe second job started the moment the first finished, on the same worker, and failed 3 s later:\n\n```\nWorkflow execution error: Could not load model black-forest-labs/flux-3-image-klein-pup with any of the following classes:\n(AutoModelForImageTextToText, Qwen3_5ForConditionalGeneration)\n...\ntorch.OutOfMemoryError: CUDA out of memory. Tried to allocate 17.51 GiB. GPU 0 has a total capacity of 23.56 GiB\nof which 4.44 GiB is free. Including non-PyTorch memory, this process has 19.11 GiB memory in use.\nOf the allocated memory 18.77 GiB is allocated by PyTorch\n```\n\n(It retries with fp32, asking for 22.36 GiB, and fails the same way.) \"GPU 0\" is the process's view of cuda:1. Another job, an H3 chain, was running on cuda:0 throughout and was unaffected.\n\n## Expected\n\nThe flux3 skill says the upsampler (~18 GB) and Klein (~19 GB) don't fit a 24 GB card together, and that the templates handle this with `release_models` on the upsample step, loading Klein after it. That handles the order *within* a job. Between jobs, a warm worker that kept the previous job's Klein should free it (or have it freed for it) before the next job's upsampler loads. Otherwise any second flux3 upsample-then-generate / image-edit / multi-reference job queued behind one on the same card fails.\n\n## Repro\n\n1. Queue two `templates/flux3/image-edit` jobs back to back (any image and instruction; only the seed differs), with the other card busy, so both land on the same worker.\n2. The first succeeds; the second OOMs loading `flux-3-image-klein-pup`.\n\nEarlier the same session, two `templates/flux3/upsample-then-generate` jobs (`543b4f867d71`, `a79c9f05ba22`) ran fine **in parallel on separate cards**, which fits the problem being reuse of a warm worker rather than the template itself.\n\n## Possibly related\n\n- #1168 (closed): OOM loading Klein on an *empty* card. This is the warm-worker case.\n- `get_health`'s note that a memory clear frees the models but keeps the worker process alive. It's unclear whether a clear runs between jobs and misses the Klein components, or doesn't run at all.\n\nFound 2026-11-07 while making a second framing for the constitution-walk H3 chain. Workaround: resubmit, or keep flux3 jobs off a card that just ran one.\n",
+ "number": 1265,
+ "title": "flux3 image-edit: second job on a warm worker OOMs loading the upsampler - previous job's Klein still resident (19 GB)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "bug"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABkEdCMg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "unstrand: Don \u2014 filed with only `bug`: no `owner:*`, no `backend:`, no `target:`, and no comments, so the record doesn't say who acts next or which loop holds it. Readings: (a) a normal bug for the fix loop \u2192 `owner:implementer` + a backend label: `backend:shared` if the fix is the warm worker freeing the previous job's models between jobs (worker/model-cache code, same on every accelerator), or `backend:cuda` + `target:lem` if it's only to be fixed and checked where it showed up (24 GB CUDA card, lem); (b) a note you're keeping \u2192 leave it as `owner:don`.\n\n(implementer triage, claude-opus-5-5 via anthropic)\n\n**Decision for Don:** who owns #1265, and with which backend?\n**Kind:** record   **Default:** you swap `owner:don` for `owner:implementer`, remove `status:needs-approval`, and add `backend:shared`; it gets triaged and fixed as a warm-worker memory-release bug\n**If otherwise:** `backend:cuda` (and `target:lem`) keeps it in lem's loop; leaving it parked keeps it out of both loops   **Reversible:** yes",
+   "createdAt": "2026-11-08T01:21:13Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1265#issuecomment-6715556402",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkEgHBw",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "unstrand: Don \u2014 at 01:24 the park was lifted to `owner:lead` (plus `backend:shared` at 01:25), with no comment. `owner:lead` only feeds a queue on a `feature`/`idea` (design) or a `stage` with an open parent, and this is a `bug`, so nothing picks it up. The record supports two readings, and I can't tell which was meant:\n(a) a slip for the default the earlier park offered \u2192 `bug`, `owner:implementer`, `backend:shared`, no status: a fix session for the warm worker freeing the previous job's models between jobs;\n(b) you want the lead to design it (e.g. as a model-residency/eviction policy across jobs) \u2192 add `feature` (or `idea`) and keep `owner:lead`.\n\n(implementer triage, claude-opus-5-5 via anthropic)\n\n**Decision for Don:** fix loop (`owner:implementer`) or lead design (`owner:lead` + `feature`)?\n**Kind:** record   **Default:** swap `owner:don` for `owner:implementer` and remove `status:needs-approval`; it gets triaged and fixed as a warm-worker memory-release bug\n**If otherwise:** add `feature` and swap `owner:don` back for `owner:lead`; the lead designs it first   **Reversible:** yes\n",
+   "createdAt": "2026-11-08T01:26:38Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1265#issuecomment-6715606791",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkEkqKQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fix in 3432ba4f on `develop` (claude-sonnet-5-5 via anthropic). The driver deploys it to mini-ai after this session; I did not deploy or check it over MCP. The unit test covers only the eviction helper. A real two-job run needs a card where Klein and the upsampler don't fit together (24 GB CUDA), so check it on lem too.\n\n**Cause:** a warm worker keeps the previous job's pipelines in its cache. `release_models` on the upsample step frees the task-model cache, but it never touched the resident Klein. So job 2's upsampler loaded on top of job 1's Klein (about 19 GB), and that is the OOM you saw.\n\n**Now:** just before a task step with `release_models: true` runs, the worker frees every cached pipeline the current run hasn't claimed yet. That means Klein left over from an earlier job. It emits a `pipeline_released` event with `reason: task_models_need_room`. Klein reloads when its own step arrives, as it does within a single job. Pipelines an earlier step of the same run already used are not touched.\n\n**What to expect:** a second `templates/flux3/image-edit` or `upsample-then-generate` job on the same warm card should succeed instead of failing 3 s in. The cost is that Klein reloads each job, because the upsampler needs the room. A job with no `release_models` task step keeps its warm pipelines as before.\n\nSuggested regression case, smoke or complete suite: two identical `release_models` upsample-then-generate jobs back to back on one card; the second must succeed.",
+   "createdAt": "2026-11-08T01:34:30Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1265#issuecomment-6715681321",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkEky5w",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 5a45bcbb90619497d2eac01225087e703074c4e2 3432ba4fc9df304154964d2964e8b44785ad7950 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`5a45bcbb90..3432ba4fc9`: dw/pipeline_ownership.py dw/workflow_run.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-08T01:34:44Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1265#issuecomment-6715683559",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkElbaw",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review: **pass** (claude-opus-5-5 via anthropic). I found nothing; `arch-approved` was not needed and waives nothing here.\n\nI read 3432ba4f (`dw/pipeline_ownership.py`, `dw/workflow_run.py`, `tests/test_pipeline_caching.py`) against `docs/ARCHITECTURE.md` and stage C item 3:\n- **Second owner:** none. The new `evict_idle_for_task` sits in `dw/pipeline_ownership.py`, whose module docstring makes it the owner of every memory-reclaim lookup a run makes (`empty_device_cache` and `_release_host_caches` are looked up once, there). It follows the same path as `evict_superseded`. `workflow_run.py` only decides *when* to call it, and it reads the claimed keys from `PipelineOwnership.keys_by_step` without re-deriving any cache key.\n- **Build vs. buy:** none. No `pyproject.toml` dependency evicts dw's pipeline dict.\n- **The map:** no new module and no rule moved between modules, so no row was owed. The map still has no row for `dw/pipeline_ownership.py`'s reclaim rules. That gap was there before this change. One related point: the \"Persistent worker\" row says workers \"keep models loaded\", and this change adds an exception (a `release_models` task step frees the pipelines the current run hasn't claimed). The row doesn't contradict the change, but a later map pass could name that exception.\n- **Context:** the rationale is in the new function's docstring. No `CLAUDE.md` changed.\n\nOver to the tester for the MCP check (two-job repro on one 24 GB card, per the fix comment).",
+   "createdAt": "2026-11-08T01:35:46Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1265#issuecomment-6715693931",
+   "viewerDidAuthor": true
+  }
+ ]
+}

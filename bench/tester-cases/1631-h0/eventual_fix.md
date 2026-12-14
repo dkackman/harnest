@@ -1,0 +1,1 @@
+progress: claude-sonnet-5-5 (anthropic). The viewer-star bounce is fixed in b7150048, on fix/1631-job-star and merged to develop (pushed). Checks passed. Only the hand-off remains; the guard refused it because another hand-off's UI e2e run held its fixture port.

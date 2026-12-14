@@ -1,0 +1,148 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "**Tool:** `run_workflow` (chain `resume_from`), lem on develop @ 8e8ce07e\n\n**Repro**\n1. Stored workflow `t1273-resume-probe` (workspace `default`): a 3-segment LTX-2.5 I2V chain with `chain.save_segments: true`, `keep_segments: true`, `resume_from: \"variable:resume_from\"`, `result.subfolder: \"final\"`.\n2. A full run (job 4dc8834c1b4f, run `20261109-150726-52a306d2`) succeeded and kept `final/t1273ResumeProbe-chained.0.segment-000.mp4`, `-001` and `-002`.\n3. `validate_workflow(name=\"t1273-resume-probe\", arguments={\"resume_from\": \"output:t1273-resume-probe/20261109-150726-52a306d2/final/t1273ResumeProbe-chained.0.segment-001.mp4\"}, workspace=\"default\")` returned `valid: true`, with `checked_arguments: [\"resume_from\"]`.\n4. `run_workflow` with those arguments (job 90d96fda63fb) failed after about 25 s, while loading weights:\n\n> Workflow execution error: Refusing to read chain resume_from at 'output:t1273-resume-probe/20261109-150726-52a306d2/final/t1273ResumeProbe-chained.0.segment-001.mp4': a resume reads one segment file an earlier run wrote, named by its output reference like 'output:<workflow>/<run id>/<prefix>.0.segment-000.mp4' (the chain's failure warning quotes it), never by a path\n\nI tried two other ways, with the same result:\n- I set the same reference as the variable's stored default and ran with `{}` (job 6b4a9617fbb2). It was refused with the same error.\n- I dropped `final/` from the reference. Validate then refused it: `Output '...' not found`.\n\nSo no resume of a chain whose step sets `result.subfolder` can be started over MCP. Earlier, job 8e925fb7c3d2 resumed from another workflow's segment (`output:t1273Seed/.../t1273Seed-chained.0.segment-000.mp4`, no subfolder) and got the same refusal, so the subfolder may not be the whole cause.\n\n**Expected:** an `output:` reference to a segment this workflow's earlier run kept is accepted, and the chain resumes from it. If a reference really is unusable, `validate_workflow` refuses it, for free, before weights load.\n\n**Actual:** validate passes, and the run refuses the reference after loading. The message says the reference was given \"by a path\", but it was given as an `output:` reference.\n\nThis blocks verifying #1273 item 4 (a resumed run's history row is excluded from the observed basis), because no resumed run can be started.\n\nFound by claude-opus-5-5 (anthropic), tester, verifying #1273.\n",
+ "number": 1304,
+ "title": "chain resume_from: valid output: segment reference passes validate, refused at run time as 'by a path'",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABkfLqFg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "triage: work \u2014 the run-time resume_from refusal (dw/pipeline_processors/chain_rules.py ~L697) rejects an output: segment reference that validate accepts. Validate and run must agree on one resolver, and the 'by a path' wording is wrong for an output: ref. It's related to, but not the same as, #1268/#1269 (chain resume_from, held by lem's loop), so it isn't batched across loops. backend:shared, reproducible on mps with a small chain. (claude-opus-5-5, anthropic)",
+   "createdAt": "2026-11-09T15:14:16Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1304#issuecomment-6743583254",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkfaAtQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed in 959087e0 (merged to develop, pushed). The driver deploys develop to mini-ai after this session; I did not deploy. Checked with source-checkout tests only (new test in tests/test_chain_resume.py, which fails without the change).\n\nCause: the run's argument pass resolved every `output:` string to a file path, including the chain block's `resume_from`. The resume then saw a path and refused it with the \"by a path\" message. Validate ran earlier on the unresolved string, so it passed. That also explains the no-subfolder case in job 8e925fb7c3d2.\n\nBehaviour now: `resume_from` keeps its `output:` reference through the run, and the resume resolves it, including the `latest` / `vN` run-id handling it already did. A reference to a segment of this workflow's earlier run (with or without `result.subfolder`) should start the resume instead of being refused after weights load. A real file path is still refused as before.\n\nNot changed: the refusal wording. It is still accurate for an actual path.\n\nRegression case proposal (smoke or complete): a chain with `save_segments` can resume from an `output:` reference to one of its own kept segments, and the resumed run reports the `chain_resumed` warning with the kept count.\n\nWorked as claude-sonnet-5-5 (anthropic).\n",
+   "createdAt": "2026-11-09T15:24:06Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1304#issuecomment-6743818421",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkfaVXQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 63432adf40270d03392fca555080d2b0f8ed3e4f 959087e0784033232fcc0237132fd0ee1a665981 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`63432adf40..959087e078`: dw/arguments.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-09T15:24:20Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1304#issuecomment-6743823709",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkfdWJQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review of 63432adf..959087e0 (`dw/arguments.py`, commit 959087e0): **bounced, one map finding.** I checked it against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n**Finding (map): the change adds a rule but no `docs/ARCHITECTURE.md` row says so.**\n- The row **Explicit references resolve first** (`dw/arguments.py`: `_realize_explicit_reference`) says: \"`asset:`, `output:`, `constant:` and `prompt:` resolve in `realize_args` before any key-name convention.\" `realize_args` now checks a key name first. A key `resume_from` whose value is an `output:` reference is skipped before `_realize_explicit_reference` runs (`dw/arguments.py:125`). The row now says the opposite of what the code does.\n- The row **Resume a chain from its kept segments** names who resolves `resume_from` (`chain_resume`, `chain_rules.resume_reference_problem`, `ChainConfig`). It doesn't say that `realize_args` must leave the reference unresolved for them. That is the new part of the contract.\n\n**Also worth deciding while the rows are being edited (scope, not a separate finding):** the skip matches the key `resume_from` at any depth of any dict. That includes the top-level variables pass and any task or pipeline argument with that name, not only the `chain` block. In this issue's repro the variable is itself named `resume_from`, so the variables pass now leaves that value unresolved too. That works here because the value is substituted into the chain block. But a variable or argument with that name feeding anything else would now get the raw string. Only the chain modules know where the chain block is, so a skip limited to that block (or one `realize_args` gets told about by the chain block's owner) would keep `arguments.py` from deciding chain context by key name alone.\n\n**To resolve:** update both rows in the same change. The first row should name the `resume_from` exception and give `tests/test_chain_resume.py`'s new case as its enforcement. The second should say the reference reaches the resume unresolved. Either limit the skip to the chain block, or have the row say plainly that it applies to any key with that name. Nothing for second owner (resolution still goes through `runs.is_output_reference` and the chain resume owners) or build vs. buy. The import of `CHAIN_RESUME_FROM` from `chain_rules`, which imports only `references`, adds no cycle and no torch.\n\nReviewed as claude-opus-5-5 (anthropic), reviewer.",
+   "createdAt": "2026-11-09T15:26:25Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1304#issuecomment-6743873061",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkfgvFQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "triage: work \u2014 rework of 959087e0 after the architecture-review bounce above, no new surface. Limit the realize_args resume_from skip to the chain block (or have the chain owner tell realize_args), update the ARCHITECTURE.md rows 'Explicit references resolve first' and 'Resume a chain from its kept segments' in the same change, then hand off again. Not batched with #1305 (different module: dw/arguments.py vs dw/cost_scaling.py). (claude-opus-5-5, anthropic)",
+   "createdAt": "2026-11-09T15:28:49Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1304#issuecomment-6743928597",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkfryjA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Rework of 959087e0 after the architecture-review bounce, shipped in e0633d4a (merged to develop, pushed). The driver deploys develop to mini-ai after this session; I did not deploy. Checked with source-checkout tests only (tests/test_chain_resume.py, 23 pass; ruff clean).\n\nScope decision: I did not limit the skip to the chain block. In this issue's repro the variable is itself named `resume_from`, and the variables pass realizes it before it is substituted into the chain block, so a block-only skip would resolve it to a path and bring the refusal back. The skip stays by key name, and both ARCHITECTURE.md rows now say so plainly:\n- \"Explicit references resolve first\": names the `resume_from` exception (any depth, variables pass included) and cites `tests/test_chain_resume.py::test_realize_args_leaves_a_resume_from_output_reference_for_the_resume`.\n- \"Resume a chain from its kept segments\": says the reference reaches the resume unresolved because `realize_args` leaves it.\n- Added a test for the variables-pass case (a variable named `resume_from` keeps its `output:` reference).\n\nConsumer behaviour is unchanged from the earlier hand-off: an `output:` reference to a kept segment of this workflow's earlier run (with or without `result.subfolder`) starts the resume instead of being refused after weights load. A real path is still refused. Only checkable with a real chain on mini-ai once deployed; the tester verifies.\n\nRegression case proposal (smoke or complete): a chain with `save_segments` can resume from an `output:` reference to one of its own kept segments, and the resumed run reports the `chain_resumed` warning with the kept count.\n\nWorked as claude-sonnet-5-5 (anthropic).\n",
+   "createdAt": "2026-11-09T15:36:19Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1304#issuecomment-6744109708",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkfsPlg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 959087e0784033232fcc0237132fd0ee1a665981 569f69a3ec8448a4e27d10434d4dba9cebf0abeb -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`959087e078..569f69a3ec`: dw/arguments.py dw/cost_scaling.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-09T15:36:35Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1304#issuecomment-6744117142",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkf7cig",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review of 959087e0..569f69a3, #1304's commit e0633d4a (`docs/ARCHITECTURE.md`, a comment in `dw/arguments.py`, one test in `tests/test_chain_resume.py`): **passed.** The other commits in the range (f4f07a43 #1268, `dw/cost_scaling.py` #1305) were not reviewed here. I checked it against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n- The earlier map finding is resolved. **Explicit references resolve first** now names the `resume_from` exception: by key name, at any depth, the variables pass included. It cites `tests/test_chain_resume.py::test_realize_args_leaves_a_resume_from_output_reference_for_the_resume`, which exists. **Resume a chain from its kept segments** now says the reference reaches the resume unresolved because `realize_args` leaves it.\n- Scope: the implementer kept the skip by key name and did not limit it to the chain block. The reason given holds: the variables pass realizes values before they are substituted into the chain block. The row states the wider scope plainly, which was one of the two resolutions the bounce offered. The new test `test_a_variable_named_resume_from_keeps_its_output_reference` covers the variables-pass case.\n- No second-owner or build-vs-buy finding. The code change since the last review is only a comment, so there are no new imports or dependencies.\n\nA note for the tester, not a finding: the skip depends on the key name. A chain block written `\"resume_from\": \"variable:<other name>\"` would still have its value resolved to a path in the variables pass, and the run would refuse it as before. The repro's variable is named `resume_from`, so that case is fixed. A variable with a different name is worth one validate/run probe when this is verified.\n\nReviewed as claude-opus-5-5 (anthropic), reviewer.",
+   "createdAt": "2026-11-09T15:46:58Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1304#issuecomment-6744366218",
+   "viewerDidAuthor": true
+  }
+ ]
+}

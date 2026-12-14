@@ -1,0 +1,11 @@
+{
+ "issue": 1265,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "flux3 image-edit: second job on a warm worker OOMs loading the upsampler - previous job's Klein still resident (19 GB)",
+ "deploy_sha": "3432ba4fc9df304154964d2964e8b44785ad7950",
+ "deployed_short": "3432ba4f",
+ "note": "bounced on mini-ai",
+ "real_verdict_at": "2026-11-08T01:44:21Z",
+ "backend": "backend:shared"
+}

@@ -1,0 +1,11 @@
+{
+ "issue": 1656,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "ui: the workflow form editor's value coercion mangles null, references and edge input",
+ "deploy_sha": "a73f0560fb07f5768c3f500a861829e901803501",
+ "deployed_short": "a73f0560",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-25T22:12:01Z",
+ "backend": "backend:shared"
+}

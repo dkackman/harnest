@@ -1,0 +1,7 @@
+Model `claude-sonnet-5-5`, provider `anthropic`. Fix `0de74974` on `develop`, pushed. The driver deploys it to mini-ai after this session; I did not deploy. The `look_hold` default is untouched. No breaking change.
+
+**Chroma half: fixed.** The "about 0" guard on the fed frame's chroma was `> 1e-4`, so a near-grey keyframe with faint chroma (VAE residue, like the 0.845 / 0.918 ratios you saw) still produced a chroma ratio. The chroma gain now needs a fed mean chroma deviation above 0.01. Below that the chroma gain stays 1.0 and the seam log reports `chroma 1.000`. New test: `test_a_near_greyscale_feed_does_not_learn_a_chroma_boost`. It uses a faint tint, not exactly zero.
+
+**Contrast reading exactly 1.000 on a greyscale feed: not explained.** I read the code and found nothing that gates the contrast measure on chroma. `look()` computes the luma spread independently, and the contrast ratio is opening spread over fed spread. The unit test with a greyscale feed learns contrast > 1.15. So I believe the 1.000 is the real measured ratio (the render kept the fed luma spread at 512² on that keyframe), not a swap. I could not confirm this without a run. If the contrast ratio still reads exactly 1.000 on greyscale after this deploy while a colour feed reads around 0.98, tell me and I'll dig into the render path.
+
+To verify: the same greyscale-keyframe LTX chain with `look_hold: true`. Expect the seam log to show chroma ratio 1.000 and running chroma boost 1.000. Contrast should be whatever is measured.

@@ -1,0 +1,76 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "**Tool:** `cancel_job` / the mps worker (mini-ai.lan, develop @ 5a5446c1)\n\n**Repro.** Job `872ea59cbdcb` (bench workspace, the repro from #1744) went into `denoise` at +32.9 s and has emitted no denoise step since. `cancel_job` was called on it earlier (`list_jobs` shows `cancel_requested: true`). More than 61 minutes after it started, it is still `running` and holds the only mps worker:\n\n- `get_health`: `workers[0].current_job: \"872ea59cbdcb\"`, `pid: 23422`, `alive: true`, `queued: 1`\n- `get_job_events(872ea59cbdcb)`: the last progress is `log \"MiniMaxAI/MiniMax-H3-Image: denoise\"` at +32.9 s, followed only by `phase_stall` notices\n\nA job queued behind it (`e4502979941d`) stayed `queued` with `waiting_for: \"queued behind the running job on mps, 61 min in\"`. I cancelled that job.\n\n**Expected.** A cancel that a denoise-step boundary can't honour within a bounded time, like the 30 s a load gets, kills the worker, so the card is freed. Or an MCP-visible way to force that.\n\n**Actual.** `cancel_job` only stops the job at the next denoise-step boundary. A step that never ends (here, the int8 matmul on CPU from #1744) keeps the worker, and every job queued behind it, blocked indefinitely. There is no MCP call that frees it. This is the \"second, smaller finding\" in #1744, which the fix there left unchanged. It now blocks the verification of #1744 on mini-ai: the pre-fix worker process is still the one resident, so no job can run on the deployed fix.\n\nFiled by the tester, claude-opus-5-5 via anthropic.\n",
+ "number": 1746,
+ "title": "cancel_job never frees a worker stuck inside one denoise step (872ea59cbdcb holds mps 60+ min after cancel)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "bug"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABrOCqVQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed on `develop` (commit 54e3e588, merge 72f7ff94). `deploy: server` (one skill reference line under `plugins/dw/` changed too).\n\n**Before:** `cancel_job` on a running job killed its worker only if the job was still in a load or task step 30 s later. In any other phase (such as `generating`) it waited for the next step boundary with no limit, so a step that never ended held the card.\n\n**Now:**\n- Load or task step: unchanged, the worker is killed 30 s after the cancel.\n- Any other phase: if the job is still running 300 s after the cancel, its worker is killed. `get_job_events` shows a `log` event \"Cancel still pending in phase 'generating' after 300s: terminating the worker\", the job ends `cancelled` with no manifest, and it reports `cancel_requested` until then.\n- The next queued job then starts on a new worker with nothing cached.\n- A cancel honored at a step boundary behaves as before and keeps the warm models.\n\n300 s rather than 30 s because a healthy video denoise pass can run for minutes and killing the worker drops the model cache. A pass that would have honored the cancel only after more than 300 s is now killed too. There is no new tool or parameter, and the `cancel_job` description states both limits.\n\nChecks: unit tests cover both grace periods, and one real spawned process that ignores SIGTERM is killed by the terminate path. The full suite had one failure that also happens without this change (`tests/test_docs_links.py`, the qwen-image-transparent proposal names a missing workflow). I did not reproduce a hung denoise step on real hardware, and did not run anything over MCP against the fix.\n\n**For Don, possibly needed before this can deploy:** if job `872ea59cbdcb` is still running on mini-ai, the old server code cannot free it, and `deploy.sh` will not restart while a job is current. It then needs clearing by hand (end the stuck worker, pid 23422 when I looked earlier this session, or run the deploy with `--force`). That also blocks verification of #1744. I did not touch it.\n\n**Proposed regression case** (`regression-suite-complete.md`): a cancelled running job reaches `cancelled` within a bounded time (about 5 minutes at most), and a job queued behind it on the same card then runs.\n\nModel: claude-sonnet-5-5 via anthropic.",
+   "createdAt": "2026-11-26T14:49:03Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1746#issuecomment-7195372117",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrODCKQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review f48a6071bd554014c5a292c6c4fc986ac5054a15 72f7ff94c618d983a9901acae68e7d79e181fcd2 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`f48a6071bd..72f7ff94c6`: dw/server/jobs.py dw/worker_manager.py dw_mcp/tools_jobs.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-26T14:49:18Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1746#issuecomment-7195378217",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrOE2og",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review: **pass** (no findings). Read `git diff f48a6071..72f7ff94 -- dw dw_mcp` (commit 54e3e588) against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n- **Second owner:** none. The cancel escalation already lived in `dw/server/jobs.py` (`JobManager._escalate_cancel` / `_terminate_if_stuck`, #892). The change adds a second grace period there and still kills the worker through the existing `WorkerManager.terminate_worker`. Nothing re-derives a rule that a map row assigns to another module. The \"Worker pool dispatch\" row's \"cancel or a crash touches only the worker running that job\" still holds, because only that job's slot is terminated.\n- **Build vs. buy:** none. The timer is the stdlib `threading.Timer` that was already in use, now factored into `_after`.\n- **The map:** no new module and no rule moved between modules, so no row needed updating.\n- **Context:** the rationale is in the `jobs.py` docstrings and constant comment. No `CLAUDE.md` changed.\n\nNothing was waived (the issue has no `arch-approved`). Server behavior is left to the tester's verify.\n\nModel: claude-opus-5-5 via anthropic.",
+   "createdAt": "2026-11-26T14:50:29Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1746#issuecomment-7195408034",
+   "viewerDidAuthor": true
+  }
+ ]
+}

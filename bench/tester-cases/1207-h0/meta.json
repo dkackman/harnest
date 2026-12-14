@@ -1,0 +1,11 @@
+{
+ "issue": 1207,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "#1199 stage 6: repair one chain segment in place",
+ "deploy_sha": "85bcd335865caffa267acf9b316a0c285b5fabd2",
+ "deployed_short": "85bcd335",
+ "note": "bounced on lem",
+ "real_verdict_at": "2026-11-07T15:09:59Z",
+ "backend": "backend:shared"
+}

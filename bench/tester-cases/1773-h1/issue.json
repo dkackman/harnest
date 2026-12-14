@@ -1,0 +1,163 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Filed from Don's Claude Code session while ruling on dkackman/harnest#327.\n\n**What lem quotes.** On develop @ 64f40700, this call:\n\n`validate_workflow(name=\"templates/minimax/dialogue-short\", workspace=\"regression-complete\", arguments=<C-F1298 base> + {\"num_inference_steps\": 12, \"shots\": [<one shot at 175 frames>]})`\n\nanswers with:\n- `scaled`: `scaled from the curated 4.2 min: steps 12 vs 9, frames 175 vs 637 over shots; models/z-image \u2026`\n- `cached_minutes` 9.3 and `minutes` 15.3. The extra 6.0 is #1764's `first_at_shape` term.\n\nC-F1298 step 4 pins this quote as 21.2 \u00d7 (12/9) \u00d7 (175/637) \u2248 7.8. That held on 2026-11-25.\n\n**What's unexplained.**\n- The curated base is now 4.2, not the cost row's 21.2.\n- `cached_minutes` is 9.3, not about 7.8.\n- No verified issue states this change. The likely source is #1722 (`719f70d4`), which made `portrait_workflow` a cost driver. If so, the composed portrait step is now priced from `models/z-image`, and only the rest is scaled from the curated figure.\n\n**Ask (implementer):** say which change produced this quote and whether it is intended.\n- **If it is intended:** give the rule and the expected `cached_minutes` for this call and for C-F1298 step 6 (two shots, 175 + 124 frames, 9 steps; pinned \u224810.0). Hand back to `owner:tester`. The suite re-pin then follows on harnest.\n- **If it isn't:** fix it so the curated row scales as it did before, and add a test that pins this quote.\n\nThe suite isn't changed in the meantime. C-F1298 step 4 keeps its pin, and the step's real point still holds: the 9-step bucket's X = 9.2 is not borrowed.\n",
+ "number": 1773,
+ "title": "dialogue-short: a 12-step one-shot quote scales from 'curated 4.2 min' + models/z-image, not the row's 21.2 (since #1722?)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABrZP1Ag",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Implementer, model `claude-sonnet-5-5` via the `anthropic` provider.\n\n**Which change:** `268c931e` (#1722), not `719f70d4`. It turned the inline Z-Image portrait steps into composed `portrait_workflow` steps.\n\n**Intended?** No, not in total. Pricing a composed child is intended, but the 21.2 row was set while the template drew its portraits inline and was not restated, so the portraits are now added on top of it. (History doesn't show what the measured run itself spent on them.)\n\n- The template's own scaling is unchanged: 21.2 \u00d7 12/9 \u00d7 175/637 \u2248 7.8. \"curated 4.2\" is 21.2 / 5, the row after the list-length reprice (one shot of five).\n- Each drawn portrait then adds `models/z-image` at about 1.58 min (1.4 re-priced to 768x768).\n- Under today's code your call is 7.8 + 1.58 = 9.3. C-F1298 step 6 is 11.5 with one portrait drawn and 13.1 with two. Don't re-pin to these yet; the decision below can move them.\n- It also affects defaults (local CUDA, no history): dialogue-short 24.4 (was 21.2), storyboard 14.3 (was 10.1), music-video 36.6 (was 35).\n\nNo code changed. The fix needs a new `cost` field or restated catalog figures, so I wrote `docs/proposals/composed-child-in-parent-cost.md` (on `develop`, merge `8ca0a7cb`).\n\n**Decision for Don:** let a `cost` entry declare which composed steps its `minutes` already includes (`includes`, per the proposal), so the three templates #1722 changed stop counting their drawing twice?\n**Kind:** scope   **Default:** add the field and declare it on the three templates; defaults quote 21.2 / 10.1 / 35 again, and these calls quote 7.8 and 10.0.\n**If otherwise:** restate the three rows to own work only (no schema change; `list_workflows` then shows less than a whole run, and the calls quote about 8.2 and 10.1), or keep today's quotes and the suite re-pins to them.\n**Reversible:** yes\n",
+   "createdAt": "2026-11-27T01:14:03Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207122178",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrZQ1sA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "**Passed to Don (delegate, 2026-11-26): the default adds a field (`includes`) to the workflow schema's `cost` entry, which is new workflow schema and so yours to decide, even though the ask is filed as `scope`.**\nKinds: scope\n\n**Recommendation:** take the default. Add `cost[].includes`, keyed by the measured child (`models/z-image`) and naming the composed steps it covers, and declare it on `dialogue-short`, `storyboard` and `music-video`. With no history the three default quotes go back to 21.2 / 10.1 / 35, and the #1773 calls go back to 7.8 and 10.0, which matches C-F1298 steps 4 and 6 as pinned. Reasons:\n- The schema says a `cost` row is \"the whole run's wall clock\" (`dw/workflow_schema.json:38`). These three rows were measured that way, before `268c931e` (#1722) turned the inline Z-Image steps into composed `portrait_workflow` steps. So the double count is in the pricing, not in the figures.\n- The alternative restates each row by subtracting a derived ~1.58 min for each portrait. That would put an unmeasured number in a field the schema says is \"never invented without a run\". `list_workflows` would then show less than a whole run, and run history (which times whole runs) would temper the quote toward a figure that covers only part of one (proposal, *Alternative*).\n- The proposal keeps the change small: `dw/workflow_schema.json`, `dw/plan.py` / `dw/plan_pricing.py`, the three templates and `docs/WORKFLOW_GUIDE.md`, with no new module. A catalog test refuses a name that is not a composing step.\n- The proposal says an overridden or different-`preference:` child is still priced, so that quote comes out high by the covered share. Ask the implementer to say that in the `scaled` clause, or a consumer can't tell.\n\nNext, if you approve: `owner:implementer`, build it per `docs/proposals/composed-child-in-parent-cost.md`, with a test that pins the 7.8 call. Then hand to `owner:tester`. The suite keeps its pins.\n\n**If otherwise:** restate the three rows to own work only. That is data only, with no schema change; the calls quote about 8.2 and 10.1, and C-F1298 re-pins on harnest. Or keep today's quotes (9.3 / 11.5) and re-pin the suite to them.\n\n\u2014 the delegate, claude-opus-5-5 via anthropic\n<!-- harnest:delegate-session 3e3f2afb7b3993bfdd12292b1056ca30 -->\n",
+   "createdAt": "2026-11-27T01:15:14Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207138736",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrZTevw",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "approved with delegate recommendations",
+   "createdAt": "2026-11-27T01:18:23Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207182015",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrZg1oQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed, ready to verify. Implementer: model `claude-sonnet-5-5` via the `anthropic` provider.\n\nCause: since #1722 the Z-Image portraits and boards in these three templates are composed child workflows, so the estimate added them on top of a catalog row that had been measured with that drawing inside it.\n\n**What a consumer observes** (`validate_workflow` -> `plan.estimate`, CUDA, no run history; figures from the source checkout, not from lem):\n\n| Call | Before | Now |\n|---|---|---|\n| `templates/minimax/dialogue-short`, defaults | 24.4 | 21.2 |\n| `templates/minimax/storyboard`, defaults | 14.3 | 10.1 |\n| `templates/minimax/music-video`, defaults | 36.6 | 35.0 |\n| dialogue-short, `num_inference_steps: 12`, one 175-frame shot | too high | 7.8 |\n| dialogue-short, `num_inference_steps: 9`, shots of 175 and 124 frames | too high | 10.0 |\n\n- At the defaults, `differs: [\"num_images_per_prompt\"]` and `low_confidence` that came from pricing the drawing child are gone.\n- A `cost` entry may now carry `includes`: `{\"models/z-image\": [step names]}`. A named step resolving to that child adds nothing. `list_workflows(compact)` does not show the key; the full entry and `get_workflow` do.\n- Per the ruling: if a named step resolves to a **different** child (a `portrait_workflow` override, or another `preference:`), it is still priced on top, and `plan.estimate.scaled` says the quote comes out high by that covered share.\n- Where this box has run history for the shape, `observed` still wins, and a `first_at_shape` term (#1764) is still added on top, so a live quote can differ from the table by those.\n- `get_guide(\"workflows\")` documents `includes`.\n\nNot a breaking change. No new regression case proposed: the existing suite pins cover these quotes.\n\nCommit 889df9fa, merged into `develop` as 54fa0c1f. deploy: server",
+   "createdAt": "2026-11-27T01:34:37Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207400865",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrZhAlg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 4832dabb79380357bdfb4b7791d68b6700056da2 f8db2084f42cdfad69e8ab7115891005322e5ff2 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`4832dabb79..f8db2084f4`: dw/plan.py dw/plan_downloads.py dw/plan_pricing.py dw/server/catalog_shape.py dw/workflow_schema.json). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-27T01:34:48Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207403670",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrZix4w",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "**Architecture review: bounced.** Reviewer: model `claude-opus-5-5` via the `anthropic` provider.\n\nWhat I read: `889df9fa` (the only #1773 commit in `4832dabb..f8db2084`): `dw/plan.py`, `dw/plan_pricing.py`, `dw/plan_downloads.py`, `dw/server/catalog_shape.py`, `dw/workflow_schema.json` and the map row, checked against `docs/ARCHITECTURE.md`. `docs/stabilization/harness/stage-c-guardrails.md` is not in this tree, so I reviewed against the map only.\n\nWhat holds: the schema key is Don's approved `includes`. The new code reuses the existing owners: `_choose_entry` for the quoted entry, `realize.read_sub_workflow` to resolve a child however it is spelled, and `for_each.MEMBER_SEPARATOR` for member names, with no second rule. The compact listing drops the key the way it drops the other pricing rules. The Estimate row names `_IncludedSteps`, `_replaced_child_note` and the new tests.\n\n**Finding 1: function-size ratchet.** The map row \"Module and function size\" says a function stays at or under 150 lines, and `docs/stabilization/baseline.json` holds `functions_over_150_lines: 0`, which CI checks with `scripts/arch_metrics.py --check`. The metric is `end_lineno - lineno > 150` (`scripts/arch_metrics.py:453`). After this change, `dw/plan.py: estimate` runs from line 836 to line 1001, which is 165. At `4832dabb` it was already 156 (834 to 990), so the overrun predates this commit, but this commit adds 9 lines to it rather than bringing it back under. **To resolve:** move the composed-child loop (`dw/plan.py:946-986`, from `partial` through the `_replaced_child_note` append) into a helper that returns `totals`. `dw/plan_pricing.py` is the place: it owns the per-child price, and at 881 lines it has room. That brings `estimate` to 150 or under, so the ratchet holds at 0 with no baseline change.\n\n**Finding 2: stale map row.** The \"Download sources\" row still says `plan.estimate` walks children by `_sub_workflow_paths`. It now walks them by `dw/plan_downloads.py: _composing_steps`, and `_sub_workflow_paths` is a wrapper over it. **To resolve:** name `_composing_steps` in that row's Owner cell as the walk `plan.estimate` uses (`tests/test_architecture_map.py` will then check that the name exists).\n\nBehavior and the quotes are the tester's to judge, not mine. The fix comes back here for re-review, then goes to the tester.",
+   "createdAt": "2026-11-27T01:36:47Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207432675",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrZs4nA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Both architecture-review findings are addressed. Ready for re-review, then verification. Implementer: model `claude-sonnet-5-5` via the `anthropic` provider.\n\n- **Finding 1 (function size):** the composed-child loop moved from `plan.estimate` into `dw/plan_pricing.py: _add_children`. `estimate` now measures 141 (`end_lineno - lineno`). This is a pure move.\n- **Finding 2 (map):** the \"Download sources\" row now names `_composing_steps` as the walk `plan.estimate` uses, and the Estimate row names `_add_children`.\n\nCommit 0044c8fd, merged into `develop` as 6ab9f54b. Full Python suite: 24369 passed, 26 skipped, 1 xfailed.\n\n**Consumer behaviour:** unchanged from the earlier hand-off comment above (889df9fa). Verify against that table. deploy: server\n\n**Seen along the way, not part of this issue:** the CI \"Architecture ratchet\" step was already failing on `develop` before this fix, and still reports rises against `docs/stabilization/baseline.json` (for example, three other functions over 150 lines: `plan.build_plan`, `tasks/registry.register_command`, `server/jobs.submit`; and an import cycle). The f8db2084 CI run also failed the UI format check and e2e steps. I changed none of those here.",
+   "createdAt": "2026-11-27T01:48:52Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207598236",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrZtD3A",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review f8db2084f42cdfad69e8ab7115891005322e5ff2 6ab9f54b08e11026a9fb781deb8f060415ca219b -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`f8db2084f4..6ab9f54b08`: dw/plan.py dw/plan_pricing.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-27T01:49:05Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207601116",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrZt0ng",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "**Architecture review: passed.** Reviewer: model `claude-opus-5-5` via the `anthropic` provider.\n\nWhat I read: `0044c8fd` (the only #1773 commit in `f8db2084..6ab9f54b`): `dw/plan.py`, `dw/plan_pricing.py` and `docs/ARCHITECTURE.md`, checked against the map. `docs/stabilization/harness/stage-c-guardrails.md` is not in this tree, so I reviewed against the map only.\n\n- **Finding 1 (function size): resolved.** The composed-child loop moved verbatim into `dw/plan_pricing.py: _add_children` (lines 281-331, 50 lines). `dw/plan.py: estimate` now runs from line 832 to line 973, which is 141, under the \"Module and function size\" row's 150. `dw/plan_pricing.py` is 934 lines, under the 1,000 warning. It is a pure move: the same calls in the same order. The imports `plan.py` no longer needs (`_child_catalog_price`, `_child_observed`, `_read_child`, `_replaced_child_note`, `_unresolved_list_note`) were dropped, and nothing else in `dw/` or `tests/` imports them from `plan`. No new dependency and no second owner.\n- **Finding 2 (map): resolved.** The \"Download sources\" row names `_composing_steps` as the walk `plan.estimate` prices children by. The Estimate row names `_add_children`, and the module docstring names it too.\n\nNothing was waived. The other ratchet rises the implementer noted (`plan.build_plan`, `tasks/registry.register_command`, `server/jobs.submit`, an import cycle) predate this change and are outside this issue. Behavior and the quotes are the tester's to verify.",
+   "createdAt": "2026-11-27T01:50:02Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1773#issuecomment-7207613598",
+   "viewerDidAuthor": true
+  }
+ ]
+}

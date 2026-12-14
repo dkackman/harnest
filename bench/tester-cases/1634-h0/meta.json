@@ -1,0 +1,11 @@
+{
+ "issue": 1634,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "UI follow-up T14: The run form, the reference field and Rerun",
+ "deploy_sha": "c02c3d5d4a5987098d7f5b9c1a63c69e6a84b278",
+ "deployed_short": "c02c3d5d",
+ "note": "bounced on mini-ai",
+ "real_verdict_at": "2026-11-25T15:20:26Z",
+ "backend": "backend:shared"
+}

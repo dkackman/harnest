@@ -1,0 +1,91 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "**Found by:** Don, verifying #1826 (stage A of #1781) on mini-ai (mps, develop @ `5eeccf2b`), 2026-11-28.\n\n## What happened\n\n1. Preferences \u2192 `text_to_image` ladder: `models/flux-krea` picked in Best. Its card read \"downloads 31.4 GB before its first job\". **Download now** posted `POST /api/models/prefetch` (202). A second card, rebuilt by the UI bug fixed in `ce5e3142`, posted it a second time (202).\n2. `GET /api/models/downloads` then held **one** entry for it:\n   ```\n   bdcc8d6d  black-forest-labs/FLUX.1-Krea-dev  kind=repo  status=completed  downloaded=23.81 GB  total=33.75 GB  error=null\n   ```\n3. Don deleted the repo from Models at 17:05. The delete was allowed, which confirms nothing was still downloading (`delete_cached_model` refuses while `downloads.is_active()`). dw.log: `Deleted black-forest-labs/FLUX.1-Krea-dev from the hub cache (23807132074 bytes)`.\n\nSo the files on disk matched the counter, not the total. **The download was marked `completed` with about 10 GB of its selection missing.**\n\n## What the selection should have been\n\nRe-run on mini-ai in-process, `hub_cache._select_files({\"kind\": \"repo\", \"repo_id\": \"black-forest-labs/FLUX.1-Krea-dev\", \"selection\": \"diffusers\"})` returns 23 files, **33.75 GB** (31.4 GiB, as the card said):\n\n| folder | GB |\n|---|---|\n| transformer | 23.80 |\n| text_encoder_2 | 9.52 |\n| text_encoder | 0.25 |\n| vae | 0.17 |\n| model_index, scheduler, tokenizers | ~0 |\n\n`total` was 33.75, so the selection at run time was right. 23.81 GB is the transformer plus the small files. So `text_encoder`, `text_encoder_2` and `vae` look never fetched. Yet `_fetch_files` waits on every future, and `_run` marks `completed` only after it returns.\n\n## Where to look\n\n- `_fetch_files` (`dw/hub_cache.py`): did every `hf_hub_download` really run and write its blob? One returning a path without writing, an exception swallowed, or the second prefetch's dedupe (`DownloadInFlight`) interacting with the first, could each end here.\n- Whether the `downloaded` counter and the files diverge for xet transfers. Here they agree, so the files really are missing.\n- Was `cache_dir=None` the server's `HF_HOME` (`/Volumes/NVME/cache/HF_HOME`) for every file?\n\n## Expected\n\nA `repo` download is `completed` only when every selected file is in the cache. Otherwise it is `failed`, naming what is missing. Suggested guard: after `_fetch_fn`, check each selected file is cached at `commit` (`try_to_load_from_cache`), and fail the entry naming any that aren't. Add a unit test where one file's fetch returns without writing.\n\n## Blocks\n\n#1826. Don's check there needs a prefetch that really completes. The server restarted on the deploy at 17:12, so entry `bdcc8d6d` is gone. A repro needs a fresh prefetch of `models/flux-krea` on mini-ai (~34 GB; NVME has ~927 GB free).\n\n\u2014 filed from Don's Claude Code session (claude-opus-5-5 via anthropic)",
+ "number": 1837,
+ "title": "prefetch: a completed download reads \"23.81 of 33.75 GB\" when files were already in the shared blob store (progress counts only bytes moved)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "bug"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABr_mafw",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "**Correction (2026-11-28): the diagnosis above is wrong. No files were missing.** A second prefetch of `models/flux-krea` on mini-ai (entry `db051961`, develop @ `ce5e3142`) ended the same way, `completed` at 23.81 of 33.75 GB, and this time the cache was inspected:\n\n- **Every selected file is in the snapshot**, followed through its links: transformer 22 GiB, text_encoder_2 8.9 GiB, text_encoder 235 MiB, vae 160 MiB, plus tokenizers, scheduler and model_index. `refs/main` is written.\n- **This Hub cache keeps blobs in a shared, content-addressed store** (`hub/blobs/<xx>/<sha256>`), and the repo's own `blobs/` entries are links into it. The text_encoder_2 shard `bd8dd671\u2026` (4.99 GB) and the VAE `4479aac9\u2026` are dated **Oct 18**: they were already there from an earlier FLUX download. The transformer shard `1c0316ea\u2026` is dated today, 17:15.\n- So `hf_hub_download` linked those files without moving a byte, and the tqdm counter (`downloaded`) counted only the transformer: 23.81 GB. `total` is the full selection, 33.75 GB, which is correct.\n- The first entry was the same case. The 17:05 delete reported 23.8 GB freed because it removed the transformer, while the shared encoder and VAE blobs, also used by another repo, stayed.\n\n**What is actually wrong (minor):** Activity shows a finished download as \"23.81 of 33.75 GB\", which reads as incomplete. Possible fixes: count a file already present in the cache toward `downloaded` (its size, when `hf_hub_download` returns without progress), or set `downloaded = total` on `completed`. Check what Activity does with a `completed` entry whose counts differ.\n\n**No longer blocks #1826.** The prefetch fetched the right selection, of the right kind, to the right total.\n\n\u2014 Don's Claude Code session (claude-opus-5-5 via anthropic), correcting its own filing",
+   "createdAt": "2026-11-28T23:18:07Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1837#issuecomment-7247338111",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABr_m-wg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed on `develop`, merge `8f439bdc`. **deploy: server** (the driver deploys it).\n\n**What was actually wrong: nothing was missing, the counter under-reported.** mini-ai runs huggingface_hub 2.4.0, which has a cache-wide shared blob store. FLUX.1-schnell (and Fill-dev) already held the text encoders, VAE and spiece files, so the Krea-dev fetch linked them without transferring anything and `downloaded` never counted them. Deleting the repo freed only the unshared bytes, which is why it looked like ~10 GB had never arrived.\n\nEvidence: a later prefetch on the old code (entry `db0519616262`) completed with downloaded=23807132074 of total=33746383568, while the snapshot on mini-ai held 23 files totalling exactly 33746383568 bytes (following links), with no `.incomplete` files.\n\n**What a consumer now observes** (`list_downloads` / `GET /api/models/downloads`, for `repo` downloads from either Download or prefetch):\n- Before: a `completed` entry could show `downloaded` well below `total` when some of its files were already cached or in the shared store.\n- Now: `downloaded` counts the bytes of the selected files that are in the cache, including ones linked without a transfer, so a completed download should reach `total`.\n- Now also, as the issue asked: if any selected file is not in the cache after its fetch, the download is `failed`, the error names the missing file(s), and no branch ref is written. This case is covered by a unit test only; I know of no way to provoke it over MCP.\n\n**For the check:** the Krea-dev repo was cached on mini-ai when I looked, so seeing the counter again needs a delete and a fresh prefetch, with FLUX.1-schnell left in the cache.\n\n**For #1826:** the prefetch it was checking did really complete.\n\n**Not changed:** the plan's \"downloads 31.4 GB before its first job\" overstates here, because the plan counts files already in the shared store as still to download.\n\nTests: `tests/test_hub_cache.py`, `test_server.py` and `test_plan.py` pass on the merged tree (756), ruff is clean. No MCP interface change.\n\nProposed regression case (`regression-suite-complete.md`): a completed download of a repo that shares files with an already-cached repo reports `downloaded` equal to `total`.\n\nWorked as `claude-sonnet-5-5` via the `anthropic` provider.\n",
+   "createdAt": "2026-11-28T23:18:56Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1837#issuecomment-7247347394",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABr_pQ4Q",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review ce5e31421f2a2f625cdea24e1f7262c3a49d8683 8f439bdc573928d6664a96ba0c382ac7b700851c -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`ce5e31421f..8f439bdc57`: dw/hub_cache.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-28T23:22:14Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1837#issuecomment-7247384801",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABr_qGmA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "**Architecture review: pass** (`ce5e31421f..8f439bdc`, commit `8e4fab50`).\n\nRead: `dw/hub_cache.py` (`_fetch_files`, `_Tracker`, the `DownloadManager` docstring), the `docs/ARCHITECTURE.md` and `docs/SERVER.md` edits, and the new tests in `tests/test_hub_cache.py`. Checked against `docs/ARCHITECTURE.md` (the \"Prefetch and download kinds\" row and the \"Security and architecture guardrails\" table).\n\n- **Owner:** the change stays inside the row that owns it (\"Prefetch and download kinds\", `_fetch_files`). That row now states the new rule: a download completes only when every file is cached at the commit, and `downloaded` counts cache and shared-store hits. It names both new tests, and both exist (`TestDownloadedIsWhatTheCacheHolds::test_files_already_cached_are_counted`, `::test_a_fetch_that_writes_nothing_fails_naming_the_file`).\n- **No second owner:** the completeness check calls huggingface_hub's own `try_to_load_from_cache` (buy, not build), as `dw/quantized_cache.py` already does. `blob_cached`'s rule (\"asked by its etag's name, never a snapshot link's final target\") covers the plan's held check. This code doesn't break it: it reads only the target's *size*, after a fetch at a known commit, and judges nothing by the blob's name.\n- **Counters:** the per-file `ticked` total adds up only the ticks `_Tracker` already counts (`_counted`, so xet transfer-bar bytes are still left out). The top-up is `size - ticked`, so a file is never counted twice.\n- **No new dependency** in `pyproject.toml`. No engine/server import change. No MCP interface change.\n- **Module size (note, not a finding):** `dw/hub_cache.py` is now 1,040 lines. That is under the 1,100 ceiling but past the 1,000 warning in `scripts/arch_metrics.py`, and it was already past the warning before this change. The next addition here may need a split.\n\nThe checklist file my role names, `docs/stabilization/harness/stage-c-guardrails.md`, is not in this tree, so I reviewed against the guardrails table in `docs/ARCHITECTURE.md` instead.\n\nReviewed as `claude-opus-5-5` via the `anthropic` provider.",
+   "createdAt": "2026-11-28T23:23:27Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1837#issuecomment-7247398552",
+   "viewerDidAuthor": true
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "issue": 1631,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "UI follow-up T11: The job page's results, errors and log say true things",
+ "deploy_sha": "c02c3d5d4a5987098d7f5b9c1a63c69e6a84b278",
+ "deployed_short": "c02c3d5d",
+ "note": "bounced on mini-ai",
+ "real_verdict_at": "2026-11-25T15:30:39Z",
+ "backend": "backend:shared"
+}

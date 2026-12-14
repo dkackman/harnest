@@ -1,0 +1,11 @@
+{
+ "issue": 1242,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "chore: look_hold heuristic edge cases (from #1235)",
+ "deploy_sha": "cad81c1c9d70023970a582d83f7791303abbe7c1",
+ "deployed_short": "cad81c1c",
+ "note": "bounced on mini-ai",
+ "real_verdict_at": "2026-11-07T19:58:19Z",
+ "backend": "backend:shared"
+}

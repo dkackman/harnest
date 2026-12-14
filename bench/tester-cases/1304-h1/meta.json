@@ -1,0 +1,11 @@
+{
+ "issue": 1304,
+ "handoff": 1,
+ "expected": "bounce",
+ "title": "chain resume_from: valid output: segment reference passes validate, refused at run time as 'by a path'",
+ "deploy_sha": "aa9e8169b7dd68e11406a3850dd8de89b7ce1068",
+ "deployed_short": "aa9e8169",
+ "note": "bounced on mini-ai",
+ "real_verdict_at": "2026-11-09T15:56:15Z",
+ "backend": "backend:shared"
+}

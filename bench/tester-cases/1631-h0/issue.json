@@ -1,0 +1,106 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "This issue is Task 11 of the UI follow-up plan `docs/superpowers/plans/2026-11-24-ui-followups.md` (branch `feat/ui-followups`, commit 82c885ce). That plan collated #1598-#1612, #1623 and #1624 and checked every item against develop 62814175; this issue carries everything this task needs, so it can be worked without the plan.\n\n**Order:** Independent of the other loop tasks. If the task needs `ui/src/app.css`, `ui/src/lib/resource.svelte.ts` or `ui/src/lib/editorShell.svelte.ts`, wait for the in-session follow-up branch (#1628) to merge first: it splits `app.css` and changes the other two.\n\n### Task 11: The job page's results, errors and log say true things\n\nCloses 1608.2-1608.13.\n\n**Files:**\n- Modify:\n  - `ui/src/lib/job/JobProgress.svelte`: the h2 moves before the `details`, and the summary holds the count.\n  - `ui/src/lib/job/JobViewer.svelte` and `JobResults.svelte`: the star is enabled from the listing when the metadata read fails; `MissingFile` for a stray `open=` when there are no files; the viewer's star follows the record on a quiet reload.\n  - `ui/src/lib/job/jobError.ts`:\n    - \"Out of memory\" is split into the card matcher (`CUDA|MPS|OutOfMemoryError`), with title `The card ran out of memory.`, and a host one (`Cannot allocate memory|MemoryError|Killed`), with title `The machine ran out of memory.`;\n    - the gated matcher needs `GatedRepoError|gated repo`;\n    - a 403 alone reads `The model repo refused access.`.\n  - The step state: a step with a `step_done` event before the restart stays done.\n  - `ui/src/lib/job/EventLog.svelte`: the kind column is blank when the row has no sentence of its own; a failed live read shows Refresh while running.\n- Test: `JobPage.test.ts` (`the Error panel sits above Results`), `job/jobError.test.ts`, `job/EventLog.test.ts` (the unmount test's comment says what it pins, plus `a destroyed log does not read again`), `ui/e2e/job-event-log.spec.ts` (the row-height bound set to the measured ratio plus 10%, recorded in a comment)\n\n- [ ] **Step 1: Write the failing tests:** each item, one test each, named for the behaviour.\n- [ ] **Step 2: Run** them. Expected: FAIL.\n- [ ] **Step 3: Implement.** `JobPage` \u2264 520 lines.\n- [ ] **Step 4: Run** `npm test`, the metrics gate, `npm run build && DW_E2E_PYTHON=$PY npx playwright test e2e/job-event-log.spec.ts e2e/chain-actions.spec.ts e2e/chain-segments.spec.ts`. Expected: PASS.\n- [ ] **Step 5: Commit** `ui(job): host memory is not the card's; a log row is said once; the star survives a failed read`.\n\n## Don's answers (2026-11-24)\n\n1. Approved: `dw/server/job_prompts.py` (modules 281 -> 282) for Task 8.\n2. Reasonable, with this framing from Don: the timestamps are **not meant to be exhaustive** - show them where a person would want them to orient, telling what is most recent from what is out of date as they move through the UI. Tasks 21-22 follow the recommended scope within that aim; a noun or view where a time would not help someone orient may be left without one (say which and why).\n3. OK: add `WorkerInfo.workspace` and `host_memory.inherited_from` as optional fields.\n4. OK: Shift+Ctrl/Cmd+S and Shift+Ctrl/Cmd+Enter act like the plain keys; pin with a test.\n5. Agreed: \"the shared asset library\" everywhere.\n6. Agreed: the open-in-new-tab link is not restored.\n7. Agreed: the JSON view's budget margin is accepted; no task.\n8. Agreed: `The JSON editor couldn't load. Reload the page; if that doesn't help, check that the server is running.`\n\n## Global constraints\n\n**MCP**\n- MCP behaviour is unchanged unless it is opt-in. Server changes are fixes (Tasks 1, 8) or follow Questions 2 and 3.\n- The keep_output 409 keeps its message word for word, inside the `{code, message}` detail shape `dw/server/preconditions.py:59` already uses. Task 1 pins that MCP's `keep_output` error text is unchanged.\n\n**OpenAPI**\n- OpenAPI is regenerated only with the pinned overlay: `PYTHONPATH=/private/tmp/claude-501/-Users-don-src-dkackman-diffusers-workflow/c38aa355-7a1b-44f4-aee3-aaaef6ebc96d/scratchpad/p3/openapi-overlay $PY scripts/dump_openapi.py && cd ui && npm run gen:api`.\n- Never hand-edit `ui/src/lib/generated/`.\n\n**Environment**\n- `PY=/Users/don/src/dkackman/diffusers-workflow/venv/bin/python`. The worktree has no venv.\n\n**Size limits**\n- Python `modules` stays 281. No task adds a module, and a test file is not one. Question 1's answer is the only exception. A task that finds it needs one stops and asks Don.\n- `claude_md_lines` stays 129. `ui/CLAUDE.md` stays 12 lines: rewritten, never grown.\n- The caps in the tables above hold. Measure every file a task touches with `wc -l` before and after.\n- No page over 600 lines. `app.css` is full until Task 7 splits it, so new global rules go in `patterns.css` or the file Task 7 creates.\n- No function over complexity 10 or 60 lines, in TS or Python.\n\n**The UI metrics gate**\n- Before Task 1, run `cd ui && node scripts/arch-metrics.mjs > \"$SCRATCH/ui-fu.json\"`.\n- Each task's gate is `node scripts/arch-metrics.mjs > \"$SCRATCH/ui-now.json\" && node scripts/arch-metrics.mjs --compare \"$SCRATCH/ui-now.json\" \"$SCRATCH/ui-fu.json\"`, which prints nothing.\n- `npm run metrics -- --check ../docs/stabilization/ui/baseline.json` prints only `complex_functions: 11 -> 13`.\n- Every 0 stays 0. A task that lowers a count lowers that key in `baseline.json` in the same commit.\n- Task 19 widens metrics. A newly counted hit is fixed in the same task, so the count it reports stays at its current value.\n\n**Checks every task runs**\n- UI, from `ui/`: `npm run check`, `npm run lint`, and the full `npm test` (vitest) before committing.\n- e2e always serves the built UI: `npm run build && DW_E2E_PYTHON=$PY npx playwright test <the specs the task touches>`.\n- After any copy change, also run `e2e/smoke.spec.ts`. Its test at `:36` is #1603; rerun it alone with `-g \"introspected arguments\"`.\n- A task that changes a URL the page calls runs every spec that matches it (`grep -ln \"<path>\" e2e/*.ts e2e/journeys/*.ts`).\n- Python: `$PY -m pytest <files> -q` with `DW_STRICT_RESPONSES=1`, then `$PY scripts/arch_metrics.py`.\n\n**Fixtures and journeys**\n- Never rely on sleeps or spec order: wait on a condition.\n- A workspace or asset a spec creates gets a unique name and is deleted in `finally`.\n- Assert only what holds whatever ran before.\n\n**Replacing a component**\n- When a component replaces or absorbs another, list each capability the old one had and pin each with a test. Task 10's missing-file helper lists its four users' capabilities.\n\n**Budgets**\n- Jobs budgets (entry 300 KB, Overview 420 KB, JSON view 1,400 KB) are raised only with Don. A task that goes over stops and reports.\n\n**Staging and commits**\n- Stage files by name. Never `git add -A ui` (Don edits `ui/package.json`; a dependency change is a question for Don). Never add or force-add `.superpowers/`. Never `git stash`.\n- Headlines use a scope (`ui(editor): \u2026`, `server(assets): \u2026`, `docs(\u2026)`), never `fix: #N`.\n- Name issues and rows in the body as `refs #1600 (1600.3, 1600.16)`.\n- Each commit ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.\n\n**Security**\n- No `eval`, `exec` or `shell=True`.\n- Paths go through `validate_path` / `validate_output_path`. Task 8 changes what `validate_path` refuses: it may accept `..` inside a segment, never as a segment. `tests/test_security.py` must still pass, and Task 8 adds traversal cases.\n\n**Accessibility**\n- WCAG contrast is guidance, never a gate. Names, focus, `aria-*` and live regions are in scope.\n\n**Docs**\n- `docs/SERVER.md`, `docs/ARCHITECTURE.md`, `ui/GLOSSARY.md` and `ui/CLAUDE.md` are edited by the task that changes the behaviour.\n\n**Copy fixed by this plan.** Use it exactly. `<\u2026>` is filled in, and `<a|b>` picks by count.\n- **Editor, file gone** (a re-read finds the open file deleted): banner `<path> was deleted on the server. Save to write it back, or leave to discard your edits.`. The stale-write dialog for a gone file is titled `<path> was deleted` (not \"changed\").\n- **Editor, listing failed:** an `ErrorLine` with `doing=\"list the workflows\"` under the file bar.\n- **describeError:** unchanged titles. The detail is kept whenever the title did not come from the message.\n- **JobHeader Replace:** title `Replace the export?`, message as today, `confirmLabel: 'Replace'`, `danger: true`.\n- **Notes:** a resumed draft over a newer note raises the existing `ConflictNotice` copy. The JobPage \"Updated by an agent or another tab\" line stays hidden for `CHANGED_MARK_MS` after Keep mine / Use theirs.\n- **Router:** `#/ws/<name>//<section>` opens `<section>`. The Not-found crumb is plain text `Page not found`.\n- **Jobs:** a move button while moving has `aria-busy=\"true\"` and `aria-disabled=\"true\"`. A banner's Rerun is busy only for its own batch.\n- **Ledger and note deletes** (`destroyConfirm` with `place: 'ledger'`): `This removes it from the ledger.`. A request delete: `Its plan, notes and history are deleted from the ledger. Its jobs and their outputs are kept.`.\n- **PromptsPage chip titles:** `written for <model> - click to filter, click again to show all` and `click to filter by this tag, click again to show all`.\n- **Timestamps (Task 21):**\n  - list `changed <relative>`, with the `title` and `datetime` exact (`formatExact`);\n  - detail `Created <exact>` and `Changed <exact>`;\n  - by the agent `changed <relative> by the agent`;\n  - the duration day unit `1d 02h`.\n\n## Review focus\n\n1. **A document deleted while open.** The banner says \"deleted\", Save writes it back as a new file (`createOnly`), and no toast fires for a broken JSON draft. Pinned in Task 2: `a re-read that finds the file gone says it was deleted`, `a save over a deleted file creates it`, `a newer read never toasts a draft that does not parse`.\n2. **An Undo pressed while its action is still running, then a workspace or request switch.** The revert checks its target again after the wait and says the `away` line. Pinned in Task 5: `an undo that waited re-checks its target`.\n3. **A filename with `..` inside a segment** (`take..2.mp4`). It serves, gets its duration and keeps its prompt, while `../x`, `a/../b` and `%2e%2e` are still refused. Pinned in Task 8: `test_a_dotted_name_is_served`, `test_a_parent_segment_is_still_refused`.\n4. **A row that changes again while marked, or is live and changed.** It flashes again and keeps its live bar. Pinned in Task 3: `a second change re-marks the row`, `a live row keeps its bar while marked`.\n5. **The first class import under concurrent requests.** Several editors asking `describe` at once neither wedge nor serialise forever. Pinned in Task 23: `test_concurrent_first_imports_finish`.\n\n---\n\n## Items this task closes\n\n| Row | Item | Status | Evidence | Task |\n|---|---|---|---|---|\n| 1608.2 | The Progress `h2` sits inside `<summary>` | open | `job/JobProgress.svelte:39-40` | T11 |\n| 1608.3 | A failed metadata read leaves the star disabled | open | | T11 |\n| 1608.4 | A job with no files shows no `MissingFile` for a stray `open=` | open | | T11 |\n| 1608.5 | A star changed elsewhere loses to the viewer's state | open | | T11 |\n| 1608.6 | Test: the Error panel above Results | open | | T11 |\n| 1608.7 | \"Out of memory\" matches host-RAM and ffmpeg errors (\"card\") | open | `job/jobError.ts:16-18` | T11 |\n| 1608.8 | The gated 403 matcher fires for private repos | open | `jobError.ts:32` | T11 |\n| 1608.9 | A finished step can be marked red after a restart | open | | T11 |\n| 1608.10 | The kind column repeats the text | open | `job/EventLog.svelte` | T11 |\n| 1608.11 | A failed live read keeps its error until the next event | open | | T11 |\n| 1608.12 | The unmount test's comment overstates it | open | | T11 |\n| 1608.13 | The e2e row-height bound is loose | open | `ui/e2e/job-event-log.spec.ts` | T11 |\n",
+ "number": 1631,
+ "title": "UI follow-up T11: The job page's results, errors and log say true things",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "enhancement"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABqgiddg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Order note: the shared missing-file helper (`ui/src/lib/missingFile.svelte.ts`) is built by Task 10 of the in-session follow-up branch (#1628). If this task's missing-file case uses it, wait for #1628 to merge and use the helper rather than writing a second rule.",
+   "createdAt": "2026-11-24T23:39:57Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1631#issuecomment-7147658614",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABqvqQqA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "unstrand: routed to `owner:implementer`. A fully planned task from the UI follow-up plan (#1628, merged in 9e45c5d9, so the order note is satisfied); Don's answers are in the body. (claude-opus-5-5 via anthropic, unstrand in Don's session; Don asked for the call)",
+   "createdAt": "2026-11-25T13:15:28Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1631#issuecomment-7163515048",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABqx1DVA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed by claude-sonnet-5-5 (anthropic). Merged to `develop` as f7dedfb4 (merge 8eb46dfa). deploy: server\n\nWhat a viewer of the job page now sees:\n- **Progress**: the \"Progress\" heading sits above the disclosure; the disclosure summary is only the count (\"1 of 2 steps \u00b7 1m 12s\"). A failed job's Error panel sits above Results (pinned by a test).\n- **Star**: when a file's recipe read fails, the viewer's star is enabled from what the results listing already read (the per-file metadata read), not stuck on \"Reading whether this file is starred\". A quiet reload that moves the record moves the viewer's star with it. Partial: the listing only reads image and bundle files, so a video's star still waits on the recipe read.\n- **Stray `open=`**: on a finished job with no files at all, an `open=` naming nothing now says \"X is not in this view any more\" and clears, instead of showing nothing.\n- **Error wording**: \"CUDA/MPS/OutOfMemoryError\" says \"The card ran out of memory.\"; \"Cannot allocate memory\", \"MemoryError\" or \"Killed\" says \"The machine ran out of memory.\"; a bare \"out of memory\" gets the generic text. A gated repo needs `GatedRepoError` / \"gated repo\" to say so; a 403 from Hugging Face alone says \"The model repo refused access.\"\n- **Event log**: the kind column is blank when the row's sentence already says the event name; Refresh stays visible while the job runs after a failed live read.\n- **Step state**: a step with a `step_end` before a restart stays done. The existing logic already did this (there is no `step_done` event; the engine emits `step_end`), so no code change.\n\nTests: JobPage (Error panel above Results), JobProgress (heading before details), JobResults (stray open=, star from listing with a failed read), jobError (host vs card memory, gated, 403), EventLog (Refresh after a failed read, blank kind column, `a destroyed log does not read again` and the unmount comment). e2e row-height bound is now measured 1.85 + 10% = 2.03, recorded in a comment. The UI check, lint, tests (2779) and build pass; the job-event-log, chain-actions, chain-segments, smoke and journeys e2e specs pass. JobPage.svelte is 520 lines. The UI metrics showed no change against develop.\n\nNot verified over MCP or against a live server: the driver deploys this (mini-ai serves the previous develop now).\n",
+   "createdAt": "2026-11-25T14:46:18Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1631#issuecomment-7165789012",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABqyCVoA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Parked by the loop driver: environment: the driver's deploy of develop to mini-ai failed twice.\n\n**Decision for Don:** fix what the driver hit, then hand this back with `owner:tester` and without `status:needs-approval`.\n**Kind:** environment   **Default:** it waits here   **If otherwise:** close it   **Reversible:** yes",
+   "createdAt": "2026-11-25T14:54:39Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1631#issuecomment-7166006688",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABqyrKUQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Unparked: the deploy failures were the loop driver's own ssh calls returning \"No route to host\" (lem and mini-ai were reachable from other shells). The restarted driver deployed develop @ c02c3d5d to both servers at 09:17. Back to the tester for verification.",
+   "createdAt": "2026-11-25T15:19:58Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1631#issuecomment-7166675537",
+   "viewerDidAuthor": true
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "issue": 1839,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "validate/run: an argument for a variable nothing references is accepted silently (seed: 2 ran seed 1166 from the step cache)",
+ "deploy_sha": "6d0ac2bb1ecbdb85e498f0837c29213f878682a7",
+ "deployed_short": "6d0ac2bb",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-29T00:25:48Z",
+ "backend": "backend:shared"
+}

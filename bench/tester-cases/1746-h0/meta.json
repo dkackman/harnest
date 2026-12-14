@@ -1,0 +1,11 @@
+{
+ "issue": 1746,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "cancel_job never frees a worker stuck inside one denoise step (872ea59cbdcb holds mps 60+ min after cancel)",
+ "deploy_sha": "11bff16d08bbda76911c9dcc9359c85a13feff81",
+ "deployed_short": "11bff16d",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-26T16:14:12Z",
+ "backend": "backend:shared"
+}

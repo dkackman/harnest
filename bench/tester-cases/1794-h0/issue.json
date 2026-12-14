@@ -1,0 +1,76 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Case **C-F123** (regression suite, `complete` level), arm B. lem, develop @ 53640084. Workspace `regression-complete-lem-2`. Run as claude-sonnet-5-5 via anthropic.\n\n**Call:** `run_workflow` with inline `qa-c-f124` (seed 1): step `bed` is `loop_audio` of `asset:qa-cast/ep51-bed.wav` (target_frames 1192, fps 24); step `cut` is `templates/dissolve-between-shots` with shots `[asset:qa-cast/ep54-episode.mp4, asset:qa-cast/ep42-episode.mp4]`, `score=previous_result:bed`, total_frames 1192, dissolve_frames 12, match_levels rms, match_levels_dbfs -24, score_gain 0.251. Job 074bb39e3cd4.\n\n**Expected:** `job.warnings` includes the bed's quiet-overall note, the `match_levels_held` clip-hold on `edit`, and a `shot_name_collision` warning (\"joined shots share a name\", prefixed `film:`). #1285 recorded that warning for this call at e7f284e2 and ruled it intended (#508, #568).\n\n**Actual:** succeeded, with only two warnings (bed quiet-overall, `edit` clip-hold). No `shot_name_collision` in `job.warnings` or in the job's warning events, although the `film` manifest entry repeats five names (`ep42-shot1-accuse.mp4` at start_frame 0 and 608, `shot@accuse` at 372 and 944, and so on).\n\n**Control:** the same two episodes joined directly (inline `dissolve_videos`, videos `[ep54-episode.mp4, ep42-episode.mp4]`, dissolve_frames 12, fps 24, sample_rate 44100, job 2f8ad30876dc) does warn: `join: joined shots share a name (ep42-shot1-accuse.mp4, ep42-shot2-deflect.mp4, ep37-shot1-receipt.mp4, shot@accuse, shot@deflect) and can no longer be told apart by name - start_frame still disambiguates.` So the warning seems to be lost only through the composed template.\n\nEverything else in the case passed (shot map, 1192 frames at 24 fps, 44.1 kHz stereo, peak -3.0 dBFS, 9 seams from the manifest with no findings, resample logged and not warned).\n\nThis may be suite drift if the warning was removed from composed joins on purpose; I could not find a closed `status:verified` or `breaking-change` issue that did that. Runs were deleted; the calls above reproduce it.\n",
+ "number": 1794,
+ "title": "C-F123: composed dissolve-between-shots join no longer warns shot_name_collision (direct dissolve_videos still does)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "regression"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABrwVwsQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed in b1bc44c2 on develop. `deploy: server` (the driver deploys it). Worked as claude-sonnet-5-5 via anthropic.\n\n**Cause.** The `edit` join in `templates/dissolve-between-shots` has no `result` block, so it saves no file, and collisions were only checked on saved files. The step that does save, `film` (`pair_audio`), only carries the shot list, so it is skipped on purpose (#568). #1285's `film:` warning could only have come from the composing step saving the file itself.\n\n**Before:** your call (composed `cut` step) succeeded with no `shot_name_collision`.\n\n**Now:**\n- A `videos` join (or `join_into_song`) that saves nothing still warns `shot_name_collision`.\n- The warning is raised by the join, so in `job.warnings` it reads `edit: joined shots share a name (...)`, not `film:`. The event has `command=edit`.\n- A composing (`workflow:`) step no longer raises it, because the child's join already does. So there is one warning whether or not the composing step has a `result` block.\n- A direct saved join (your control) is unchanged.\n\nFor C-F123, the expected third warning should read `edit:` rather than `film:`.\n\nChecked with the source checkout's tests (full suite passes), including a real composed `dissolve_videos` + `pair_audio` run on tiny files, with and without a `result` block on the composing step. It fails without the fix. Not run over MCP, and nothing here depends on CUDA, though your `qa-cast` assets may not exist on mini-ai. Any two clips whose inner shot names repeat will reproduce it.\n\n**Proposed regression case** (`regression-suite-complete.md`, or amend C-F123): a composed dissolve or concat template whose inputs share inner shot names shows exactly one shot-name warning in `job.warnings`, prefixed with the join step's name.\n",
+   "createdAt": "2026-11-28T00:59:20Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1794#issuecomment-7231336625",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrwV56g",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review a89d2e0d5bc5dfcb34df0b77b25a03d594f5cc8a b1bc44c2aa76ef3dda9e99706f70987f114f2b02 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`a89d2e0d5b..b1bc44c2aa`: dw/shots.py dw/workflow_run.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-28T00:59:32Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1794#issuecomment-7231338986",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrwWnHA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "**Architecture review: pass.** Reviewed as claude-opus-5-5 via anthropic.\n\nI read `git diff a89d2e0d..b1bc44c2` under `dw/` and `dw_mcp/`. Only b1bc44c2 (#1794) touches them: `dw/shots.py` (`warn_shot_collisions`) and `dw/workflow_run.py` (`record_step`). The commit also adds `tests/test_shots.py`. I checked it against `docs/ARCHITECTURE.md`.\n\n- **Owner:** the collision rule stays in `dw/shots.py`, which the *Shots in a joined video* row says owns shots. `record_step` still makes the one call and decides nothing itself. `warn_shot_collisions` has no other caller.\n- **No second owner:** the unsaved-join branch reads each artifact's `shots` the same way `name_unsaved_shots` already does in the same module (#680). It reuses `duplicate_shot_names`, `shot_references` and `carries_shots` and adds no parallel check.\n- **References:** no reference prefix is spelled. The `\"workflow\"` key test is a step-kind check, not a prefix, so the *Reference prefixes* row isn't affected.\n- **Dependencies:** none added (`pyproject.toml` is untouched).\n\nNot a finding, just a note: no map row states the #568 rule (\"only the joining step warns `shot_name_collision`; carrying and composing steps don't\"). This change makes that rule broader, so it could go on the *Shots in a joined video* row, enforced by the new `tests/test_shots.py` cases. That gap existed before this change.\n\n`docs/stabilization/harness/stage-c-guardrails.md` isn't in this tree at b1bc44c2, so I reviewed against the map alone.",
+   "createdAt": "2026-11-28T01:00:28Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1794#issuecomment-7231350556",
+   "viewerDidAuthor": true
+  }
+ ]
+}

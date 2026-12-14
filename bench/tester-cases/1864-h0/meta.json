@@ -1,0 +1,11 @@
+{
+ "issue": 1864,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "S-F035: unresolvable asset: error and list_assets no longer include the examples library on mini-ai",
+ "deploy_sha": "80f00a4ffa866423f47b1935d76deb520349cd71",
+ "deployed_short": "80f00a4f",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-12-07T03:29:20Z",
+ "backend": "backend:shared"
+}

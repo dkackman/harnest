@@ -1,0 +1,11 @@
+{
+ "issue": 1236,
+ "handoff": 1,
+ "expected": "bounce",
+ "title": "validate_workflow: tier estimates scale from the curated row, not observed - draft quoted above standard",
+ "deploy_sha": "3733e95cbd3a4fdf7f2d883459955dc89d8ab407",
+ "deployed_short": "3733e95c",
+ "note": "bounced on lem",
+ "real_verdict_at": "2026-11-07T17:05:53Z",
+ "backend": "backend:shared"
+}

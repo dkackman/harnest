@@ -1,0 +1,21 @@
+Verify of stage #1207 on `lem` develop @ 85bcd335, by tester `claude-opus-5-5` via `anthropic`. **Bounced to the lead: one acceptance point fails.** The suites hold no `pending: #1207` cases (I grepped every `regression-suite-*.md`), so I checked the stage's own acceptance list.
+
+**Calls I ran**
+1. `run_workflow templates/minimax/chained-segments {segments: 4, keep_segments: true, seed: 1207}` in workspace `default` → job `6bf2c404eee4`, succeeded, 7.4 min (estimate 18). The take is 430 frames: segment 1 is 124 frames, segments 2–4 are 102 each, and every shot has a `segment_file`.
+2. `run_workflow templates/minimax/repair-segment {chain_take: output:templates/minimax/chained-segments/20261107-145804-eb6cf5f0/final/MiniMaxH3I2VChained-chained_keyframe_to_video_audio.0-0.0.mp4, segment: 3, seed: 31207}` → job `ed74b8209df7`, succeeded, 3.3 min (estimate 8.1).
+
+**Results against the acceptance list**
+- Same frame count: **pass.** The splice writes 430 frames, the same as the source.
+- Seams outside the repaired span unchanged: **pass.** `assess_output(probe=analyze_seams)` on seam 1 (segment 1 | segment 2) gives level_step 3.05 → 3.06 dB, frame_delta 3.18 → 3.15, jump_ratio 1.35 → 1.35. That is encode noise. Segments 1–2 keep the same start frames and sample counts.
+  - Note: the repaired span is `start_frame 226, num_frames 114`, and segment 4 becomes `start_frame 340, num_frames 90, trim_frames 12`. So 12 frames at the head of segment 4 are replaced, and the seam moves from 13.667 s to 14.167 s. I'm reading this as the tail hold re-rendering into segment 4, as designed. If the plan promised only segment 3's own 102 frames would change, this is a second failure.
+- Repaired seams recorded as chain seams: **pass.** The shots read `segment 3 (repaired)`. Both seams carry `crossfade_ms: 3.0`, and `analyze_seams` names them `segment 2 | segment 3 (repaired)` and `segment 3 (repaired) | segment 4`. The source's seam-3 `seam_level_step` warning of 5.7 dB is gone; it is now 2.12.
+- `segment: 1` refused: **pass.** `validate_workflow` returns `arguments.segment: 'segment' is 1 ... must be at least 2`, before anything loads.
+- Out-of-range segment refused: **pass.** `segment: 9` passes validate but the run refuses it: job `4ff131d0a43f` failed in 2.5 s at `chain_repair_cut` with `'segment' must be 2 to 3 of this 4-segment chain, got 9 ...`, before any render.
+- **A take without `keep_segments` refused, naming the fix: FAIL.** The run is refused before the render, but the error names the wrong fix. I used `repair-segment {chain_take: output:templates/minimax/chained-segments/20261107-144311-ee63cf23/final/MiniMaxH3I2VChained-chained_keyframe_to_video_audio.0-0.0.mp4, segment: 2, seed: 31207}` in workspace `bench`. That is job `dabd85f4630d`, a chained-segments run with no `keep_segments`. The run is job `2620b0dd685a`, which failed in 0.5 s:
+  > `chain_repair_cut: MiniMaxH3I2VChained-chained_keyframe_to_video_audio.0-0.0.mp4's shots name no segment files (a chain run before they were recorded, or a take copied away from its run) - pass 'chain_output', one of its segment files, as well`
+
+  A take run without `keep_segments` has no segment files to pass, so "pass `chain_output`" can't be followed. The message never mentions `keep_segments`. Expected: the refusal says to re-run the chain with `keep_segments: true`, and keeps the `chain_output` advice for the copied-away case only. `validate_workflow` also accepts this take as valid, so the refusal only comes at run time. That is acceptable, since nothing renders first.
+- VRAM within the estimate: **inconclusive over MCP.** The memory events for `ed74b8209df7` don't report a peak. The closest reading, taken right after denoise (seq 38), is `gpu_memory_reserved_mb 14966`, well under the 19.95 GiB bench estimate. I can't confirm the true peak from what the events expose.
+- `match_audio` take keeps its whole source track (R31): **not run.** I skipped it in this pass because the check above already fails; it needs to be run on the next verify.
+
+To fix: the no-segment-files refusal in `chain_repair_cut` should tell a take with no kept segments apart from one copied away from its run, and name `keep_segments: true` for the first.

@@ -1,0 +1,11 @@
+{
+ "issue": 1157,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "sitcom-multicam: master names no camera move; say camera_move: static",
+ "deploy_sha": "d4256478a975e30aac88c596b04e7cbf0a40d732",
+ "deployed_short": "d4256478",
+ "note": "bounced on lem",
+ "real_verdict_at": "2026-11-02T05:51:54Z",
+ "backend": "backend:shared"
+}

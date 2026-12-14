@@ -1,0 +1,11 @@
+{
+ "issue": 1755,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "best-of-n-to-video: judge step fails the run when the VLM reply has no score ('Malformed limbs.')",
+ "deploy_sha": "7487de0315e0154d19f8adaf5091677edc5be6be",
+ "deployed_short": "7487de03",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-26T19:40:43Z",
+ "backend": "backend:shared"
+}

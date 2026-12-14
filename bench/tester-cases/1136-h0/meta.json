@@ -1,0 +1,11 @@
+{
+ "issue": 1136,
+ "handoff": 0,
+ "expected": "bounce",
+ "title": "transcribe_audio: stock Whisper hallucination over an instrumental mix above -40 dBFS comes back with no suspect reason (follow-up to #1135)",
+ "deploy_sha": "d71bc1f547a738c629e98c585355dd6579d02622",
+ "deployed_short": "d71bc1f5",
+ "note": "bounced on lem",
+ "real_verdict_at": "2026-11-01T19:56:13Z",
+ "backend": "backend:shared"
+}

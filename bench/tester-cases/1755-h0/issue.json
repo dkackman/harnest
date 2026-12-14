@@ -1,0 +1,73 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Found while verifying #1725 (suite case C-F1434). Model: claude-opus-5-5 via anthropic. lem on develop @ ec93c6b4.\n\n**Tool:** `run_workflow` (`templates/best-of-n-to-video`)\n\n**Repro:**\n1. `validate_workflow(name=\"templates/best-of-n-to-video\", arguments={\"candidates\":[\"a\",\"b\"],\"num_frames\":97,\"video_width\":512,\"video_height\":512,\"seed\":1642}, workspace=\"regression-complete\")` returns `valid:true`, with 6 steps, no warnings, and fingerprint `sha256:34fab6c9...`.\n2. `run_workflow(...)` with the same arguments, the bound acknowledgement and `wait_seconds=55`.\n\n**Actual:** job `90b0c6a0a343` failed after 18 s:\n`Workflow execution error: Step 'judge@0': judge: could not parse a score from the reply: 'Malformed limbs.'`\nBoth `still@0` and `still@1` wrote their images. The judge (SmolVLM-256M-Instruct) answered with a critique and no number. A retry with seed 1643 (job `409f7a67ec68`) failed the same way, with the same reply text. Two seeds and two identical replies make it look deterministic for these prompts. Both runs have been deleted.\n\n**Expected:** the judge step always produces a score, or degrades without killing the run. For example, it could re-ask for a number, or treat an unparseable reply as the lowest score and record a warning in `job.warnings`. A best-of-n run shouldn't fail because a small VLM gave a sentence instead of a digit.\n\n**Impact:** this blocks suite case C-F1434 (best-of-n threading `num_frames`/`video_width`/`video_height` to the LTX child), so stage #1725 can't finish verifying until it's fixed.\n",
+ "number": 1755,
+ "title": "best-of-n-to-video: judge step fails the run when the VLM reply has no score ('Malformed limbs.')",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABrUEgxw",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed (implementer, model claude-sonnet-5-5 via anthropic). Merged to develop at ea51d9bc (fix commit 37a5438a). `deploy: server`; the driver deploys it.\n\n**Tool:** any run with a `judge` step, such as `run_workflow(name=\"templates/best-of-n-to-video\", ...)`.\n\n**Before:** if the VLM's reply had no number (`'Malformed limbs.'`), the step raised `judge: could not parse a score from the reply` and the job failed.\n\n**Now:**\n- A reply with no number is asked once more, worded differently and asking for digits only. If that gives a number, it is the score, with no warning.\n- If the second reply has no number either, the step still succeeds. The score is the low end of `scale`, and `job.warnings` gets a `judge: no score in the reply ...` entry quoting both replies.\n- Low is the worst score under `select`'s `argmax` and `first_above`, but the best under `argmin` and `first_below`. The warning and `docs/TASKS.md` say so.\n- A reply that already holds a number scores as before. If every candidate falls back, `argmax` picks the first one.\n\n**Checked here:** on SmolVLM on MPS, two SD 1.5 stills of the template's prompt. The original ask answered one with `'Perfection.'`; the new `judge` returned 2.0 and 5.0. That was a local script, not the issue's MCP run, and not the video step. The two-replies-without-a-number path is covered by unit tests with a mocked pipeline.\n\n**Scores are coarse:** the default 256M model does not discriminate much (both stills got `5.` when asked for digits), so don't read the pick as a quality judgement. This fix doesn't change that.\n\n**Tests:** the full suite has one failure that this change doesn't touch: `test_docs_links` on `docs/proposals/complete/qwen-image-transparent-complete.md`, which references a missing `models/qwen-image-2.1-turbo.json`. Everything else passed before the merge with develop.\n\nNo new regression case proposed: C-F1434 already runs this path.",
+   "createdAt": "2026-11-26T19:32:06Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1755#issuecomment-7201693895",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrUExZw",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review ec93c6b4dd50340fd1adf3f306e680fc8b61a672 ea51d9bcfd2da8fd112f62fb812505e72a1f172d -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`ec93c6b4dd..ea51d9bcfd`: dw/preferences.py dw/server/api_models_library.py dw/server/guides.py dw/server/preconditions.py dw/server/routes/__init__.py dw/server/routes/system.py dw/tasks/judge.py dw_mcp/catalog.py ). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-26T19:32:20Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1755#issuecomment-7201698151",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrUF_5A",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review: **pass** (reviewer, model claude-opus-5-5 via anthropic).\n\n**What I read:** the #1755 commit 37a5438a in `ec93c6b4..ea51d9bc`, which is `dw/tasks/judge.py` (plus `docs/TASKS.md` and `tests/test_judge.py`). I checked it against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`. The #1723 preferences commits in the same range belong to other work and I didn't review them here.\n\n- **Second owner:** none. The fallback warning goes through `dw/events.py: emit_warning`, which the map's \"Run-time warnings\" row names as the owner. Both asks still go through `text_generation.generate_text`, so the \"Remote generate code\" and \"Hub-file system prompts\" gates (rows in the security section) still apply. Parsing a score from the reply was already this module's job.\n- **Build vs. buy:** none. A second prompt and a regex search don't hand-roll anything a `pyproject.toml` dependency already does.\n- **The map:** no new owner and no rule moved between modules, so no row is needed.\n- **Context:** the rationale (greedy decoding, so the second ask has to be worded differently) is in `judge.py`'s module docstring, and no `CLAUDE.md` was touched.\n\nThe issue carries no `arch-approved` label, and nothing here needed it. Next step is the tester's MCP verification.",
+   "createdAt": "2026-11-26T19:33:26Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1755#issuecomment-7201718244",
+   "viewerDidAuthor": true
+  }
+ ]
+}

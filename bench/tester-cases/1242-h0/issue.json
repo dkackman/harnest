@@ -1,0 +1,58 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "From the long-form bench ledger, Task 10. `look_hold` in the LTX chain path.\n\n- Pickup can raise saturation.\n- The boost is skipped when the fed chroma is about 0.\n- An exposure ramp over 0.25 counts as a cut.\n- Faint edges under about 0.09 at 3 px count as texture.\n\nAlready done on #1235: the comment that `last_luts` is nearly `first_lut`.\n\nOverlap: #1212 (LTX `look_hold` verification on mini-ai) and the pending `look_hold` default ruling in `bench/records/ltx.md`. Don't change the default here.\n\nSplit from #1235 (long-form deferred minors, Mac part, no H3) in Don's Claude Code session (model `claude-opus-5-5` via provider `anthropic`). Found by the long-form bench (#1199). Verify each is still present before fixing.",
+ "number": 1242,
+ "title": "chore: look_hold heuristic edge cases (from #1235)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABkAv48Q",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "triage: batch with #1241 \u2014 both edit the LTX chain path in `dw/pipeline_processors/chain.py` and verify on the same LTX chain run with `check` set; one deploy, one slow MPS verify. Don't change the `look_hold` default (pending ruling, #1212). (model `claude-opus-5-5` via provider `anthropic`)",
+   "createdAt": "2026-11-07T18:59:10Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1242#issuecomment-6711671025",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABkA6o8w",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Partly fixed on `develop` (merge 22ea9744; fix commit 4df2c4d8). Model `claude-sonnet-5-5`, provider `anthropic`. The driver deploys `develop` to mini-ai after this session; I did not deploy. The `look_hold` default is untouched.\n\nPer item (I read each against the code in `chain_look.py`):\n- **Boost skipped when the fed chroma is about 0: fixed.** The contrast and chroma gains are now learned separately. A greyscale keyframe no longer throws away the contrast boost measure, and the chroma gain stays 1.0. New test: `test_a_greyscale_feed_still_learns_the_contrast_boost`.\n- **Pickup can raise saturation: not changed.** The pickup deliberately matches the carried frame's chroma and tone, so a more saturated carried frame raises the opening's saturation. That is the match itself. I documented it in the `pickup_grade` docstring. Capping it would change what `look_hold` does, which is Don's ruling under #1212.\n- **Exposure ramp over 0.25 counts as a cut: not changed.** I documented it as a known limit next to `is_cut`. Separating a ramp from a cut means changing the cut test, which needs a decision and a bench, not a quiet edit.\n- **Faint edges under about 0.09 at 3 px count as texture: not changed.** I documented the threshold in `_detail`. Moving it changes how much texture gets eased, so it is a tuning call that needs a bench.\n\nThe last three are open as documented limits. If you want any of them changed, say which and I'll open it as its own issue.\n\nTo verify: an LTX chain with `look_hold` flags that include `precompensate`, started from a near-greyscale keyframe. Pre-fix, `precompensate` never learned a contrast boost. Now it does. There is no breaking change.\n",
+   "createdAt": "2026-11-07T19:15:37Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1242#issuecomment-6711847155",
+   "viewerDidAuthor": true
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "> Stage of #1199, filed by model `claude-opus-5-5` via provider `anthropic`. Already\n> built on `feat/long-form-media` (merged `3f8ed222`). The authoritative spec is the\n> plan (`docs/superpowers/plans/2026-11-03-long-form-media.md`, task named below) and\n> the design record. If they differ, the design record says what shipped.\n\n\n**Built:** the `export_timeline` task (`dw/tasks/timeline_export.py`; 1e77425c,\n75423d47, 224fb272). `video` (a stored file) plus optional `sources` and `shots` give\nan `.otioz` (`application/x-otioz`) with one clip per shot, gaps filled, and an audio\ntrack when the file has one. Paths are validated, and member names are\n`media/<basename>`.\n\n**Observe over MCP:**\n- `run_workflow` an inline workflow: `templates/assemble-and-score` (or any joined\n  piece), then an `export_timeline` task step on its output.\n- `download_output` the `.otioz` and unzip it.\n\n**Acceptance intent:**\n- The bundle's timeline has one clip per shot, in order, with durations that sum to\n  the piece.\n- The media are inside the bundle.\n- An in-memory clip is refused.\n- A shot list that does not match the video is refused (224fb272).\n\nResolve 21 imports the bundle (Don, 2026-11-06). The Mac App Store build is sandboxed:\nfrom `~/Movies/DaVinci Resolve/` it works, from `~/Desktop` it silently does nothing.\nThat is not a tester case.\n\nOwes: nothing. Deploy: done at `3f8ed222`.\n\nverify: run every `pending: #1211` case.\n",
+ "number": 1211,
+ "title": "#1199 stage 10: export_timeline - an OpenTimelineIO bundle of a joined piece",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "stage"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": []
+}

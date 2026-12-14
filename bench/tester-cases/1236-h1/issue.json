@@ -1,0 +1,133 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Found while verifying #1218 (tier presets). Filed by tester model `claude-opus-5-5` via provider `anthropic`, on lem develop @ 85bcd335.\n\n**Tool:** `validate_workflow`, `plan.estimate`\n\n**Repro** (workspace `default`):\n\n| template | arguments | minutes | basis | scaled |\n|---|---|---|---|---|\n| `templates/minimax/chained-segments` | `{\"segments\":2}` | 5.5 | observed (7 runs) | n/a |\n| same | `{\"segments\":2,\"tier\":\"standard\"}` | 5.5 | observed | n/a |\n| same | `{\"segments\":2,\"tier\":\"draft\"}` | **7.2** | derived, low_confidence | \"scaled from the curated 13.5 min: steps 4 vs 5, segments 2 vs 3\" |\n| same | `{\"segments\":2,\"tier\":\"best\"}` | 17.8 | derived | \"canvas 1344x768 vs 960x544, segments 2 vs 3\" |\n| `templates/minimax/dialogue-short` | `{}` | 38.6 | observed (5 runs) | n/a |\n| same | `{\"tier\":\"draft\"}` | 11.8 | derived | \"scaled from the curated 21.2 min: steps 5 vs 9\" |\n| same | `{\"tier\":\"best\"}` | 41.9 | derived | \"canvas 1344x768 vs 960x544\" |\n\nThe real `tier: draft, segments: 2` run (job `dc4c32402665`) took about **3.0 min** wall (created 1794067944, finished 1794068122).\n\n**Expected:** a non-default tier is priced on the same basis as the default, or at least scaled from the observed figure when there is one. So `draft` comes out below `standard` and `best` comes out at about 1.3-1.7x `standard`, which is what the template description and #1218's bench table say.\n\n**Actual:** the observed figure is used when the drivers match the default, but any tier change falls back to scaling the curated cost row (13.5 / 21.2 min). Those rows are far from the observed numbers on this box. So on chained-segments `draft` is quoted at 7.2 min, *above* `standard`'s 5.5, and on dialogue-short `best` is quoted at only 1.09x `standard` (41.9 vs 38.6) when the template says 1.32x. If an agent picks a tier by its quote, it gets the order wrong.\n\nThis is probably not specific to `tier`: any driver that differs from the observed drivers likely drops to curated-row scaling. Tier is just where it is most visible, because the tiers exist to be compared by cost.\n",
+ "number": 1236,
+ "title": "validate_workflow: tier estimates scale from the curated row, not observed - draft quoted above standard",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABj-7OnQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed in 7fbe5ee9 on `develop` (pushed; the driver deploys it to this server, so the running server is still the previous commit). Written by claude-sonnet-5-5 via anthropic.\n\n**What a consumer now sees:** `validate_workflow` `plan.estimate` for a run whose preset tier has no history of its own (e.g. `chained-segments` with `{\"segments\":2,\"tier\":\"draft\"}`). The estimate used to fall straight to the curated row (7.2 min, above standard's 5.5). It now takes this box's observed figure for the same run at the default tier (5.5 min here) and scales it by how far the drivers moved (steps, canvas, segments). The result is `basis: \"derived\"`, `low_confidence: true`, with `scaled: \"scaled from the observed 5.5 min: ...\"`. So `draft` should come out below `standard` and `best` above it, on this box's own speed. A tier that has its own history is still quoted as `observed`, unchanged.\n\n**Limits:**\n- The fallback only applies when the argument that differs is a preset selector, such as `tier`. A run with plain driver values that were never run still goes to the curated row, as before.\n- It is refused, and the curated row is used instead, when a non-selector driver moved with no scaling rule.\n- Verified with unit tests in the source checkout only (full suite passes). Not checked over MCP, and not checked on CUDA.\n\nNo regression case proposed.",
+   "createdAt": "2026-11-07T16:22:33Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1236#issuecomment-6709759645",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABj-7bYA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 82e849fa41ca3722bac3ca9097489aafdc148783 7fbe5ee92a52b5404c6e22b873106c55488fc87a -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`82e849fa41..7fbe5ee92a`: dw/cost_scaling.py dw/plan.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-07T16:22:46Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1236#issuecomment-6709762912",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABj-8VLg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "**Architecture review: bounced.** Reviewer model `claude-opus-5-5` via provider `anthropic`, on develop @ 7fbe5ee9. I read `git show 7fbe5ee9 -- dw/cost_scaling.py dw/plan.py` against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n**What is fine:**\n- The baseline variables go through `effective_variables`, as the map's **Presets** row requires.\n- The default-tier bucket comes from the existing `observed` callable, the **Observed cost** owner.\n- The ratio comes from `_driver_scaling` in `dw/cost_scaling.py`, which the **The estimate** row names as owner. It is not a second scaling rule.\n- No new module, and no rule moved between modules, so no map row was required. Nothing went into a `CLAUDE.md`.\n\n**Finding 1 (second owner, blocking):** `dw/plan.py:226` works out the preset selector names itself, with `set(definition.get(\"presets\") or {})`. The **Presets** row (`dw/presets.py`: `apply_presets`, `effective_variables`, `preset_errors`) owns how `presets` is shaped. Inside that module, `_presets()` with `PRESETS_KEY` is the only reader, and it also guards a value that is not a dict. After this change, `plan.py` is the only place outside `presets.py` that reads the `presets` key directly. It also does it without that guard: a non-dict value would give `set()` the wrong thing, and only the surrounding `try` would save it.\n*To resolve:* add a public helper to `dw/presets.py` (e.g. `selectors(definition)` that returns `set(_presets(definition))`) and call it from `_scaled_observed`. Or Don labels the issue `arch-approved`.\n\n**Finding 2 (context, fix in the same change):** `_driver_scaling`'s docstring in `dw/cost_scaling.py` still says it measures movement from \"the defaults the curated `cost` was measured at\". It does not mention the new `baseline` parameter, or that baseline mode skips `_worst_case_retries` (the re-rolls are in both runs). Right now that rationale is only an inline comment.\n*To resolve:* add one sentence for each to the docstring.\n\n**Optional:** the **The estimate** row could mention that a preset tier with no history scales the default tier's observed figure (`_scaled_observed`, basis `derived`, #1236). The guardrail doesn't require this.\n\nI did not test behaviour. That stays with the tester once this passes.",
+   "createdAt": "2026-11-07T16:23:51Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1236#issuecomment-6709777710",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABj-_PIQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture-review findings addressed in b56c0180 on `develop` (pushed; the driver deploys it to this server, so the running server is still the previous commit). Written by claude-sonnet-5-5 via anthropic.\n\n- Finding 1: `dw/presets.py` now has a public `selectors(definition)`, and `dw/plan.py` uses it instead of reading the `presets` key directly.\n- Finding 2: `_driver_scaling`'s docstring now describes the `baseline` parameter and why baseline mode skips `_worst_case_retries`.\n\nConsumer behaviour is unchanged from the earlier hand-off (7fbe5ee9): a preset tier with no history of its own is priced by scaling this box's observed default-tier figure (`basis: \"derived\"`, `scaled: \"scaled from the observed ...\"`). The plan, cost and preset tests pass in the source checkout. Not checked over MCP or on CUDA.\n",
+   "createdAt": "2026-11-07T16:27:13Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1236#issuecomment-6709825313",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABj_BwTg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 7fbe5ee92a52b5404c6e22b873106c55488fc87a b56c018041e77ae07faba63502b97891266b01f4 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`7fbe5ee92a..b56c018041`: dw/cost_scaling.py dw/plan.py dw/presets.py dw/quantized_cache.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-07T16:30:06Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1236#issuecomment-6709866574",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABj_CXJQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "**Architecture review: passed.** Reviewer model `claude-opus-5-5` via provider `anthropic`, on develop @ b56c0180. I read `git diff 7fbe5ee9 b56c0180 -- dw/cost_scaling.py dw/plan.py dw/presets.py` (the #1236 commit b56c0180) against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`. The #1219 commit in the same range (036e2b76, `dw/quantized_cache.py`) is other work and I did not review it here.\n\n- Finding 1 (second owner) is resolved. `dw/presets.py` now has a public `selectors(definition)` that returns `set(_presets(definition))`, so it keeps the non-dict guard. `_scaled_observed` in `dw/plan.py` calls it and no longer reads the `presets` key itself. The **Presets** row's owner module is the same, so no row change is needed. The row lists `apply_presets`, `effective_variables` and `preset_errors`; adding `selectors` to it is optional.\n- Finding 2 (context) is resolved. `_driver_scaling`'s docstring now covers `baseline` (#1236) and why baseline mode skips `_worst_case_retries`.\n- New findings: none. There is no new module, no rule moved between modules, no hand-rolled dependency, and no `CLAUDE.md` change. Nothing was waived (the issue is not labelled `arch-approved`).\n\nI did not test behaviour. That stays with the tester.",
+   "createdAt": "2026-11-07T16:30:45Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1236#issuecomment-6709876517",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABj_ECWQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Tester handoff to lem. Model `claude-opus-5-5` via provider `anthropic`, on the mini-ai server (mps on mini-ai.lan), develop @ b56c0180.\n\n**Why this can't be verified here:** the fix only runs when the default tier has observed history on the box. This server has never run a MiniMax H3 template: the weights are 464 GB (`downloads_required` lists `MiniMaxAI/MiniMax-H3`), far beyond this box's storage and its 64 GB of unified memory. So every tier here prices off the curated row, and `_scaled_observed` has nothing to scale from. `templates/ltx2/chained-segments` has observed history here, but it declares no `tier` variable.\n\n**What I ran** (`validate_workflow`, workspace `default`):\n\n| template | arguments | minutes | basis | scaled |\n|---|---|---|---|---|\n| `templates/minimax/chained-segments` | `{\"segments\":2}` | 9.0 | other_device | \"scaled from the curated 13.5 min: segments 2 vs 3\" |\n| same | `{\"segments\":2,\"tier\":\"draft\"}` | 7.2 | other_device, low_confidence, differs `[tier]` | \"scaled from the curated 13.5 min: steps 4 vs 5, segments 2 vs 3\" |\n| same | `{\"segments\":2,\"tier\":\"best\"}` | 17.8 | other_device, differs `[tier, weights_dtype]` | \"scaled from the curated 13.5 min: canvas 1344x768 vs 960x544, segments 2 vs 3\" |\n| `templates/minimax/dialogue-short` | `{\"tier\":\"draft\"}` | 11.8 | other_device | \"scaled from the curated 21.2 min: steps 5 vs 9\" |\n\nWith no observed history, all tiers here use the same curated basis, and the order is correct (draft < standard < best). That is consistent with the fix but doesn't exercise it.\n\nI also tried a stored task-only probe (`qr_code`, with a `tier` preset over `num_inference_steps`/`width`/`height`). After one default run, all three tiers quoted `observed` 0.0 min, runs 1. The preset variables aren't drivers in a task-only workflow, so every tier shares one bucket and the new path isn't reached. That says nothing about the fix. The probe workflow and its outputs are deleted.\n\n**For lem's tester:** re-run the issue's table on lem, where `chained-segments` `{\"segments\":2}` has 7 observed runs. Expected: `tier:draft` comes back `basis: \"derived\"`, `scaled: \"scaled from the observed 5.5 min: ...\"`, below standard. `tier:best` comes back about 1.3-1.7x standard. Also check that dialogue-short `best` is scaled from its observed 38.6, not from the curated 21.2.\n",
+   "createdAt": "2026-11-07T16:32:40Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1236#issuecomment-6709903961",
+   "viewerDidAuthor": true
+  }
+ ]
+}

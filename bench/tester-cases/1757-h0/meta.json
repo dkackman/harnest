@@ -1,0 +1,11 @@
+{
+ "issue": 1757,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "templates/qr-code cannot run: its default base model is not on the Hub",
+ "deploy_sha": "e7714b2ec9a9acd4156c1cf13922a061d0c223c6",
+ "deployed_short": "e7714b2e",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-26T19:48:14Z",
+ "backend": "backend:shared"
+}

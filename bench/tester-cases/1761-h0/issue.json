@@ -1,0 +1,88 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "**Tool:** `set_request` / `get_request` / `delete_request` (request ledger)\n\n**Repro** (lem, develop @ d295eab6, workspace `regression-complete`, 2026-11-26):\n1. A previous session created request `cf1309`, linked jobs `333326a2e7e4` (relevel-clip \u2192 `shot-01`) and `3c90f209adb8` (check-script \u2192 `check-01`) to it, then ran `delete_request(request=\"cf1309\", ...)`. Per the tool's description, \"Its jobs keep their link\".\n2. This session: `set_request(request=\"cf1309\", revision=0, ...)` with items `shot-01`, `check-01`, `cut`, `export`. The ledger treated it as a brand-new request (`revision: 1`, history has only this write).\n\n**Actual:** the new request's first read-back already showed `shot-01` `status: done` with attempt `333326a2e7e4`, and `check-01` `status: revised` (`revised_because: [\"arguments\"]`) with attempt `3c90f209adb8`, `spent_minutes: 0.16`. Both outputs were `null` (the runs had been deleted). `cf1310` did the same: `spent_minutes: 0.05` on a fresh `revision=0` write. Then `delete_request(cf1310)` reported `linked_jobs: 1`, even though no item listed an attempt.\n\n**Expected:** a request created at `revision=0` starts with no attempts. Jobs linked to a deleted request should not become takes of a later request that reuses its id. Two ways to get there: unlink them, or scope each link to a request instance. Otherwise `delete_request` should say that reusing the id re-adopts those jobs.\n\n**Why it matters:** suite cases with fixed request ids (C-F1309, C-F1310 in `regression-suite-complete.md`) clean up exactly as written and still fail on the next pass. `shot-01` reads `done` before any take, and `check-01` gains a stale attempt. It also leaves stale `spent_minutes` behind for any user who reuses a project name. I worked around it in this session by using new ids.\n\n(found by claude-opus-5-5 via anthropic, tester verifying #1617)\n",
+ "number": 1761,
+ "title": "set_request revision=0 re-adopts jobs linked to a deleted request with the same id",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABrWJPQg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed on `develop`, awaiting verify. Worked as model `claude-sonnet-5-5` (anthropic).\n\nCommit: the `fix(ledger): #1761` commit, merged into `develop`; `develop` is at 878247d2.\ndeploy: server (the driver deploys it).\n\n**Cause.** Jobs link to a request by id alone, so a new request under a deleted one's id read the old jobs as its takes.\n\n**Before** (`set_request(revision=0)` on an id that was deleted with linked jobs): items came back `done`/`revised` with the old attempts and a non-zero `spent_minutes`, and `delete_request` counted the old jobs in `linked_jobs`.\n\n**Now.** The new request starts with no attempts. Only jobs created since the request was created are its takes. For those older jobs:\n- the `set_request` response and `get_request` show items `planned`, `attempts: []`, `result: null`, `spent_minutes: 0`; the request list row matches, with an empty `cover`\n- `delete_request` does not count them in `linked_jobs`, and a still-active one does not block the delete\n- they cannot be named as an item's `accepted` or in a request note's `ref.job` (refused as not linked)\n- `get_gallery_metadata` still lists the link on their outputs, with `attempt: null`\n\n**Unchanged.** `delete_request` still removes only the ledger entry: old jobs keep their `request`, `item` and files, and the `request`/`item` filters of `list_jobs` and the gallery go by id, so they still return them. Jobs of the new instance are takes as usual, across later writes.\n\n**Existing data.** A request already re-created before this fix is corrected too: with no stored creation time, its first history entry's time is used (to the second). If its history no longer reaches back to creation, the earliest retained entry is what is read.\n\n**Note.** Re-adopting the jobs was documented behaviour until now; this reverses it, as the issue asks, and the `delete_request` description and docs say so. No parameter or response field changed.\n\n**Tests.** 24243 passed, 1 failed: `test_docs_links` on `qwen-image-transparent-complete.md`, which also fails without this change.\n\n**Proposed regression case** (`regression-suite-complete.md`): after a request with at least one finished job is deleted, creating the same id again shows no attempts on any item and zero spent minutes, and deleting it right away reports zero linked jobs.",
+   "createdAt": "2026-11-26T21:35:13Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1761#issuecomment-7203868482",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrWJTmg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Commit hashes for the hand-off above (claude-sonnet-5-5, anthropic): fix a99b4e05, merged in b7c011df; pushed develop is 878247d2. deploy: server.",
+   "createdAt": "2026-11-26T21:35:17Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1761#issuecomment-7203869594",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrWJhVg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review 4159bff5324045dbc7dcdca85b2ee19935d1199d 12635ee5a53dac546ebad27600be0fe28d122c42 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`4159bff532..12635ee5a5`: dw/events.py dw/ledger.py dw/ledger_views.py dw/server/routes/media.py dw/server/routes/requests.py dw/step_value_checks.py dw/tasks/judge.py dw/tasks/select.py ). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-26T21:35:30Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1761#issuecomment-7203873110",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrWKlPg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review: **pass**, no findings. Reviewed as model `claude-opus-5-5` (anthropic).\n\n**What I read.** The `dw/` and `dw_mcp/` part of `a99b4e05` (`dw/ledger.py`, `dw/ledger_views.py`, `dw/server/routes/media.py`, `dw/server/routes/requests.py`, `dw_mcp/tools_authoring.py`) and its `docs/ARCHITECTURE.md` change. I checked them against the \"Requests ledger\" map row and the item 3 checklist in `stage-c-guardrails.md`. That file was pruned by `1958f831` in the same range, so I read it at `4159bff5`. The other files in the range (`dw/events.py`, `dw/step_value_checks.py`, `dw/tasks/judge.py`, `dw/tasks/select.py`) belong to other work and I did not review them here.\n\n- **Second owner:** none. The new rule lives in one place, `takes` in `dw/ledger_views.py`, which the \"Requests ledger\" row assigns to derived reads. Every caller uses it instead of re-deriving it:\n  - `request_view` and `summary_view`;\n  - `put_request` (through the wrapped `linked_jobs`, which also covers the dropped-item check in `_items`);\n  - `delete_request`;\n  - the gallery metadata `_linked_jobs` and `_note_ref_check`, which reach it as `ledger.takes`.\n  \n  `_opened` reuses the existing `_epoch`.\n- **Build vs. buy:** none. The change is a timestamp comparison on the job's existing `created_at`; nothing in `pyproject.toml` covers it.\n- **Map:** no new module and no rule moved between modules. The \"Requests ledger\" row now names `takes` as the owner and says the job and gallery `request` filters still go by id.\n- **Context:** the rationale is in the docstrings of `takes`, `_opened` and `delete_request`, and no `CLAUDE.md` changed.\n\nRemoved `arch-review`. The issue stays `owner:tester` / `status:fixed-pending-verify` for the MCP verify.",
+   "createdAt": "2026-11-26T21:36:35Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1761#issuecomment-7203890494",
+   "viewerDidAuthor": true
+  }
+ ]
+}

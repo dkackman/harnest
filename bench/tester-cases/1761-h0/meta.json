@@ -1,0 +1,11 @@
+{
+ "issue": 1761,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "set_request revision=0 re-adopts jobs linked to a deleted request with the same id",
+ "deploy_sha": "12635ee5a53dac546ebad27600be0fe28d122c42",
+ "deployed_short": "12635ee5",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-26T21:38:26Z",
+ "backend": "backend:shared"
+}

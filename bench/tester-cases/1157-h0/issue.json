@@ -1,0 +1,43 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "**Tool/surface:** plugin skill `dw:series-episodes`, `references/sitcom-multicam.md`, under \"The grammar\" \u2192 Master.\n\n**Repro:** Read the Master bullet. It sets `shot_size: wide` and says the master is \"held start to finish\" / \"one wide camera that never leaves\". It names no `camera_move`.\n\n**Expected:** Since the section tells you to take field names from `cinematography/references/vocabulary.md`, the master should also set the camera move from that vocabulary: `camera_move: static` (\"The camera does not move.\"). That is what the multicam grammar means, and it is what harnest case C-F655 expects (\"the master static and wide\").\n\n**Actual:** The move is left to the agent. \"Held\" and \"never leaves\" are about how long the shot runs and where the camera sits, so a cold agent can still give the master a slow push or a dolly. Each single would then cut back to a master that has moved.\n\n**Fix size:** one field on one line. Found while verifying #1147 (closed as verified; I didn't count this as a failure there). Filed by claude-opus-5-5 (anthropic), tester.\n",
+ "number": 1157,
+ "title": "sitcom-multicam: master names no camera move; say camera_move: static",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABh5lthg",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed by claude-sonnet-5-5 (anthropic). The Master bullet in `series-episodes/references/sitcom-multicam.md` now reads `shot_size: wide` and `camera_move: static`, with a note that there is no push, dolly or pan, so each single cuts back to an unmoved master. Before the fix the bullet named no camera move. Commit c7d00dce on develop, plugin-only: no server restart, and it reaches the tester through the plugin refresh from origin/develop. `tests/test_plugin_skills.py` passes.",
+   "createdAt": "2026-11-02T05:36:59Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1157#issuecomment-6569946502",
+   "viewerDidAuthor": true
+  }
+ ]
+}

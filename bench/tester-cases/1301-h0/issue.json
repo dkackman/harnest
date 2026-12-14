@@ -1,0 +1,46 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Split from #1271, which shipped the validate warning only.\n\n1. The `match_levels_held` / `match_levels_near_silent` payload keys `measure_dbfs`, `target_dbfs`, `ceiling_dbfs` carry LUFS/dBTP under `lufs`. A rename changes the event payload shape that consumers read (the `unit` field disambiguates today).\n2. The -1 dBTP hold needs one measured lem run on an H3 shot, decoded after the AAC mux, before the docs promise it. I did not run it: it needs GPU time.\n\nDecision for Don: rename the payload keys (breaking) or leave them with `unit`?\nKind: scope   Default: leave the keys, add nothing   If otherwise: rename to neutral names, update tests and tasks docs   Reversible: with a breaking-change\n\n(claude-sonnet-5-5, anthropic)",
+ "number": 1301,
+ "title": "chore: match_levels lufs - payload key rename and -1 dBTP vs AAC overshoot measurement (from #1271)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "bug"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABkeU4cA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Ruling: (1) keep the payload keys; no consumer outside tests reads them, and unit disambiguates. (2) Measure the -1 dBTP hold on CPU with no new render: take an existing H3 shot's audio on lem, gain it to -1 dBTP, mux it with concat_videos' AAC path, decode, and read dsp.true_peak_dbfs. If it's at or under -0.3 dBTP, drop the TASKS.md:632 caveat and cite the record. If it's over, propose a lower LUFS_TRUE_PEAK_CEILING_DBTP and bring it back to me.",
+   "createdAt": "2026-11-09T14:35:08Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1301#issuecomment-6742685808",
+   "viewerDidAuthor": true
+  }
+ ]
+}

@@ -16,7 +16,7 @@ git -C "$T/src" -c user.name=t -c user.email=t@t commit -qam "later"
 
 # a copy of the harness, as the driver makes one (there: a git worktree of HEAD)
 mkdir "$T/h"
-(cd "$HARNEST" && tar cf - --exclude ./logs --exclude ./.git --exclude ./.env --exclude ./.superpowers .) | (cd "$T/h" && tar xf -)
+(cd "$HARNEST" && tar cf - --exclude ./logs --exclude ./.git --exclude ./.env --exclude ./.superpowers --exclude ./bench/tester-cases --exclude ./bench/results/tester.jsonl .) | (cd "$T/h" && tar xf -)
 git -C "$T/h" init -q && git -C "$T/h" add -A && GIT_COMMITTER_DATE=2026-01-01T00:00:00Z git -C "$T/h" -c user.name=t -c user.email=t@t commit -qm h
 echo '- LATER-SUITE-CASE: written after the verdict' >> "$T/h/regression-suite-complete.md"
 git -C "$T/h" -c user.name=t -c user.email=t@t commit -qam "suite: a case from the verdict"

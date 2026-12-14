@@ -1,0 +1,61 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "The form editor's value layer has three coercion helpers (`coerce`, `setNumber`, `asType`/`inferValue`) with different rules for references, null, empty and non-finite input, driven by the old value's widget rather than the parameter's type. The findings below all come from that. The reviewer recommends one `commitValue(parameterOrType, raw, previous)` used by every field, which would close them together.\n\nChecklist:\n- [ ] **Enter/Ctrl+Enter on a `null` field rewrites it to `\"\"`** (medium, high confidence). `Suggest` calls `onchange(currentTarget.value)` on Enter unconditionally, even if nothing was typed; a `none`-typed variable goes through `inferValue('')` and a `null` argument through `coerce(..., '')`, so `seed: null` becomes `seed: \"\"`. `commitBackend` already documents why `''` is not `null`. `ui/src/lib/ui/Suggest.svelte:117-123`, `ui/src/lib/editor/VariablesForm.svelte:168-178`, `ui/src/lib/editor/variableTypes.ts:56-64`, `ui/src/lib/editor/ArgumentsEditor.svelte:82-84`, `ui/src/lib/editor/MappingEditor.svelte:29-31`. Fix: Suggest's Enter commits only when text differs from `value`, or the commit functions keep `null` when raw is empty and the current value is `null`.\n- [ ] **Replacing a reference with a literal stores a string** (medium, high confidence; not a regression). `ReferenceField` `onchange` is `withMediaLocation(args[key], location)`, which returns the raw string: editing `num_inference_steps: \"variable:steps\"` to `30` writes `\"30\"`, a bool gets `\"true\"`, and the row re-renders as a number widget so the wrong type is invisible until save or run. `ui/src/lib/editor/ArgumentsEditor.svelte:115-126` (and `update` at 82-84), `ui/src/lib/editor/mediaArguments.ts:69-74`. Fix: coerce by the parameter's annotation and the new text (`coerce(widgetFor(parameter, undefined), raw)`) in both places.\n- [ ] **`setNumber` silently drops a reference while the input keeps showing it** (medium, high confidence). Typing `variable:strength` into LoRA scale or cache threshold is a no-op (NaN ignored) but the DOM input keeps the typed text, so the form looks edited and save writes the old value. 32 catalog workflows use `\"scale\": \"variable:...\"`. `ui/src/lib/editor.ts:134-142`; callers `ui/src/lib/editor/LorasEditor.svelte:172`, `ui/src/lib/editor/PipelineOptions.svelte:319-320`. `setShift` in the same file does it correctly. Fix: keep `isReference(raw)` as a string in `setNumber`; for other non-numbers reset the input or show an error.\n- [ ] **Adding a discovered argument writes its raw default, unbraced, under `*_type`/`*_dtype` keys** (low-medium, medium confidence). `args[name] = parameter.default ?? ''` would write e.g. `bnb_4bit_quant_type: \"fp4\"` without braces; the engine then loads it as a type and fails at load time after validation passes (the repo's `{}` rule). A `None` default becomes `''` rather than `null`. The reviewer did not check what the introspection endpoint returns as defaults. `ui/src/lib/editor/ArgumentsEditor.svelte:94,197`. Fix: brace a string default when the key matches `_type|_dtype|dtype` and the value is not a dotted type name; use `null` for a null default.\n- [ ] **Number coercion edge cases** (low, high confidence). `coerce('number', '   ')` and `setNumber(..., '  ')` yield `0`; `Infinity`/`1e999` yield `Infinity`, which serialises to `null`. `ui/src/lib/editor.ts:63-67,134-142`. Fix: reuse `variableTypes.ts`'s `finiteNumber`.\n\n**Reviewer severity:** Medium (findings 2, 3, 4); low-medium (8); low (11)\n**Reviewer confidence:** High (2, 3, 4, 11); medium (8)\n**Verification:** Code reading only; not verified by execution.\n\nFrom the UI refactor review of 2026-11-25 (b2e8ff73..f8af3f02).\n",
+ "number": 1656,
+ "title": "ui: the workflow form editor's value coercion mangles null, references and edge input",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "bug"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABqvr2AQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "unstrand: routed to `owner:implementer`. A bounded fix with its location and fix direction in the body; no design question is left open. (claude-opus-5-5 via anthropic, unstrand in Don's session; Don asked for the call)",
+   "createdAt": "2026-11-25T13:16:33Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1656#issuecomment-7163540993",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABq7fc9w",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed on `develop`: commit 82c1706d, merge a73f0560. `deploy: server` (the server serves the built UI); the driver deploys it. Web UI only, so there is no MCP surface change.\n\nIn the workflow form editor, before and now:\n\n1. **Enter / Ctrl+Enter on a `null` field** (step argument, mapping value, variable): it became `\"\"`; it stays `null`.\n2. **Replacing a reference with a literal** in a step argument (`variable:steps` -> `30`): stored the string `\"30\"`. It now takes the type from the parameter's default, else its annotation (an `int` parameter stores `30`). With neither, as in a task or mapping field with no schema, it stays a string.\n3. **LoRA scale and cache threshold**: typing a reference was silently dropped while the input kept showing it. The reference is now stored. Other non-numeric text is refused and the input goes back to the stored value. Blank still removes the key.\n4. **Adding a discovered argument**: a plain-word default under a `*_type` / `*_dtype` / `dtype` name is added as `{word}`; a dotted type name or an already braced value is unchanged. An optional parameter with no default is added as `null` instead of `\"\"`. A required one, or a custom name no schema knows, still starts as `\"\"`.\n5. **Number fields**: whitespace no longer becomes `0`, and `Infinity` / `1e999` no longer become a number that saves as `null`. The typed text is kept for validation to judge.\n\nChecked from the source checkout: UI check, lint, unit tests (2936) and e2e (251) pass, as does `tests/test_ui_twins.py`, which now pins the type-key rule against the engine. I did not try it in a browser against the deployed server.\n\nSeen along the way, not changed here: the UI metrics check reports `long_functions: 0 -> 1` on `develop` without this change (`resource()` in `ui/src/lib/resource.svelte.ts`, 62 lines against a limit of 60).\n\nNo regression case proposed: this is browser form behaviour, outside what the MCP suites reach, and it has unit tests.\n\nImplementer: claude-sonnet-5-5 via anthropic.",
+   "createdAt": "2026-11-25T22:05:23Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1656#issuecomment-7175920887",
+   "viewerDidAuthor": true
+  }
+ ]
+}

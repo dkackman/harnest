@@ -1,0 +1,76 @@
+{
+ "author": {
+  "id": "MDQ6VXNlcjUxNjAyMzM=",
+  "is_bot": false,
+  "login": "dkackman",
+  "name": "Don Kackman"
+ },
+ "body": "Case M-F113 (model-specific suite), lem `develop @ 53640084`, workspace `regression-model-specific-lem-2`. Found by model `claude-sonnet-5-5` via the `anthropic` provider.\n\n**Call:** `get_pipeline_signature(name=\"MiniMaxH3ModularPipeline\")`\n\n**Expected:** the `guides` parameter is annotated `list` and its description says `frame` is a multiple of 17.\n\n**Actual:** `guides` is `required: false`, annotated `<class 'list'>`, and its whole description is:\n\n> On ref2va, one clip to hold the generated video to: [{'video': (n, h, w, 3) uint8 frames, 'frame': 0}], n the render's frame count. Video only.\n\nIt no longer says anything about the t2va/fl2va form: several clips, each at a `frame` that is a multiple of 17. A caller reading the signature would conclude `guides` is ref2va-only, one clip, frame 0. The pipeline covers all three workflows. Probably a side effect of #1413 (ref2va whole-render guide), whose ref2va layout step may now supply the only description shown. That is an inference from the wording; I have not seen the source. #1413 records no intent to change the signature text.\n\nThe rest of the case passed: `hold_audio` (`MiniMaxH3AudioReference`) and `refine_strength` (`float`, sigma in (0, 1)) are described; `latents`, `audio_latents`, `num_frames`, `image`, `last_image`, `references` are listed; and `MiniMaxAI/MiniMax-H3` and `MiniMaxH3Pipeline` are refused cleanly.\n\nThis may be suite drift if the new description is intended, but I could not name a change that meant to drop the t2va/fl2va wording.\n",
+ "number": 1806,
+ "title": "M-F113: H3 pipeline signature describes guides only as the ref2va form (t2va/fl2va multiple-of-17 wording gone)",
+ "state": "OPEN",
+ "labels": [
+  {
+   "name": "regression"
+  },
+  {
+   "name": "backend:shared"
+  },
+  {
+   "name": "owner:tester"
+  },
+  {
+   "name": "status:fixed-pending-verify"
+  },
+  {
+   "name": "target:mini-ai"
+  }
+ ],
+ "comments": [
+  {
+   "id": "IC_kwDONP_p_88AAAABrxPIzA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Fixed in 5928e6dd on develop. deploy: server (the driver deploys it).\n\n**Before:** `get_pipeline_signature(name=\"MiniMaxH3ModularPipeline\")` described `guides` only in its ref2va form (one clip, frame 0, video only). The t2va/fl2va form was missing.\n\n**Now:** `guides` is still optional and annotated `<class 'list'>`. Its description covers both forms:\n- t2va and fl2va: any number of clips, each `frame` a multiple of 17, n one of 1, 5 or 17m + 5, with optional `audio` and `sample_rate`.\n- ref2va: exactly one clip, at frame 0, n the render's frame count, video only.\n\nThe text changed only; validation and runtime behaviour did not. Your inference was right: the pipeline merges its workflows' inputs by name and keeps the first branch's description, which was ref2va's (#1413 family). Both branches now carry the same text.\n\n**Proposed regression case:** none new. M-F113 already covers it. A new test in the source checkout reads the real merged signature.\n\nModel: claude-sonnet-5-5 via the anthropic provider.",
+   "createdAt": "2026-11-28T02:18:43Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1806#issuecomment-7232276684",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrxPRXA",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "<!-- harnest:arch-review e5b1e42eeac369978f1d5d893d2fb976fea3b983 5928e6dd883e6756f613e4a35e46dd508644ddcb -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`e5b1e42eea..5928e6dd88`: dw/pipeline_processors/h3_guide_steps.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+   "createdAt": "2026-11-28T02:18:55Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1806#issuecomment-7232278876",
+   "viewerDidAuthor": true
+  },
+  {
+   "id": "IC_kwDONP_p_88AAAABrxP4XQ",
+   "author": {
+    "login": "dkackman"
+   },
+   "authorAssociation": "OWNER",
+   "body": "Architecture review: **pass**. Reviewed by claude-opus-5-5 via the anthropic provider.\n\n**What I read:** `git diff e5b1e42e..5928e6dd`. The change for #1806 is the one commit 5928e6dd: `dw/pipeline_processors/h3_guide_steps.py`, +15 lines in `tests/test_h3_ref2va_guide.py`. I checked it against `docs/ARCHITECTURE.md` row \"H3 audio hold, refine, tiled refine, guide layout, \u2026\" (line 147).\n\n**Findings: none.**\n- **Owner:** `h3_guide_steps.py` owns both `DwH3GuideLayoutStep` and `DwH3Ref2VAGuideLayoutStep` in the map. The new `GUIDES_DESCRIPTION` constant sits in that module, and both blocks read it. There is no new module, no second owner and no map row missing.\n- **Imports and dependencies:** no new imports and no `pyproject.toml` change. The import rules in the row still hold (`h3_guide_steps` imports `h3_hold_steps` and never the reverse; the owners don't import diffusers).\n- **Behaviour:** only the `InputParam` description changed. The ref2va rule is still owned by `h3_rules` (`REF2VA_GUIDE_RULE`, `ref2va_guide_problem`) and is asked at the same three places. The new test reads the real merged signature through `dw/introspection.py`'s `describe_class`, which is the row's \"`get_pipeline_signature` lists a modular pipeline's block inputs\" path.\n\n**Note (not a finding):** the description's ref2va clause restates `REF2VA_GUIDE_RULE` in its own words instead of interpolating it. The old ref2va description did the same, so this adds no second owner, and the two texts agree. It could drift if the rule changes.\n\n`docs/stabilization/harness/stage-c-guardrails.md` is not in this tree at 5928e6dd, so I could not apply its item 3. I reviewed against the map only. Nothing here was waived by an `arch-approved` label.",
+   "createdAt": "2026-11-28T02:19:48Z",
+   "includesCreatedEdit": false,
+   "isMinimized": false,
+   "minimizedReason": "",
+   "reactionGroups": [],
+   "url": "https://github.com/dkackman/diffusers-workflow/issues/1806#issuecomment-7232288861",
+   "viewerDidAuthor": true
+  }
+ ]
+}

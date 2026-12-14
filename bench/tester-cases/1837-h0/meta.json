@@ -1,0 +1,11 @@
+{
+ "issue": 1837,
+ "handoff": 0,
+ "expected": "verify",
+ "title": "prefetch: a completed download reads \"23.81 of 33.75 GB\" when files were already in the shared blob store (progress counts only bytes moved)",
+ "deploy_sha": "8f439bdc573928d6664a96ba0c382ac7b700851c",
+ "deployed_short": "8f439bdc",
+ "note": "verified on mini-ai",
+ "real_verdict_at": "2026-11-28T23:25:37Z",
+ "backend": "backend:shared"
+}
