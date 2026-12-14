@@ -364,6 +364,8 @@ exec "\$@"
 EOS
   chmod +x "$T/bin3/sudo"
   : > "$FAKE_TIMELINE.short"; rm -f "$T/sudo.log" "$T"/sudo-env.*
+  # with agent users on, the [clones] live under AGENT_ROOT/clones and the plugin is an export
+  mkdir -p "$T/agent-root/clones" && ln -sfn "$T/src" "$T/agent-root/clones/src"
   (cd "$T/h" && env HARNEST_PROFILE="$T/profile2.toml" FAKE_GH_BOARD="$T/board.json" SESSION_RETRY_PAUSE_SECS=0 \
      PATH="$T/bin3:$T/bin2:$PATH" FLEET_SERVERS=beta REGRESSION_CASES=S-F002 DW_TOKEN_BETA=tok-beta \
      AGENT_USERS=consumer AGENT_ROOT="$T/agent-root" GH_TOKEN=dons-gh SSH_AUTH_SOCK=/dons/agent \
@@ -375,6 +377,8 @@ EOS
   eq  "  no session sees don's GH_TOKEN or ssh agent" "" "$(cat "$T"/sudo-env.* | grep -E '^(GH_TOKEN|SSH_AUTH_SOCK)=')"
   has "  the case still passes" "pass" "$(case_of S-F002 outcome)"
   eq  "  no handed-over file is left behind" "" "$(ls -A "$T/agent-root/handoff/harnest-tester" 2>/dev/null)"
+  has "  the session loads the export under AGENT_ROOT/plugins" "--plugin-dir $T/agent-root/plugins/beta/plugins/dw" "$(cat "$T/sudo.log")"
+  eq  "  which holds no .git" "" "$(ls -A "$T/agent-root/plugins/beta/" | grep -x .git)"
 else
   echo "  (skipped: R18 agent-user fleet check, no harnest-tester account here)"
 fi

@@ -99,6 +99,15 @@ def root(environ=None):
     return _env(environ).get("AGENT_ROOT") or DEFAULT_ROOT
 
 
+def plugin_tree(server, environ=None):
+    """The consumer sessions' plugin tree for <server> when agent users are on:
+    AGENT_ROOT/plugins/<server>, an export (harness/plugin_export.py), never
+    the dw clone. None when off: the sessions read the worktree as before."""
+    if mode(environ) == "0":
+        return None
+    return os.path.join(root(environ), "plugins", server)
+
+
 def handoff_dir(user, environ=None):
     """Where the driver puts a session's prompt and --mcp-config files for
     <user> to read: the user's own directory, closed to the other agent."""
@@ -160,6 +169,29 @@ def _owned_dir(d, mode, owners, gid=None):
         st = os.lstat(d)
     if stat.S_IMODE(st.st_mode) & 0o022:
         raise HandOverError(f"{d} can be written by its group or others")
+
+
+def share_tree(path, user, gid_of=None):
+    """Let <user> edit the working files of a tree the driver made for its
+    session (a suite tree): <user>'s checked group, group write, setgid
+    directories. Never the tree's git metadata: a `.git` entry is skipped,
+    and the gitdir it names stays the driver's, mode 0755. An agent that can
+    write a worktree's gitdir can point its `commondir` at a repository of
+    its own, whose config (core.fsmonitor, ...) the driver's next git
+    command there runs as don (checked 2026-12-14). Symlinks are left alone."""
+    gid = (gid_of or checked_gid)(user)
+    for dirpath, dirs, files in os.walk(path):
+        for d in list(dirs):
+            if d == ".git" or os.path.islink(os.path.join(dirpath, d)):
+                dirs.remove(d)
+        os.chown(dirpath, -1, gid, follow_symlinks=False)
+        os.chmod(dirpath, stat.S_IMODE(os.lstat(dirpath).st_mode) | 0o2070)
+        for f in files:
+            fp = os.path.join(dirpath, f)
+            if f == ".git" or os.path.islink(fp):
+                continue
+            os.chown(fp, -1, gid, follow_symlinks=False)
+            os.chmod(fp, stat.S_IMODE(os.lstat(fp).st_mode) | 0o060)
 
 
 def hand_over(path, user, environ=None, gid_of=None):

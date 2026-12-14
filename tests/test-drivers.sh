@@ -567,6 +567,13 @@ rm -f "$T/bin/curl"
 (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" DW_TARGET=local MAX_CYCLES=1 ./run-loop.sh) > "$T/loop-local.out" 2>&1
 eq  "loop: the retired local target is refused" 1 $?
 has "  naming the targets there are" "must be one of: lem mini-ai" "$(cat "$T/loop-local.out")"
+# R18: agent users need the Python drivers; the bash loop and regression refuse
+(cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" AGENT_USERS=consumer MAX_CYCLES=1 ./run-loop.sh) > "$T/loop-agents.out" 2>&1
+eq  "loop: AGENT_USERS on is refused" 1 $?
+has "  pointing at the Python loop" "needs the Python loop" "$(cat "$T/loop-agents.out")"
+(cd "$T/h" && env AGENT_USERS=all SOURCE_DIR="$T/src" ./run-regression.sh smoke) > "$T/reg-agents.out" 2>&1
+eq  "regression: AGENT_USERS on is refused" 1 $?
+has "  pointing at the Python driver" "needs the Python regression driver" "$(cat "$T/reg-agents.out")"
 
 # --- 10. lib/features-pass.sh on the mini-ai test bed, and the closures it
 # answers (the mini-ai loop's claims, deploys and code passes are

@@ -981,9 +981,14 @@ refresh_plugin_tree() {
 # disk for a copy (a verify of dw#1889 read Don's stale ~/.claude/plugins
 # install instead, harnest#416). Prints "unknown" for what it can't read.
 plugin_loaded() {
-  local dir="$1" ver sha
+  local dir="$1" ver up sha=""
   ver="$(jq -r '.version // empty' "$dir/.claude-plugin/plugin.json" 2>/dev/null)"
-  sha="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null)"
+  # an agent user's export has no .git: harness/plugin_export.py stamps its
+  # commit at the tree's top, above plugins/dw (R18); a worktree asks git
+  for up in "$dir" "$dir/.." "$dir/../.."; do
+    [ -n "$sha" ] || sha="$(head -1 "$up/.export-commit" 2>/dev/null)"
+  done
+  [ -n "$sha" ] || sha="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null)"
   echo "The dw plugin your session loaded (--plugin-dir): version ${ver:-unknown} at commit ${sha:-unknown}, from $dir. Read its skills with the Skill tool, and their reference files under that path."
 }
 

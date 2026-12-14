@@ -1,0 +1,138 @@
+#!/bin/bash
+# agent-root-setup.sh: lay out AGENT_ROOT (R18, spec decision 7) for the
+# agent users. Idempotent: run it again after a change and it fixes modes
+# and groups, adds what is missing, and leaves every existing clone alone.
+#
+# Run it as don (not root), from a terminal, with the loop stopped:
+#   scripts/agent-root-setup.sh
+# don is in harnest-agents, harnest-code and harnest-consumer, so chgrp needs
+# no root; the agents' git config is written through `sudo -n -u <agent>`
+# (the sudoers rule in docs/harness/agent-users.md).
+#
+# Layout (owner don throughout):
+#   AGENT_ROOT/                   harnest-agents 0750
+#     bin/agent-exec              harnest-agents 0755 (scripts/agent-exec)
+#     bin/route/gh                harnest-agents 0755 (scripts/gh-route)
+#     handoff/                    harnest-agents 0750 (harness/agent_user.py makes handoff/<user>)
+#     plugins/                    harnest-agents 2750 (the testers' plugin exports)
+#     clones/                     harnest-code   2750 (dw clones and the worktrees made from them)
+#     harnest/                    harnest-agents, read (the loop's checkout)
+#     harnest/logs/               harnest-code   2750 (transcripts: never the consumer roles)
+#     harnest/.env                don 0600       (copied from this checkout if missing)
+#     .harnest-worktrees/         harnest-agents 2750 (the suite trees; the loop shares
+#                                 each one's working files with its session's user)
+#
+# Nothing here makes git metadata don owns writable by an agent group: an
+# agent that can write a worktree's gitdir points its commondir at a repo
+# of its own, and don's next git command there runs that repo's config.
+# The clones are group read until the `all` stage settles how the code roles
+# commit (docs/superpowers/specs/2026-12-14-r18-agent-users.md).
+#
+# Knobs: AGENT_ROOT (default /Users/Shared/harnest), AGENT_USER_CODE,
+# AGENT_USER_CONSUMER. Which dw clones: the profile's [clones] source plus
+# each loop server's clone suffix, cloned from the origin of don's clone of
+# the same name under ~/src/dkackman.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="${AGENT_ROOT:-/Users/Shared/harnest}"
+CODE_USER="${AGENT_USER_CODE:-harnest-agent}"
+CONSUMER_USER="${AGENT_USER_CONSUMER:-harnest-tester}"
+cd /  # an agent's sudo can't getcwd under /Users/don
+
+say() { echo "agent-root-setup: $*"; }
+die() { echo "agent-root-setup: $*" >&2; exit 1; }
+
+[ "$(id -u)" != 0 ] || die "run it as don, not root"
+for g in harnest-agents harnest-code harnest-consumer; do
+  case " $(id -Gn) " in *" $g "*) ;; *) false ;; esac || die "$(id -un) is not in $g (docs/harness/agent-users.md, step 2)"
+done
+for u in "$CODE_USER" "$CONSUMER_USER"; do
+  id "$u" >/dev/null 2>&1 || die "no user $u (docs/harness/agent-users.md, step 1)"
+done
+
+# dir <path> <group> <mode>: make it (as don) and set group and mode
+dir() {
+  mkdir -p "$1"
+  [ ! -L "$1" ] || die "$1 is a symlink"
+  [ -O "$1" ] || die "$1 is not owned by $(id -un)"
+  chgrp "$2" "$1"
+  chmod "$3" "$1"
+}
+
+dir "$ROOT" harnest-agents 0750
+dir "$ROOT/bin" harnest-agents 0750
+dir "$ROOT/bin/route" harnest-agents 0750
+install -m 0755 -g harnest-agents "$here/scripts/agent-exec" "$ROOT/bin/agent-exec"
+install -m 0755 -g harnest-agents "$here/scripts/gh-route" "$ROOT/bin/route/gh"
+dir "$ROOT/handoff" harnest-agents 0750
+dir "$ROOT/plugins" harnest-agents 2750
+dir "$ROOT/clones" harnest-code 2750
+dir "$ROOT/.harnest-worktrees" harnest-agents 2750
+say "layout under $ROOT"
+
+# group_tree <path> <group> <mode>: the group and <mode> through it, and
+# setgid directories so what is made in it later keeps the group
+group_tree() {
+  chgrp -R "$2" "$1"
+  chmod -R "$3" "$1"
+  find "$1" -type d -exec chmod g+s {} +
+}
+
+# The dw clones the code roles work in: one per loop server's suffix
+sfx_list="$(cd "$here" && AGENT_USERS=0 python3 -c '
+from harness.profile import load
+p = load()
+print(p.get("clones.source"))
+for s in p.servers:
+    if s.loop:
+        print(s.clone_suffix)
+')"
+source_path="$(printf '%s\n' "$sfx_list" | head -1)"
+printf '%s\n' "$sfx_list" | tail -n +2 | sort -u | while IFS= read -r sfx; do
+  mine="${source_path/#\~/$HOME}$sfx"
+  name="$(basename "$mine")"
+  dest="$ROOT/clones/$name"
+  if [ ! -d "$dest/.git" ]; then
+    url="$(git -C "$mine" remote get-url origin 2>/dev/null)" || die "no clone at $mine to take the origin from"
+    say "cloning $name from $url"
+    git clone -q "$url" "$dest"
+  fi
+  group_tree "$dest" harnest-code g+rX,g-w,o-rwx
+done
+
+# The loop's harnest checkout: cloned from this one's origin, read by both
+# classes; its logs readable by the code roles only (curator, retro)
+if [ ! -d "$ROOT/harnest/.git" ]; then
+  url="$(git -C "$here" remote get-url origin)"
+  say "cloning harnest from $url"
+  git clone -q "$url" "$ROOT/harnest"
+fi
+# logs/ and .env first, and the walk skips them: a rerun never widens them,
+# even for a moment
+dir "$ROOT/harnest/logs" harnest-code 2750
+[ ! -e "$ROOT/harnest/.env" ] || chmod 0600 "$ROOT/harnest/.env"
+find "$ROOT/harnest" \( -path "$ROOT/harnest/logs" -o -path "$ROOT/harnest/.env" \) -prune \
+  -o -exec chgrp harnest-agents {} + -exec chmod g+rX,o-rwx {} +
+find "$ROOT/harnest" \( -path "$ROOT/harnest/logs" -o -path "$ROOT/harnest/.env" \) -prune \
+  -o -type d -exec chmod g+s {} +
+if [ ! -e "$ROOT/harnest/.env" ] && [ -f "$here/.env" ]; then
+  cp -p "$here/.env" "$ROOT/harnest/.env"
+  say "copied .env"
+fi
+
+# The agents' git: a credential helper that picks the repo's token (gh-route,
+# by the path git asks about), and every repository under AGENT_ROOT trusted
+# though don owns it. A rerun adds nothing twice.
+for u in "$CODE_USER" "$CONSUMER_USER"; do
+  have="$(sudo -n -u "$u" -H git config --global --get-all safe.directory 2>/dev/null || true)"
+  grep -qxF "$ROOT/*" <<<"$have" \
+    || sudo -n -u "$u" -H git config --global --add safe.directory "$ROOT/*"
+done
+key="credential.https://github.com.helper"
+sudo -n -u "$CODE_USER" -H git config --global --unset-all "$key" || true
+sudo -n -u "$CODE_USER" -H git config --global --add "$key" ""
+sudo -n -u "$CODE_USER" -H git config --global --add "$key" "!$ROOT/bin/route/gh auth git-credential"
+sudo -n -u "$CODE_USER" -H git config --global credential.https://github.com.useHttpPath true
+say "git config for $CODE_USER and $CONSUMER_USER"
+say "done; next: docs/harness/agent-users.md, \"Move the loop to AGENT_ROOT\""

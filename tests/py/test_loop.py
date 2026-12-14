@@ -1698,3 +1698,33 @@ class ExitTest(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 2)
         self.assertNotEqual(rc, 0)
         self.assertEqual(lp._children, set())
+
+
+class TesterTreeExport(unittest.TestCase):
+    """R18: with agent users on, a tester family's tree is an export under
+    AGENT_ROOT/plugins; a reviewer's stays a worktree (it reads git)."""
+
+    def fake(self, export):
+        from unittest import mock
+
+        from harness.drivers import loop
+
+        calls = []
+        lp = mock.Mock(git_timeout=5, profile=mock.Mock(get=lambda k, d=None: d))
+        lp.branch.return_value = "develop"
+        srv = mock.Mock(source_dir="/src", export=export)
+        with (
+            mock.patch.object(loop.plugin_export, "refresh", lambda *a, **k: calls.append(("export", a)) or "e1"),
+            mock.patch.object(loop, "refresh_plugin_tree", lambda *a, **k: calls.append(("worktree", a)) or "w1"),
+        ):
+            got = [loop.Loop.refresh_tree(lp, srv, "/t", fam) for fam in ("tester-gpu", "tester-free", "reviewer")]
+        return got, calls
+
+    def test_on_testers_export_and_reviewers_keep_a_worktree(self):
+        got, calls = self.fake("/srv/h/plugins/lem")
+        self.assertEqual(["e1", "e1", "w1"], got)
+        self.assertEqual(("/src", "plugins/dw", "/t", "develop"), calls[0][1])
+
+    def test_off_every_tree_is_a_worktree(self):
+        got, calls = self.fake(None)
+        self.assertEqual(["w1", "w1", "w1"], got)

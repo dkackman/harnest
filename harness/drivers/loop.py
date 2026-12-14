@@ -51,6 +51,7 @@ from pathlib import Path
 
 from .. import (
     REPO,
+    agent_user,
     arch_tools,
     board,
     code_tree,
@@ -60,6 +61,7 @@ from .. import (
     lock,
     loop_state,
     outcome,
+    plugin_export,
     session,
     spend,
     suite_tree,
@@ -70,7 +72,7 @@ from ..arch_tools import ensure_arch_tools
 from ..deploy_policy import DeployGate, head_sha, runnable_now, server_paths_changed
 from ..gitops import git, refresh_plugin_tree
 from ..log import Log, err, ts
-from ..profile import ProfileError, load, resolve_token, resolve_url
+from ..profile import ProfileError, clone_dir, load, resolve_token, resolve_url
 from ..scheduler import CODE_QUEUES, LEAD_QUEUES, PRIORITY, Item, Pool, Scheduler
 
 RUN_ITEM = REPO / "lib" / "run-item.sh"
@@ -268,6 +270,9 @@ class Srv:
     stopping: bool = False
     deploying: bool = False
     waiting: list = field(default_factory=list)
+    # R18: the testers' plugin tree when agent users are on, an export under
+    # AGENT_ROOT/plugins (harness/plugin_export.py); None reads plugin_tree
+    export: str | None = None
     last_deploy: dict | None = None
     parked_develop: str = ""
     nightly_due: bool = False
@@ -733,6 +738,7 @@ class Loop:
                 url=url,
                 token=token,
                 gate=DeployGate(self.retry_secs),
+                export=agent_user.plugin_tree(s.name),
             )
             self.gpu_busy[s.name] = False
         for srv in self.srv.values():
@@ -741,6 +747,8 @@ class Loop:
                 # is never refreshed from here (its sessions read it)
                 if not os.path.isdir(os.path.join(srv.plugin_tree, ".git")):
                     refresh_plugin_tree(srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout)
+                if srv.export and not plugin_export.ready(srv.export):
+                    self.refresh_tree(srv, srv.export, "tester-gpu")
                 srv.deployed = deploy.deployed_head(srv.server)
                 self.preflight(srv)  # a warning at most: a lockless run never deploys
                 continue
@@ -753,6 +761,13 @@ class Loop:
             at = refresh_plugin_tree(srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout)
             if at is None and not os.path.isdir(os.path.join(srv.plugin_tree, ".git")):
                 err(f"could not create/refresh the plugin worktree {srv.plugin_tree} from {srv.source_dir}")
+                return 1
+            if (
+                srv.export
+                and not self.refresh_tree(srv, srv.export, "tester-gpu")
+                and not plugin_export.ready(srv.export)
+            ):
+                err(f"could not export the testers' plugin tree {srv.export} from {srv.source_dir}")
                 return 1
             # the claim and backend labels, once (items no longer make them)
             rc, out = self.item_pass(srv, "labels")
@@ -795,13 +810,21 @@ class Loop:
     def branch(self):
         return self.profile.get("integration_branch", "develop")
 
+    def refresh_tree(self, srv, tree, fam):
+        """Refresh a family's plugin tree to origin/<branch>: a tester's is an
+        export when agent users are on (R18), every other one a worktree."""
+        if srv.export and fam.startswith("tester"):
+            sub = self.profile.get("clones.plugin_subdir", "plugins/dw")
+            return plugin_export.refresh(srv.source_dir, sub, tree, self.branch(), timeout=self.git_timeout)
+        return refresh_plugin_tree(srv.source_dir, tree, self.branch(), timeout=self.git_timeout)
+
     def _tree(self, knob_name, default, s):
         """A clone's path: the knob names lem's (the primary's), and another
         server's takes its clone suffix (-mini-ai), as run-loop.sh's tsfx."""
         v = os.environ.get(knob_name)
         if v:
             return os.path.expanduser(v + ("" if s.primary else s.clone_suffix))
-        return os.path.expanduser(default + s.clone_suffix)
+        return clone_dir(default + s.clone_suffix)
 
     def preflight(self, srv, startup=False):
         """harness.deploy.preflight for the server. At startup a secondary that
@@ -1350,7 +1373,7 @@ class Loop:
         fam = TREE_FAMILY.get(item.queue)
         own_tree = None
         if fam:
-            tree_dir = srv.plugin_tree + TREE_SUFFIX[fam]
+            tree_dir = (srv.export if srv.export and fam.startswith("tester") else srv.plugin_tree) + TREE_SUFFIX[fam]
             if fam in OWN_TREE:
                 # its own tree, made for it and removed after it: two reviews
                 # that overlap never share one (nor see it reset mid-session)
@@ -1360,12 +1383,12 @@ class Loop:
             must = fam == "tester-gpu" or own_tree is not None
             if must or not others:
                 with self.git_mx:
-                    at = refresh_plugin_tree(srv.source_dir, tree_dir, self.branch(), timeout=self.git_timeout)
+                    at = self.refresh_tree(srv, tree_dir, fam)
                 if at:
                     srv.log.say(
                         f"[loop] {fam} tree: origin/{self.branch()} @ {at}" + (f" ({tree_dir})" if own_tree else "")
                     )
-                elif must or not os.path.isdir(os.path.join(tree_dir, ".git")):
+                elif must or not plugin_export.ready(tree_dir):
                     # a gpu tester verifies against develop's plugin: never a stale one
                     srv.log.say(
                         f"[loop] WARNING: could not refresh the {fam} tree {tree_dir}; "
@@ -1440,6 +1463,10 @@ class Loop:
             if item.queue in SUITE_WRITERS:
                 try:
                     tree = suite_tree.make(REPO, f"item-{slot}", say=srv.log.say)
+                    # R18: an agent user edits its working files, never its git metadata
+                    user = agent_user.user_for(item.queue)
+                    if user:
+                        agent_user.share_tree(tree.path, user)
                 except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
                     srv.log.say(f"[loop] WARNING: no suite tree for {label_of(item)} ({e}); not started")
                     self.sched.finished(item, server, False)

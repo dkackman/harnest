@@ -4,6 +4,7 @@ Facts are made up here; facts.gather and validate_workflows are what read
 them from a live server."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -930,3 +931,37 @@ class ServerRunEnv(unittest.TestCase):
         self.assertEqual("http://lem:8765", run.session_env["DW_URL"])
         self.assertEqual("/x/mcp.json", run.session_env["HARNEST_MCP_CONFIG"])
         self.assertEqual("/x/mcp.json", run.flags[run.flags.index("--mcp-config") + 1])
+
+    def run_at(self, environ):
+        from unittest import mock
+
+        profile = {"mcp.name": "dw", "clones.plugin": "/tmp/plugin", "mcp.deny_tools": ()}
+        with tempfile.TemporaryDirectory() as d:
+            owner = type(
+                "F",
+                (),
+                {
+                    "logs": Path(d),
+                    "ticket_repo": "o/r",
+                    "profile": type("P", (), {"get": staticmethod(lambda k, default=None: profile.get(k, default))})(),
+                },
+            )()
+            facts_ = type("X", (), {"device": "cuda", "hostname": "lem"})()
+            with (
+                mock.patch.dict(os.environ, environ),
+                mock.patch.object(fleet, "resolve_url", lambda s: "http://lem:8765"),
+                mock.patch.object(fleet, "resolve_token", lambda s: "t"),
+                mock.patch.object(fleet.session, "mcp_config", lambda name, url, token: "/x/mcp.json"),
+            ):
+                return fleet.ServerRun(owner, srv("lem", primary=True), facts_)
+
+    def test_consumer_plugin_tree_under_agent_root(self):
+        run = self.run_at({"AGENT_USERS": "consumer", "AGENT_ROOT": "/srv/h"})
+        self.assertEqual(Path("/srv/h/plugins/lem"), run.plugin_tree)
+        self.assertEqual("/srv/h/plugins/lem/plugins/dw", run.flags[run.flags.index("--plugin-dir") + 1])
+        self.assertTrue(run.exported)
+
+    def test_off_the_plugin_tree_is_the_worktree(self):
+        run = self.run_at({"AGENT_USERS": "0"})
+        self.assertEqual(Path("/tmp/plugin"), run.plugin_tree)
+        self.assertFalse(run.exported)

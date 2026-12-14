@@ -326,6 +326,12 @@ PROMPT_TAG=""
 if [ "$HARNEST_ITEM" = 1 ]; then
   PROMPT_TAG="${LAST_SESSION##*/}"; PROMPT_TAG=".${PROMPT_TAG#.last-session.}"
 else
+  # R18: agent users need the Python loop (harness.drivers.loop), which lays
+  # out their trees under AGENT_ROOT; this loop is rollback only
+  case "${AGENT_USERS:-0}" in
+    0) ;;
+    *) echo "AGENT_USERS=$AGENT_USERS needs the Python loop (scripts/loop.zsh); run-loop.sh runs only at AGENT_USERS=0" >&2; exit 1 ;;
+  esac
   # An item's plugin tree is refreshed by its driver, never by two items at once.
   refresh_plugin_tree "$SOURCE_DIR" "$PLUGIN_TREE" >/dev/null \
     || { echo "could not create/refresh the plugin worktree $PLUGIN_TREE from $SOURCE_DIR" >&2; exit 1; }

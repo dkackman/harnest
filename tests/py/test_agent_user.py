@@ -536,3 +536,51 @@ class Sessions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PluginTree(unittest.TestCase):
+    def test_off_has_no_export(self):
+        self.assertIsNone(agent_user.plugin_tree("lem", {"AGENT_USERS": "0"}))
+
+    def test_on_is_under_agent_root_plugins(self):
+        for mode in ("consumer", "all"):
+            self.assertEqual(
+                "/srv/h/plugins/mini-ai",
+                agent_user.plugin_tree("mini-ai", {"AGENT_USERS": mode, "AGENT_ROOT": "/srv/h"}),
+            )
+
+
+class ShareTree(unittest.TestCase):
+    """A suite tree's working files are the session user's to edit; its git
+    metadata is never theirs (a writable gitdir lets an agent run code as
+    don through commondir)."""
+
+    def test_working_files_are_shared_and_git_metadata_is_not(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            run = lambda *a: subprocess.run(a, check=True, capture_output=True)
+            run("git", "init", "-q", f"{d}/h")
+            os.makedirs(f"{d}/h/sub")
+            open(f"{d}/h/sub/f.md", "w").write("x\n")
+            run("git", "-C", f"{d}/h", "add", "-A")
+            run("git", "-C", f"{d}/h", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a")
+            run("git", "-C", f"{d}/h", "worktree", "add", "-q", "--detach", f"{d}/t")
+            old = os.umask(0o022)
+            try:
+                agent_user.share_tree(f"{d}/t", "someone", gid_of=lambda u: os.getgid())
+            finally:
+                os.umask(old)
+            mode = lambda p: stat.S_IMODE(os.lstat(p).st_mode)
+            self.assertEqual(0o060, mode(f"{d}/t/sub/f.md") & 0o060)
+            self.assertEqual(0o2070, mode(f"{d}/t/sub") & 0o2070)
+            self.assertEqual(0o2070, mode(f"{d}/t") & 0o2070)
+            self.assertEqual(0, mode(f"{d}/t/.git") & 0o020)  # the pointer file
+            for root, dirs, files in os.walk(f"{d}/h/.git"):
+                for n in dirs + files:
+                    self.assertEqual(0, mode(os.path.join(root, n)) & 0o020, os.path.join(root, n))
+
+    def test_the_main_checkouts_git_dir_is_skipped(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            agent_user.share_tree(d, "someone", gid_of=lambda u: os.getgid())
+            self.assertEqual(0, stat.S_IMODE(os.lstat(f"{d}/.git/config").st_mode) & 0o020)

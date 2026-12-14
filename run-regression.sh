@@ -74,6 +74,13 @@
 
 set -euo pipefail
 
+# R18: agent users need the Python drivers (harness.drivers.regression and
+# fleet), which put their trees under AGENT_ROOT; this one runs only at 0
+case "${AGENT_USERS:-0}" in
+  0) ;;
+  *) echo "AGENT_USERS=$AGENT_USERS needs the Python regression driver (python3 -m harness.drivers.regression); run-regression.sh runs only at AGENT_USERS=0" >&2; exit 1 ;;
+esac
+
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tsfx="$( [ "${DW_TARGET:-lem}" = lem ] || echo "-$DW_TARGET" )"   # per-target clones, as in run-loop.sh
 SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent$tsfx}"          # the agents' clone (see run-loop.sh)
