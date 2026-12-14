@@ -93,17 +93,7 @@ def source_dir(server):
 def reachable(server) -> bool:
     """mini-ai answers ssh. When it thrashed under H3 (harnest#438) ssh timed out
     at the banner while its HTTP still answered, so ssh is the probe."""
-    try:
-        return (
-            subprocess.run(
-                ["ssh", "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", server.host, "true"],
-                capture_output=True,
-                timeout=20,
-            ).returncode
-            == 0
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    return deploy.ssh_ok(server)
 
 
 def watchdog(server, fails):

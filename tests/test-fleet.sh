@@ -103,6 +103,12 @@ ln -s "$HARNEST/tests/fake-gh.py" "$T/bin/gh"
 echo '{"o/r": [], "h/r": []}' > "$T/board.json"
 cat > "$T/bin/claude" <<'EOS'
 #!/usr/bin/env bash
+# the fleet's preflight (harnest#419): answer dw's status at init and stop
+case "$2" in *HARNEST-PREFLIGHT*)
+  v="FAKE_MCP_STATUS_$HARNEST_TARGET"
+  printf '{"type":"system","subtype":"init","mcp_servers":[{"name":"dw","status":"%s"}]}\n' "${!v:-connected}"
+  exit 0 ;;
+esac
 prompt="$2"
 now() { python3 -c 'import time; print(time.time())'; }
 if [[ "$prompt" == *"this order: "* ]]; then
@@ -298,6 +304,12 @@ git -C "$T/h" add -A && git -C "$T/h" -c user.name=t -c user.email=t@t commit -q
 mkdir "$T/bin2"
 cat > "$T/bin2/claude" <<'EOS'
 #!/usr/bin/env bash
+# the fleet's preflight (harnest#419): answer dw's status at init and stop
+case "$2" in *HARNEST-PREFLIGHT*)
+  v="FAKE_MCP_STATUS_$HARNEST_TARGET"
+  printf '{"type":"system","subtype":"init","mcp_servers":[{"name":"dw","status":"%s"}]}\n' "${!v:-connected}"
+  exit 0 ;;
+esac
 prompt="$2"
 if [[ "$prompt" == *"this order: "* ]]; then
   cases="${prompt#*this order: }"; cases="${cases%%. *}"
@@ -352,6 +364,19 @@ eq  "  the run exits 0" 0 $?
 has "  the run names it" "$missing_line" "$(cat "$T/fleet.out")"
 eq  "  once" 1 "$(grep -cF "$missing_line" "$T/fleet.out")"
 eq  "  queued heavy on the primary, and passes" "alpha heavy pass" "$(case_of S-F002 server) $(case_of S-F002 load) $(case_of S-F002 outcome)"
+
+# --- a server whose health answers but a session can't reach stops the run before any session (harnest#419)
+: > "$FAKE_TIMELINE.short"
+runs_before=$(ls "$T/h/logs/fleet/runs" | wc -l)
+head_before=$(git -C "$T/h" rev-parse HEAD)
+fleet PATH="$T/bin2:$PATH" FLEET_SERVERS="alpha beta" CASES_PER_SESSION=1 DW_TOKEN_ALPHA=tok-alpha DW_TOKEN_BETA=tok-beta FAKE_MCP_STATUS_beta=failed
+eq  "preflight: refused" 1 $?
+has "  naming the server and the local side" "this machine cannot reach beta from a session" "$(cat "$T/fleet.out")"
+eq  "  no session started" "" "$(cat "$FAKE_TIMELINE.short")"
+eq  "  no run recorded" "$runs_before" "$(ls "$T/h/logs/fleet/runs" | wc -l)"
+eq  "  nothing committed" "$head_before" "$(git -C "$T/h" rev-parse HEAD)"
+fleet PATH="$T/bin2:$PATH" FLEET_SERVERS="alpha beta" CASES_PER_SESSION=1 DW_TOKEN_ALPHA=tok-alpha DW_TOKEN_BETA=tok-beta FAKE_MCP_STATUS_beta=failed FLEET_PREFLIGHT=0
+eq  "preflight: FLEET_PREFLIGHT=0 skips it" 0 $?
 
 # --- a server that's down stops the run before it starts
 kill $mcppid; wait $mcppid 2>/dev/null

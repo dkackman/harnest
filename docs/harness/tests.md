@@ -31,7 +31,9 @@ Twenty files:
   and the mini-ai test bed, release, curate, retro and digest, the Mac's closures, `drain_left`
   waiting on Don or on a claimed feature's stage at another loop, and item mode (`lib/run-item.sh`: one session for one issue, no lock, no deploy, no suite commit, the suite tree as the tester's cwd, the task and closures split, `park`, the queue as part of the item: a feature parent's spec item runs no stage verify).
 - `test-fleet.sh`: a whole regression fleet run (`harness/drivers/fleet.py`) against three
-  `tests/fake-mcp.py` servers, and `REGRESSION_CASES` narrowing its plan and a run.
+  `tests/fake-mcp.py` servers, `REGRESSION_CASES` narrowing its plan and a run, and the preflight
+  (a server a session can't reach stops the run before any session, run record or commit;
+  `FLEET_PREFLIGHT=0` skips it). `tests/py/test_preflight.py` covers the init-event probe.
 - `test-guard.sh`: `guard.py` as a table (role, session kind, command, allowed or refused),
   including the implementer's `develop` pushes (what is refused outright before the gate, the
   fence's limits are in `permissions.md`). Each row is a fresh run of the guard, forked by
