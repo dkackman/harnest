@@ -398,14 +398,15 @@ class LoopCard(unittest.TestCase):
             self.assertIsNone(serve.loop_state(self.path, 1.0), junk)
 
     def test_state_carries_loop_and_keeps_old_streams(self):
-        old = serve.LOOP_STATE
+        old, old_procs = serve.LOOP_STATE, serve.processes
         serve.LOOP_STATE = self.path
+        serve.processes = lambda: ([], 0)  # not this machine's live drivers (harnest#439)
         try:
             self.assertIsNone(serve.state()["loop"])
             self.put("running", heartbeat_age=0, now=serve.time.time())
             st = serve.state()
         finally:
-            serve.LOOP_STATE = old
+            serve.LOOP_STATE, serve.processes = old, old_procs
         self.assertTrue(st["loop"]["live"])
         for k in ("drivers", "streams", "attention", "release"):
             self.assertIn(k, st)
@@ -706,3 +707,20 @@ class LoopPage(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProcessesCwdRace(unittest.TestCase):
+    """harnest#439: a Python driver's cwd is read once; a second lsof that comes back
+    empty (slow under load, or the process just exited) must not crash the scan."""
+
+    def test_cwd_gone_on_a_second_look_does_not_raise(self):
+        ps = "  4242     1   01:00 /usr/bin/python3 -m harness.drivers.loop --servers lem\n"
+        answers = iter([str(serve.ROOT), None])
+        run, cwd = serve.subprocess.run, serve._cwd
+        serve.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=ps, stderr="")
+        serve._cwd = lambda pid: next(answers, None)
+        try:
+            rows, _ = serve.processes()
+        finally:
+            serve.subprocess.run, serve._cwd = run, cwd
+        self.assertEqual(["harness.drivers.loop"], [r["name"] for r in rows])
