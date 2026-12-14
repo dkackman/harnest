@@ -23,7 +23,10 @@ stub `ssh`/`claude`), takes several minutes, and runs the real drivers end to en
 | Per-role permissions, `guard.py`, the hand-off gate, deploy paths, bounce escalation | [docs/harness/permissions.md](docs/harness/permissions.md) |
 | Ticket protocol: owner/status labels, freezes, security advisories, regressions | [docs/harness/ticket-protocol.md](docs/harness/ticket-protocol.md) |
 | Planned evolution of the harness | `HARNESS-ROADMAP.md` — read it before a structural change to the drivers or role prompts |
-| Knobs and Don's moves | `README.md` |
+| Knobs | [docs/harness/knobs.md](docs/harness/knobs.md) |
+| Don's moves | [docs/harness/your-moves.md](docs/harness/your-moves.md) |
+| Operator docs (loop, regression, second server, features, releasing, benches, curation, watching) | `docs/harness/*.md`, indexed in the README's "Where to go next" |
+| Why the harness is built this way | `README.md` |
 
 Read the matching file before changing that area.
 
@@ -48,7 +51,8 @@ Read the matching file before changing that area.
   it — and point at it by section name, never by step number across files. A rule enforced by
   `guard.py` stays in the core as a one-line pointer.
 - **Every knob read** (`${KNOB:-}` in shell, `environ.get("KNOB")` in Python) must be named in
-  the README; `test-lint.sh` enforces it.
+  [docs/harness/knobs.md](docs/harness/knobs.md); `test-lint.sh` enforces it (it accepts the README or
+  any `docs/harness/` page, but `knobs.md` is the home).
 - **Bash 3.2** (`/bin/bash` on macOS): no `source <(…)`, and no apostrophe in a comment inside
   `<( )`.
 

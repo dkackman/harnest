@@ -2,7 +2,7 @@
 # Make what a loop on this machine needs to run against another target's test
 # bed (harnest#15; DW_TARGET, default mini-ai): the implementer's own clone,
 # with its venv (the dw repo's install.sh). The test bed itself is set up on
-# its host (README, "Another server"); scripts/testbed.sh runs it.
+# its host (docs/harness/second-server.md); scripts/testbed.sh runs it.
 # Idempotent: anything already there is left as it is.
 #
 #   scripts/setup-mac-loop.sh --dry-run    # say what it would do

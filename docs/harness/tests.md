@@ -44,7 +44,7 @@ Twenty files:
   `ruff check` and `ruff format --check` clean under `ruff.toml` (a missing ruff fails; fix with
   `ruff check --fix . && ruff format .`), and every knob read (`${KNOB:-}` in the drivers and
   `scripts/*.sh`, `environ.get("KNOB")` in `lib/`, `scripts/` and `harness/` Python) is named
-  in the README.
+  in the README or a `docs/harness/` page (the knobs live in `knobs.md`).
 - `test-providers.sh`: the shared helpers. Session outcomes on canned logs, the stream
   renderer against `tests/fixtures/stream.expected`, model/effort validation, the
   no-progress ledger, `handoff_count`, `park_external_issues`, the driver lock, suite commits,

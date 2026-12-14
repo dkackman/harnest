@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# launchd schedules for the three standalone proposal drivers (README,
-# "Running it"): the retro (./run-retro.sh, weekly, Monday 06:00), the
+# launchd schedules for the three standalone proposal drivers (docs/harness/
+# operating.md, "Schedules"): the retro (./run-retro.sh, weekly, Monday 06:00), the
 # approval digest (./run-digest.sh, daily 07:00) and the suite audit
 # (./run-curate.sh, weekly, Sunday 06:00: it runs the levels that are due
 # and skips one whose last audit still waits on Don). Each job cds to this
