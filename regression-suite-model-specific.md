@@ -10325,7 +10325,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F627 — every dw skill sends "upscale my clip 2x" to the one template stage C's verdict picked, and still names the other as the alternative with its trade
-pending: #1938
 source: tester, spec for #1938 from #1934's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: `templates/kandinsky6/upscale-clip` (faithful Kandinsky SR) and `templates/ltx2/upscale-clip`
 (generative LTX re-render). **Free**: skill reads and `list_workflows` only, no GPU.
