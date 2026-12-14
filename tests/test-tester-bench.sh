@@ -16,7 +16,7 @@ git -C "$T/src" -c user.name=t -c user.email=t@t commit -qam "later"
 
 # a copy of the harness, as the driver makes one (there: a git worktree of HEAD)
 mkdir "$T/h"
-(cd "$HARNEST" && tar cf - --exclude ./logs --exclude ./.git --exclude ./.env --exclude ./.superpowers --exclude ./bench/tester-cases --exclude ./bench/results/tester.jsonl .) | (cd "$T/h" && tar xf -)
+(cd "$HARNEST" && tar cf - --exclude ./logs --exclude ./.git --exclude ./.env --exclude ./.superpowers --exclude ./bench/tester-cases --exclude ./bench/results/tester.jsonl --exclude ./bench/results/retire-proposals.jsonl .) | (cd "$T/h" && tar xf -)
 git -C "$T/h" init -q && git -C "$T/h" add -A && GIT_COMMITTER_DATE=2026-01-01T00:00:00Z git -C "$T/h" -c user.name=t -c user.email=t@t commit -qm h
 echo '- LATER-SUITE-CASE: written after the verdict' >> "$T/h/regression-suite-complete.md"
 git -C "$T/h" -c user.name=t -c user.email=t@t commit -qam "suite: a case from the verdict"
@@ -321,13 +321,14 @@ has "  and the run says so" "proposed retiring 1304-h1a" "$(cat "$T/drive.out")"
 FAKE_CLAUDE_DO="$handback" drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 1 --cases 1304-h1b --label R2
 eq  "retire: a case on an open proposal is not proposed again" 1 "$(jq '[.["o/harness"][] | select(.body | contains("1304-h1a"))] | length' "$T/hboard.json")"
 has "  while a new one gets its own" "<!-- bench-retire: 1304-h1b -->" "$(jq -r '.["o/harness"][1].body' "$T/hboard.json")"
+gh issue edit 1 --repo o/harness --body '<!-- bench-retire: 1304-h1a 1304-h1b -->' >/dev/null
 gh issue close 1 --repo o/harness --reason completed >/dev/null
-rm -f "$results"
-drive -- --runs 1 --label R3
+drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 1 --label R3
 has "retire: approved, the next run retires it" "retired 1304-h1a" "$(cat "$T/drive.out")"
 ok  "  into bench/tester-cases/retired/" test -f "$T/h/bench/tester-cases/retired/1304-h1a/meta.json"
 eq  "  recording the issue" 1 "$(jq -r .retired.issue "$T/h/bench/tester-cases/retired/1304-h1a/meta.json")"
-eq  "  and it no longer runs" "1304-h1b" "$(jq -r .case "$results" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+eq  "  and it no longer runs" "1304-h1b" "$(jq -r 'select(.label == "R3") | .case' "$results" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+ok  "  a case written into the body after filing is not retired" test -f "$T/h/bench/tester-cases/1304-h1b/meta.json"
 mv "$T/h/bench/tester-cases/retired/1304-h1a" "$T/h/bench/tester-cases/1304-h1a"; rmdir "$T/h/bench/tester-cases/retired"
 
 # --- a gh that fails never fails the run

@@ -193,6 +193,8 @@ elif cmd == ["issue", "edit"]:
     if other and other not in have:
         have.append(other)
     i["labels"] = [{"name": l} for l in have]
+    if opt("--body") is not None:
+        i["body"] = opt("--body")
     save()
 elif cmd == ["issue", "comment"]:
     i = find(args[2])

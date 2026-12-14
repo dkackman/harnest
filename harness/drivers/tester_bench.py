@@ -55,6 +55,7 @@ import bench_deny  # noqa: E402
 LOGS = REPO / "logs"
 CASES = REPO / "bench" / "tester-cases"
 RESULTS = REPO / "bench" / "results" / "tester.jsonl"
+RETIRE_LEDGER = REPO / "bench" / "results" / "retire-proposals.jsonl"
 TARGET = "mini-ai"
 
 
@@ -170,16 +171,21 @@ def deploy_case(server, sha, url, token):
             sys.exit(_deferred)
 
 
-def propose_retirements(label):
-    """Cases unrunnable in each of their last TESTER_BENCH_RETIRE_AFTER bench runs,
-    on one issue for Don (harnest#438). Never fatal."""
+def retirement_candidates():
+    """(case, why) for each active case unrunnable in each of its last
+    TESTER_BENCH_RETIRE_AFTER bench runs."""
     after = int(env("TESTER_BENCH_RETIRE_AFTER", "2"))
     active = sorted(d.name for d in CASES.iterdir() if (d / "meta.json").exists())
-    props = retire.proposals(read_rows(), active, after)
+    return retire.proposals(read_rows(), active, after)
+
+
+def propose_retirements(label):
+    """The retirement candidates, on one issue for Don (harnest#438). Never fatal."""
+    props = retirement_candidates()
     if not props:
         return
     try:
-        n = retire.file_proposal(props, label)
+        n = retire.file_proposal(props, label, RETIRE_LEDGER)
     except Exception as e:  # noqa: BLE001 - gh or the board; the run's rows stand
         say(f"retire: could not file a proposal for {' '.join(c for c, _ in props)}: {e}")
         return
@@ -201,7 +207,8 @@ def run(args) -> int:
     watch_fails = int(env("TESTER_BENCH_WATCH_FAILS", "3"))
     # Retirements Don approved since the last run (harnest#438): never fatal.
     try:
-        for c in retire.apply_approved(CASES):
+        eligible = {c for c, _ in retirement_candidates()}
+        for c in retire.apply_approved(CASES, RETIRE_LEDGER, eligible):
             say(f"retired {c} (approved): moved to bench/tester-cases/retired/")
     except Exception as e:  # noqa: BLE001 - gh or the board; the run goes on
         say(f"retire: could not apply approvals: {e}")

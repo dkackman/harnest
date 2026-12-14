@@ -827,7 +827,12 @@ were unrunnable (every replay undeployable, handed back or incomplete) in each o
 `TESTER_BENCH_RETIRE_AFTER` bench runs. Close it as completed to approve: the next run moves those
 cases to `bench/tester-cases/retired/`, recording the issue in their meta; commit the move with
 the results. Close it as not planned to deny, and they won't be proposed again. Nothing is
-deleted, and a `server_lost` replay doesn't count against a case. Rows go to
+deleted, and a `server_lost` replay doesn't count against a case. The cases an approval covers
+come from the driver's own record of what it filed (`bench/results/retire-proposals.jsonl`), not
+from the issue body, so a look-alike issue or an edited body retires nothing, and a case is moved
+only while it still qualifies. The close itself is the approval, and agents share your `gh` login:
+the guard does not stop a tester closing one of these issues as completed, so read the run's
+`retired …` lines. Rows go to
 `bench/results/tester.jsonl`; `--summary` gives the bounce rate on known-bad cases, the verify rate
 on known-good ones, and cost per correct verdict. Add `--load` to
 load them into launchd as well; `--uninstall` (with `--load`, also unloads) removes them.
