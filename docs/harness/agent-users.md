@@ -235,12 +235,12 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    mv ~/testing/harnest/logs /Users/Shared/harnest/harnest/logs
    cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh
    cd /Users/Shared/harnest/harnest/tools/ui-check && npm install --no-audit --no-fund
-   cd /Users/Shared/harnest/harnest && scripts/install-schedules.sh
+   cd /Users/Shared/harnest/harnest && scripts/install-schedules.sh --load
    scripts/loop.zsh start
    ```
 
    The second setup run gives the moved `logs/` its group. Without `node_modules` every UI case
-   is skipped. `install-schedules.sh` rewrites the launchd jobs to the new checkout, and
+   is skipped. `install-schedules.sh --load` rewrites the launchd jobs to the new checkout and reloads them (without `--load`, launchd keeps running the old ones from `~/testing/harnest`), and
    `loop.zsh` starts the dashboard from there.
 4. Check: `lsof -a -d cwd -p "$(pgrep -f harness.drivers.loop | head -1)"` shows
    `/Users/Shared/harnest/harnest`, and `scripts/loop.zsh log` shows the plugin tree refreshed.
