@@ -1,8 +1,11 @@
 """harness/agent_user.py: the R18 seam that runs a session as harnest-agent
 or harnest-tester instead of don (docs/superpowers/specs/2026-12-14-r18-agent-users.md)."""
 
+import os
 import pathlib
 import re
+import stat
+import tempfile
 import unittest
 
 from harness import agent_user
@@ -147,6 +150,53 @@ class Roles(unittest.TestCase):
     def test_tester_and_regression_are_consumers(self):
         for r in ("tester", "regression", "bench-tester", "judge", "digest"):
             self.assertEqual(agent_user.CLASSES[r], "consumer", r)
+
+
+class HandOver(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name) / "agent-root"
+        self.env = {"AGENT_ROOT": str(self.root)}
+        self.src = pathlib.Path(self.tmp.name) / ".prompt.tester.verify.md"
+        self.src.write_text("prompt")
+        self.src.chmod(0o600)
+        self.groups = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def hand(self, user):
+        return agent_user.hand_over(
+            self.src,
+            user,
+            environ=self.env,
+            chgrp=lambda path, group: self.groups.append((str(path), group)),
+            group_of=lambda u: {"harnest-tester": "harnest-consumer", "harnest-agent": "harnest-code"}[u],
+        )
+
+    def test_handoff_dir_is_per_user_under_agent_root(self):
+        self.assertEqual(
+            agent_user.handoff_dir("harnest-tester", environ=self.env), self.root / "handoff" / "harnest-tester"
+        )
+
+    def test_hand_over_sets_group_and_mode(self):
+        got = self.hand("harnest-tester")
+        self.assertEqual(got, self.root / "handoff" / "harnest-tester" / self.src.name)
+        self.assertEqual(got.read_text(), "prompt")
+        self.assertFalse(self.src.exists())
+        self.assertEqual(stat.S_IMODE(os.stat(got).st_mode), 0o640)
+        self.assertIn((str(got), "harnest-consumer"), self.groups)
+
+    def test_the_users_dir_is_closed_to_others(self):
+        got = self.hand("harnest-agent")
+        d = got.parent
+        self.assertEqual(stat.S_IMODE(os.stat(d).st_mode), 0o750)
+        self.assertIn((str(d), "harnest-code"), self.groups)
+
+    def test_for_don_the_file_stays_put(self):
+        self.assertEqual(self.hand(None), self.src)
+        self.assertTrue(self.src.exists())
+        self.assertEqual(self.groups, [])
 
 
 class Kill(unittest.TestCase):

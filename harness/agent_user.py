@@ -12,9 +12,13 @@ on, so a new role is mapped on purpose, never by default. Spec:
 docs/superpowers/specs/2026-12-14-r18-agent-users.md.
 """
 
+import grp
 import os
+import pwd
 import re
+import shutil
 import subprocess
+from pathlib import Path
 
 CODE, CONSUMER = "code", "consumer"
 CLASSES = {
@@ -92,6 +96,41 @@ def kept(env, secrets=()):
 
 def root(environ=None):
     return _env(environ).get("AGENT_ROOT") or DEFAULT_ROOT
+
+
+def handoff_dir(user, environ=None):
+    """Where the driver puts a session's prompt and --mcp-config files for
+    <user> to read: the user's own directory, closed to the other agent."""
+    return Path(root(environ)) / "handoff" / user
+
+
+def _group_of(user):
+    return grp.getgrgid(pwd.getpwnam(user).pw_gid).gr_name
+
+
+def _chgrp(path, group):
+    shutil.chown(path, group=group)
+
+
+def hand_over(path, user, environ=None, chgrp=_chgrp, group_of=_group_of):
+    """Move the driver-written file <path> where <user> can read it: into
+    handoff_dir(user) (mode 0750, the user's primary group), as mode 0640 with
+    that group. Don is in both agent groups, so he can chgrp to either; the
+    other agent is in neither user's primary group. Returns the new path;
+    for don (user None) the file stays where it is."""
+    path = Path(path)
+    if user is None:
+        return path
+    group = group_of(user)
+    d = handoff_dir(user, environ)
+    d.mkdir(parents=True, exist_ok=True)
+    chgrp(d, group)
+    d.chmod(0o750)
+    dest = d / path.name
+    shutil.move(str(path), str(dest))
+    chgrp(dest, group)
+    dest.chmod(0o640)
+    return dest
 
 
 def wrap(argv, role, env, environ=None, secrets=()):

@@ -1,0 +1,76 @@
+#!/bin/bash
+# gh-route: R18. Installed as `gh` first on an agent's PATH (agent-exec).
+# A fine-grained GitHub token holds one permission set for every repo it
+# names, so each agent user has one token per repo: GH_TOKEN_DW for
+# TICKET_REPO and GH_TOKEN_HARNEST for HARNESS_REPO. This picks GH_TOKEN for
+# the repo the command is about, then runs the real gh:
+#   - `-R`/`--repo <owner>/<repo>` (or a github.com URL);
+#   - `gh api [/]repos/<owner>/<repo>/...`;
+#   - `gh auth git-credential`: the `path=` git sends (credential.useHttpPath);
+#   - otherwise the current directory's `origin` remote.
+# Any other repo, or none, gets no token at all. GITHUB_TOKEN is always unset,
+# so gh never falls back to it.
+set -u
+dw="$(printf '%s' "${TICKET_REPO:-dkackman/diffusers-workflow}" | tr '[:upper:]' '[:lower:]')"
+harnest="$(printf '%s' "${HARNESS_REPO:-dkackman/harnest}" | tr '[:upper:]' '[:lower:]')"
+
+# owner/repo from a -R value, a URL, a credential path or a remote URL
+slug() {
+  local s="$1"
+  s="${s#https://}"; s="${s#http://}"; s="${s#ssh://}"; s="${s#git@}"
+  s="${s#github.com/}"; s="${s#github.com:}"; s="${s#/}"
+  s="${s%.git}"
+  printf '%s' "$s" | awk -F/ 'NF >= 2 { print tolower($1 "/" $2) }' | sed 's/\.git$//'
+}
+
+repo="" input=""
+if [ "${1:-}" = auth ] && [ "${2:-}" = git-credential ]; then
+  input="$(cat)"
+  repo="$(slug "$(printf '%s\n' "$input" | sed -n 's/^path=//p' | head -1)")"
+else
+  prev=""
+  for a in "$@"; do
+    case "$prev" in -R|--repo) repo="$(slug "$a")" ;; esac
+    case "$a" in
+      --repo=*) repo="$(slug "${a#--repo=}")" ;;
+      -R?*) repo="$(slug "${a#-R}")" ;;
+    esac
+    prev="$a"
+  done
+  if [ -z "$repo" ] && [ "${1:-}" = api ]; then
+    for a in "$@"; do
+      case "$a" in repos/*/*|/repos/*/*) a="${a#/}"; repo="$(slug "${a#repos/}")"; break ;; esac
+    done
+  fi
+  if [ -z "$repo" ]; then
+    repo="$(slug "$(git remote get-url origin 2>/dev/null)")"
+  fi
+fi
+
+case "$repo" in
+  "$dw") token="${GH_TOKEN_DW:-}" ;;
+  "$harnest") token="${GH_TOKEN_HARNEST:-}" ;;
+  *) token="" ;;
+esac
+unset GITHUB_TOKEN GH_TOKEN
+[ -n "$token" ] && export GH_TOKEN="$token"
+
+# the real gh: the first one on PATH that is not this router, by file
+# identity (-ef follows the route/gh symlink), so a router never picks itself
+# and calls itself forever.
+real=""
+IFS=: read -r -a dirs <<< "$PATH"
+for d in "${dirs[@]}"; do
+  [ -n "$d" ] && [ -x "$d/gh" ] || continue
+  [ "$d/gh" -ef "$0" ] && continue
+  real="$d/gh"; break
+done
+if [ -z "$real" ]; then
+  echo "gh-route: no gh on PATH besides this router" >&2
+  exit 127
+fi
+if [ -n "$input" ]; then
+  printf '%s\n' "$input" | "$real" "$@"
+  exit $?
+fi
+exec "$real" "$@"
