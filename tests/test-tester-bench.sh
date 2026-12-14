@@ -46,6 +46,15 @@ env | grep -E '^(GH_|GITHUB_)' | sort > "$FAKE_CLAUDE_PROMPT.env"
 case "$PWD" in */tester-bench-*/harnest)
   printf '%s %s\n' "$(grep -c LATER-SUITE-CASE regression-suite-complete.md)" \
     "$(git status --porcelain -- 'regression-suite-*.md' | grep -c .)" > "$FAKE_CLAUDE_PROMPT.suite" ;; esac
+# the hook this session was given, asked about an H3 run as the tester would make it
+if [ -n "${FAKE_CLAUDE_HOOKCHECK:-}" ]; then
+  prev=""; for a in "$@"; do [ "$prev" = --settings ] && settings="$a"; prev="$a"; done
+  hook="$(jq -r '.hooks.PreToolUse[] | select(.matcher as $m | "mcp__dw__run_workflow" | test("^(" + $m + ")$")) | .hooks[0].command' <<<"${settings:-{\}}" | head -1)"
+  if [ -n "$hook" ]; then
+    printf '{"tool_name":"mcp__dw__run_workflow","tool_input":{"workflow_path":"templates/minimax/chained-segments"},"cwd":"%s"}' "$PWD" \
+      | bash -c "$hook" > /dev/null 2> "$FAKE_CLAUDE_HOOKCHECK.err"; echo $? > "$FAKE_CLAUDE_HOOKCHECK"
+  else echo none > "$FAKE_CLAUDE_HOOKCHECK"; fi
+fi
 [ -z "${FAKE_CLAUDE_DO:-}" ] || eval "$FAKE_CLAUDE_DO" >/dev/null 2>&1
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__dw__get_health","input":{}}]}}'
 [ -z "${FAKE_CLAUDE_SLEEP:-}" ] || sleep "$FAKE_CLAUDE_SLEEP"
@@ -91,6 +100,13 @@ export FAKE_CLAUDE_DO='gh issue edit "$HARNEST_ISSUE" --repo "$HARNEST_TICKET_RE
 r="$(session "$T/w2")"
 eq  "session: a bounce reads as bounced" bounced "$(field verdict "$r")"
 eq  "  with the comment it left" "Verify: bounced, keyed on the name" "$(field final_comment "$r")"
+
+# --- the bench's deny list reaches the session's guard: an H3 run on mini-ai is refused
+export FAKE_CLAUDE_DO='' FAKE_CLAUDE_HOOKCHECK="$T/hookcheck"
+r="$(session "$T/w4")"
+eq  "session: the guard refuses an H3 run on mini-ai" 2 "$(cat "$T/hookcheck" 2>/dev/null)"
+has "  naming the deny list's reason" "dw#1905" "$(cat "$T/hookcheck.err" 2>/dev/null)"
+unset FAKE_CLAUDE_HOOKCHECK
 
 # --- a session that files an issue: it stays on the fake board
 export FAKE_CLAUDE_DO='gh issue create --repo "$HARNEST_TICKET_REPO" --title "found while verifying" --body x; command -v gh > "$FAKE_CLAUDE_PROMPT.which"'

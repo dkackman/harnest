@@ -1793,4 +1793,34 @@ print(before, ns["UNBALANCED"])
 PY
 got="$(python3 "$T/memo.py" "$guard")"
 eq "an unmatched quote seen first inside a substitution still counts on its own line" "False True" "$got"
+# --- the tester bench's deny list (harnest#438): HARNEST_BENCH_DENY names a server-pattern-reason
+# table; a bench session on that server cannot run a matching workflow, nor rerun a job it cannot see
+printf 'server\tpattern\treason\nmini-ai\ttemplates/(minimax|minimax-h3-image|pika-h3)/\tH3 panics mini-ai (dw#1905)\nmini-ai\tMiniMax-H3\tH3 panics mini-ai (dw#1905)\n' > "$T/deny.tsv"
+# mrow <expect> <target> <deny file or ""> <tool> <tool_input json>
+mrow() {
+  local want="$1" tgt="$2" deny="$3" tool="$4" input="$5" rc
+  jq -n --arg t "$tool" --argjson i "$input" '{tool_name: $t, tool_input: $i, cwd: "/tmp"}' \
+    | genv HARNEST_TARGET="$tgt" HARNEST_BENCH_DENY="$deny" gd consumer >/dev/null 2>"$T/mrow.err"
+  rc=$?
+  eq "bench deny: $tool $input on ${tgt:-lem} (${deny:+listed}${deny:-no list})" "$want" "$rc"
+}
+mrow 2 mini-ai "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/minimax/chained-segments","arguments":{"segments":4}}'
+has  "  the refusal names the reason" "dw#1905" "$(cat "$T/mrow.err")"
+has  "  and says to hand the issue back to lem" "target:lem" "$(cat "$T/mrow.err")"
+mrow 2 mini-ai "$T/deny.tsv" mcp__plugin_dw_dw__run_workflow '{"workflow_path":"templates/pika-h3/text-to-video"}'
+mrow 2 mini-ai "$T/deny.tsv" mcp__dw__run_workflow '{"workflow":{"steps":[{"pipeline":{"model":"MiniMaxAI/MiniMax-H3"}}]}}'
+mrow 2 mini-ai "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/minimax-h3-image/text-to-image"}'
+mrow 2 mini-ai "$T/deny.tsv" mcp__dw__rerun_job '{"job_id":"abc123"}'
+mrow 0 mini-ai "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/flux3/text-to-image"}'
+mrow 0 mini-ai "$T/deny.tsv" mcp__dw__validate_workflow '{"workflow_path":"templates/minimax/chained-segments"}'
+mrow 0 lem     "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/minimax/chained-segments"}'
+mrow 0 mini-ai ""            mcp__dw__run_workflow '{"workflow_path":"templates/minimax/chained-segments"}'
+mrow 2 mini-ai "$T/no-such.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/flux3/text-to-image"}'
+has  "  an unreadable list refuses (fails closed)" "HARNEST_BENCH_DENY" "$(cat "$T/mrow.err")"
+eq   "bench deny: the consumer hook sees run_workflow and rerun_job" "1 1" \
+  "$(m="$(bash -c '. "$1/providers.sh" >/dev/null 2>&1; guard_settings consumer' _ "$HARNEST" | jq -r '.hooks.PreToolUse[0].matcher')"
+     python3 -c 'import re,sys; m=sys.argv[1]; print(*(int(bool(re.fullmatch(m, t))) for t in ("mcp__dw__run_workflow","mcp__dw__rerun_job")))' "$m")"
+eq   "  but not every MCP call" 0 \
+  "$(m="$(bash -c '. "$1/providers.sh" >/dev/null 2>&1; guard_settings consumer' _ "$HARNEST" | jq -r '.hooks.PreToolUse[0].matcher')"
+     python3 -c 'import re,sys; print(int(bool(re.fullmatch(sys.argv[1], "mcp__dw__get_job"))))' "$m")"
 finish

@@ -809,7 +809,11 @@ of then (`logs/tester-bench/RESTORE-FAILED` and exit 3 when it can't: run
 the marker, and the next good restore removes it). The session gets no GitHub token and a `gh`
 config dir of its own, so a real `gh` that a login profile puts ahead of the fake one is logged
 out. The copy's regression suites are as of the real verdict, so a case written because of it
-does not give the answer away. Rows go to
+does not give the answer away. A replay deploys an old commit, without the server's later safety
+fixes, so `bench/tester-deny.tsv` lists, per server, the workflows a replay may not start (MiniMax
+H3 on mini-ai: it panicked the machine during the first baseline, harnest#438). The guard refuses
+them in the session, and the tester hands the case back to lem; every replay also starts as a
+first session, with the copy's progress ledger cleared. Rows go to
 `bench/results/tester.jsonl`; `--summary` gives the bounce rate on known-bad cases, the verify rate
 on known-good ones, and cost per correct verdict. Add `--load` to
 load them into launchd as well; `--uninstall` (with `--load`, also unloads) removes them.
@@ -926,6 +930,7 @@ The standalone drivers have their own knobs:
 | `DIGEST_CURATOR_DAYS` | `7` | how far back the digest lists the curator's rulings |
 | `BENCH_BUDGET_USD` / `BENCH_JOBS` | `4` / `1` | `run-bench.sh`: per replayed session, and cases run in parallel |
 | `TESTER_BENCH_RUNS` / `TESTER_BENCH_MAX_USD` | `3` / `100` | the tester replay bench (`python3 -m harness.drivers.tester_bench`, harnest#432): sessions per case, and a whole-run cap checked before each session against the label's rows |
+| `HARNEST_BENCH_DENY` | unset (set by the tester bench) | a tester bench replay session's deny list, `bench/tester-deny.tsv` in its harness copy: `guard.py` refuses a `run_workflow` matching a pattern listed for the session's server, and any `rerun_job` there (harnest#438) |
 | `TESTER_BENCH_JUDGE_MODEL` / `TESTER_BENCH_JUDGE_BUDGET_USD` | `claude-opus-5-5` / `1` | the tester bench's judge: does a replayed bounce name the defect the real one did |
 | `BENCH_RUN_MAX_USD` | `0` (none); `40` under `scripts/bench-if-stale.sh` | `run-bench.sh`: stop starting cases once the run's label has recorded this much implementer cost. Needs `BENCH_JOBS=1` |
 | `BENCH_LABEL` | `<provider>/<model>@<prompt commit>` | the label a run's results are grouped under in `--summary` |

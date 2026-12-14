@@ -1,0 +1,6 @@
+server	pattern	reason
+# A replay deploys an old commit, without the server's later guards (harnest#438). Patterns are
+# case-insensitive regexes over a run_workflow call's arguments as JSON; a server with any row
+# also gets no rerun_job. agent-settings/hooks/guard.py bench_deny_rule enforces it.
+mini-ai	templates/(minimax|minimax-h3-image|pika-h3)/	MiniMax H3 exhausts swap and panics mini-ai (dw#1905)
+mini-ai	MiniMax-H3	MiniMax H3 exhausts swap and panics mini-ai (dw#1905)

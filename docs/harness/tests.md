@@ -90,7 +90,8 @@ Twenty files:
 - `test-testbed.sh`: `scripts/testbed.sh` with fake ssh and curl.
 - `test-tester-bench.sh`: the tester replay bench (harnest#432) offline: one session through the
   real `lib/run-item.sh` in a harness copy, on a fake board seeded from a frozen case, with a stub
-  claude that verifies, bounces or files an issue (all of it stays on the board; live `logs/` is
+  claude that verifies, bounces or files an issue, or runs the session's own guard hook on an H3
+  `run_workflow` (refused on mini-ai by the deny list) (all of it stays on the board; live `logs/` is
   untouched; the prompt states the head the tester was told and the plugin at the case's commit);
   the session gets no GitHub token and a gh config dir of its own; then the driver: two cases by
   two runs (the suites as of each verdict, committed), an undeployable case, the run cap, a held

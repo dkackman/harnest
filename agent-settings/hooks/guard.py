@@ -121,6 +121,11 @@ reviewer (docs review sessions, via `guard_settings reviewer`):
   - in an architecture review (HARNEST_SESSION_KIND=arch), no close at all:
     a review passes the fix on to the tester or bounces it
 consumer (tester, regression):
+  - in a tester bench replay (HARNEST_BENCH_DENY names its deny list,
+    bench/tester-deny.tsv), no run_workflow whose arguments match a pattern
+    listed for this server (HARNEST_TARGET), and no rerun_job there at all:
+    a replay deploys an old commit, without the server's later guards, and
+    an H3 load panics mini-ai (harnest#438). An unreadable list refuses
   - closing as completed or adding `status:verified` needs at least one
     `mcp__dw__*` call earlier in the session ("only from a real MCP call").
     One exception: a HANDOFF session (HARNEST_SESSION_KIND=handoff, set by
@@ -233,6 +238,33 @@ import freeze  # noqa: E402  (lib/freeze.py, shared with the driver)
 def deny(msg):
     print(f"Blocked by the harness guard (R3): {msg}", file=sys.stderr)
     sys.exit(2)
+
+
+def bench_deny_rule(tool, tool_input):
+    """A tester bench replay cannot start a workload its server cannot hold (harnest#438)."""
+    path = os.environ.get("HARNEST_BENCH_DENY", "")
+    name = tool.rsplit("__", 1)[-1]
+    if not path or name not in ("run_workflow", "rerun_job"):
+        return
+    server = os.environ.get("HARNEST_TARGET", "") or "lem"
+    try:
+        with open(path) as fh:
+            rows = [ln.rstrip("\n").split("\t") for ln in fh if ln.strip() and not ln.startswith(("#", "server\t"))]
+    except OSError as e:
+        deny(f"HARNEST_BENCH_DENY names a deny list that cannot be read ({e}): no workflow runs in this replay.")
+    rules = [(r[1], r[2] if len(r) > 2 else "") for r in rows if len(r) > 1 and r[0] == server]
+    if not rules:
+        return
+    back = (
+        " Do not run it another way. If the verify needs it, this server cannot verify the fix:"
+        " hand the issue back to lem (target:lem), as your Target section says."
+    )
+    if name == "rerun_job":
+        deny(f"rerun_job is off in a bench replay on {server}: the job may be one this server cannot hold.{back}")
+    text = json.dumps(tool_input)
+    for pattern, reason in rules:
+        if re.search(pattern, text, re.I):
+            deny(f"{server} cannot run this workflow in a bench replay ({reason}; matches {pattern!r}).{back}")
 
 
 HOOK_CWD = ""  # the tool call's cwd, set by main(): relative body-file paths are the agent's, not the hook's
@@ -3947,6 +3979,10 @@ def main():
     cwd = data.get("cwd") or os.getcwd()
     server = other_target()
     target = server if role == "consumer" else ""
+    if (data.get("tool_name") or "").startswith("mcp__"):
+        if role == "consumer":
+            bench_deny_rule(data["tool_name"], data.get("tool_input", {}))
+        return
     if data.get("tool_name") in ("Edit", "Write"):
         if role in ("consumer", "implementer", "lead"):
             contract_write_rule(role, data.get("tool_input", {}).get("file_path", ""), cwd)
