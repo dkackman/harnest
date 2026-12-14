@@ -819,7 +819,15 @@ such cases out). A case that only validated the workload still scores. A watchdo
 when the server stops answering ssh mid-session (`TESTER_BENCH_WATCH_SECS`). It limits how much of
 a run is wasted; it does not protect the machine: on 2026-12-13 a cancel did not stop an H3 load
 already under way, and mini-ai rebooted. The deny list is what keeps such a load from starting.
-Every replay also starts as a first session, with the copy's progress ledger cleared. Rows go to
+Every replay also starts as a first session, with the copy's progress ledger cleared.
+
+**Retiring a case** (harnest#438). After a run, the driver files one harness issue for you
+(`owner:don` + `status:needs-approval`, titled `tester bench: retire …`) listing the cases that
+were unrunnable (every replay undeployable, handed back or incomplete) in each of their last
+`TESTER_BENCH_RETIRE_AFTER` bench runs. Close it as completed to approve: the next run moves those
+cases to `bench/tester-cases/retired/`, recording the issue in their meta; commit the move with
+the results. Close it as not planned to deny, and they won't be proposed again. Nothing is
+deleted, and a `server_lost` replay doesn't count against a case. Rows go to
 `bench/results/tester.jsonl`; `--summary` gives the bounce rate on known-bad cases, the verify rate
 on known-good ones, and cost per correct verdict. Add `--load` to
 load them into launchd as well; `--uninstall` (with `--load`, also unloads) removes them.
@@ -937,6 +945,7 @@ The standalone drivers have their own knobs:
 | `BENCH_BUDGET_USD` / `BENCH_JOBS` | `4` / `1` | `run-bench.sh`: per replayed session, and cases run in parallel |
 | `TESTER_BENCH_RUNS` / `TESTER_BENCH_MAX_USD` | `3` / `100` | the tester replay bench (`python3 -m harness.drivers.tester_bench`, harnest#432): sessions per case, and a whole-run cap checked before each session against the label's rows |
 | `TESTER_BENCH_WATCH_SECS` / `TESTER_BENCH_WATCH_FAILS` | `60` / `3` | the tester bench's watchdog: while a replay session runs, ssh to its server every WATCH_SECS; after WATCH_FAILS failures in a row the session is killed, the server's running and queued jobs are cancelled over HTTP, the row is `server_lost`, and the run stops (exit 4) and restores develop. It saves the run, not the machine: the deny list is what keeps a load like H3 from starting (harnest#438) |
+| `TESTER_BENCH_RETIRE_AFTER` | `2` | the tester bench proposes retiring a case when every replay of it, in each of its last this-many bench runs, was undeployable, handed back or incomplete (harnest#438) |
 | `HARNEST_BENCH_DENY` | unset (set by the tester bench) | a tester bench replay session's deny list: a read-only copy of `bench/tester-deny.tsv` in the session's work dir, outside the harness copy it works in: `guard.py` refuses a `run_workflow` matching a pattern listed for the session's server (raw arguments and every path in them normalized) or a `save_workflow` of one, and any `rerun_job` there (harnest#438) |
 | `TESTER_BENCH_JUDGE_MODEL` / `TESTER_BENCH_JUDGE_BUDGET_USD` | `claude-opus-5-5` / `1` | the tester bench's judge: does a replayed bounce name the defect the real one did |
 | `BENCH_RUN_MAX_USD` | `0` (none); `40` under `scripts/bench-if-stale.sh` | `run-bench.sh`: stop starting cases once the run's label has recorded this much implementer cost. Needs `BENCH_JOBS=1` |
