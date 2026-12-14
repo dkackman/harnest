@@ -801,10 +801,15 @@ one a single verify nothing later regressed); you pick rows into `bench/tester-e
 `python3 -m harness.drivers.tester_bench [--model ID]` replays each through the tester's real
 verify session on mini-ai: it holds mini-ai's driver lock (and refuses while the loop holds it, so
 release mini-ai first, `touch logs/stop-after-cycle.mini-ai`; a loop *started* while the bench
-holds it blocks on that lock until the bench ends), deploys the case's commit, runs the session in
-a throwaway copy of the harness against a fake `gh` board, and always puts `develop` back on
-mini-ai (`logs/tester-bench/RESTORE-FAILED` and exit 3 when it can't: run
-`scripts/testbed.sh mini-ai update` before the loop drives mini-ai again). Rows go to
+holds it waits on that lock until the bench ends, and drives nothing meanwhile, lem included),
+deploys the case's commit, runs the session in a throwaway copy of the harness against a fake `gh`
+board, and always puts `develop` back on mini-ai, SIGTERM and SIGHUP included, at develop's tip as
+of then (`logs/tester-bench/RESTORE-FAILED` and exit 3 when it can't: run
+`scripts/testbed.sh mini-ai update` before the loop drives mini-ai again; the loop does not read
+the marker, and the next good restore removes it). The session gets no GitHub token and a `gh`
+config dir of its own, so a real `gh` that a login profile puts ahead of the fake one is logged
+out. The copy's regression suites are as of the real verdict, so a case written because of it
+does not give the answer away. Rows go to
 `bench/results/tester.jsonl`; `--summary` gives the bounce rate on known-bad cases, the verify rate
 on known-good ones, and cost per correct verdict. Add `--load` to
 load them into launchd as well; `--uninstall` (with `--load`, also unloads) removes them.

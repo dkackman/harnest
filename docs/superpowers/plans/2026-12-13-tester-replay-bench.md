@@ -41,6 +41,8 @@ Not code. `deploy.sh <ref>` does `git checkout <ref>` then `git pull --ff-only o
 - [ ] **Step 3:** Restore: `run_deploy(mini_ai, print, "develop")`; check the head is `develop @ <origin/develop short sha>`.
 - [ ] **Step 4:** Write the result under "Task 0 result" at the end of this plan. If a sha deploy fails, stop: Task 3's `deploy_commit` instead runs `ssh mini-ai 'cd ~/diffusers-workflow && git fetch -q origin && git checkout -q --detach <sha>' && <restart>`, where `<restart>` is whatever the spike shows `deploy.sh develop` uses to restart (read its output); amend Task 3 before starting it.
 
+- [ ] **Canary (added in review): the fake `gh` wins inside a real session.** With the bench env (`harness/tester_bench_session._env`), run one real `claude -p` (no MCP) whose only task is `command -v gh; gh auth status`. Expected: `<work>/bin/gh`, or a logged-out real `gh`. Anything that says logged in stops Task 7.
+
 ### Task 1: Case extraction (`harness/tester_cases.py`)
 
 **Files:**

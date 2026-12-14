@@ -8,7 +8,8 @@ through the tester's real verify session on mini-ai and scores whether it
 bounced the known-bad ones and verified the known-good ones. Per run:
 
 - hold mini-ai: its driver lock, never waited for (the loop holding it is a
-  refusal, exit 2). A loop started while this holds it blocks on that lock;
+  refusal, exit 2). A loop started while this holds it waits on that lock,
+  and drives nothing meanwhile, lem included;
 - per case: deploy its commit (a failed deploy is an `undeployable` row),
   check out the plugin at that commit, run TESTER_BENCH_RUNS sessions
   (harness/tester_bench_session.py), judge a known-bad case's bounce, and
@@ -16,10 +17,14 @@ bounced the known-bad ones and verified the known-good ones. Per run:
 - before every session: TESTER_BENCH_MAX_USD against this label's rows, and
   DAY_BUDGET_USD against the live spend record, which each session's cost
   goes into (`bench:tester:<case>`);
-- always, SIGTERM included: put develop back on mini-ai and check it. When
-  that fails, logs/tester-bench/RESTORE-FAILED names where mini-ai is, and
-  the run exits 3: run `scripts/testbed.sh mini-ai update` before the loop
-  drives mini-ai again.
+- per case: the harness copy's regression-suite-*.md as of the real verdict,
+  so a case written because of that verdict does not give the answer away;
+- always, SIGTERM and SIGHUP included (one that lands mid-deploy waits for
+  that deploy): put develop back on mini-ai, at develop's tip as of then, and
+  check it. When that fails, logs/tester-bench/RESTORE-FAILED names where
+  mini-ai is, and the run exits 3: run `scripts/testbed.sh mini-ai update`
+  before the loop drives mini-ai again. The loop does not read the marker;
+  the next good restore removes it.
 """
 
 from __future__ import annotations
@@ -90,6 +95,31 @@ def develop_tip(src):
     return sha
 
 
+# A signal that lands mid-deploy waits for the deploy to finish: restoring
+# while deploy.sh <sha> still runs on mini-ai races it.
+_in_deploy = False
+_deferred = None
+
+
+def _on_signal(sig, _frame):
+    global _deferred
+    if _in_deploy:
+        _deferred = 128 + sig
+        return
+    sys.exit(128 + sig)
+
+
+def deploy_case(server, sha, url, token):
+    global _in_deploy
+    _in_deploy = True
+    try:
+        return srvmod.deploy_commit(server, sha, url, token, say, str(LOGS))
+    finally:
+        _in_deploy = False
+        if _deferred:
+            sys.exit(_deferred)
+
+
 def run(args) -> int:
     p = prof.load()
     server = p.server(TARGET)
@@ -109,7 +139,7 @@ def run(args) -> int:
     except srvmod.Held as e:
         say(f"refused: {e}")
         return 2
-    say(f"holding {TARGET}; a loop started now blocks on its lock until this run ends")
+    say(f"holding {TARGET}; a loop started now waits on its lock until this run ends, lem included")
     work = Path(tempfile.mkdtemp(prefix="tester-bench-"))
     copy = None
     develop = None
@@ -117,6 +147,7 @@ def run(args) -> int:
     try:
         develop = develop_tip(src)
         copy, prompt = sess.make_copy(REPO, work)
+        base = sess.head_of(copy)
         label = args.label or f"{model}@{prompt}"
         say(f"{label}: {len(names)} case(s) x {runs} run(s) on {TARGET}, cap ${cap:g}")
         stop = False
@@ -125,11 +156,13 @@ def run(args) -> int:
                 break
             case = CASES / name
             meta = json.loads((case / "meta.json").read_text())
-            ok, head = srvmod.deploy_commit(server, meta["deploy_sha"], url, token, say, str(LOGS))
+            ok, head = deploy_case(server, meta["deploy_sha"], url, token)
             if not ok:
                 say(f"{name}: undeployable at {meta['deploy_sha'][:10]} (mini-ai: {head.strip()})")
                 append(score.undeployable_row(label, name, meta, model, prompt, head.strip()))
                 continue
+            if not sess.pin_suites(copy, meta.get("real_verdict_at"), base):
+                say(f"{name}: no harness commit before its verdict; the suites are as of now")
             cwork = work / name
             plugin = sess.make_plugin_tree(src, meta["deploy_sha"], cwork)
             try:
@@ -170,11 +203,15 @@ def run(args) -> int:
     finally:
         # A second SIGTERM must not cut the restore short: mini-ai left on an
         # old commit is what the loop would verify against next.
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        # develop's tip is read before anything is deployed: without it, nothing was.
-        if develop is not None and not srvmod.restore(server, url, token, develop, say, logs=str(LOGS)):
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(sig, signal.SIG_IGN)
+        marker = REPO / srvmod.RESTORE_FAILED
+        # develop's tip is read before anything is deployed: without it, nothing
+        # was. The restore reads it again: develop moves while the bench runs.
+        if develop is not None and srvmod.restore(server, url, token, lambda: develop_tip(src), say, logs=str(LOGS)):
+            marker.unlink(missing_ok=True)
+        elif develop is not None:
             head = deploy.deployed_head(server)
-            marker = REPO / srvmod.RESTORE_FAILED
             marker.parent.mkdir(parents=True, exist_ok=True)
             marker.write_text(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {TARGET} is on '{head}', not develop\n")
             say(
@@ -199,7 +236,8 @@ def main(argv=None) -> int:
     if a.summary is not None:
         print(score.summary(read_rows(), a.summary or None))
         return 0
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _on_signal)
     try:
         return run(a)
     except prof.ProfileError as e:

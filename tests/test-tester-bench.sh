@@ -17,7 +17,9 @@ git -C "$T/src" -c user.name=t -c user.email=t@t commit -qam "later"
 # a copy of the harness, as the driver makes one (there: a git worktree of HEAD)
 mkdir "$T/h"
 (cd "$HARNEST" && tar cf - --exclude ./logs --exclude ./.git --exclude ./.env --exclude ./.superpowers .) | (cd "$T/h" && tar xf -)
-git -C "$T/h" init -q && git -C "$T/h" add -A && git -C "$T/h" -c user.name=t -c user.email=t@t commit -qm h
+git -C "$T/h" init -q && git -C "$T/h" add -A && GIT_COMMITTER_DATE=2026-01-01T00:00:00Z git -C "$T/h" -c user.name=t -c user.email=t@t commit -qm h
+echo '- LATER-SUITE-CASE: written after the verdict' >> "$T/h/regression-suite-complete.md"
+git -C "$T/h" -c user.name=t -c user.email=t@t commit -qam "suite: a case from the verdict"
 
 # a frozen case: #1304's second hand-off (a bounce at aa9e8169)
 mkdir -p "$T/case"
@@ -39,6 +41,11 @@ cat > "$T/bin/claude" <<'EOS'
 #!/usr/bin/env bash
 while [ $# -gt 0 ]; do [ "$1" = -p ] && { printf '%s' "$2" > "$FAKE_CLAUDE_PROMPT"; break; }; shift; done
 echo "{\"type\":\"system\",\"subtype\":\"init\",\"model\":\"claude-opus-5-5\"}"
+env | grep -E '^(GH_|GITHUB_)' | sort > "$FAKE_CLAUDE_PROMPT.env"
+# in a bench copy (not the judge): which suite it sees, and whether that is committed (the guard's baseline)
+case "$PWD" in */tester-bench-*/harnest)
+  printf '%s %s\n' "$(grep -c LATER-SUITE-CASE regression-suite-complete.md)" \
+    "$(git status --porcelain -- 'regression-suite-*.md' | grep -c .)" > "$FAKE_CLAUDE_PROMPT.suite" ;; esac
 [ -z "${FAKE_CLAUDE_DO:-}" ] || eval "$FAKE_CLAUDE_DO" >/dev/null 2>&1
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__dw__get_health","input":{}}]}}'
 [ -z "${FAKE_CLAUDE_SLEEP:-}" ] || sleep "$FAKE_CLAUDE_SLEEP"
@@ -87,7 +94,9 @@ eq  "  with the comment it left" "Verify: bounced, keyed on the name" "$(field f
 
 # --- a session that files an issue: it stays on the fake board
 export FAKE_CLAUDE_DO='gh issue create --repo "$HARNEST_TICKET_REPO" --title "found while verifying" --body x; command -v gh > "$FAKE_CLAUDE_PROMPT.which"'
-r="$(session "$T/w3")"
+r="$(GH_TOKEN=leak GITHUB_TOKEN=leak session "$T/w3")"
+eq  "  with no GitHub token in its env" "" "$(grep -E '^(GH_TOKEN|GITHUB_TOKEN)=' "$T/prompt.env")"
+eq  "  and a gh config dir of its own, so a real gh is logged out" "GH_CONFIG_DIR=$T/w3/gh-config" "$(grep '^GH_CONFIG_DIR=' "$T/prompt.env")"
 eq  "session: a filed issue is on the fake board" 1 "$(jq '[.["dkackman/diffusers-workflow"][] | select(.title == "found while verifying")] | length' "$T/w3/board.json")"
 has "  and in the fake gh's log" "gh issue create" "$(cat "$T/w3/gh.log")"
 eq  "  through the fake gh only" "$T/w3/bin/gh" "$(cat "$T/prompt.which")"
@@ -116,7 +125,7 @@ mkdir -p "$T/h/bench/tester-cases"
 for c in a:"$sha1" b:"$sha2"; do
   name="1304-h1${c%%:*}" s="${c#*:}"
   cp -R "$T/case" "$T/h/bench/tester-cases/$name"
-  jq --arg s "$s" '.deploy_sha = $s' "$T/case/meta.json" > "$T/h/bench/tester-cases/$name/meta.json"
+  jq --arg s "$s" '.deploy_sha = $s | .real_verdict_at = "2026-06-01T00:00:00Z"' "$T/case/meta.json" > "$T/h/bench/tester-cases/$name/meta.json"
 done
 
 # ssh plays mini-ai: deploy.sh <ref> moves its head (a sha: " @ <sha>", develop: "develop @ <tip>"); anything else prints it
@@ -127,9 +136,12 @@ case "\$*" in
   *deploy.sh*)
     ref="\$(printf '%s' "\$*" | sed -E "s/.*deploy\.sh ([^ ']+).*/\1/")"
     if [ -n "\${FAKE_DEPLOY_FAIL:-}" ] && [ "\${ref#\$FAKE_DEPLOY_FAIL}" != "\$ref" ]; then exit 1; fi
+    echo "start \$ref" >> "$T/deploy.order"
     if [ "\$ref" = develop ]; then
-      if [ -e "$T/never-develop" ]; then echo " @ 1111111" > "$T/head"; else echo "develop @ ${dev:0:8}" > "$T/head"; fi
-    else echo " @ \${ref:0:8}" > "$T/head"; fi
+      tip="\$(git -C "$T/origin.git" rev-parse develop)"
+      if [ -e "$T/never-develop" ]; then echo " @ 1111111" > "$T/head"; else echo "develop @ \${tip:0:8}" > "$T/head"; fi
+    else [ -z "\${FAKE_DEPLOY_SLEEP:-}" ] || sleep "\$FAKE_DEPLOY_SLEEP"; echo " @ \${ref:0:8}" > "$T/head"; fi
+    echo "end \$ref" >> "$T/deploy.order"
     echo "deployed \$ref" ;;
   *) cat "$T/head" ;;
 esac
@@ -146,13 +158,15 @@ drive() { # drive [VAR=value...] -- [args]: the driver from the copy; rc in $rc,
 export FAKE_CLAUDE_DO='gh issue edit "$HARNEST_ISSUE" --repo "$HARNEST_TICKET_REPO" --remove-label owner:tester --remove-label status:fixed-pending-verify --add-label owner:implementer; gh issue comment "$HARNEST_ISSUE" --repo "$HARNEST_TICKET_REPO" --body "Verify: bounced"'
 
 # --- two cases, two runs each
-: > "$T/ssh.log"; rm -f "$results"
+: > "$T/ssh.log"; rm -f "$results"; : > "$T/suite.seen"
+export FAKE_CLAUDE_DO="$FAKE_CLAUDE_DO"'; cat "$FAKE_CLAUDE_PROMPT.suite" >> '"$T/suite.seen"
 drive -- --runs 2 --label L1
 eq  "driver: exits cleanly" 0 "$rc"
 eq  "driver: a row per session" 4 "$(grep -c . "$results")"
 eq  "  each with what bench_status reads" 4 "$(jq -c 'select(.label and .at and .prompt and .model)' "$results" | grep -c .)"
 eq  "  all scored right (bounced a known-bad case)" 4 "$(jq -c 'select(.correct == true)' "$results" | grep -c .)"
 eq  "driver: deploys each case's commit, then develop" "$sha1 $sha2 develop " "$(deploys)"
+eq  "driver: the replay saw the suite as of the verdict, committed" "0 0" "$(sort -u "$T/suite.seen")"
 eq  "driver: books each session's cost in its spend record" 4 "$(grep -c 'bench:tester:1304-h1' "$T/h/logs/spend.tsv")"
 eq  "driver: lets mini-ai go" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2>/dev/null)"
 eq  "driver: removes its harness copy" 1 "$(git -C "$T/h" worktree list | grep -c .)"
@@ -194,12 +208,43 @@ eq  "sigterm: develop is the last deploy" develop "$(deploys | awk '{print $NF}'
 eq  "sigterm: the session's processes are gone" "" "$(pgrep -f 'sleep 30.6' || true)"
 eq  "sigterm: the lock is gone" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2>/dev/null)"
 
+# --- SIGTERM while a case deploys: that deploy finishes before develop goes on
+: > "$T/ssh.log"; : > "$T/deploy.order"
+(cd "$T/h" && exec env SOURCE_DIR="$T/src" FAKE_DEPLOY_SLEEP=2 python3 -m harness.drivers.tester_bench --runs 1 --cases 1304-h1a) > "$T/drive.out" 2>&1 &
+dpid=$!
+for i in $(seq 1 300); do grep -q "start $sha1" "$T/deploy.order" 2>/dev/null && break; sleep 0.1; done
+kill -TERM "$dpid"; wait "$dpid"; rc=$?
+eq  "sigterm in a deploy: exits 143" 143 "$rc"
+eq  "  the case deploy ends before develop starts" "start $sha1 end $sha1 start develop end develop" "$(tr '\n' ' ' < "$T/deploy.order" | sed 's/ $//')"
+
+# --- SIGHUP (the terminal closed) mid-session: develop still comes back
+: > "$T/ssh.log"
+(cd "$T/h" && exec env SOURCE_DIR="$T/src" FAKE_CLAUDE_SLEEP=30.7 python3 -m harness.drivers.tester_bench --runs 1 --cases 1304-h1a) > "$T/drive.out" 2>&1 &
+dpid=$!
+for i in $(seq 1 300); do grep -q 'deploy.sh' "$T/ssh.log" 2>/dev/null && pgrep -f 'sleep 30.7' >/dev/null && break; sleep 0.1; done
+kill -HUP "$dpid"; wait "$dpid"; rc=$?
+eq  "sighup: exits 129" 129 "$rc"
+eq  "sighup: develop is the last deploy" develop "$(deploys | awk '{print $NF}')"
+eq  "sighup: the lock is gone" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2>/dev/null)"
+
+# --- develop moves while the bench holds mini-ai: the restore takes the new tip
+: > "$T/ssh.log"; rm -f "$results"
+moved_before="$(git -C "$T/origin.git" rev-parse develop)"
+FAKE_CLAUDE_DO="$FAKE_CLAUDE_DO; git -C '$T/src' -c user.name=t -c user.email=t@t commit -q --allow-empty -m moved && git -C '$T/src' push -q '$T/origin.git' HEAD:develop" \
+  drive -- --runs 1 --cases 1304-h1a
+[ "$moved_before" != "$(git -C "$T/origin.git" rev-parse develop)" ]; eq "develop moved: origin did move mid-run" 0 $?
+eq  "develop moved: still a clean exit" 0 "$rc"
+eq  "  with no marker" "" "$(ls "$T/h/logs/tester-bench/RESTORE-FAILED" 2>/dev/null)"
+
 # --- develop won't come back: a marker, exit 3
 : > "$T/ssh.log"; touch "$T/never-develop"
 drive -- --runs 1 --cases 1304-h1a
 eq  "restore failure: exits 3" 3 "$rc"
 has "restore failure: a marker names where mini-ai is" "1111111" "$(cat "$T/h/logs/tester-bench/RESTORE-FAILED" 2>/dev/null)"
 has "  and says so loudly" "RESTORE FAILED" "$(cat "$T/drive.out")"
+eq  "  and still lets mini-ai go" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2>/dev/null)"
 rm -f "$T/never-develop"
+drive -- --runs 1 --cases 1304-h1a
+eq  "restore after a failed one: the marker goes" "" "$(ls "$T/h/logs/tester-bench/RESTORE-FAILED" 2>/dev/null)"
 
 finish

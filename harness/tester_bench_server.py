@@ -54,12 +54,23 @@ def deploy_commit(server, sha: str, url: str, token: str, say, logs=None) -> tup
     return True, head
 
 
-def restore(server, url: str, token: str, develop_sha: str, say, tries: int = 3, logs=None) -> bool:
+def restore(server, url: str, token: str, develop_sha, say, tries: int = 3, logs=None) -> bool:
+    """develop_sha: develop's tip, or a callable that reads it now. The loop on
+    the other server keeps merging while the bench runs, so a tip read at the
+    start is stale by the end; deploy.sh develop takes the current one."""
     for i in range(tries):
         ok, head = deploy.run_deploy(server, say, "develop", logs)
+        if callable(develop_sha):
+            try:
+                want = develop_sha()
+            except Exception as e:  # noqa: BLE001 - a tip we cannot read is a failed try
+                say(f"[tester-bench] restore {i + 1}/{tries}: cannot read develop's tip: {e}")
+                continue
+        else:
+            want = develop_sha
         branch = (head or "").strip().splitlines()[-1].split("@", 1)[0].strip() if (head or "").strip() else ""
         got = head_sha(head)
-        if ok and branch == "develop" and got and develop_sha.startswith(got):
+        if ok and branch == "develop" and got and want.startswith(got):
             try:
                 deploy.preflight(server, url, token)
                 return True
@@ -67,6 +78,6 @@ def restore(server, url: str, token: str, develop_sha: str, say, tries: int = 3,
                 say(f"[tester-bench] restore {i + 1}/{tries}: preflight: {e}")
         else:
             say(
-                f"[tester-bench] restore {i + 1}/{tries}: {server.name} is on '{(head or '').strip()}', not develop @ {develop_sha[:8]}"
+                f"[tester-bench] restore {i + 1}/{tries}: {server.name} is on '{(head or '').strip()}', not develop @ {want[:8]}"
             )
     return False

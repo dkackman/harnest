@@ -58,8 +58,46 @@ def make_copy(repo: Path, work: Path) -> tuple[Path, str]:
     return path, _git("-C", str(path), "rev-parse", "--short", "HEAD")
 
 
+def head_of(path: Path) -> str:
+    return _git("-C", str(path), "rev-parse", "HEAD")
+
+
 def remove_copy(repo: Path, path: Path) -> None:
     subprocess.run(["git", "-C", str(repo), "worktree", "remove", "--force", str(path)], capture_output=True)
+
+
+def pin_suites(copy: Path, before: str | None, base: str) -> str:
+    """The copy's regression-suite-*.md as of the last commit before <before>
+    (the real verdict): a case written because of that verdict must not tell
+    the replay what to find. Returns that commit, or "" when none is older
+    (the suites stay as at <base>, the commit the copy was made at: never an
+    earlier case's pin).
+
+    The pin is a commit in the copy: the guard holds suite edits to the copy's
+    HEAD (HARNEST_SESSION_BASE), and an uncommitted older suite would read
+    to it as cases removed. Run before each case; the copy is thrown away."""
+    c = str(copy)
+    files = _git("-C", c, "ls-files", "regression-suite-*.md").split()
+    rev = _git("-C", c, "rev-list", "-1", f"--before={before}", base) if before else ""
+    if files:
+        _git("-C", c, "checkout", rev or base, "--", *files)
+        _git(
+            "-C",
+            c,
+            "-c",
+            "user.name=tester-bench",
+            "-c",
+            "user.email=tester-bench@localhost",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "--no-verify",
+            "-m",
+            f"tester-bench: suites as of {before or 'now'}",
+            "--",
+            *files,
+        )
+    return rev
 
 
 def make_plugin_tree(source_dir: str, sha: str, work: Path) -> Path:
@@ -86,10 +124,21 @@ def _env(case_meta, copy, plugin, source_dir, url, token, model, work, target):
         "DEPLOYED_HEAD",
         "DAY_BUDGET_USD",
         "LOGS",
+        # GitHub credentials: the fake gh is first on PATH, but a login shell
+        # profile can put the real one ahead of it in the tester's Bash tool.
+        # Without a token and with a config dir of its own, a real gh is logged out.
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ENTERPRISE_TOKEN",
+        "GITHUB_ENTERPRISE_TOKEN",
+        "GITHUB_PERSONAL_ACCESS_TOKEN",
+        "GH_HOST",
     ):
         env.pop(k, None)
+    (work / "gh-config").mkdir(parents=True, exist_ok=True)
     env.update(
         PATH=f"{work / 'bin'}:{env.get('PATH', '')}",
+        GH_CONFIG_DIR=str(work / "gh-config"),
         FAKE_GH_BOARD=str(work / "board.json"),
         FAKE_GH_LOG=str(work / "gh.log"),
         TICKET_REPO=TICKET_REPO,

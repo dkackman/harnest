@@ -92,10 +92,13 @@ Twenty files:
   real `lib/run-item.sh` in a harness copy, on a fake board seeded from a frozen case, with a stub
   claude that verifies, bounces or files an issue (all of it stays on the board; live `logs/` is
   untouched; the prompt states the head the tester was told and the plugin at the case's commit);
-  then the driver: two cases by two runs, an undeployable case, the run cap, a held server refused,
-  SIGTERM mid-session (develop back, lock gone), and a restore that fails (marker, exit 3). The
+  the session gets no GitHub token and a gh config dir of its own; then the driver: two cases by
+  two runs (the suites as of each verdict, committed), an undeployable case, the run cap, a held
+  server refused, SIGTERM mid-session and mid-deploy (the deploy finishes, then develop), SIGHUP,
+  develop moving mid-run (the restore takes the new tip), and a restore that fails (marker, exit 3,
+  lock gone; the next good restore removes the marker). The
   pieces have unit tests in `tests/py/test_tester_cases.py`, `test_tester_snapshot.py`,
-  `test_tester_bench_server.py` and `test_tester_bench_score.py`.
+  `test_tester_bench_server.py`, `test_tester_bench_score.py` and `test_tester_bench_pin.py`.
 - `test-handoff-gate.sh`: the implementer's hand-off gate on a fixture dw checkout, with npm
   and the venv's python stubbed: the UI's Playwright e2e on a `ui/` change (HEAD built and run
   once, the base only when HEAD fails and then kept per base commit, the stamp skipping a rerun), a new failure
