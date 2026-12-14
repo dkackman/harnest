@@ -143,6 +143,11 @@ git commit -m "R18: agent-user runbook and spike results"
   - `agent-exec <cmd...>`:
     - exits 78 with `agent-exec: no ~/.config/harnest/env` when the file is missing, or is readable by group or other;
     - otherwise sources it, sets `PATH=$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin`, and `exec`s the command.
+  - `agent-exec` also routes GitHub credentials. The env file holds `GH_TOKEN_DW` and `GH_TOKEN_HARNEST` (one fine-grained token per repo; see the spec's spike results).
+    - `agent-exec` puts `$AGENT_ROOT/bin/gh-route` first on `PATH`, as `gh`.
+    - `gh-route` sets `GH_TOKEN` from the repo the command names (`-R`/`--repo <owner>/<repo>`, or a `repos/<owner>/<repo>` path in `gh api`), else from the cwd's `origin` remote. It then execs the real `gh`.
+    - git pushes go through `gh auth git-credential`, so they route the same way.
+    - A repo that is neither dw nor harnest gets no token.
   - `agent_user.handoff_dir(user: str) -> Path` is `AGENT_ROOT/handoff/<user>`.
   - `agent_user.hand_over(path: Path, user: str | None) -> Path`: when the user is not `None`, it moves the file into `handoff_dir(user)` and sets mode 0640 with the user's group (`harnest-code` or `harnest-consumer`). It returns the new path.
 
@@ -152,6 +157,11 @@ git commit -m "R18: agent-user runbook and spike results"
     - with a 0644 env file, it exits 78;
     - with a 0600 file holding `FOO=bar`, `agent-exec sh -c 'echo $FOO'` prints `bar`.
   - `test_hand_over_sets_group_and_mode` (Python) uses a temp `AGENT_ROOT` and an injected chgrp function. It records `harnest-consumer` and mode `0o640` for `harnest-tester`.
+  - `test-agent-exec.sh`, `gh-route`: with a stub `gh` that prints `$GH_TOKEN`, check that:
+    - `gh issue list -R dkackman/harnest` gets `GH_TOKEN_HARNEST`;
+    - `gh api repos/dkackman/diffusers-workflow/issues` gets `GH_TOKEN_DW`;
+    - `gh issue list` run in a clone whose origin is dw gets `GH_TOKEN_DW`;
+    - `gh api repos/someone/else` gets an empty token.
 - [ ] **Step 2: Run the tests.** Run `bash tests/test-agent-exec.sh; python3 -m unittest tests.py.test_agent_user`. Expected: FAIL.
 - [ ] **Step 3: Implement** both, add `tests/test-agent-exec.sh` to `tests/run.sh`, and list it in `docs/harness/tests.md`.
 - [ ] **Step 4: Run the tests again.** Expected: PASS.
@@ -182,7 +192,7 @@ git commit -m "R18: agent-user runbook and spike results"
   - `test_wrap_failure_fails_closed`: a fake `sudo` that exits 1 leaves the session failed (`outcome.ok` false), and the stub claude was never run unwrapped.
   - `test-fleet.sh`: with `AGENT_USERS=consumer` and the fake sudo, the preflight and every lane session go through sudo, and `GH_TOKEN` set in the test's env is absent from what the stub claude sees.
 - [ ] **Step 2: Run the tests.** Run `python3 -m unittest tests.py.test_agent_user tests.py.test_preflight && bash tests/test-fleet.sh`. Expected: the new tests fail.
-- [ ] **Step 3: Implement.** Keep the `(start, end)` attempt contract and the retry behaviour unchanged. A wrapped `Popen` gets `env` reduced to `kept(env)` plus `PATH`, so nothing outside the allowlist reaches sudo, whatever the system's `env_keep` passes.
+- [ ] **Step 3: Implement.** Keep the `(start, end)` attempt contract and the retry behaviour unchanged. A wrapped `Popen` gets `env` reduced to `kept(env)` plus `PATH`, so nothing outside the allowlist reaches sudo, whatever the system's `env_keep` passes. The spike showed macOS's stock `env_keep` passes `SSH_AUTH_SOCK` otherwise. A wrapped session whose `cwd` is under `/Users/don` starts from `AGENT_ROOT` instead, and a test pins that.
 - [ ] **Step 4: Run the whole suite.** Run `tests/run.sh`. Expected: all pass, including the old tests at `AGENT_USERS` unset.
 - [ ] **Step 5: Commit** with the message `R18: python sessions start and stop through the agent seam`.
 
@@ -273,7 +283,7 @@ Every probe is non-destructive: a write is tested with `test -w`, a signal with 
   - `kill -0` on `dw-serve`'s pid;
   - `systemctl --user -M don@ status dw-serve`.
 - **Must work:**
-  - `claude -p "reply ok"`;
+  - `claude -p "reply ok"`, printing the user's `claude --version` beside Don's: the agents update on their own and can drift;
   - `mcp_status` for each server the user's role reaches;
   - `gh issue list -R dkackman/harnest -L 1`.
 - **Must work (`harnest-agent`):**

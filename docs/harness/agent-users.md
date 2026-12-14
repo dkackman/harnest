@@ -3,6 +3,11 @@
 The root and GitHub steps of R18 Task 1. Don runs them in order, in his own Terminal (not a
 Claude session). The background is in `docs/superpowers/specs/2026-12-14-r18-agent-users.md`.
 
+Paste only the command lines. Interactive zsh does not treat `#` as a comment, so nothing in a
+command block carries one. From step 3 on, run everything from `/tmp` (`cd /tmp` first). A
+`sudo -u <agent>` started inside your home warns "getcwd: Permission denied", because the
+agents can no longer read it.
+
 Nothing here changes what the loop does. Sessions keep running as `don` until `AGENT_USERS` is set
 (plan Tasks 2 to 9). Every step can be undone; see "Undo" at the end.
 
@@ -13,7 +18,7 @@ Nothing here changes what the loop does. Sessions keep running as `don` until `A
 | Runs | code roles (implementer, lead, curator, reviewer, delegate, release, retro) | consumer roles (tester, regression, digest, bench) |
 | Primary group | `harnest-code` | `harnest-consumer` |
 | Also in | `harnest-agents` | `harnest-agents` |
-| GitHub | fine-grained PAT: dw contents, issues and PRs read/write; harnest issues read/write, contents read | fine-grained PAT: issues read/write on both repos, harnest contents read |
+| GitHub | two fine-grained PATs: dw (contents, issues, PRs read/write) and harnest (issues read/write, contents read) | two fine-grained PATs: dw and harnest (issues read/write, contents read) |
 | Claude | its own `claude setup-token` token | its own `claude setup-token` token |
 | ssh | a key for `harnest-agent` on lem and mini-ai (plan Task 7) | none |
 
@@ -25,7 +30,7 @@ Nothing here changes what the loop does. Sessions keep running as `don` until `A
 for g in harnest-code harnest-consumer harnest-agents; do
   sudo dseditgroup -o create -r "$g" "$g"
 done
-dscl . read /Groups/harnest-code PrimaryGroupID       # note both numbers
+dscl . read /Groups/harnest-code PrimaryGroupID
 dscl . read /Groups/harnest-consumer PrimaryGroupID
 ```
 
@@ -76,7 +81,7 @@ group deny would lock you out of your own home.
 for u in harnest-agent harnest-tester; do
   sudo chmod +a "user:$u deny list,search,readattr,readextattr,readsecurity" /Users/don
 done
-ls -led /Users/don          # shows the two deny entries
+ls -led /Users/don
 ls ~ >/dev/null && echo "you still reach your home"
 ```
 
@@ -98,42 +103,71 @@ This lets `don` run anything as the two agents, never the reverse, and gives nei
 
 ## 5. Credentials
 
-### GitHub: two fine-grained tokens
+### GitHub: four fine-grained tokens
 
-On github.com: Settings → Developer settings → Fine-grained tokens → Generate new token.
-Choose one year's expiry, owner `dkackman`, and "Only select repositories".
+A fine-grained token applies one permission set to every repository it names, so each user gets one
+token per repository. On github.com: Settings → Developer settings → Fine-grained tokens →
+Generate new token. Choose one year's expiry, owner `dkackman`, and "Only select repositories"
+with the one repository. Set only "Repository permissions":
 
-- **`harnest-agent`**: repositories `diffusers-workflow` and `harnest`.
-  - diffusers-workflow: Contents read and write, Issues read and write, Pull requests read and write.
-  - harnest: Issues read and write, Contents read-only.
-  - Metadata read-only is added automatically.
-- **`harnest-tester`**: the same two repositories. Issues read and write on both, Contents
-  read-only on `harnest`. Nothing else.
+| Token | Repository | Permissions |
+|---|---|---|
+| `harnest-agent-dw` | diffusers-workflow | Contents, Issues, Pull requests: read and write |
+| `harnest-agent-harnest` | harnest | Issues: read and write; Contents: read-only |
+| `harnest-tester-dw` | diffusers-workflow | Issues: read and write; Contents: read-only |
+| `harnest-tester-harnest` | harnest | Issues: read and write; Contents: read-only |
 
-Name them `harnest-agent` and `harnest-tester` so a revoke is easy to find.
+Metadata read-only is added automatically.
 
 ### Claude: two long-lived tokens
 
-```sh
-claude setup-token        # run twice, as yourself; it prints a token each time
-```
-
-### Store each user's pair
-
-Paste the two lines for one user, then press Ctrl-D. The token never enters your shell history,
-and the file is mode 0600, owned by that user:
+Run this twice, as yourself. It prints a token each time. Label them `harnest-agent-claude` and
+`harnest-tester-claude`.
 
 ```sh
-sudo -u harnest-agent -H sh -c 'umask 077; mkdir -p ~/.config/harnest && cat > ~/.config/harnest/env'
-# export GH_TOKEN=github_pat_...
-# export CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...
-# Ctrl-D
-
-sudo -u harnest-tester -H sh -c 'umask 077; mkdir -p ~/.config/harnest && cat > ~/.config/harnest/env'
-# (the tester pair) Ctrl-D
-
-sudo -u harnest-tester -H sh -c '. ~/.config/harnest/env; /opt/homebrew/bin/gh api user -q .login'   # dkackman
+claude setup-token
 ```
+
+### Store each user's tokens
+
+Make the file empty and private to the user, then fill it in with an editor running as that user, so
+no token enters your shell history:
+
+```sh
+cd /tmp
+sudo -u harnest-agent -H sh -c 'umask 077; mkdir -p ~/.config/harnest; touch ~/.config/harnest/env; chmod 600 ~/.config/harnest/env'
+sudo -u harnest-agent -H nano /Users/harnest-agent/.config/harnest/env
+```
+
+Paste these four lines with the user's tokens after `=`. Quotes are optional, since tokens hold
+only letters, digits, `_` and `-`. Type the last line exactly as shown. Then press Ctrl-O, Enter,
+Ctrl-X:
+
+```
+export CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...
+export GH_TOKEN_DW=github_pat_...
+export GH_TOKEN_HARNEST=github_pat_...
+export GH_TOKEN="$GH_TOKEN_DW"
+```
+
+Repeat for `harnest-tester` with its three tokens. `GH_TOKEN` is only a default. The plan's
+`agent-exec` picks `GH_TOKEN_DW` or `GH_TOKEN_HARNEST` by the repository a command names.
+
+Check both files. This prints logins and modes, never a token. Expect `dkackman` four times and
+`-rw-------` twice:
+
+```sh
+for u in harnest-agent harnest-tester; do
+  echo "== $u"
+  sudo -u $u -H sh -c '. ~/.config/harnest/env
+    for v in GH_TOKEN_DW GH_TOKEN_HARNEST; do
+      printf "%s: " $v; eval "GH_TOKEN=\$$v" /opt/homebrew/bin/gh api user -q .login
+    done
+    ls -l ~/.config/harnest/env | cut -c1-10'
+done
+```
+
+Then delete any other copies of the tokens. New ones can always be made.
 
 ## 6. Claude Code for each user
 
@@ -158,7 +192,7 @@ sudo -u harnest-agent -H sh -c '. ~/.config/harnest/env; /opt/homebrew/bin/gh au
 ## 8. The spike
 
 ```sh
-cd ~/testing/harnest && scripts/r18-spike.sh
+cd /tmp && ~/testing/harnest/scripts/r18-spike.sh
 ```
 
 It needs lem's MCP token (`DW_TOKEN_LEM` in your shell or in the harness `.env`). It prints `F0`
@@ -181,5 +215,5 @@ sudo sysadminctl -deleteUser harnest-tester
 for g in harnest-code harnest-consumer harnest-agents; do sudo dseditgroup -o delete "$g"; done
 ```
 
-Then revoke the two GitHub tokens on github.com. To revoke the Claude tokens, use claude.ai's
+Then revoke the four GitHub tokens on github.com. To revoke the Claude tokens, use claude.ai's
 settings.

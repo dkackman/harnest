@@ -114,3 +114,29 @@ The guard stays, as a fence against mistakes (`permissions.md` already says it i
   action refused and every needed action working.
 - A week at `AGENT_USERS=all` shows no rise in bounce or session-failure rate against the week before.
 - `permissions.md` describes the OS boundary.
+
+## Spike results (2026-12-14, `scripts/r18-spike.sh` on minid, run by Don from `/tmp`)
+
+14 checks passed and 1 failed. The failure is answered by plan Task 4, so the gate in Task 1 step 7 does not stop the plan.
+
+- **F0 PASS:** neither agent can list `/Users/don` or read the harnest checkout (per-user deny ACL).
+- **F1 PASS:** the agent's process is in the sudo process's group (`pgid` = sudo pid; sudo 1.9.17p2, no tty, no pty).
+- **F2 INFO:**
+  - a TERM to that group ends the agent's process (sudo relays it);
+  - a KILL leaves it running.
+- **F3 PASS:** `sudo -n -u <user> /bin/kill -KILL -- -<pgid>` ends it.
+- **F4:** listed variables are kept, `GH_TOKEN` is dropped, and `HOME` is the agent's. **FAIL:** `SSH_AUTH_SOCK` reaches the agent anyway: macOS's stock sudoers keeps it (`env_keep`), whatever `--preserve-env` says.
+  - Don's agent socket's directory is `700 don`, so `ssh-add -l` as the tester gets "Permission denied": it cannot be used.
+  - A `Popen` env reduced to the allowlist removes it (checked: 0 occurrences). Task 4 does exactly that.
+- **F5 PASS (both users):**
+  - the env file is 0600;
+  - `claude -p` (2.1.347) answers on its own `CLAUDE_CODE_OAUTH_TOKEN`;
+  - MCP on lem connects;
+  - lem:22 and lem:8765 are reachable.
+
+  This was run from Don's Terminal, not the loop's process tree, so Review Focus 5 stays open until Task 9.
+- **F6:** git refuses a `don`-owned group-shared clone as `harnest-agent` ("dubious ownership"). PASS with `safe.directory`: the agent commits and `don` reads it. PASS: the tester cannot read the code group's clone.
+
+**Found during setup:**
+- **GitHub tokens.** A fine-grained token applies one permission set to every repo it names, so each user holds two GitHub tokens: `GH_TOKEN_DW` and `GH_TOKEN_HARNEST` in its env file, with `GH_TOKEN` defaulting to the dw one. `agent-exec` must route by repo (plan Task 3).
+- **Working directory.** A `sudo -u <agent>` started with its working directory inside `/Users/don` warns "getcwd: Permission denied". Sessions must start from a directory the agent can read (plan Task 4).
