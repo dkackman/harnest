@@ -142,4 +142,4 @@ sudo -n -u "$CODE_USER" -H git config --global --add "$key" ""
 sudo -n -u "$CODE_USER" -H git config --global --add "$key" "!$ROOT/bin/route/gh auth git-credential"
 sudo -n -u "$CODE_USER" -H git config --global credential.https://github.com.useHttpPath true
 say "git config for $CODE_USER and $CONSUMER_USER"
-say "done; next: docs/harness/agent-users.md, \"Move the loop to AGENT_ROOT\""
+say "done; next: docs/harness/agent-users.md, section 9, step 3"
