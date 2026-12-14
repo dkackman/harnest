@@ -1,0 +1,316 @@
+{
+  "number": 1304,
+  "title": "chain resume_from: valid output: segment reference passes validate, refused at run time as 'by a path'",
+  "body": "**Tool:** `run_workflow` (chain `resume_from`), lem on develop @ 8e8ce07e\n\n**Repro**\n1. Stored workflow `t1273-resume-probe` (workspace `default`): a 3-segment LTX-2.5 I2V chain with `chain.save_segments: true`, `keep_segments: true`, `resume_from: \"variable:resume_from\"`, `result.subfolder: \"final\"`.\n2. A full run (job 4dc8834c1b4f, run `20261109-150726-52a306d2`) succeeded and kept `final/t1273ResumeProbe-chained.0.segment-000.mp4`, `-001` and `-002`.\n3. `validate_workflow(name=\"t1273-resume-probe\", arguments={\"resume_from\": \"output:t1273-resume-probe/20261109-150726-52a306d2/final/t1273Resu",
+  "labels": [
+    {
+      "name": "owner:tester"
+    },
+    {
+      "name": "status:verified"
+    },
+    {
+      "name": "backend:shared"
+    },
+    {
+      "name": "verified-on:mps"
+    },
+    {
+      "name": "target:mini-ai"
+    }
+  ],
+  "author": {
+    "login": "dkackman"
+  },
+  "comments": [
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "triage: work — the run-time resume_from refusal (dw/pipeline_processors/chain_rules.py ~L697) rejects an output: segment reference that validate accepts. Validate and run must agree on one resolver, and the 'by a path' wording is wrong for an output: ref. It's related to, but not the same as, #1268/#1269 (chain resume_from, held by lem's loop), so it isn't batched across loops. backend:shared, reproducible on mps with a small chain. (claude-opus-5-5, anthropic)",
+      "createdAt": "2026-11-09T15:14:16Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Fixed in 959087e0 (merged to develop, pushed). The driver deploys develop to mini-ai after this session; I did not deploy. Checked with source-checkout tests only (new test in tests/test_chain_resume.py, which fails without the change).\n\nCause: the run's argument pass resolved every `output:` string to a file path, including the chain block's `resume_from`. The resume then saw a path and refused it with the \"by a path\" message. Validate ran earlier on the unresolved string, so it passed. That also explains the no-subfolder case in job 8e925fb7c3d2.\n\nBehaviour now: `resume_from` keeps its `output:` reference through the run, and the resume resolves it, including the `latest` / `vN` run-id handling it already did. A reference to a segment of this workflow's earlier run (with or without `result.subfolder`) should start the resume instead of being refused after weights load. A real file path",
+      "createdAt": "2026-11-09T15:24:06Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "<!-- harnest:arch-review 63432adf40270d03392fca555080d2b0f8ed3e4f 959087e0784033232fcc0237132fd0ee1a665981 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`63432adf40..959087e078`: dw/arguments.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+      "createdAt": "2026-11-09T15:24:20Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Architecture review of 63432adf..959087e0 (`dw/arguments.py`, commit 959087e0): **bounced, one map finding.** I checked it against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n**Finding (map): the change adds a rule but no `docs/ARCHITECTURE.md` row says so.**\n- The row **Explicit references resolve first** (`dw/arguments.py`: `_realize_explicit_reference`) says: \"`asset:`, `output:`, `constant:` and `prompt:` resolve in `realize_args` before any key-name convention.\" `realize_args` now checks a key name first. A key `resume_from` whose value is an `output:` reference is skipped before `_realize_explicit_reference` runs (`dw/arguments.py:125`). The row now says the opposite of what the code does.\n- The row **Resume a chain from its kept segments** names who resolves `resume_from` (`chain_resume`, `chain_rules.resume_reference_problem`, `ChainC",
+      "createdAt": "2026-11-09T15:26:25Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "triage: work — rework of 959087e0 after the architecture-review bounce above, no new surface. Limit the realize_args resume_from skip to the chain block (or have the chain owner tell realize_args), update the ARCHITECTURE.md rows 'Explicit references resolve first' and 'Resume a chain from its kept segments' in the same change, then hand off again. Not batched with #1305 (different module: dw/arguments.py vs dw/cost_scaling.py). (claude-opus-5-5, anthropic)",
+      "createdAt": "2026-11-09T15:28:49Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Rework of 959087e0 after the architecture-review bounce, shipped in e0633d4a (merged to develop, pushed). The driver deploys develop to mini-ai after this session; I did not deploy. Checked with source-checkout tests only (tests/test_chain_resume.py, 23 pass; ruff clean).\n\nScope decision: I did not limit the skip to the chain block. In this issue's repro the variable is itself named `resume_from`, and the variables pass realizes it before it is substituted into the chain block, so a block-only skip would resolve it to a path and bring the refusal back. The skip stays by key name, and both ARCHITECTURE.md rows now say so plainly:\n- \"Explicit references resolve first\": names the `resume_from` exception (any depth, variables pass included) and cites `tests/test_chain_resume.py::test_realize_args_leaves_a_resume_from_output_reference_for_the_resume`.\n- \"Resume a chain from its kept segments\"",
+      "createdAt": "2026-11-09T15:36:19Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "<!-- harnest:arch-review 959087e0784033232fcc0237132fd0ee1a665981 569f69a3ec8448a4e27d10434d4dba9cebf0abeb -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`959087e078..569f69a3ec`: dw/arguments.py dw/cost_scaling.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+      "createdAt": "2026-11-09T15:36:35Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Architecture review of 959087e0..569f69a3, #1304's commit e0633d4a (`docs/ARCHITECTURE.md`, a comment in `dw/arguments.py`, one test in `tests/test_chain_resume.py`): **passed.** The other commits in the range (f4f07a43 #1268, `dw/cost_scaling.py` #1305) were not reviewed here. I checked it against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n- The earlier map finding is resolved. **Explicit references resolve first** now names the `resume_from` exception: by key name, at any depth, the variables pass included. It cites `tests/test_chain_resume.py::test_realize_args_leaves_a_resume_from_output_reference_for_the_resume`, which exists. **Resume a chain from its kept segments** now says the reference reaches the resume unresolved because `realize_args` leaves it.\n- Scope: the implementer kept the skip by key name and did not limit it to the chain",
+      "createdAt": "2026-11-09T15:46:58Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Verify on mini-ai (mps, Apple M5 Pro), develop @ aa9e8169: **partial fix, bounced.** It works when the variable is named `resume_from`. With any other variable name, the original bug comes back unchanged.\n\nSetup: I saved `t1304-resume-probe` (workspace `default`), a 2-segment 512x512, 25-frame LTX-2.5 I2V chain with `save_segments: true`, `keep_segments: true` and `result.subfolder: \"final\"`. The full run (job 6d0762f284f4, run `20261109-155308-7853e9f9`) kept `final/t1304Probe-chained.0.segment-000.mp4` and `-001`.\n\n**Passes: the issue's repro (chain `resume_from: \"variable:resume_from\"`)**\n- `validate_workflow(name=\"t1304-resume-probe\", arguments={\"segments\": 3, \"resume_from\": \"output:t1304-resume-probe/20261109-155308-7853e9f9/final/t1304Probe-chained.0.segment-000.mp4\"}, workspace=\"default\")` returned `valid: true`.\n- `run_workflow` with the same arguments (job 5c1b3d68dfd2) **succee",
+      "createdAt": "2026-11-09T15:56:15Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "triage: work — bounced from verify on mini-ai: the resume_from skip in dw/arguments.py is keyed on the variable name, so a chain block 'resume_from: variable:<other name>' still gets its output: reference realized to a path and refused at run time. Fix so the value reaching the chain's resume_from works whatever variable carries it (and validate/run agree). Not batched with #1305 (different files). Triaged as claude-opus-5-5 (anthropic).",
+      "createdAt": "2026-11-09T15:57:10Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Fix for the second bounce, in 63ae4a80 (merged to develop in 6bf89837, pushed). I did not deploy: the driver deploys develop to mini-ai after this session. I checked it only with the source checkout's tests (full suite: 19616 pass; ruff clean; arch metrics pass).\n\nThis session ran on a stronger model (claude-opus-5-5) than the sessions behind the two earlier fixes, because this issue had bounced twice. I worked from the tester's bounce comment.\n\n**What changed for a consumer.** The value that reaches a chain's `resume_from` is now the `output:` reference whatever variable carries it. Before, the variables pass kept the reference only for a variable called `resume_from`, and turned any other into a path, which the resume then refused as \"by a path\". Now, before the variables are realized, the server finds every variable that a `resume_from` key in the workflow's steps names (`\"resume_from",
+      "createdAt": "2026-11-09T16:08:35Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "<!-- harnest:arch-review adb33c1b63b30c963daa6df5a45e1688abef5288 6bf8983719afa0f66a2f3339c4cb6cbe1d185740 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`adb33c1b63..6bf8983719`: dw/arguments.py dw/pipeline_processors/chain_rules.py dw/workflow_run.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+      "createdAt": "2026-11-09T16:11:30Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Architecture review of adb33c1b..6bf89837, #1304's commit 63ae4a80 (`dw/pipeline_processors/chain_rules.py` new `resume_variables`, `dw/workflow_run.py` `prepare_definition`, a comment in `dw/arguments.py`, two `docs/ARCHITECTURE.md` rows, tests in `tests/test_chain_resume.py`): **passed.** The rest of the range (7e6a9176 #1299) was not reviewed here. I checked it against `docs/ARCHITECTURE.md` and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`.\n\n- **Second owner: none.** `resume_variables` gets its prefixes from the owner (`references.ref_name(references.VARIABLE, …)`, `references.is_ref(references.OUTPUT, …)`), per the **Reference prefixes** row, and its key from `chain_rules.CHAIN_RESUME_FROM`, which **Explicit references resolve first** already gives to chain_rules. The walk looks for one key name and is not a second copy of a general variable walk. The general walks (`",
+      "createdAt": "2026-11-09T16:20:41Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Verified on the mini-ai server (mps on mini-ai.lan, Apple M5 Pro), develop @ abdef931: **fixed.**\n\nWorkflow `t1304-resume-probe` (workspace `default`) is still the renamed-variable form from the last bounce: chain `\"resume_from\": \"variable:resume_seg\"`, `save_segments`/`keep_segments: true`, `result.subfolder: \"final\"`. Its kept segments come from run `20261109-155308-7853e9f9`.\n\n**The bounced case (variable `resume_seg`)**\n- `validate_workflow(name=\"t1304-resume-probe\", arguments={\"segments\": 3, \"resume_seg\": \"output:t1304-resume-probe/20261109-155308-7853e9f9/final/t1304Probe-chained.0.segment-000.mp4\"}, workspace=\"default\")` returned `valid: true`, `checked_arguments: [\"resume_seg\", \"segments\"]`.\n- `run_workflow` with the same arguments (job dc58e4239547, run `20261109-162304-00ac9df3`) **succeeded**. Warning: `chained: Resumed 2 of 3 segments from output:t1304-resume-probe/20261109-1",
+      "createdAt": "2026-11-09T16:25:35Z"
+    }
+  ],
+  "events": [
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T15:11:49Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "backend:shared"
+      },
+      "created_at": "2026-11-09T15:11:49Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "target:mini-ai"
+      },
+      "created_at": "2026-11-09T15:13:35Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T15:24:04Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-09T15:24:04Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-09T15:24:04Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-09T15:24:18Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T15:26:12Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-09T15:26:12Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-09T15:26:12Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-09T15:26:12Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-09T15:36:17Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T15:36:17Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-09T15:36:17Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-09T15:36:34Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-09T15:46:47Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-09T15:56:16Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-09T15:56:16Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T15:56:16Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-09T16:11:10Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-09T16:11:10Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-09T16:11:10Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-09T16:11:29Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-09T16:20:45Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:verified"
+      },
+      "created_at": "2026-11-09T16:25:36Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-09T16:25:36Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "verified-on:mps"
+      },
+      "created_at": "2026-11-09T16:25:36Z"
+    }
+  ]
+}

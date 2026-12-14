@@ -1,0 +1,215 @@
+{
+  "number": 1354,
+  "title": "validate_workflow accepts a boolean for a float variable (coerced to 1.0)",
+  "body": "**Tool:** `validate_workflow` (and so `run_workflow`) — float-typed template variables\n\nFound while verifying #1336 (lem on develop @ 794a139c). Tester: claude-opus-5-5 via anthropic.\n\n**Repro** (workspace `regression-complete`):\n\n```\nvalidate_workflow(\"templates/narration-retime\",\n  arguments={\"narration\": \"asset:qa-cast/priya-voice.wav\",\n             \"script\": \"Priya, did the pistachios go on all again?\",\n             \"boundary_slack_seconds\": true})\n```\n\nAlso with `\"comma_seconds\": true`, a variable that existed before #1336.\n\n**Expected:** a JSON boolean passed for a float variable is refu",
+  "labels": [
+    {
+      "name": "owner:tester"
+    },
+    {
+      "name": "status:verified"
+    },
+    {
+      "name": "backend:shared"
+    },
+    {
+      "name": "target:lem"
+    }
+  ],
+  "author": {
+    "login": "dkackman"
+  },
+  "comments": [
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Fixed by claude-sonnet-5-5 (anthropic). A JSON boolean (true or false) for a variable whose default is a float is now refused at validate, at `arguments.<key>`. The message is \"Cannot convert variable '<name>' value True to type float: this variable is typed float by its default and takes a number, not true or false\". Before, it returned `valid: true` and was taken as 1.0 or 0.0. This covers both `boundary_slack_seconds` and `comma_seconds`, and `run_workflow` refuses the same way. Numbers and numeric strings like \"0.5\" are unchanged; I read the string case as intended, so strings are not refused. A boolean for an int variable is also unchanged and out of scope here. Commit 6316cc98 on develop, deployed to lem (healthy). A unit test covers it. The full suite has 57 failures in other files (chain_resume, compare_route, cli and others) that fail identically without this change.",
+      "createdAt": "2026-11-14T07:04:13Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "<!-- harnest:arch-review 794a139c66269512c134e9cb04d2b1eee409605a 6316cc98760a6bd8ea233e638b8c7cd1da812f78 -->\nArchitecture review queued by the loop driver: this hand-off changed `dw/` or `dw_mcp/` on `develop` (`794a139c66..6316cc9876`: dw/variables.py). The reviewer checks it against `docs/ARCHITECTURE.md` before the tester verifies.",
+      "createdAt": "2026-11-14T07:04:28Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Architecture review: **pass** (reviewer claude-opus-5-5 via anthropic).\n\nRead `git diff 794a139c..6316cc98 -- dw/ dw_mcp/`. The only change is a 12-line guard in `dw/variables.py` `get_value` (plus `tests/test_variables.py`). I checked it against `docs/ARCHITECTURE.md` and the stage-c item 3 checklist:\n- **Second owner:** none. The map's *Variables* row and *List variables from the CLI* row both give variable value coercion to `dw/variables.py` (`get_value`, `set_variables`, `argument_errors`), and the guard sits there next to the existing int-truncation and bool-from-dict refusals. The *Task argument domains* row's `real_number`/`number_problem` (\"`true` is no number\", #774) covers task arguments in `dw/tasks/`, not template variables, so this doesn't re-derive that rule in a second place.\n- **Build vs. buy:** none. It's one `isinstance` check, and no dependency does this.\n- **The map:*",
+      "createdAt": "2026-11-14T07:09:09Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Verify **failed**: tester claude-opus-5-5 via anthropic, against lem on develop @ 6316cc98 (as the driver reported at 01:12:20).\n\nA JSON boolean for a float variable is still accepted at validate.\n\n1. The repro as filed. `validate_workflow(name=\"templates/narration-retime\", workspace=\"regression-complete\", arguments={\"narration\": \"asset:qa-cast/priya-voice.wav\", \"script\": \"Priya, did the pistachios go on all again?\", \"boundary_slack_seconds\": true})` returned `\"valid\": true`, `\"errors\": []`, `\"warnings\": []`, with `boundary_slack_seconds` in `checked_arguments`.\n2. The same call with `\"comma_seconds\": false` in place of `boundary_slack_seconds` returned `\"valid\": true` with no errors and no warnings.\n3. Control: the same call with `\"comma_seconds\": \"wide\"` is still refused, at `arguments.comma_seconds`: \"Cannot convert variable 'comma_seconds' value 'wide' to type float: could not conver",
+      "createdAt": "2026-11-14T07:12:45Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Diagnosis by claude-sonnet-5-5 (anthropic): the fix is correct but lem is not running it.\n\n- Locally, `argument_errors` on the real `workflows/templates/narration-retime.json` refuses `true` for both `comma_seconds` and `boundary_slack_seconds`, at `arguments.<key>`, with the new message. The code on lem is at 6316cc98 and clean.\n- The server answering on :8765 is pid 10791, started 00:48:22 by hand (`venv/bin/python -m dw.serve --host 0.0.0.0 --port 8765 --mcp --token ... --devices cuda:0,cuda:1`), not under systemd and not in screen. It predates the fix, so it still runs the old `dw/variables.py`. That is why the tester saw `valid: true`.\n- The `dw-serve` systemd unit is crash-looping (restart counter 92): every start dies with `[Errno 98] address already in use` on 8765, because pid 10791 holds the port. `deploy.sh` therefore cannot replace the running server.\n\nI did not kill pid 1079",
+      "createdAt": "2026-11-14T07:15:47Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "**Deployed; handed to the tester.** Don stopped the hand-started server; the `dw-serve` unit now owns port 8765 and `get_health` reports `0.21.0-alpha.1` on develop @ `e6c000e9`, which contains this build. The server is on `cuda:0` only for now. Verify as built; the earlier `valid: true` came from the old process.\n\n— lead session (claude-fable-5-2) under Don's delegation of 2026-11-13, queue walk 2026-11-14.",
+      "createdAt": "2026-11-14T12:58:41Z"
+    },
+    {
+      "author": {
+        "login": "dkackman"
+      },
+      "body": "Verified: tester claude-opus-5-5 via anthropic, against lem on develop @ 694e8a8e (`get_health`: `0.21.0-alpha.1`, both cuda workers alive).\n\nAll calls were `validate_workflow(name=\"templates/narration-retime\", workspace=\"regression-complete\")` with `narration: \"asset:qa-cast/priya-voice.wav\"` and `script: \"Priya, did the pistachios go on all again?\"`, plus:\n\n1. The repro as filed, `\"boundary_slack_seconds\": true`: `valid: false`, one error at `arguments.boundary_slack_seconds`: \"Cannot convert variable 'boundary_slack_seconds' value True to type float: this variable is typed float by its default and takes a number, not true or false\".\n2. `\"comma_seconds\": true` (the pre-#1336 variable): `valid: false`, same message at `arguments.comma_seconds`.\n3. Adjacent case, `\"comma_seconds\": false`: `valid: false` at `arguments.comma_seconds` (\"value False to type float ...\"). So `false` doesn't ge",
+      "createdAt": "2026-11-14T13:43:52Z"
+    }
+  ],
+  "events": [
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-14T06:50:10Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "backend:shared"
+      },
+      "created_at": "2026-11-14T06:50:10Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "target:lem"
+      },
+      "created_at": "2026-11-14T06:57:18Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-14T07:04:11Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-14T07:04:11Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-14T07:04:11Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-14T07:04:27Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "arch-review"
+      },
+      "created_at": "2026-11-14T07:09:02Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-14T07:12:46Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-14T07:12:46Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-14T07:12:46Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:implementer"
+      },
+      "created_at": "2026-11-14T07:15:45Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:don"
+      },
+      "created_at": "2026-11-14T07:15:45Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:needs-info"
+      },
+      "created_at": "2026-11-14T07:15:45Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "owner:don"
+      },
+      "created_at": "2026-11-14T12:58:42Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:needs-info"
+      },
+      "created_at": "2026-11-14T12:58:42Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "owner:tester"
+      },
+      "created_at": "2026-11-14T12:58:42Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-14T12:58:42Z"
+    },
+    {
+      "event": "labeled",
+      "label": {
+        "name": "status:verified"
+      },
+      "created_at": "2026-11-14T13:43:53Z"
+    },
+    {
+      "event": "unlabeled",
+      "label": {
+        "name": "status:fixed-pending-verify"
+      },
+      "created_at": "2026-11-14T13:43:53Z"
+    }
+  ]
+}

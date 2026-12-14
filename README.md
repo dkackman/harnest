@@ -791,7 +791,27 @@ session to rule on an audit. The fourth, `com.harnest.bench.plist`, runs
 it runs `./run-bench.sh` only when `harness.bench_status` says the implementer's bench no longer
 measures the prompt and model that run now, pinned to `HEAD` and the loop's model, labelled
 `weekly/<model>@<commit>`, under `BENCH_RUN_MAX_USD` (40; a full run measured about $20). A
-current week starts nothing. Add `--load` to
+current week starts nothing.
+
+**The tester replay bench** (harnest#432) measures the tester: does it bounce a hand-off that was
+wrong and verify one that was right? `python3 bench/tester_snapshot.py candidates` lists past
+hand-offs (a known-bad one is a bounce whose eventual fix the bounced deploy lacked; a known-good
+one a single verify nothing later regressed); you pick rows into `bench/tester-entries.tsv` and
+`python3 bench/tester_snapshot.py freeze` writes `bench/tester-cases/`. Then
+`python3 -m harness.drivers.tester_bench [--model ID]` replays each through the tester's real
+verify session on mini-ai: it holds mini-ai's driver lock (and refuses while the loop holds it, so
+release mini-ai first, `touch logs/stop-after-cycle.mini-ai`; a loop *started* while the bench
+holds it waits on that lock until the bench ends, and drives nothing meanwhile, lem included),
+deploys the case's commit, runs the session in a throwaway copy of the harness against a fake `gh`
+board, and always puts `develop` back on mini-ai, SIGTERM and SIGHUP included, at develop's tip as
+of then (`logs/tester-bench/RESTORE-FAILED` and exit 3 when it can't: run
+`scripts/testbed.sh mini-ai update` before the loop drives mini-ai again; the loop does not read
+the marker, and the next good restore removes it). The session gets no GitHub token and a `gh`
+config dir of its own, so a real `gh` that a login profile puts ahead of the fake one is logged
+out. The copy's regression suites are as of the real verdict, so a case written because of it
+does not give the answer away. Rows go to
+`bench/results/tester.jsonl`; `--summary` gives the bounce rate on known-bad cases, the verify rate
+on known-good ones, and cost per correct verdict. Add `--load` to
 load them into launchd as well; `--uninstall` (with `--load`, also unloads) removes them.
 Without `--load` the script only writes or removes files. The agents run with the `PATH` the
 installing shell had, frozen into the plist: a `gh` or `jq` installed somewhere new later
@@ -905,6 +925,8 @@ The standalone drivers have their own knobs:
 | `DIGEST_MODEL` / `DIGEST_PROVIDER` / `DIGEST_BUDGET_USD` | `claude-sonnet-5-5` / `$PROVIDER` / `1` | `run-digest.sh` |
 | `DIGEST_CURATOR_DAYS` | `7` | how far back the digest lists the curator's rulings |
 | `BENCH_BUDGET_USD` / `BENCH_JOBS` | `4` / `1` | `run-bench.sh`: per replayed session, and cases run in parallel |
+| `TESTER_BENCH_RUNS` / `TESTER_BENCH_MAX_USD` | `3` / `100` | the tester replay bench (`python3 -m harness.drivers.tester_bench`, harnest#432): sessions per case, and a whole-run cap checked before each session against the label's rows |
+| `TESTER_BENCH_JUDGE_MODEL` / `TESTER_BENCH_JUDGE_BUDGET_USD` | `claude-opus-5-5` / `1` | the tester bench's judge: does a replayed bounce name the defect the real one did |
 | `BENCH_RUN_MAX_USD` | `0` (none); `40` under `scripts/bench-if-stale.sh` | `run-bench.sh`: stop starting cases once the run's label has recorded this much implementer cost. Needs `BENCH_JOBS=1` |
 | `BENCH_LABEL` | `<provider>/<model>@<prompt commit>` | the label a run's results are grouped under in `--summary` |
 | `BENCH_WORK` / `BENCH_RESCORE` | `$TMPDIR/harnest-bench` / `0` | where replays run; `1` re-scores a kept session without a new one, `judge` re-judges only |

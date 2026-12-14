@@ -31,6 +31,24 @@ class LockTest(unittest.TestCase):
         self.assertFalse(lock.release(self.lock))
         self.assertTrue(os.path.isdir(self.lock))
 
+    def test_no_wait_returns_none_when_held(self):
+        os.mkdir(self.lock)
+        with open(os.path.join(self.lock, "owner"), "w") as f:
+            f.write(f"{os.getpid()} run-loop\n")
+        slept = []
+        self.assertIsNone(
+            lock.acquire(self.lock, "tester-bench", self.said.append, held="", wait=False, sleep=slept.append)
+        )
+        self.assertEqual(slept, [])
+        self.assertEqual(self.owner(), f"{os.getpid()} run-loop")
+
+    def test_no_wait_still_takes_a_stale_lock(self):
+        os.mkdir(self.lock)
+        with open(os.path.join(self.lock, "owner"), "w") as f:
+            f.write("999999 run-loop\n")
+        self.assertTrue(lock.acquire(self.lock, "tester-bench", self.said.append, held="", wait=False))
+        self.assertEqual(self.owner(), f"{os.getpid()} tester-bench")
+
     def test_stale_lock_taken_over(self):
         os.mkdir(self.lock)
         with open(os.path.join(self.lock, "owner"), "w") as f:

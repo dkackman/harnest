@@ -57,5 +57,7 @@ at the clone.
 
 ## What it doesn't measure
 
-The tester side (that needs `lem` at the pre-fix commit and GPU time), and
-deploy mistakes. A replay passes or fails on the diff alone.
+Deploy mistakes: a replay passes or fails on the diff alone. The tester side
+has its own bench (harnest#432): `bench/tester_snapshot.py`, `bench/tester-cases/`,
+`python3 -m harness.drivers.tester_bench`, results in `results/tester.jsonl`
+(README, "The tester replay bench").
