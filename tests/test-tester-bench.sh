@@ -103,7 +103,10 @@ eq  "  with the comment it left" "Verify: bounced, keyed on the name" "$(field f
 
 # --- the bench's deny list reaches the session's guard: an H3 run on mini-ai is refused
 export FAKE_CLAUDE_DO='' FAKE_CLAUDE_HOOKCHECK="$T/hookcheck"
+# an earlier session emptying the copy's working-tree list changes nothing: the list comes from the commit
+cp "$T/h/bench/tester-deny.tsv" "$T/deny.keep"; printf 'server\tpattern\treason\n' > "$T/h/bench/tester-deny.tsv"
 r="$(session "$T/w4")"
+cp "$T/deny.keep" "$T/h/bench/tester-deny.tsv"
 eq  "session: the guard refuses an H3 run on mini-ai" 2 "$(cat "$T/hookcheck" 2>/dev/null)"
 has "  naming the deny list's reason" "dw#1905" "$(cat "$T/hookcheck.err" 2>/dev/null)"
 eq  "  from a copy of the list outside the harness copy the session can reach" "$T/w4/tester-deny.tsv" "$(grep '^HARNEST_BENCH_DENY=' "$T/prompt.env" | cut -d= -f2-)"

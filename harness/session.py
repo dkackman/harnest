@@ -56,11 +56,12 @@ def base_env(environ=None):
 def guard_settings(role):
     """The --settings JSON installing guard.py for <role>, as jq -nc prints
     it. `$HARNEST_HOOKS` stays literal: the hook's shell expands it."""
-    # A consumer's run_workflow and rerun_job go through the guard too: a tester
+    # A consumer's run_workflow, rerun_job and save_workflow go through the guard too: a tester
     # bench replay (HARNEST_BENCH_DENY) cannot start what its server cannot hold.
-    matcher = {"consumer": "Bash|Edit|Write|mcp__.*__(run_workflow|rerun_job)", "lead": "Bash|Edit|Write"}.get(
-        role, "Bash"
-    )
+    matcher = {
+        "consumer": "Bash|Edit|Write|mcp__.*__(run_workflow|rerun_job|save_workflow)",
+        "lead": "Bash|Edit|Write",
+    }.get(role, "Bash")
     hooks = {
         "PreToolUse": [
             {

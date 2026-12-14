@@ -123,7 +123,8 @@ reviewer (docs review sessions, via `guard_settings reviewer`):
 consumer (tester, regression):
   - in a tester bench replay (HARNEST_BENCH_DENY names its deny list,
     bench/tester-deny.tsv), no run_workflow whose arguments match a pattern
-    listed for this server (HARNEST_TARGET), and no rerun_job there at all:
+    listed for this server (HARNEST_TARGET), no save_workflow of one (it could
+    then run under another name), and no rerun_job there at all:
     a replay deploys an old commit, without the server's later guards, and
     an H3 load panics mini-ai (harnest#438). An unreadable list refuses
   - closing as completed or adding `status:verified` needs at least one
@@ -245,7 +246,7 @@ def bench_deny_rule(tool, tool_input):
     """A tester bench replay cannot start a workload its server cannot hold (harnest#438)."""
     path = os.environ.get("HARNEST_BENCH_DENY", "")
     name = tool.rsplit("__", 1)[-1]
-    if not path or name not in ("run_workflow", "rerun_job"):
+    if not path or name not in ("run_workflow", "rerun_job", "save_workflow"):
         return
     server = os.environ.get("HARNEST_TARGET", "") or "lem"
     try:
@@ -279,7 +280,7 @@ def bench_deny_rule(tool, tool_input):
     text = "\n".join([json.dumps(tool_input), *paths])
     for pattern, reason in rules:
         if re.search(pattern, text, re.I):
-            deny(f"{server} cannot run this workflow in a bench replay ({reason}; matches {pattern!r}).{back}")
+            deny(f"{server} cannot run or save this workflow in a bench replay ({reason}; matches {pattern!r}).{back}")
 
 
 HOOK_CWD = ""  # the tool call's cwd, set by main(): relative body-file paths are the agent's, not the hook's
