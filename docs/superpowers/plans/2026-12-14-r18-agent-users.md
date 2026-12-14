@@ -72,7 +72,14 @@
 
   Write each fact into the spec's "Spike results" section, then commit.
 
-- [ ] **Step 7: Gate.** If F2 is not EPERM, F3 does not kill, F5 has a failure, or F6 is not cleared by `safe.directory`, stop and take it to Don before Task 3. Each one changes the seam.
+- [ ] **Step 7: Gate.** Stop and take it to Don before Task 3 if any of these holds. Each one changes the seam.
+  - Any F0 line is `FAIL`.
+  - F1 is `FAIL`: the agent's process is in a group of its own, so `kill_group` must target the child's pgid, not the sudo pid.
+  - F3 is `FAIL`.
+  - Any F4 line is `FAIL`. If the stock sudoers `env_keep` passes `SSH_AUTH_SOCK` or `HOME` through, the seam must also hand `Popen` an environment already reduced to `kept(env)` (Task 4), not rely on `--preserve-env` alone.
+  - Any F5 or F6 line is `FAIL`.
+
+  F2 is `INFO` only. A KILL to the sudo group leaving the agent's process alive is the expected result, and the reason stops go through `kill_group`.
 
 ```bash
 git add docs/harness/agent-users.md scripts/r18-spike.sh docs/superpowers/specs/2026-12-14-r18-agent-users.md
@@ -175,7 +182,7 @@ git commit -m "R18: agent-user runbook and spike results"
   - `test_wrap_failure_fails_closed`: a fake `sudo` that exits 1 leaves the session failed (`outcome.ok` false), and the stub claude was never run unwrapped.
   - `test-fleet.sh`: with `AGENT_USERS=consumer` and the fake sudo, the preflight and every lane session go through sudo, and `GH_TOKEN` set in the test's env is absent from what the stub claude sees.
 - [ ] **Step 2: Run the tests.** Run `python3 -m unittest tests.py.test_agent_user tests.py.test_preflight && bash tests/test-fleet.sh`. Expected: the new tests fail.
-- [ ] **Step 3: Implement.** Keep the `(start, end)` attempt contract and the retry behaviour unchanged.
+- [ ] **Step 3: Implement.** Keep the `(start, end)` attempt contract and the retry behaviour unchanged. A wrapped `Popen` gets `env` reduced to `kept(env)` plus `PATH`, so nothing outside the allowlist reaches sudo, whatever the system's `env_keep` passes.
 - [ ] **Step 4: Run the whole suite.** Run `tests/run.sh`. Expected: all pass, including the old tests at `AGENT_USERS` unset.
 - [ ] **Step 5: Commit** with the message `R18: python sessions start and stop through the agent seam`.
 
