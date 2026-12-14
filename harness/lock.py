@@ -36,8 +36,10 @@ def _owner(lock):
         return ""
 
 
-def acquire(lock, name, say, held=None, poll=30, sleep=time.sleep):
-    """Blocks until <lock> is this process's; releases it at exit."""
+def acquire(lock, name, say, held=None, poll=30, sleep=time.sleep, wait=True):
+    """Blocks until <lock> is this process's; releases it at exit. With
+    wait=False a live holder returns None at once (a stale lock is still
+    taken over): for a driver that must not queue behind the loop."""
     held = os.environ.get("HARNEST_HELD_LOCK", "") if held is None else held
     if held and _owner(lock) == held:
         say(f"[lock] {name} runs under '{held}'")
@@ -74,6 +76,8 @@ def acquire(lock, name, say, held=None, poll=30, sleep=time.sleep):
                 except OSError:
                     shutil.rmtree(aside, ignore_errors=True)
             continue
+        if not wait:
+            return None
         if not waited:
             say(f"[lock] {name} waiting for '{holder}' to finish")
         waited = True
