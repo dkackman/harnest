@@ -10461,7 +10461,7 @@ missing, the suffix differs by any character from S or is reached by a variable,
 cleanup: none.
 metrics: none.
 
-### M-F642 — `templates/flux3/typography` validates clean at its defaults with no download and the text step planned first; validate refuses an off-16 size and undeclared step/guidance arguments, and accepts on-grid edges
+### M-F642 — `templates/flux3/typography` validates clean at its defaults with no download; validate refuses an off-16 size and undeclared step/guidance arguments, and accepts on-grid edges
 source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
 Model/pipeline: `templates/flux3/typography` (FLUX 3 Image Klein). lem (cuda). Klein's weights are already cached there.
 **Free**: `validate_workflow` only, with no job. Every call is `validate_workflow(name="templates/flux3/typography",
@@ -10472,9 +10472,9 @@ Steps (one call per arm):
 3. Undeclared, each alone: `num_inference_steps: 8`; `guidance_scale: 4.0`.
 4. On-grid edges: `width: 1024, height: 1024`; `width: 1008, height: 1360`; `width: 2048, height: 2048`.
 expected:
-1. Arm 1: `valid: true`, `errors: []`. `plan.downloads_required` is `[]`, and `plan.estimate` has positive `minutes`.
-   `plan.steps` lists the `compose_text` step **before** the Klein step. No warning names steps, guidance or the
-   upsampler, and none names a missing seed.
+1. Arm 1: `valid: true`, `errors: []`. `plan.downloads_required` is `[]`. `plan.estimate` either has positive `minutes`, or has
+   `minutes: null` with `basis: unknown` (no run observed yet). `plan.steps` is 2 (the step order is M-F641's check, expected 3).
+   No warning names steps, guidance or the upsampler, and none names a missing seed.
 2. Arm 2: each `valid: false`, with an error at `arguments.width` (or `arguments.height`) naming the multiple-of-16 rule
    and no `plan`. A warning that the value will be rounded does not meet the plan, which promises a refusal before any
    load.
@@ -10483,7 +10483,7 @@ expected:
 4. Arm 4: `1024×1024` and `1008×1360` are `valid: true` with no size error. `2048×2048`: if M-F641 recorded 2048² as
    measured, it is `valid: true` with no size error and no download (a VRAM warning is allowed). If M-F641 recorded it
    as not available on 24 GB, either answer is allowed: list what came back.
-It is a **finding** if the defaults don't validate clean, a download is required, the text step isn't planned first, an
+It is a **finding** if the defaults don't validate clean, a download is required, an
 off-grid size or an undeclared argument validates, or an on-grid size in arm 4 is refused (2048² only in the measured
 branch).
 cleanup: none. Validation only.
