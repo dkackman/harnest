@@ -158,6 +158,10 @@ def _env(case_meta, copy, plugin, source_dir, url, token, model, work, target):
         HARNEST_SESSION_TREE=str(copy),
         # what this server cannot run in a replay (guard.py bench_deny_rule, harnest#438)
         HARNEST_BENCH_DENY=str(work / "tester-deny.tsv"),
+        # R18: a replay runs as don for now. agent-exec fixes PATH, which would
+        # drop the fake gh above and hand the session a real token; the bench
+        # moves to an agent user once it can carry its own gh through.
+        AGENT_USERS="0",
         HARNEST_SESSION_BASE=_git("-C", str(copy), "rev-parse", "HEAD"),
     )
     return env

@@ -377,6 +377,7 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt):
         last=str(c.last),
         log=c.log,
         header=f"cycle item: {label}",
+        role=role,
     )
     ok = outcome.ok(str(c.last))
     if issue_n is not None:

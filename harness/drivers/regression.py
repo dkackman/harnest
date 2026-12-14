@@ -302,6 +302,7 @@ class Regression:
             logs=str(self.logs),
             last=str(self.last),
             log=self.log,
+            role="regression",
         )
         skips, differs = outcome.regression_counts(self.last)
         self.level_skips += skips

@@ -602,7 +602,9 @@ class Fleet:
             return local + f" (ssh {s.server.host} true failed)"
         env_ = self.model_env.apply(session.base_env())
         env_.update(s.session_env)
-        status = session.mcp_status(s.flags, env=env_, cwd=str(REPO), name=self.profile.get("mcp.name", "dw"))
+        status = session.mcp_status(
+            s.flags, env=env_, cwd=str(REPO), name=self.profile.get("mcp.name", "dw"), role="regression"
+        )
         if status == "failed":
             return local + " (a claude session reported the MCP server failed at start)"
         if status is None:
@@ -852,6 +854,7 @@ class Fleet:
             log=s.log,
             on_line=on_line,
             clock=self.clock,
+            role="regression",
         )
         text = last.read_text(encoding="utf-8", errors="replace") if last.exists() else ""
         cost = sum(float(c) for c in COST_RE.findall(text))

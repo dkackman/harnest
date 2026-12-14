@@ -16,8 +16,9 @@ import grp
 import os
 import pwd
 import re
-import shutil
+import stat
 import subprocess
+import uuid
 from pathlib import Path
 
 CODE, CONSUMER = "code", "consumer"
@@ -104,32 +105,92 @@ def handoff_dir(user, environ=None):
     return Path(root(environ)) / "handoff" / user
 
 
-def _group_of(user):
-    return grp.getgrgid(pwd.getpwnam(user).pw_gid).gr_name
+# The group each default agent user's hand-overs are opened to. A user named
+# by AGENT_USER_* that is not here only has to pass the membership check.
+EXPECTED_GROUPS = {"harnest-agent": "harnest-code", "harnest-tester": "harnest-consumer"}
 
 
-def _chgrp(path, group):
-    shutil.chown(path, group=group)
+class HandOverError(Exception):
+    pass
 
 
-def hand_over(path, user, environ=None, chgrp=_chgrp, group_of=_group_of):
-    """Move the driver-written file <path> where <user> can read it: into
-    handoff_dir(user) (mode 0750, the user's primary group), as mode 0640 with
-    that group. Don is in both agent groups, so he can chgrp to either; the
-    other agent is in neither user's primary group. Returns the new path;
-    for don (user None) the file stays where it is."""
+def checked_gid(user, me=None, pw=pwd, gr=grp):
+    """<user>'s primary gid, if a file opened to that group reaches only
+    <user> and <me> (don): never staff, the expected group for a default
+    user, no other member, and no other account whose primary group it is.
+    Anything else refuses (HandOverError): a misconfigured account must not
+    open a prompt or an MCP token to someone else."""
+    me = me or pwd.getpwuid(os.getuid()).pw_name
+    try:
+        gid = pw.getpwnam(user).pw_gid
+        g = gr.getgrgid(gid)
+    except KeyError as e:
+        raise HandOverError(f"no account or group for {user!r}") from e
+    if gid == 20 or g.gr_name == "staff":
+        raise HandOverError(f"{user}'s primary group is staff: hand-overs would reach every local user")
+    want = EXPECTED_GROUPS.get(user)
+    if want and g.gr_name != want:
+        raise HandOverError(f"{user}'s primary group is {g.gr_name}, not {want}")
+    others = (set(g.gr_mem) | {p.pw_name for p in pw.getpwall() if p.pw_gid == gid}) - {user, me}
+    if others:
+        raise HandOverError(f"{g.gr_name} also reaches {', '.join(sorted(others))}")
+    return gid
+
+
+def _owned_dir(d, mode, owners, gid=None):
+    """<d> as a real directory (never a symlink), owned by one of <owners>,
+    created with <mode> if missing; refuses one that is not, or that others
+    could write into when it should be closed."""
+    created = True
+    try:
+        os.mkdir(d, mode)
+    except FileExistsError:
+        created = False
+    st = os.lstat(d)
+    if not stat.S_ISDIR(st.st_mode):
+        raise HandOverError(f"{d} is not a directory (a symlink?)")
+    if st.st_uid not in owners:
+        raise HandOverError(f"{d} is owned by uid {st.st_uid}")
+    if gid is not None:  # the user's own directory: set, never trusted as found
+        os.chown(d, -1, gid, follow_symlinks=False)
+        os.chmod(d, mode, follow_symlinks=False)
+        st = os.lstat(d)
+    elif created:
+        os.chmod(d, mode)  # mkdir's mode went through the umask
+        st = os.lstat(d)
+    if stat.S_IMODE(st.st_mode) & 0o022:
+        raise HandOverError(f"{d} can be written by its group or others")
+
+
+def hand_over(path, user, environ=None, gid_of=None):
+    """A copy of the driver-written file <path> that <user> can read, in
+    handoff_dir(user): a new file each call (O_EXCL|O_NOFOLLOW, never through
+    a name planted there), mode 0640, the user's checked group, its group
+    and mode set on the open file. The directories above it must be real,
+    owned by don (or root), and closed to writes by others. The original
+    stays: one MCP config serves sessions running at once; the caller
+    removes the copy when its session ends. For don (user None) <path>
+    itself."""
     path = Path(path)
     if user is None:
         return path
-    group = group_of(user)
+    gid = (gid_of or checked_gid)(user)
+    me = os.getuid()
+    base = Path(root(environ))
+    os.makedirs(base.parent, exist_ok=True)
+    _owned_dir(base, 0o755, (me, 0))
+    _owned_dir(base / "handoff", 0o755, (me, 0))
     d = handoff_dir(user, environ)
-    d.mkdir(parents=True, exist_ok=True)
-    chgrp(d, group)
-    d.chmod(0o750)
-    dest = d / path.name
-    shutil.move(str(path), str(dest))
-    chgrp(dest, group)
-    dest.chmod(0o640)
+    _owned_dir(d, 0o750, (me,), gid)
+    dest = d / f"{uuid.uuid4().hex[:12]}.{path.name}"
+    data = path.read_bytes()
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(fd, data)
+        os.fchown(fd, -1, gid)
+        os.fchmod(fd, 0o640)
+    finally:
+        os.close(fd)
     return dest
 
 
@@ -167,6 +228,7 @@ def kill_group(pgid, sig, user, run=subprocess.run):
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=10,
+            env={"PATH": os.environ.get("PATH") or os.defpath},  # nothing of don's but where sudo is
         )
     except (OSError, subprocess.TimeoutExpired):
         pass

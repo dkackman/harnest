@@ -25,7 +25,7 @@ import tempfile
 import threading
 import time
 
-from . import REPO, outcome, spend
+from . import REPO, agent_user, outcome, spend
 from .log import ts
 from .stream import Renderer
 
@@ -164,18 +164,69 @@ def _rm_quiet(path):
 
 
 def _kill_group(proc):
-    try:
-        os.killpg(proc.pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        return
+    """TERM the session's process group, KILL it 10 s later. A session started
+    as an agent user (proc.agent_user, R18) is signalled through `sudo -u
+    <user> kill`: don cannot signal its processes, and a KILL to the sudo in
+    front of it would leave the session running."""
+    user = getattr(proc, "agent_user", None)
+    if user is None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            return
+    else:
+        agent_user.kill_group(proc.pid, signal.SIGTERM, user)
     try:
         proc.wait(timeout=10)
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+        agent_user.kill_group(proc.pid, signal.SIGKILL, user)
         proc.wait()
+
+
+# The argv flags whose value is a driver-written file the session reads: handed
+# over to an agent user's own directory before the session starts (R18).
+HANDED_FLAGS = ("--append-system-prompt-file", "--mcp-config")
+
+
+def _under_home(path):
+    home = os.path.realpath(os.path.expanduser("~"))
+    p = os.path.realpath(path)
+    return p == home or p.startswith(home + os.sep)
+
+
+def as_agent(argv, env, cwd, role, secrets=()):
+    """(argv, env, cwd, user, handed) for one session of <role> (R18). Off,
+    or for a role that runs as don: everything as given, user None. Else:
+    argv wrapped in `sudo -n -u <user>`; each HANDED_FLAGS file copied where
+    the user can read it (the caller removes <handed> afterwards); env cut to
+    what agent_user.kept allows, plus PATH to find sudo, since macOS's stock
+    sudoers passes SSH_AUTH_SOCK through whatever --preserve-env says; and a
+    cwd inside don's home, which the agent cannot enter, moved to AGENT_ROOT.
+    Raises agent_user.UnmappedRole, ValueError (a bad AGENT_USERS) or
+    agent_user.HandOverError: the caller does not start the session."""
+    user = agent_user.user_for(role)
+    if user is None:
+        return list(argv), env, cwd, None, []
+    out, handed = list(argv), []
+    try:
+        for i in range(len(out) - 1):
+            if out[i] in HANDED_FLAGS:
+                h = agent_user.hand_over(out[i + 1], user)
+                handed.append(h)
+                out[i + 1] = str(h)
+    except BaseException:
+        _remove(handed)
+        raise
+    keep = {k: env[k] for k in agent_user.kept(env, secrets)}
+    keep["PATH"] = env.get("PATH") or os.defpath
+    if _under_home(cwd):
+        cwd = agent_user.root()
+    return agent_user.wrap(out, role, env, secrets=secrets), keep, cwd, user, handed
+
+
+def _remove(paths):
+    for p in paths:
+        _rm_quiet(p)
 
 
 # Every claude process a session in this driver has running. Threads run
@@ -265,7 +316,7 @@ class Watchdog:
                 return
 
 
-def mcp_status(flags, *, env, cwd, timeout=60, name="dw", exe="claude"):
+def mcp_status(flags, *, env, cwd, timeout=60, name="dw", exe="claude", role=None):
     """<name>'s status ("connected", "failed", ...) in the init event of a
     `claude -p` started with these flags, or None when no init names it in
     <timeout> seconds. The session is stopped at its init, before it does any
@@ -274,12 +325,19 @@ def mcp_status(flags, *, env, cwd, timeout=60, name="dw", exe="claude"):
     import selectors
 
     argv = [exe, "-p", "HARNEST-PREFLIGHT: reply ok", *STREAM_FLAGS, *flags]
+    user, handed = None, []
+    if role is not None:
+        try:
+            argv, env, cwd, user, handed = as_agent(argv, env, cwd, role)
+        except (agent_user.UnmappedRole, agent_user.HandOverError, ValueError):
+            return None
     try:
         p = subprocess.Popen(
             argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, start_new_session=True,
         )  # fmt: skip
     except OSError:
+        _remove(handed)
         return None
     sel = selectors.DefaultSelector()
     sel.register(p.stdout, selectors.EVENT_READ)
@@ -303,16 +361,14 @@ def mcp_status(flags, *, env, cwd, timeout=60, name="dw", exe="claude"):
                     break
     finally:
         sel.close()
-        try:
-            os.killpg(p.pid, signal.SIGKILL)
-        except OSError:
-            pass
+        agent_user.kill_group(p.pid, signal.SIGKILL, user)
         p.wait()
         p.stdout.close()
+        _remove(handed)
     return found or None
 
 
-def _attempt(argv, cwd, env, label, jsonl, logfile, last, log, on_line=None):
+def _attempt(argv, cwd, env, label, jsonl, logfile, last, log, on_line=None, user=None):
     """One claude process: raw events to <jsonl>, the rendering to
     <logfile> and <last>, and prefixed [label] to the loop log and stdout.
     <on_line>, if given, sees each rendered line as it arrives (the fleet's
@@ -328,6 +384,7 @@ def _attempt(argv, cwd, env, label, jsonl, logfile, last, log, on_line=None):
         stderr=subprocess.STDOUT,
         start_new_session=True,
     )
+    proc.agent_user = user  # _kill_group signals an agent's session through sudo
     with _LIVE_LOCK:
         _LIVE.add(proc)
     dog = Watchdog(proc, lambda m: log.say(f"[{label}] {m}"))
@@ -400,19 +457,42 @@ def run(
     sleep=time.sleep,
     on_line=None,
     clock=time.time,
+    role=None,
 ):
     """run_claude_session: one fresh `claude -p` session, retried once if it
     died before its result, asleep through a rejected rate limit. Never
     raises on the session's own failure; the outcome is read from <last>
     (outcome.ok / ran / died), as the bash callers do. Returns each
     attempt's (start, end) by <clock>: the retry pause and a rate-limit
-    sleep fall between them, in neither."""
+    sleep fall between them, in neither. <role> picks the agent user it runs
+    as under AGENT_USERS (R18); by default the label's prefix."""
     stop_on_sigterm()
     if retry_pause is None:
         retry_pause = int(os.environ.get("SESSION_RETRY_PAUSE_SECS") or 30)
     argv = ["claude", "-p", prompt, "--append-system-prompt-file", str(prompt_file), *STREAM_FLAGS, *flags]
     env = model_env.apply(base_env())
     env.update(session_env)
+    try:
+        # the model env's own credentials (a gateway's token) are the session's
+        argv, env, cwd, user, handed = as_agent(
+            argv, env, cwd, role or label, secrets=list(getattr(model_env, "set", None) or {})
+        )
+    except (agent_user.UnmappedRole, agent_user.HandOverError, ValueError) as e:
+        open(last, "w").close()
+        log.say(f"[{label}] not started: {e}")
+        now = clock()
+        return [(now, now)]
+    try:
+        return _run_attempts(
+            argv, cwd, env, label, logname, logs, last, log, header, model_env, retry_pause, sleep, on_line, clock, user
+        )
+    finally:
+        _remove(handed)
+
+
+def _run_attempts(
+    argv, cwd, env, label, logname, logs, last, log, header, model_env, retry_pause, sleep, on_line, clock, user
+):
     attempts = []
     for attempt in (1, 2):
         open(last, "w").close()
@@ -429,6 +509,7 @@ def run(
                 last,
                 log,
                 on_line,
+                user,
             )
         except OSError as e:
             log.say(f"[{label}] {e}")

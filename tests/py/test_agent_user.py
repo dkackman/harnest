@@ -5,6 +5,7 @@ import os
 import pathlib
 import re
 import stat
+import subprocess
 import tempfile
 import unittest
 
@@ -160,43 +161,134 @@ class HandOver(unittest.TestCase):
         self.src = pathlib.Path(self.tmp.name) / ".prompt.tester.verify.md"
         self.src.write_text("prompt")
         self.src.chmod(0o600)
-        self.groups = []
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def hand(self, user):
-        return agent_user.hand_over(
-            self.src,
-            user,
-            environ=self.env,
-            chgrp=lambda path, group: self.groups.append((str(path), group)),
-            group_of=lambda u: {"harnest-tester": "harnest-consumer", "harnest-agent": "harnest-code"}[u],
-        )
+        return agent_user.hand_over(self.src, user, environ=self.env, gid_of=lambda u: os.getgid())
 
     def test_handoff_dir_is_per_user_under_agent_root(self):
         self.assertEqual(
             agent_user.handoff_dir("harnest-tester", environ=self.env), self.root / "handoff" / "harnest-tester"
         )
 
-    def test_hand_over_sets_group_and_mode(self):
+    def test_hand_over_copies_with_group_and_mode(self):
         got = self.hand("harnest-tester")
-        self.assertEqual(got, self.root / "handoff" / "harnest-tester" / self.src.name)
+        self.assertEqual(got.parent, self.root / "handoff" / "harnest-tester")
+        self.assertTrue(got.name.endswith("." + self.src.name), got.name)
         self.assertEqual(got.read_text(), "prompt")
-        self.assertFalse(self.src.exists())
-        self.assertEqual(stat.S_IMODE(os.stat(got).st_mode), 0o640)
-        self.assertIn((str(got), "harnest-consumer"), self.groups)
+        self.assertTrue(self.src.exists())  # an MCP config is shared by sessions running at once
+        st = os.lstat(got)
+        self.assertEqual(stat.S_IMODE(st.st_mode), 0o640)
+        self.assertEqual(st.st_gid, os.getgid())
+
+    def test_each_hand_over_is_a_new_file(self):
+        self.assertNotEqual(self.hand("harnest-tester"), self.hand("harnest-tester"))
 
     def test_the_users_dir_is_closed_to_others(self):
-        got = self.hand("harnest-agent")
-        d = got.parent
-        self.assertEqual(stat.S_IMODE(os.stat(d).st_mode), 0o750)
-        self.assertIn((str(d), "harnest-code"), self.groups)
+        d = self.hand("harnest-agent").parent
+        self.assertEqual(stat.S_IMODE(os.lstat(d).st_mode), 0o750)
+
+    def test_refuses_a_symlinked_user_dir(self):
+        (self.root / "handoff").mkdir(parents=True)
+        elsewhere = pathlib.Path(self.tmp.name) / "elsewhere"
+        elsewhere.mkdir()
+        (self.root / "handoff" / "harnest-tester").symlink_to(elsewhere)
+        with self.assertRaises(agent_user.HandOverError):
+            self.hand("harnest-tester")
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
+    def test_refuses_a_handoff_root_others_can_write(self):
+        (self.root / "handoff").mkdir(parents=True)
+        (self.root / "handoff").chmod(0o777)
+        with self.assertRaises(agent_user.HandOverError):
+            self.hand("harnest-tester")
 
     def test_for_don_the_file_stays_put(self):
         self.assertEqual(self.hand(None), self.src)
-        self.assertTrue(self.src.exists())
-        self.assertEqual(self.groups, [])
+        self.assertFalse((self.root / "handoff").exists())
+
+
+class FakePw:
+    def __init__(self, users):
+        self.users = users  # name -> gid
+
+    def getpwnam(self, name):
+        if name not in self.users:
+            raise KeyError(name)
+        return type("P", (), {"pw_name": name, "pw_gid": self.users[name]})()
+
+    def getpwall(self):
+        return [self.getpwnam(n) for n in self.users]
+
+
+class FakeGr:
+    def __init__(self, groups):
+        self.groups = groups  # gid -> (name, members)
+
+    def getgrgid(self, gid):
+        name, mem = self.groups[gid]
+        return type("G", (), {"gr_name": name, "gr_mem": list(mem), "gr_gid": gid})()
+
+
+class CheckedGid(unittest.TestCase):
+    def gid(self, users, groups, user="harnest-tester"):
+        return agent_user.checked_gid(user, me="don", pw=FakePw(users), gr=FakeGr(groups))
+
+    def test_the_users_own_group(self):
+        got = self.gid({"harnest-tester": 502, "don": 20}, {502: ("harnest-consumer", ["don"])})
+        self.assertEqual(got, 502)
+
+    def test_refuses_staff(self):
+        with self.assertRaises(agent_user.HandOverError):
+            self.gid({"harnest-tester": 20, "don": 20}, {20: ("staff", [])})
+
+    def test_refuses_another_group_than_expected(self):
+        with self.assertRaises(agent_user.HandOverError):
+            self.gid({"harnest-tester": 501, "don": 20}, {501: ("harnest-code", ["don"])})
+
+    def test_refuses_a_group_with_another_member(self):
+        with self.assertRaises(agent_user.HandOverError):
+            self.gid({"harnest-tester": 502, "don": 20}, {502: ("harnest-consumer", ["don", "harnest-agent"])})
+
+    def test_refuses_another_user_whose_primary_group_it_is(self):
+        with self.assertRaises(agent_user.HandOverError):
+            self.gid({"harnest-tester": 502, "harnest-agent": 502, "don": 20}, {502: ("harnest-consumer", [])})
+
+    def test_an_unknown_user_refuses(self):
+        with self.assertRaises(agent_user.HandOverError):
+            self.gid({"don": 20}, {})
+
+
+class Bench(unittest.TestCase):
+    def test_a_tester_bench_replay_runs_as_don(self):
+        from unittest import mock
+
+        from harness import tester_bench_session as tbs
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"AGENT_USERS": "all"}):
+            subprocess.run(["git", "init", "-q", d], check=True)
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    d,
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "-m",
+                    "x",
+                ],
+                check=True,
+            )
+            meta = {"deployed_short": "abc1234", "issue": 1}
+            env = tbs._env(meta, pathlib.Path(d), pathlib.Path(d), d, "http://x", "t", "m", pathlib.Path(d), "mini-ai")
+        self.assertEqual(env["AGENT_USERS"], "0")
 
 
 class Kill(unittest.TestCase):
@@ -205,8 +297,197 @@ class Kill(unittest.TestCase):
         agent_user.kill_group(4242, 15, "harnest-tester", run=lambda argv, **kw: calls.append(argv))
         self.assertEqual(calls, [["sudo", "-n", "-u", "harnest-tester", "/bin/kill", "-15", "--", "-4242"]])
 
+    def test_kill_group_passes_sudo_only_path(self):
+        from unittest import mock
+
+        seen = {}
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "dons", "SSH_AUTH_SOCK": "/s", "PATH": "/p"}):
+            agent_user.kill_group(4242, 15, "harnest-tester", run=lambda argv, **kw: seen.update(kw))
+        self.assertEqual(seen["env"], {"PATH": "/p"})
+
     def test_kill_group_without_user_ignores_a_missing_group(self):
         agent_user.kill_group(2**22 + 12345, 15, None)  # no such group: no exception
+
+
+FAKE_SUDO = """#!/bin/bash
+printf '%s\\n' "$*" >> "{log}"
+[ -n "{fail}" ] && {{ echo "sudo: a password is required" >&2; exit 1; }}
+if [ "$4" = /bin/kill ]; then shift 3; exec "$@"; fi
+while [ $# -gt 0 ]; do case "$1" in */agent-exec) shift; break ;; esac; shift; done
+exec "$@"
+"""
+
+STUB_CLAUDE = """#!/bin/bash
+env > "{d}/claude-env"
+pwd -P > "{d}/claude-cwd"
+printf '%s\\n' "$@" > "{d}/claude-args"
+prev=""
+for a in "$@"; do
+  [ "$prev" = --append-system-prompt-file ] && cat "$a" > "{d}/claude-prompt"
+  [ "$prev" = --mcp-config ] && cat "$a" > "{d}/claude-mcp"
+  prev="$a"
+done
+case "$*" in *HARNEST-PREFLIGHT*)
+  echo '{{"type":"system","subtype":"init","mcp_servers":[{{"name":"dw","status":"connected"}}]}}'; sleep 30 ;;
+esac
+echo '{{"type":"result","subtype":"success","num_turns":1,"duration_ms":10,"total_cost_usd":0.01,"usage":{{"input_tokens":1,"cache_read_input_tokens":1,"cache_creation_input_tokens":1,"output_tokens":1}}}}'
+"""
+
+
+class Sessions(unittest.TestCase):
+    """session.run, mcp_status and _kill_group through the seam, with a fake
+    sudo (logs its argv, then runs what follows agent-exec as this user) and
+    a stub claude that records its env, cwd, args and the files it was given."""
+
+    def setUp(self):
+        from unittest import mock
+
+        from harness import outcome, providers, session
+
+        self.session, self.outcome, self.providers = session, outcome, providers
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = pathlib.Path(os.path.realpath(self.tmp.name))
+        self.bin = self.d / "bin"
+        self.bin.mkdir()
+        self.root = self.d / "agent-root"
+        self.sudo_log = self.d / "sudo.log"
+        self.write_sudo()
+        claude = self.bin / "claude"
+        claude.write_text(STUB_CLAUDE.format(d=self.d))
+        claude.chmod(0o755)
+        self.prompt = self.d / ".prompt.tester.verify.md"
+        self.prompt.write_text("the prompt")
+        self.mcp = self.d / ".mcp.1.json"
+        self.mcp.write_text('{"token":"t"}')
+        self.said = []
+        self.log = type("L", (), {"say": staticmethod(self.said.append), "append": staticmethod(lambda t: None)})()
+        env = {
+            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "AGENT_USERS": "all",
+            "AGENT_ROOT": str(self.root),
+            "GH_TOKEN": "dons-gh",
+            "SSH_AUTH_SOCK": "/dons/agent",
+            "ANTHROPIC_API_KEY": "dons-key",
+            "HOME": str(self.d),
+        }
+        self.patches = [
+            mock.patch.dict(os.environ, env, clear=False),
+            mock.patch.object(agent_user, "checked_gid", lambda u: os.getgid()),
+            mock.patch.object(session, "stop_on_sigterm", lambda: None),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in reversed(self.patches):
+            p.stop()
+        self.tmp.cleanup()
+
+    def write_sudo(self, fail=""):
+        sudo = self.bin / "sudo"
+        sudo.write_text(FAKE_SUDO.format(log=self.sudo_log, fail=fail))
+        sudo.chmod(0o755)
+
+    def run_session(self, label="tester:verify", role=None, cwd=None, model_set=None):
+        me = self.providers.ModelEnv(label="m", set=model_set or {"ANTHROPIC_MODEL": "x"})
+        self.last = self.d / "last"
+        kw = {"role": role} if role else {}
+        return self.session.run(
+            label,
+            "t",
+            cwd or str(self.d),
+            self.prompt,
+            "x",
+            ["--mcp-config", str(self.mcp)],
+            model_env=me,
+            session_env={"HARNEST_ROLE": "tester"},
+            logs=str(self.d),
+            last=str(self.last),
+            log=self.log,
+            retry_pause=0,
+            sleep=lambda s: None,
+            **kw,
+        )
+
+    def sudo_lines(self):
+        return self.sudo_log.read_text().splitlines() if self.sudo_log.exists() else []
+
+    def claude_env(self):
+        return dict(l.split("=", 1) for l in (self.d / "claude-env").read_text().splitlines() if "=" in l)
+
+    def test_attempt_wraps_as_the_roles_user(self):
+        self.run_session()
+        first = self.sudo_lines()[0]
+        self.assertTrue(first.startswith("-n -u harnest-tester -H --preserve-env="), first)
+        self.assertIn(f"{self.root}/bin/agent-exec claude -p x", first)
+        self.assertTrue(self.outcome.ok(str(self.last)))
+
+    def test_the_agent_gets_none_of_dons_credentials(self):
+        self.run_session(model_set={"ANTHROPIC_MODEL": "x", "ANTHROPIC_AUTH_TOKEN": "gw"})
+        env = self.claude_env()
+        for k in ("GH_TOKEN", "SSH_AUTH_SOCK", "ANTHROPIC_API_KEY"):
+            self.assertNotIn(k, env)
+        self.assertEqual(env.get("ANTHROPIC_AUTH_TOKEN"), "gw")  # the model env's own, named
+        self.assertEqual(env.get("HARNEST_ROLE"), "tester")
+
+    def test_prompt_and_mcp_config_are_handed_over_and_removed(self):
+        self.run_session()
+        args = (self.d / "claude-args").read_text().splitlines()
+        handed = self.root / "handoff" / "harnest-tester"
+        p = pathlib.Path(args[args.index("--append-system-prompt-file") + 1])
+        m = pathlib.Path(args[args.index("--mcp-config") + 1])
+        self.assertEqual((p.parent, m.parent), (handed, handed))
+        self.assertEqual((self.d / "claude-prompt").read_text(), "the prompt")
+        self.assertEqual((self.d / "claude-mcp").read_text(), '{"token":"t"}')
+        self.assertEqual(list(handed.iterdir()), [])  # copies gone once the session ends
+        self.assertTrue(self.mcp.exists())  # the shared original stays
+
+    def test_a_cwd_in_dons_home_starts_from_agent_root(self):
+        self.root.mkdir()
+        self.run_session(cwd=str(pathlib.Path.home()))
+        self.assertEqual((self.d / "claude-cwd").read_text().strip(), str(self.root))
+
+    def test_explicit_role_beats_the_label(self):
+        self.run_session(label="regression-mini-ai:smoke.1", role="regression")
+        self.assertIn("-u harnest-tester", self.sudo_lines()[0])
+
+    def test_unmapped_role_never_starts(self):
+        self.run_session(label="mystery:x")
+        self.assertEqual(self.sudo_lines(), [])
+        self.assertFalse((self.d / "claude-env").exists())
+        self.assertTrue(any("not started" in s for s in self.said), self.said)
+
+    def test_wrap_failure_fails_closed(self):
+        self.write_sudo(fail="1")
+        self.run_session()
+        self.assertFalse(self.outcome.ok(str(self.last)))
+        self.assertFalse((self.d / "claude-env").exists())  # never run unwrapped
+
+    def test_off_runs_as_don_without_sudo(self):
+        os.environ["AGENT_USERS"] = "0"
+        self.run_session()
+        self.assertEqual(self.sudo_lines(), [])
+        self.assertTrue(self.outcome.ok(str(self.last)))
+        self.assertEqual(self.claude_env().get("GH_TOKEN"), "dons-gh")  # unchanged from today
+
+    def test_kill_group_goes_through_sudo_for_an_agent(self):
+        import subprocess
+
+        p = subprocess.Popen(["sleep", "30.6"], start_new_session=True)
+        p.agent_user = "harnest-tester"
+        self.session._kill_group(p)
+        self.assertIn(f"-n -u harnest-tester /bin/kill -15 -- -{p.pid}", self.sudo_lines())
+        self.assertIsNotNone(p.poll())
+
+    def test_mcp_status_wraps_and_kills_as_the_user(self):
+        os.environ["AGENT_USERS"] = "consumer"
+        env = {"PATH": os.environ["PATH"], "HARNEST_ROLE": "regression", "GH_TOKEN": "dons-gh"}
+        got = self.session.mcp_status(["--mcp-config", str(self.mcp)], env=env, cwd=str(self.d), role="regression")
+        self.assertEqual(got, "connected")
+        lines = self.sudo_lines()
+        self.assertTrue(lines[0].startswith("-n -u harnest-tester -H"), lines)
+        self.assertTrue(any("/bin/kill -9 --" in l for l in lines), lines)
+        self.assertNotIn("GH_TOKEN", self.claude_env())
 
 
 if __name__ == "__main__":

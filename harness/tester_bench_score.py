@@ -15,6 +15,7 @@ Each judged row keeps the judge's one-sentence reason and the judge version
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import time
@@ -71,8 +72,15 @@ def judge(prompt: str, model: str, budget: float, run=subprocess.run) -> dict:
         "--setting-sources",
         "local",
     ]
+    # R18: the judge is a consumer role (no tools; it reads only the texts above)
+    from . import agent_user, session
+
     try:
-        p = run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        argv, env, cwd, _user, handed = session.as_agent(argv, dict(os.environ), os.getcwd(), "judge")
+    except (agent_user.UnmappedRole, agent_user.HandOverError, ValueError) as e:
+        return {"defect": "error", "reason": f"the judge could not start as its agent user: {e}"}
+    try:
+        p = run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300, env=env, cwd=cwd)
         text = json.loads(p.stdout).get("result", "")
     except (ValueError, AttributeError, subprocess.TimeoutExpired, OSError):
         return {"defect": "error", "reason": "the judge gave no JSON result"}
