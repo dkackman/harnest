@@ -1,0 +1,1 @@
+{"ts": "2026-12-14T13:33:00Z", "level": "security", "case": "SE-F085", "outcome": "pending", "issue": null, "secs": null, "session": "regression:security.lem-2.5", "head": "develop @ 6624cd19", "model": "claude-sonnet-5-5", "server": "lem"}

@@ -1,1 +1,2 @@
 {"ts": "2026-10-25T19:20:35Z", "level": "smoke", "case": "S-F027", "outcome": "skip", "issue": null, "secs": 12.7, "session": "regression-minid:smoke.minid-1.1", "head": "develop @ cb87cfe9", "model": "claude-sonnet-5-5", "server": "minid"}
+{"ts": "2026-12-14T13:07:41Z", "level": "smoke", "case": "S-F027", "outcome": "pass", "issue": null, "secs": 42.4, "session": "regression-minid:smoke.minid-1.1", "head": "develop @ 6624cd19", "model": "claude-sonnet-5-5", "server": "minid"}
