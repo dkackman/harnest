@@ -30281,7 +30281,6 @@ cleanup: none (read-only).
 metrics: none.
 
 ### C-F1626 — a `per_step` quote counts only image references with a source: a voice entry, a null-source entry and a missing-source entry price nothing
-pending: #1959
 source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
 
 Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. Model: MiniMax H3 Ref2VA via
@@ -30326,7 +30325,6 @@ cleanup: none (nothing saved or run).
 metrics: none.
 
 ### C-F1627 — `dialogue-short`'s default five-shot list counts only its image references, with or without the voices given
-pending: #1959
 source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
 
 Free: `get_workflow` and `validate_workflow` only, on `lem`. Workspace `regression-complete`. The default list's shots
@@ -30351,7 +30349,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1628 — `templates/minimax/reference-to-video` at its defaults counts 1 reference, not 2
-pending: #1959
 source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
 
 Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. The template's defaults carry one image
@@ -30367,7 +30364,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1629 — `dialogue-short` carries no first-pass term: no `first_at_shape` on its cost rows, and a quote at a shape lem hasn't run is the bare `per_step` figure
-pending: #1959
 source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
 
 Free: `get_workflow` and `validate_workflow` only, on `lem`. Workspace `regression-complete`. Uses C-F1612's
@@ -30394,7 +30390,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1630 — a `references` entry whose `reference_type` doesn't resolve is never priced low
-pending: #1959
 source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
 
 Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. Uses C-F1612's definitions. Plan v3 counts
@@ -30421,7 +30416,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1631 — on lem, an int8 `dialogue-short` shot at a shape the card hasn't run takes no slow first step
-pending: #1959
 source: tester, spec for #1959 from #1908's plan v3 (claude-opus-5-5 via anthropic)
 
 GPU, about 10 min on `lem` (cuda, RTX 3090). Workspace `regression-complete`. Before #1910 an H3 job paid 256–410 s of
