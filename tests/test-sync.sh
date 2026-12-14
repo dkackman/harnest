@@ -5,7 +5,7 @@
 . "$(dirname "$0")/lib.sh"
 sync="$HARNEST/scripts/sync-fixtures.sh"
 root="/Users/don/diffusers-workspace"   # a path on the test bed, not here
-printf '#!/usr/bin/env bash\necho "curl $*" >> "%s"\necho '"'"'{"directories":{"workspace":"%s"}}'"'"'\n' "$T/curl-calls" "$root" > "$T/bin/curl"
+printf '#!/usr/bin/env bash\necho "curl $*" >> "%s"\ncase "$*" in *@-*) cat >> "%s" ;; esac\necho '"'"'{"directories":{"workspace":"%s"}}'"'"'\n' "$T/curl-calls" "$T/curl-stdin" "$root" > "$T/bin/curl"
 printf '#!/usr/bin/env bash\n{ printf "%%s\\n" "$@"; echo ----; } >> "%s"\n' "$T/rsync-args" > "$T/bin/rsync"
 printf '#!/usr/bin/env bash\necho "ssh $*" >> "%s"\n' "$T/ssh-calls" > "$T/bin/ssh"
 chmod +x "$T/bin/curl" "$T/bin/rsync" "$T/bin/ssh"
@@ -14,6 +14,8 @@ hop() { awk -v n="$1" '/^----$/ { i++; next } i == n - 1' "$T/rsync-args"; }   #
 out="$("$sync" --dry-run 2>&1)"
 eq  "sync: dry run exits cleanly" 0 $?
 has "sync: asks the test bed's server for its root" "http://mini-ai:8765/api/server?workspace=default" "$(cat "$T/curl-calls")"
+eq  "sync: the token is never in curl's arguments (harnest#440)" "" "$(grep -i bearer "$T/curl-calls")"
+has "  it goes in on stdin" "Authorization: Bearer" "$(cat "$T/curl-stdin" 2>/dev/null)"
 eq  "sync: two rsyncs" 2 "$(grep -c '^----$' "$T/rsync-args")"
 has "sync: first from lem's library" "lem:diffusers-workspace/common/assets/" "$(hop 1)"
 has "  into the stage here" "$LOGS/.fixtures-stage/" "$(hop 1)"
