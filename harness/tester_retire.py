@@ -14,6 +14,14 @@ deleted:
 - at the start of the next bench run `apply_approved` moves each approved case
   to bench/tester-cases/retired/<case>/, its meta recording the issue and why.
 
+What a proposal names is read from the driver's own ledger
+(bench/results/retire-proposals.jsonl), written when it files the issue, never
+from the issue body: an issue the bench did not file, or a body edited after
+filing, retires nothing. Only a case that `proposals` still returns is moved,
+and only a name in the bench's own `<issue>-h<n>` form, directly under the
+cases folder. GitHub tells only the close and its reason; agents share Don's
+gh login, so who closed it is not known here.
+
 A case already on an open proposal, or on a denied one, is not proposed again:
 reopen the denied issue to reconsider.
 """
@@ -31,7 +39,7 @@ from pathlib import Path
 UNRUNNABLE = {"undeployable", "handed_back", "incomplete"}
 NOT_THE_CASE = {"server_lost"}
 TITLE = "tester bench: retire"
-MARK = re.compile(r"<!-- bench-retire: ([^>]*?) -->")
+CASE = re.compile(r"\d+-h\d+[a-z]?")
 
 
 def _repo():
@@ -71,18 +79,31 @@ def _proposal_issues():
     return [i for i in json.loads(out or "[]") if i.get("title", "").startswith(TITLE)]
 
 
-def _cases_of(issue) -> list[str]:
-    m = MARK.search(issue.get("body") or "")
-    return m.group(1).split() if m else []
+def _filed(ledger) -> dict[int, list[str]]:
+    """{issue: cases} as the bench filed them."""
+    out: dict[int, list[str]] = {}
+    try:
+        lines = Path(ledger).read_text().splitlines()
+    except FileNotFoundError:
+        return out
+    for line in lines:
+        try:
+            e = json.loads(line)
+            out[int(e["issue"])] = [str(c) for c in e["cases"]]
+        except (ValueError, KeyError, TypeError):
+            continue
+    return out
 
 
-def file_proposal(cases, label: str) -> int | None:
-    """One harness issue proposing <cases> [(case, why)] for retirement; None when
-    every one is already on an open or denied proposal. Returns the issue number."""
+def file_proposal(cases, label: str, ledger) -> int | None:
+    """One harness issue proposing <cases> [(case, why)] for retirement, recorded in
+    <ledger>; None when every one is already on an open or denied proposal.
+    Returns the issue number."""
+    filed = _filed(ledger)
     taken = set()
     for i in _proposal_issues():
-        if i.get("state") == "OPEN" or i.get("stateReason") == "NOT_PLANNED":
-            taken.update(_cases_of(i))
+        if i.get("number") in filed and (i.get("state") == "OPEN" or i.get("stateReason") == "NOT_PLANNED"):
+            taken.update(filed[i["number"]])
     cases = [(c, why) for c, why in cases if c not in taken]
     if not cases:
         return None
@@ -103,21 +124,36 @@ The tester replay bench proposes retiring {len(cases)} case(s) (harnest#438). Ea
         "--label", "harness", "--label", "owner:don", "--label", "status:needs-approval", "--body", body,
     )  # fmt: skip
     m = re.search(r"/issues/(\d+)", out)
-    return int(m.group(1)) if m else None
+    if not m:
+        return None
+    n = int(m.group(1))
+    Path(ledger).parent.mkdir(parents=True, exist_ok=True)
+    with Path(ledger).open("a") as f:
+        f.write(json.dumps({"issue": n, "cases": names, "label": label}) + "\n")
+    return n
 
 
-def apply_approved(cases_dir) -> list[str]:
-    """Move every active case on a proposal closed as completed into retired/."""
+def apply_approved(cases_dir, ledger, eligible) -> list[str]:
+    """Move into retired/ each case the bench put on a proposal now closed as
+    completed, while it is still in <eligible> (what `proposals` returns now)."""
     cases_dir = Path(cases_dir)
+    root = cases_dir.resolve()
+    filed = _filed(ledger)
     done = []
     for i in _proposal_issues():
+        if i.get("number") not in filed:
+            continue
         if i.get("state") != "CLOSED" or i.get("stateReason") != "COMPLETED":
             continue
-        for case in _cases_of(i):
+        for case in filed[i["number"]]:
+            if not CASE.fullmatch(case) or case not in eligible:
+                continue
             src = cases_dir / case
-            if not (src / "meta.json").exists():
+            if src.resolve().parent != root or not (src / "meta.json").exists():
                 continue
             dst = cases_dir / "retired" / case
+            if dst.exists():
+                continue
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(src), str(dst))
             meta = json.loads((dst / "meta.json").read_text())

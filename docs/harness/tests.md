@@ -102,11 +102,14 @@ Twenty files:
   watchdog kills the session, cancels the running and queued jobs over HTTP with the token on
   stdin, writes a `server_lost` row, exits 4), and retirement (a case handed back in every replay is
   proposed on a fake harness board, not twice; once the issue is closed as completed the next run
-  moves it to `retired/` and leaves it out; a `gh` that fails never fails the run). The
+  moves it to `retired/` and leaves it out, but not a case written into the issue body after filing;
+  a `gh` that fails never fails the run). The
   pieces have unit tests in `tests/py/test_tester_cases.py`, `test_tester_snapshot.py`,
   `test_tester_bench_server.py`, `test_tester_bench_score.py`, `test_tester_bench_pin.py` and
   `test_bench_deny.py` (`lib/bench_deny.py`, the deny list the guard, the freezer and the driver share)
-  and `test_tester_retire.py` (which cases qualify for retirement, and the proposal issues).
+  and `test_tester_retire.py` (which cases qualify for retirement, the proposal issues, and that only a bench-filed proposal,
+  only its recorded cases, only cases that still qualify and only `<issue>-h<n>` names directly under the
+  cases folder are ever moved).
 - `test-handoff-gate.sh`: the implementer's hand-off gate on a fixture dw checkout, with npm
   and the venv's python stubbed: the UI's Playwright e2e on a `ui/` change (HEAD built and run
   once, the base only when HEAD fails and then kept per base commit, the stamp skipping a rerun), a new failure
