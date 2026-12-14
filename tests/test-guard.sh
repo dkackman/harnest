@@ -1816,14 +1816,17 @@ mrow 2 mini-ai "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/
 mrow 2 mini-ai "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/flux3/../minimax/chained-segments"}'
 mrow 2 mini-ai "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"./templates/minimax/chained-segments"}'
 mrow 0 mini-ai "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/flux3/text-to-image"}'
+mrow 2 mini-ai "$T/deny.tsv" mcp__dw__save_workflow '{"name":"my/walk","workflow":{"steps":[{"pipeline":{"model":"MiniMaxAI/MiniMax-H3"}}]}}'
+mrow 2 mini-ai "$T/deny.tsv" mcp__dw__save_workflow '{"name":"my/walk","workflow":{"steps":[{"workflow":"templates/minimax/chained-segments"}]}}'
+mrow 0 mini-ai "$T/deny.tsv" mcp__dw__save_workflow '{"name":"my/still","workflow":{"steps":[{"pipeline":{"model":"black-forest-labs/FLUX.3-Klein"}}]}}'
 mrow 0 mini-ai "$T/deny.tsv" mcp__dw__validate_workflow '{"workflow_path":"templates/minimax/chained-segments"}'
 mrow 0 lem     "$T/deny.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/minimax/chained-segments"}'
 mrow 0 mini-ai ""            mcp__dw__run_workflow '{"workflow_path":"templates/minimax/chained-segments"}'
 mrow 2 mini-ai "$T/no-such.tsv" mcp__dw__run_workflow '{"workflow_path":"templates/flux3/text-to-image"}'
 has  "  an unreadable list refuses (fails closed)" "HARNEST_BENCH_DENY" "$(cat "$T/mrow.err")"
-eq   "bench deny: the consumer hook sees run_workflow and rerun_job" "1 1" \
+eq   "bench deny: the consumer hook sees run_workflow, rerun_job and save_workflow" "1 1 1" \
   "$(m="$(bash -c '. "$1/providers.sh" >/dev/null 2>&1; guard_settings consumer' _ "$HARNEST" | jq -r '.hooks.PreToolUse[0].matcher')"
-     python3 -c 'import re,sys; m=sys.argv[1]; print(*(int(bool(re.fullmatch(m, t))) for t in ("mcp__dw__run_workflow","mcp__dw__rerun_job")))' "$m")"
+     python3 -c 'import re,sys; m=sys.argv[1]; print(*(int(bool(re.fullmatch(m, t))) for t in ("mcp__dw__run_workflow","mcp__dw__rerun_job","mcp__dw__save_workflow")))' "$m")"
 eq   "  but not every MCP call" 0 \
   "$(m="$(bash -c '. "$1/providers.sh" >/dev/null 2>&1; guard_settings consumer' _ "$HARNEST" | jq -r '.hooks.PreToolUse[0].matcher')"
      python3 -c 'import re,sys; print(int(bool(re.fullmatch(sys.argv[1], "mcp__dw__get_job"))))' "$m")"

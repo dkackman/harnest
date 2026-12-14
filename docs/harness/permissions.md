@@ -61,9 +61,10 @@ call time what `audit_issue` otherwise only finds afterwards:
   close as `completed` without one, since it applies a harness-side edit with nothing to verify
   (`HARNEST_SESSION_KIND`, set by `run_agent`). It still can't add `status:verified`;
 - in a tester bench replay (`HARNEST_BENCH_DENY`), a `run_workflow` matching a pattern
-  `bench/tester-deny.tsv` lists for the session's server, or any `rerun_job` there: a replay
+  `bench/tester-deny.tsv` lists for the session's server, a `save_workflow` of one, or any
+  `rerun_job` there: a replay
   runs an old commit without the server's later guards (harnest#438). The consumer's hook
-  matcher includes `mcp__.*__(run_workflow|rerun_job)` for this; outside a replay those calls pass;
+  matcher includes `mcp__.*__(run_workflow|rerun_job|save_workflow)` for this; outside a replay those calls pass;
 - `status:verified` from the docs reviewer, which closes as `completed` without an MCP call
   and marks it `status:reviewed` instead.
 

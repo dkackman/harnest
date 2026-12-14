@@ -18,7 +18,6 @@ import dataclasses
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 from pathlib import Path
@@ -192,12 +191,12 @@ def run_session(
     # earlier runs of this issue, and park it after NO_PROGRESS_PARK_AFTER of them.
     for f in (copy / "logs").glob("progress*.tsv"):
         f.unlink()
-    # The deny list the guard reads lives outside the copy the session works in,
-    # read-only: a session cannot edit its own guard (harnest#438).
+    # The deny list the guard reads comes from the copy's commit, not its working
+    # tree (an earlier session works there), and lives outside the copy,
+    # read-only: a session cannot loosen its own guard (harnest#438).
     deny = work / "tester-deny.tsv"
-    if deny.exists():
-        deny.chmod(0o644)
-    shutil.copyfile(copy / "bench" / "tester-deny.tsv", deny)
+    deny.unlink(missing_ok=True)  # never write through whatever stands there (a symlink)
+    deny.write_text(_git("-C", str(copy), "show", "HEAD:bench/tester-deny.tsv") + "\n")
     deny.chmod(0o444)
     env = _env(meta, copy, plugin, source_dir, url, token, model, work, target)
     with open(work / "item.out", "w") as out:
