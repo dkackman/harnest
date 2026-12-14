@@ -222,6 +222,7 @@ import fcntl
 import functools
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -261,7 +262,21 @@ def bench_deny_rule(tool, tool_input):
     )
     if name == "rerun_job":
         deny(f"rerun_job is off in a bench replay on {server}: the job may be one this server cannot hold.{back}")
-    text = json.dumps(tool_input)
+
+    # The raw arguments, plus every path-like string in them as the server would
+    # resolve it: templates//minimax/x and templates/flux3/../minimax/x are the same file.
+    def strings(v):
+        if isinstance(v, str):
+            yield v
+        elif isinstance(v, dict):
+            for x in v.values():
+                yield from strings(x)
+        elif isinstance(v, list):
+            for x in v:
+                yield from strings(x)
+
+    paths = [posixpath.normpath(s) for s in strings(tool_input) if "/" in s]
+    text = "\n".join([json.dumps(tool_input), *paths])
     for pattern, reason in rules:
         if re.search(pattern, text, re.I):
             deny(f"{server} cannot run this workflow in a bench replay ({reason}; matches {pattern!r}).{back}")

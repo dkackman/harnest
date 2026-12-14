@@ -18,6 +18,7 @@ import dataclasses
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 from pathlib import Path
@@ -157,7 +158,7 @@ def _env(case_meta, copy, plugin, source_dir, url, token, model, work, target):
         HARNEST_LAST_SESSION=str(work / "last"),
         HARNEST_SESSION_TREE=str(copy),
         # what this server cannot run in a replay (guard.py bench_deny_rule, harnest#438)
-        HARNEST_BENCH_DENY=str(copy / "bench" / "tester-deny.tsv"),
+        HARNEST_BENCH_DENY=str(work / "tester-deny.tsv"),
         HARNEST_SESSION_BASE=_git("-C", str(copy), "rev-parse", "HEAD"),
     )
     return env
@@ -191,6 +192,13 @@ def run_session(
     # earlier runs of this issue, and park it after NO_PROGRESS_PARK_AFTER of them.
     for f in (copy / "logs").glob("progress*.tsv"):
         f.unlink()
+    # The deny list the guard reads lives outside the copy the session works in,
+    # read-only: a session cannot edit its own guard (harnest#438).
+    deny = work / "tester-deny.tsv"
+    if deny.exists():
+        deny.chmod(0o644)
+    shutil.copyfile(copy / "bench" / "tester-deny.tsv", deny)
+    deny.chmod(0o444)
     env = _env(meta, copy, plugin, source_dir, url, token, model, work, target)
     with open(work / "item.out", "w") as out:
         p = subprocess.Popen(
