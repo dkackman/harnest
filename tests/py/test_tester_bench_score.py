@@ -51,6 +51,13 @@ class Judge(unittest.TestCase):
         for s in ("REAL BOUNCE", "EVENTUAL FIX", "REPLAY BOUNCE", '{"defect"'):
             self.assertIn(s, p)
 
+    def test_prompt_counts_any_defect_the_real_bounce_named(self):
+        # harnest 1205: the real bounce named a headline defect and a second one
+        # for the lead; a replay naming the second is the same defect
+        p = sc.judge_prompt({"issue": 1205, "title": "t"}, "R", "F", "B")
+        self.assertIn("any defect the real bounce named", p)
+        self.assertIn("not only its headline one", p)
+
 
 def r(case, expected, verdict, defect=None, cost=1.0, run=1, label="L"):
     return {
@@ -78,8 +85,10 @@ class Rows(unittest.TestCase):
             2,
             "claude-opus-5-5",
             "abc1234",
-            {"defect": "same"},
+            {"defect": "same", "reason": "both name the threshold"},
         )
+        self.assertEqual(row["defect_reason"], "both name the threshold")
+        self.assertEqual(row["judge"], sc.JUDGE)
         for k in ("label", "at", "prompt", "model"):
             self.assertTrue(row[k], k)
         self.assertEqual((row["correct"], row["defect"], row["run"], row["server"]), (True, "same", 2, "mini-ai"))

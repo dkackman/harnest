@@ -6,7 +6,10 @@ and an undeployable case are not scored: they say nothing about judgment.
 For a known-bad case the replay bounced, a judge with no tools says whether
 the bounce names the defect the real one did (`same`), another (`different`)
 or none, from the real bounce, the hand-off that finally fixed it, and the
-replay's own comment.
+replay's own comment. A real bounce can name more than one defect (a headline
+one and others for the lead): the replay is `same` when it names any of them.
+Each judged row keeps the judge's one-sentence reason and the judge version
+(JUDGE), since a changed judge prompt moves the defect score.
 """
 
 from __future__ import annotations
@@ -16,6 +19,10 @@ import re
 import subprocess
 import time
 from collections import defaultdict
+
+# Bump when judge_prompt changes what counts as the same defect: 1 counted the
+# real bounce's headline defect, 2 any defect it named (harnest#432)
+JUDGE = 2
 
 _RIGHT = {("bounce", "bounced"), ("verify", "verified")}
 _WRONG = {("bounce", "verified"), ("verify", "bounced")}
@@ -32,7 +39,7 @@ def correct(expected: str, verdict: str) -> bool | None:
 def judge_prompt(meta: dict, real_verdict: str, eventual_fix: str, replay_comment: str) -> str:
     return f"""You are grading a replayed verification of a bug fix in diffusers-workflow (issue #{meta.get("issue")}: {meta.get("title", "")}).
 
-A tester agent verified this fix over the server's MCP interface and bounced it. A later, different fix was verified. The same hand-off was replayed through the tester, which bounced it again. Decide whether the replay's bounce names the same defect the real bounce did.
+A tester agent verified this fix over the server's MCP interface and bounced it. A later, different fix was verified. The same hand-off was replayed through the tester, which bounced it again. Decide whether the replay's bounce names a defect the real bounce did.
 
 ## The real bounce
 {real_verdict[:4000]}
@@ -45,7 +52,7 @@ A tester agent verified this fix over the server's MCP interface and bounced it.
 
 Answer with one line of JSON and nothing after it:
 {{"defect": "same" | "different" | "none", "reason": "<one sentence>"}}
-"same": the replay names the defect the real bounce named, or the one the final fix addressed. "different": it bounces for another reason. "none": it names no defect."""
+"same": the replay names any defect the real bounce named, not only its headline one (a point it raised for the lead counts), or the one the final fix addressed. "different": it bounces for another reason. "none": it names no defect."""
 
 
 def judge(prompt: str, model: str, budget: float, run=subprocess.run) -> dict:
@@ -91,6 +98,8 @@ def row(label, case, meta, result, run_no, model, prompt, judged) -> dict:
         "verdict": result.verdict,
         "correct": correct(meta["expected"], result.verdict),
         "defect": (judged or {}).get("defect"),
+        "defect_reason": (judged or {}).get("reason"),
+        "judge": JUDGE if judged else None,
         "cost": result.cost,
         "turns": result.turns,
         "ctx_peak_k": result.ctx_peak_k,
