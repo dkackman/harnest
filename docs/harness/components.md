@@ -315,7 +315,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   security ones only as private draft advisories (`scripts/file-advisory.sh`; if filing
   fails, the findings stay in `logs/release-<v>/security-unfiled.json`). `guard.py` refuses both markers, and
   both release labels, from every agent. The `gates` stage needs the driver lock free, so
-  stop the loop first. README "Releasing" has the stage list and knobs.
+  stop the loop first. [releasing.md](releasing.md) has the stage list and knobs.
 - `lib/classify.jq` (R12) — the ticket protocol's state machine, in one place. It maps
   every open issue (labels, parent, blockers, sub-issue counts, the lead's phase markers)
   to the queue that runs it next, or to `don`, `wait`, `external` or `stranded`. Every

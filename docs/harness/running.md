@@ -36,7 +36,7 @@ jq . logs/loop/state.json                             # slots, deploy state, boa
 none is running), `stop` (graceful: the stop flags, then waits), `stop --now` (`kill -TERM`),
 `restart`, `status`, `log` and `dashboard`. Knobs pass through: `DRAIN=1 scripts/loop.zsh start`.
 The dashboard's Controls panel (the Controls button in the header of both pages) runs the same `start`/`stop`, and starts or stops a regression
-fleet run, for a browser on this Mac only (README, the dashboard).
+fleet run, for a browser on this Mac only ([watching.md](watching.md)).
 
 One process runs both servers: it takes `.driver.lock` / `.driver.lock.mini-ai` (owner name
 `run-loop`, so the bash passes and `lem_loop_running` see it), keeps server-free sessions
@@ -196,7 +196,7 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongsi
   (`regression-perf/local/` is the earlier local server's history, other hardware).
 - **Preflight.** `target_preflight` refuses a server whose `/api/health` hostname isn't
   the target's host, so a tunnel to lem can't pass as the test bed.
-- **Setup and fixtures.** README "Another server" sets up a box; `scripts/setup-mac-loop.sh`
+- **Setup and fixtures.** [second-server.md](second-server.md) sets up a box; `scripts/setup-mac-loop.sh`
   makes the clones here. `scripts/sync-fixtures.sh` copies lem's `qa-cast` media, via a stage here.
 
 `run-release.sh` refuses any target but lem, and its regression gate counts every

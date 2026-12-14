@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Static checks: every script parses under bash 3.2, shellcheck finds no
 # errors, the Python parses, and every env knob a driver reads is named in
-# the README (a knob nobody can find is a knob nobody sets on purpose).
+# the README or docs/harness/, whose knobs.md is their home (a knob nobody
+# can find is a knob nobody sets on purpose).
 . "$(dirname "$0")/lib.sh"
 cd "$HARNEST" || exit 1
 for f in providers.sh run-*.sh measure-base-ctx.sh tests/*.sh; do
@@ -59,7 +60,7 @@ knobs() {
 for k in $(knobs | sort -u); do
   case " $internal " in *" $k "*) continue ;; esac
   base="${k#CURATE_BUDGET_}"; [ "$base" = "$k" ] || [ "$base" = USD ] || k2="_$base"
-  if grep -qw "$k" README.md || { [ -n "${k2:-}" ] && grep -q "\`${k2}\`" README.md; }; then _report 0 "knob $k"; else _report 1 "knob $k is not in README.md"; fi
+  if grep -qw "$k" README.md docs/harness/*.md || { [ -n "${k2:-}" ] && grep -q "\`${k2}\`" README.md docs/harness/*.md; }; then _report 0 "knob $k"; else _report 1 "knob $k is not in README.md or docs/harness/"; fi
   k2=""
 done
 finish
