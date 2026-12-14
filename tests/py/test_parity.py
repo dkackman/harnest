@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from harness import REPO, outcome, prompts, providers, session, stream, suite
+from harness import REPO, agent_user, outcome, prompts, providers, session, stream, suite
 from harness.profile import ProfileError, load, load_env_file, resolve_token, resolve_url, short_host, url_host
 
 FIXTURES = REPO / "tests" / "fixtures"
@@ -226,6 +226,60 @@ class Session(unittest.TestCase):
             [*session.ISOLATION_FLAGS, session.CONSUMER_TOOLS],
         )
         self.assertEqual(bash_words('W=("${STREAM_FLAGS[@]}")'), session.STREAM_FLAGS)
+
+
+class AgentWrap(unittest.TestCase):
+    """R18: providers.sh's agent_prepare and harness/agent_user.wrap give the
+    same sudo prefix for the same session environment."""
+
+    def bash_prefix(self, role, mode):
+        words = bash_words(
+            f'MODEL_ENV=(ANTHROPIC_MODEL=m); SESSION_ENV=(HARNEST_ROLE=x); agent_prepare {role} /tmp || exit 1; W=("${{AGENT_ARGV[@]}}")',
+            AGENT_USERS=mode,
+            AGENT_ROOT="/opt/h",
+            GH_TOKEN="dons",
+        )
+        return words[words.index("sudo") :] if words and "sudo" in words else words
+
+    def py_prefix(self, role, mode):
+        env = {k: v for k, v in os.environ.items()}
+        env.update(LOGS=tempfile.gettempdir(), AGENT_USERS=mode, AGENT_ROOT="/opt/h", GH_TOKEN="dons")
+        env.update(ANTHROPIC_MODEL="m", HARNEST_ROLE="x")
+        env["HARNEST_ROOT"] = str(REPO)
+        return agent_user.wrap([], role, env, environ=env, secrets=["ANTHROPIC_MODEL"])
+
+    def test_bash_and_python_wrap_agree(self):
+        for role, mode in (("tester:verify", "consumer"), ("implementer:fix", "all")):
+            got = self.bash_prefix(role, mode)
+            self.assertIsNotNone(got, (role, mode))
+            want = self.py_prefix(role, mode)
+            self.assertEqual(got[:6], want[:5] + [got[5]], (role, mode))
+            self.assertEqual(got[-1], want[-1])
+            for name in ("HARNEST_ROLE", "ANTHROPIC_MODEL"):
+                self.assertIn(name, got[5])
+            self.assertNotIn("GH_TOKEN", got[5])
+
+    def test_off_prefix_is_empty(self):
+        out = bash(
+            'SESSION_ENV=(); agent_prepare tester:verify /tmp || exit 1; echo "${#AGENT_ARGV[@]} [$AGENT_USER] $AGENT_CWD"',
+            AGENT_USERS="0",
+        )
+        self.assertEqual(out, "0 [] /tmp\n")
+
+    def test_bash_unsets_what_is_not_kept(self):
+        words = bash_words(
+            'SESSION_ENV=(); agent_prepare tester:verify /tmp || exit 1; W=("${AGENT_ARGV[@]}")',
+            AGENT_USERS="consumer",
+            GH_TOKEN="dons",
+            SSH_AUTH_SOCK="/s",
+        )
+        self.assertEqual(words[0], "env")
+        unset = {words[i + 1] for i, w in enumerate(words) if w == "-u"}
+        self.assertTrue({"GH_TOKEN", "SSH_AUTH_SOCK"} <= unset, unset)
+        self.assertNotIn("PATH", unset)
+
+    def test_unmapped_role_refuses(self):
+        self.assertIsNone(bash_words("agent_prepare mystery:x /tmp || exit 1; W=()", AGENT_USERS="all"))
 
 
 class Prompts(unittest.TestCase):

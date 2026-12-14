@@ -475,7 +475,7 @@ run_agent() {
   # refuses to run without it; resolve_target sets it here unexported. It reads
   # the UI's bearer token from the session's MCP config, named by path only.
   [ "$role" != tester ] || SESSION_ENV+=(DW_URL="$DW_URL" HARNEST_MCP_CONFIG="$MCP_CONFIG_PATH")
-  SESSION_HEADER="cycle $cycle: $label" run_claude_session "$label" "$role$TARGET_SUFFIX$PROMPT_TAG" "$dir" "$prompt_file" \
+  SESSION_ROLE="$role" SESSION_HEADER="cycle $cycle: $label" run_claude_session "$label" "$role$TARGET_SUFFIX$PROMPT_TAG" "$dir" "$prompt_file" \
     "$prompt
 
 $(runtime_note "$role" "$provider" "$model")" "${SESSION_FLAGS[@]}" "$@"

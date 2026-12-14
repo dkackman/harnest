@@ -232,3 +232,71 @@ def kill_group(pgid, sig, user, run=subprocess.run):
         )
     except (OSError, subprocess.TimeoutExpired):
         pass
+
+
+def _under_home(path):
+    home = os.path.realpath(os.path.expanduser("~"))
+    p = os.path.realpath(path)
+    return p == home or p.startswith(home + os.sep)
+
+
+def prepare(role, cwd, files, env, secrets=()):
+    """For providers.sh's agent_prepare: (cwd, handed files, prefix words).
+    Off, or a role that runs as don: (cwd, files, []). Else the cwd moved
+    out of don's home, each file handed over, and the words to put before
+    `claude`: `env -u <name>` for every name the session must not keep
+    (names only, never a value in argv where ps shows it), then wrap's sudo
+    prefix. Raises UnmappedRole, ValueError or HandOverError."""
+    user = user_for(role, env)
+    if user is None:
+        return cwd, list(files), []
+    handed = []
+    try:
+        for f in files:
+            handed.append(str(hand_over(f, user, environ=env)))
+    except BaseException:
+        for h in handed:
+            try:
+                os.unlink(h)
+            except OSError:
+                pass
+        raise
+    keep = set(kept(env, secrets)) | {"PATH"}
+    unset = [w for k in sorted(env) if k not in keep for w in ("-u", k)]
+    prefix = (["env", *unset] if unset else []) + wrap([], role, env, environ=env, secrets=secrets)
+    return (root(env) if _under_home(cwd) else cwd), handed, prefix
+
+
+def main(argv=None):
+    """`prepare [--secrets A,B] <role> <cwd> [file...]`: prints the cwd, one
+    handed path per file, `--`, then one prefix word per line; exit 3 when
+    the session must not start. `kill <pgid> <sig> <user>`: kill_group (an
+    empty user is don). Used by providers.sh."""
+    import sys
+
+    a = list(sys.argv[1:] if argv is None else argv)
+    if a[:1] == ["kill"] and len(a) == 4:
+        kill_group(int(a[1]), int(a[2]), a[3] or None)
+        return 0
+    if a[:1] == ["prepare"]:
+        a = a[1:]
+        secrets = []
+        if a[:1] == ["--secrets"]:
+            secrets = [s for s in a[1].split(",") if s]
+            a = a[2:]
+        if len(a) < 2:
+            print("usage: prepare [--secrets A,B] <role> <cwd> [file...]", file=sys.stderr)
+            return 2
+        try:
+            cwd, handed, prefix = prepare(a[0], a[1], a[2:], dict(os.environ), secrets)
+        except (UnmappedRole, ValueError, HandOverError) as e:
+            print(f"agent_user: {e}", file=sys.stderr)
+            return 3
+        print("\n".join([cwd, *handed, "--", *prefix]))
+        return 0
+    print("usage: python3 -m harness.agent_user prepare|kill ...", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

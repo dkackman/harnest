@@ -188,12 +188,6 @@ def _kill_group(proc):
 HANDED_FLAGS = ("--append-system-prompt-file", "--mcp-config")
 
 
-def _under_home(path):
-    home = os.path.realpath(os.path.expanduser("~"))
-    p = os.path.realpath(path)
-    return p == home or p.startswith(home + os.sep)
-
-
 def as_agent(argv, env, cwd, role, secrets=()):
     """(argv, env, cwd, user, handed) for one session of <role> (R18). Off,
     or for a role that runs as don: everything as given, user None. Else:
@@ -219,7 +213,7 @@ def as_agent(argv, env, cwd, role, secrets=()):
         raise
     keep = {k: env[k] for k in agent_user.kept(env, secrets)}
     keep["PATH"] = env.get("PATH") or os.defpath
-    if _under_home(cwd):
+    if agent_user._under_home(cwd):
         cwd = agent_user.root()
     return agent_user.wrap(out, role, env, secrets=secrets), keep, cwd, user, handed
 

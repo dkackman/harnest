@@ -870,6 +870,55 @@ eq  "item: and the guard is told the tree and its base" "$streal $sbase" "$(cat 
 item tester tester:verify 2 -- DW_URL=http://lem:8765/mcp FAKE_CLAUDE_DO='echo "${DW_URL:-unset}" > "$T/item.url"; echo "${HARNEST_MCP_CONFIG:-unset}" > "$T/item.mcp"' T="$T"
 eq  "item: the tester session carries DW_URL" "http://lem:8765/mcp" "$(cat "$T/item.url" 2>/dev/null)"
 has "item: and its mcp config file" "/logs/.mcp." "$(cat "$T/item.mcp" 2>/dev/null)"
+# R18: under AGENT_USERS=consumer a tester item runs through sudo as
+# harnest-tester, its MCP config handed over and named in HARNEST_MCP_CONFIG,
+# with none of don's credentials; a TERM to the driver stops it through
+# `sudo -u harnest-tester kill`. A fake sudo logs its arguments and the env it
+# got, re-exports the fake claude's own knobs (the agent's env file, in
+# effect), and runs what follows agent-exec as this user. hand_over checks the
+# real account and group, so this needs harnest-tester (agent-users.md).
+if id harnest-tester >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-consumer; then
+  mkdir -p "$T/sbin"
+  cat > "$T/sbin/sudo" <<EOS
+#!/usr/bin/env bash
+printf '%s\\n' "\$*" >> "$T/sudo.log"
+env >> "$T/sudo.env"
+. "$T/agent.env"
+if [ "\$4" = /bin/kill ]; then shift 3; exec "\$@"; fi
+while [ \$# -gt 0 ]; do case "\$1" in */agent-exec) shift; break ;; esac; shift; done
+exec "\$@"
+EOS
+  chmod +x "$T/sbin/sudo"
+  printf 'export FAKE_CLAUDE_LOG=%q T=%q FAKE_CLAUDE_DO=%q\n' "$FAKE_CLAUDE_LOG" "$T" \
+    'echo "${HARNEST_MCP_CONFIG:-unset}" > "$T/agent.mcp"; echo "${GH_TOKEN:-unset}" > "$T/agent.gh"' > "$T/agent.env"
+  : > "$FAKE_CLAUDE_LOG"; rm -f "$T/sudo.log" "$T/sudo.env"; board "$handoffs"
+  item tester tester:verify 2 -- AGENT_USERS=consumer AGENT_ROOT="$T/agent-root" PATH="$T/sbin:$PATH" \
+    GH_TOKEN=dons-gh SSH_AUTH_SOCK=/dons/agent DW_URL=http://lem:8765/mcp
+  eq  "agent users: the item exits 0" 0 $?
+  has "  its session goes through sudo as harnest-tester" "-n -u harnest-tester -H" "$(cat "$T/sudo.log")"
+  eq  "  one claude session" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
+  eq  "  sudo gets none of don's GH_TOKEN or ssh agent" "" "$(grep -E '^(GH_TOKEN|SSH_AUTH_SOCK)=' "$T/sudo.env")"
+  has "  HARNEST_MCP_CONFIG names the handed-over copy" "$T/agent-root/handoff/harnest-tester/" "$(cat "$T/agent.mcp")"
+  eq  "  and the copies are gone afterwards" "" "$(ls -A "$T/agent-root/handoff/harnest-tester")"
+  # a TERM to the driver stops the agent's session through sudo
+  printf 'export FAKE_CLAUDE_LOG=%q FAKE_CLAUDE_DO=%q\n' "$FAKE_CLAUDE_LOG" 'sleep 30.32' > "$T/agent.env"
+  rm -f "$T/sudo.log"; board "$handoffs"
+  (cd "$T/h" && exec env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
+     SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" SESSION_RETRY_PAUSE_SECS=0 HARNEST_LAST_SESSION=logs/.last-session.item.s1 \
+     DEPLOYED_HEAD="develop @ ${sha:0:9}" AGENT_USERS=consumer AGENT_ROOT="$T/agent-root" PATH="$T/sbin:$PATH" \
+     lib/run-item.sh tester tester:verify 2) > "$T/item-term.out" 2>&1 &
+  drv=$!
+  for _ in $(seq 100); do pgrep -f 'sleep 30.32' >/dev/null && break; sleep 0.1; done
+  ok  "  TERM: the agent's session is running" pgrep -f 'sleep 30.32'
+  kill -TERM "$drv"
+  for _ in $(seq 50); do pgrep -f 'sleep 30.32' >/dev/null || break; sleep 0.1; done
+  eq  "  TERM: no session is left" "" "$(pgrep -f 'sleep 30.32')"
+  wait "$drv" 2>/dev/null
+  has "  TERM: it was signalled through sudo as harnest-tester" "-n -u harnest-tester /bin/kill -15 -- -" "$(cat "$T/sudo.log")"
+  pkill -f 'sleep 30.32' 2>/dev/null
+else
+  echo "  (skipped: R18 agent-user item checks, no harnest-tester account here)"
+fi
 # a code session never gets them, even when the environment holds them
 board '[{"number": 20, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
 item implementer implementer:fix 20 -- HARNEST_SESSION_TREE="$streal" HARNEST_SESSION_BASE="$sbase" \

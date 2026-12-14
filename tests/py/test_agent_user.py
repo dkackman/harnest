@@ -291,6 +291,50 @@ class Bench(unittest.TestCase):
         self.assertEqual(env["AGENT_USERS"], "0")
 
 
+class Cli(unittest.TestCase):
+    def cli(self, *args, **env):
+        e = {k: v for k, v in os.environ.items() if not k.startswith("AGENT_")}
+        e.update(env)
+        return subprocess.run(
+            ["python3", "-m", "harness.agent_user", *args], cwd=REPO, env=e, capture_output=True, text=True
+        )
+
+    def test_prepare_off_prints_cwd_files_and_no_prefix(self):
+        p = self.cli("prepare", "tester:verify", "/x/y", "/f1", "/f2")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.splitlines(), ["/x/y", "/f1", "/f2", "--"])
+
+    def test_prepare_refuses_an_unmapped_role(self):
+        p = self.cli("prepare", "mystery:x", "/x", AGENT_USERS="all")
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("mystery", p.stderr)
+
+    def test_prepare_wraps_and_moves_a_cwd_in_home(self):
+        p = self.cli(
+            "prepare",
+            "--secrets",
+            "ANTHROPIC_AUTH_TOKEN",
+            "tester:verify",
+            str(pathlib.Path.home()),
+            AGENT_USERS="consumer",
+            AGENT_ROOT="/opt/h",
+            ANTHROPIC_AUTH_TOKEN="gw",
+            GH_TOKEN="dons",
+        )
+        lines = p.stdout.splitlines()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(lines[0], "/opt/h")
+        pre = lines[lines.index("--") + 1 :]
+        self.assertEqual(pre[0], "env")
+        s = pre.index("sudo")
+        self.assertIn("GH_TOKEN", pre[:s])
+        self.assertIn("ANTHROPIC_AUTH_TOKEN", pre[s + 5])
+        self.assertEqual(pre[-1], "/opt/h/bin/agent-exec")
+
+    def test_kill_cli_exits_0_for_a_gone_group(self):
+        self.assertEqual(self.cli("kill", str(2**22 + 4321), "15", "").returncode, 0)
+
+
 class Kill(unittest.TestCase):
     def test_kill_group_as_user_uses_sudo(self):
         calls = []

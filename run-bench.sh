@@ -300,8 +300,13 @@ End your answer with exactly one line of JSON: {\"verdict\": \"pass|partial|fail
   # and a stalled one is retried. Still no verdict after JUDGE_TRIES leaves
   # "error", which --summary counts separately and BENCH_RESCORE=judge redoes.
   local jout="" try
+  # R18: the judge (no tools) runs as the consumer agent user under
+  # AGENT_USERS. The implementer session above stays don's until the bench's
+  # clone and venv move out of don's home (plan Task 6).
+  local -a MODEL_ENV=(${JUDGE_ENV[@]+"${JUDGE_ENV[@]}"}) SESSION_ENV=()
+  agent_prepare judge "$out" || { echo "$tag the judge cannot start as its agent user; no verdict"; return 0; }
   for try in $(seq 1 "$JUDGE_TRIES"); do
-    jout="$(cd "$out" && env ${JUDGE_ENV[@]+"${JUDGE_ENV[@]}"} perl -e 'alarm shift; exec @ARGV' "$JUDGE_TIMEOUT_SECS" claude -p "$jprompt" --model "$JUDGE_MODEL" --effort "$JUDGE_EFFORT" \
+    jout="$(cd "$AGENT_CWD" && env ${JUDGE_ENV[@]+"${JUDGE_ENV[@]}"} perl -e 'alarm shift; exec @ARGV' "$JUDGE_TIMEOUT_SECS" ${AGENT_ARGV[@]+"${AGENT_ARGV[@]}"} claude -p "$jprompt" --model "$JUDGE_MODEL" --effort "$JUDGE_EFFORT" \
               ${JUDGE_LIMIT[@]+"${JUDGE_LIMIT[@]}"} --strict-mcp-config "${ISOLATION_FLAGS[@]}" --tools "" \
               --output-format json < /dev/null 2>/dev/null || true)"
     printf '%s' "$jout" | jq -r '.result // ""' 2>/dev/null | grep -q '{"verdict"' && break

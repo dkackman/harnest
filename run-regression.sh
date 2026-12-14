@@ -275,7 +275,7 @@ run_session() {
   [ -z "$TARGET_SUFFIX" ] || { printf '\n'; target_note regression "$TARGET_HEALTH"; } >> "$prompt_file"
   # One fresh session, retried once if it dies, asleep through a rejected
   # rate limit (run_claude_session in providers.sh).
-  run_claude_session "regression${TARGET_SUFFIX:+-$DW_TARGET}:$level$tag" "$LOGNAME_REGRESSION" "$REPO" "$prompt_file" \
+  SESSION_ROLE=regression run_claude_session "regression${TARGET_SUFFIX:+-$DW_TARGET}:$level$tag" "$LOGNAME_REGRESSION" "$REPO" "$prompt_file" \
     "Tickets are GitHub Issues on $TICKET_REPO; use the gh CLI to file/comment on them. Your role instructions for this kind of session are in your system prompt; follow them exactly, with these specifics: suite file is $suite_file; level is '$level'; workspace is $workspace; $SERVER is running ${head:-unknown} - name that commit in anything you file or comment.${TARGET_SUFFIX:+ The Target section at the end of your system prompt applies to this whole run.} $instructions Then stop.
 
 $(runtime_note regression "$REGRESSION_PROVIDER" "$REGRESSION_MODEL")" \

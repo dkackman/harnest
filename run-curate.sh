@@ -144,7 +144,7 @@ run_level() {
   local perf; perf="$(cd "$REPO" && ls regression-perf/"$prefix"-*.jsonl 2>/dev/null | tr '\n' ' ')"
   local prompt_file
   prompt_file="$(role_prompt curator audit "$LOGS/.prompt.curator.audit.md")" || return 0
-  SESSION_HEADER="curate: $level" run_claude_session "curate:$level" curate "$REPO" "$prompt_file" \
+  SESSION_ROLE=curator SESSION_HEADER="curate: $level" run_claude_session "curate:$level" curate "$REPO" "$prompt_file" \
 "Your role instructions are in your system prompt: this is an AUDIT session. Curate ONLY the $level level this session, then stop.
 
 File the proposal issue on: $HARNESS_REPO (labels: suite, status:needs-approval)

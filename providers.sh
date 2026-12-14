@@ -1130,12 +1130,15 @@ kill_session_tree() {
   [ -n "$SESSION_PGID" ] || return 0
   local waited=0 limit="${SESSION_KILL_SECS:-10}"
   kill -TERM -- "-$SESSION_PGID" 2>/dev/null || pkill -TERM -P "$SESSION_PGID" 2>/dev/null || true
+  # an agent's session (R18): don's TERM reached only the sudo in front of it
+  [ -z "${SESSION_AGENT_USER:-}" ] || agent_kill "$SESSION_PGID" 15 "$SESSION_AGENT_USER"
   while pgrep -g "$SESSION_PGID" >/dev/null 2>&1 && [ "$waited" -lt "$((limit * 10))" ]; do
     sleep 0.1; waited=$((waited + 1))
   done
   if pgrep -g "$SESSION_PGID" >/dev/null 2>&1; then
     echo "[driver] session group $SESSION_PGID ignored TERM for ${limit}s; killing it" >&2
     kill -KILL -- "-$SESSION_PGID" 2>/dev/null || true
+    [ -z "${SESSION_AGENT_USER:-}" ] || agent_kill "$SESSION_PGID" 9 "$SESSION_AGENT_USER"
   fi
   [ -z "${driver_session_dir:-}" ] || rm -f "$driver_session_dir/session.$$"
   SESSION_PGID=""
@@ -1495,6 +1498,47 @@ day_budget_reached() {
   awk -v s="$(spend_today)" -v b="$DAY_BUDGET_USD" 'BEGIN { exit !(b + 0 > 0 && s + 0 >= b + 0) }'
 }
 
+# agent_prepare <role> <cwd> [file...]
+# R18: how a session of <role> starts under AGENT_USERS (harness/agent_user.py
+# holds the map; this only asks it). Sets AGENT_CWD (the cwd, moved out of
+# don's home, which an agent cannot enter), AGENT_FILES (each file, handed
+# over to the agent's own directory; the caller removes the copies),
+# AGENT_ARGV (the words before `claude`: `env -u` for each name the session
+# must not keep, then `sudo -n -u <user> ... agent-exec`; empty when the role
+# runs as don) and AGENT_USER (empty for don). The session environment it
+# judges is MODEL_ENV and SESSION_ENV on top of the driver's own, and the
+# model env's names are the secrets it may keep (a gateway's token). Returns
+# 1, saying why on stderr, when the session must not start: an unmapped role,
+# a bad AGENT_USERS, a hand-over refused.
+agent_prepare() {
+  local role="$1" out w secrets="" seen=0
+  shift
+  AGENT_CWD="$1"; AGENT_ARGV=(); AGENT_FILES=(); AGENT_USER=""
+  for w in ${MODEL_ENV[@]+"${MODEL_ENV[@]}"}; do secrets="$secrets,${w%%=*}"; done
+  out="$(env ${MODEL_ENV[@]+"${MODEL_ENV[@]}"} ${SESSION_ENV[@]+"${SESSION_ENV[@]}"} PYTHONPATH="$HARNEST_ROOT" \
+         python3 -m harness.agent_user prepare --secrets "${secrets#,}" "$role" "$@")" || return 1
+  AGENT_CWD="${out%%$'\n'*}"
+  out="${out#*$'\n'}"
+  while IFS= read -r w; do
+    if [ "$seen" = 0 ]; then
+      if [ "$w" = "--" ]; then seen=1; else AGENT_FILES+=("$w"); fi
+    else
+      AGENT_ARGV+=("$w")
+    fi
+  done <<< "$out"
+  [ "${#AGENT_ARGV[@]}" -eq 0 ] || for w in "${!AGENT_ARGV[@]}"; do
+    [ "${AGENT_ARGV[$w]}" = "-u" ] && [ "${AGENT_ARGV[$((w - 1))]}" = "-n" ] && AGENT_USER="${AGENT_ARGV[$((w + 1))]}"
+  done
+  return 0
+}
+
+# agent_kill <pgid> <signal number> <user>: signal an agent's session group
+# through sudo (don cannot signal its processes; a KILL to the sudo in front
+# of it would leave it running).
+agent_kill() {
+  PYTHONPATH="$HARNEST_ROOT" python3 -m harness.agent_user kill "$1" "$2" "$3" 2>/dev/null || true
+}
+
 # One fresh `claude -p` session, the way every driver runs one:
 # - the environment is MODEL_ENV (resolve_model_env for this session's pair
 #   first) plus SESSION_ENV, an optional array of VAR=value words;
@@ -1504,12 +1548,49 @@ day_budget_reached() {
 # - a rejected rate limit sleeps until its reset (sleep_if_rate_limited),
 #   then the attempt runs once more;
 # - a session that died before its result is retried once (session_died).
+# - R18: under AGENT_USERS it runs as its role's agent user (agent_prepare;
+#   the role is SESSION_ROLE, else the label's prefix), its prompt file and
+#   --mcp-config handed over, HARNEST_MCP_CONFIG pointed at the copy, and
+#   the copies removed once it is done. A session refused there never starts.
 # Always returns 0: callers run it bare under set -e, and read the outcome
 # from $LAST_SESSION (session_ok, session_ran, session_died).
+SESSION_AGENT_USER=""  # the running session's agent user, for kill_session_tree
 run_claude_session() {
-  local label="$1" logname="$2" dir="$3" prompt_file="$4" prompt="$5" attempt
+  local label="$1" logname="$2" dir="$3" prompt_file="$4" prompt="$5" attempt i
   shift 5
   : "${LAST_SESSION:?run_claude_session: LAST_SESSION must be set by the driver}"
+  local -a args=() files=("$prompt_file") senv=()
+  [ "$#" -eq 0 ] || args=("$@")
+  senv=(${SESSION_ENV[@]+"${SESSION_ENV[@]}"})
+  i=0
+  while [ "$i" -lt "${#args[@]}" ]; do
+    [ "${args[$i]}" = --mcp-config ] && [ $((i + 1)) -lt "${#args[@]}" ] && files+=("${args[$((i + 1))]}")
+    i=$((i + 1))
+  done
+  if ! agent_prepare "${SESSION_ROLE:-$label}" "$dir" "${files[@]}" 2>"$LOGS/.agent-prepare.$$"; then
+    : > "$LAST_SESSION"
+    echo "[$label] not started: $(cat "$LOGS/.agent-prepare.$$" 2>/dev/null)" | tee -a "$LOOP_LOG"
+    rm -f "$LOGS/.agent-prepare.$$"
+    return 0
+  fi
+  rm -f "$LOGS/.agent-prepare.$$"
+  if [ -n "$AGENT_USER" ]; then
+    dir="$AGENT_CWD"; prompt_file="${AGENT_FILES[0]}"
+    local k=1 orig
+    i=0
+    while [ "$i" -lt "${#args[@]}" ]; do
+      if [ "${args[$i]}" = --mcp-config ] && [ $((i + 1)) -lt "${#args[@]}" ]; then
+        orig="${args[$((i + 1))]}"; args[$((i + 1))]="${AGENT_FILES[$k]}"
+        # the tester's UI runner reads the token from the config named here
+        [ "${#senv[@]}" -eq 0 ] || for w in "${!senv[@]}"; do
+          [ "${senv[$w]}" = "HARNEST_MCP_CONFIG=$orig" ] && senv[$w]="HARNEST_MCP_CONFIG=${AGENT_FILES[$k]}"
+        done
+        k=$((k + 1))
+      fi
+      i=$((i + 1))
+    done
+  fi
+  SESSION_AGENT_USER="$AGENT_USER"
   for attempt in 1 2; do
     : > "$LAST_SESSION"
     echo "=== $(date '+%H:%M:%S') ${SESSION_HEADER:-$label} ($MODEL_LABEL)$([ "$attempt" -gt 1 ] && echo " retry") ===" | tee -a "$LOOP_LOG"
@@ -1517,8 +1598,8 @@ run_claude_session() {
     # TERM to the driver runs its trap at once and kill_session_tree stops
     # the whole pipeline, claude included (driver_traps).
     set -m
-    ( (cd "$dir" && env ${MODEL_ENV[@]+"${MODEL_ENV[@]}"} ${SESSION_ENV[@]+"${SESSION_ENV[@]}"} \
-        claude -p "$prompt" --append-system-prompt-file "$prompt_file" "${STREAM_FLAGS[@]}" "$@" \
+    ( (cd "$dir" && env ${MODEL_ENV[@]+"${MODEL_ENV[@]}"} ${senv[@]+"${senv[@]}"} ${AGENT_ARGV[@]+"${AGENT_ARGV[@]}"} \
+        claude -p "$prompt" --append-system-prompt-file "$prompt_file" "${STREAM_FLAGS[@]}" ${args[@]+"${args[@]}"} \
         2>&1 < /dev/null | render_stream "$logname") \
       | tee -a "$LOGS/$logname.log" "$LAST_SESSION" \
       | sed -u "s/^/[$label] /" \
@@ -1541,6 +1622,8 @@ run_claude_session() {
     echo "[$label] session ended without a result; retrying once in ${SESSION_RETRY_PAUSE_SECS}s" | tee -a "$LOOP_LOG"
     sleep "$SESSION_RETRY_PAUSE_SECS"
   done
+  [ -z "$AGENT_USER" ] || rm -f "${AGENT_FILES[@]}"
+  SESSION_AGENT_USER=""
   return 0
 }
 
