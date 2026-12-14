@@ -104,4 +104,102 @@ eq  "copy: a clean prompt gives the copy's short HEAD" "$(git -C "$T/repo" rev-p
 echo b >> "$T/repo/agents/tester/core.md"
 fails "copy: a dirty agents/tester is refused" bash -c "cd '$HARNEST' && python3 -c 'import pathlib,sys; from harness import tester_bench_session as s; s.make_copy(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))' '$T/repo' '$T/wc2'"
 
+# === the driver (python3 -m harness.drivers.tester_bench), from the copy $T/h
+# mini-ai's source clone (SOURCE_DIR + its -mini-ai suffix), with origin/develop past both case commits
+git init -q --bare "$T/origin.git"
+git -C "$T/src" push -q "$T/origin.git" HEAD:develop
+git clone -q -b develop "$T/origin.git" "$T/src-mini-ai"
+sha1="$(git -C "$T/src-mini-ai" rev-parse HEAD~1)" sha2="$(git -C "$T/src-mini-ai" rev-parse HEAD)"
+git -C "$T/src" -c user.name=t -c user.email=t@t commit -q --allow-empty -m tip && git -C "$T/src" push -q "$T/origin.git" HEAD:develop
+dev="$(git -C "$T/src" rev-parse HEAD)"
+mkdir -p "$T/h/bench/tester-cases"
+for c in a:"$sha1" b:"$sha2"; do
+  name="1304-h1${c%%:*}" s="${c#*:}"
+  cp -R "$T/case" "$T/h/bench/tester-cases/$name"
+  jq --arg s "$s" '.deploy_sha = $s' "$T/case/meta.json" > "$T/h/bench/tester-cases/$name/meta.json"
+done
+
+# ssh plays mini-ai: deploy.sh <ref> moves its head (a sha: " @ <sha>", develop: "develop @ <tip>"); anything else prints it
+cat > "$T/bin/ssh" <<EOS
+#!/usr/bin/env bash
+echo "ssh \$*" >> "$T/ssh.log"
+case "\$*" in
+  *deploy.sh*)
+    ref="\$(printf '%s' "\$*" | sed -E "s/.*deploy\.sh ([^ ']+).*/\1/")"
+    if [ -n "\${FAKE_DEPLOY_FAIL:-}" ] && [ "\${ref#\$FAKE_DEPLOY_FAIL}" != "\$ref" ]; then exit 1; fi
+    if [ "\$ref" = develop ]; then
+      if [ -e "$T/never-develop" ]; then echo " @ 1111111" > "$T/head"; else echo "develop @ ${dev:0:8}" > "$T/head"; fi
+    else echo " @ \${ref:0:8}" > "$T/head"; fi
+    echo "deployed \$ref" ;;
+  *) cat "$T/head" ;;
+esac
+EOS
+chmod +x "$T/bin/ssh"
+echo "develop @ ${dev:0:8}" > "$T/head"
+deploys() { sed -nE "s/.*deploy\.sh ([^ ']+).*/\1/p" "$T/ssh.log" | tr '\n' ' '; }
+results="$T/h/bench/results/tester.jsonl"
+drive() { # drive [VAR=value...] -- [args]: the driver from the copy; rc in $rc, output in $T/drive.out
+  local -a envs=(); while [ $# -gt 0 ] && [ "$1" != -- ]; do envs+=("$1"); shift; done; [ $# -eq 0 ] || shift
+  (cd "$T/h" && env SOURCE_DIR="$T/src" ${envs[@]+"${envs[@]}"} python3 -m harness.drivers.tester_bench "$@") > "$T/drive.out" 2>&1
+  rc=$?
+}
+export FAKE_CLAUDE_DO='gh issue edit "$HARNEST_ISSUE" --repo "$HARNEST_TICKET_REPO" --remove-label owner:tester --remove-label status:fixed-pending-verify --add-label owner:implementer; gh issue comment "$HARNEST_ISSUE" --repo "$HARNEST_TICKET_REPO" --body "Verify: bounced"'
+
+# --- two cases, two runs each
+: > "$T/ssh.log"; rm -f "$results"
+drive -- --runs 2 --label L1
+eq  "driver: exits cleanly" 0 "$rc"
+eq  "driver: a row per session" 4 "$(grep -c . "$results")"
+eq  "  each with what bench_status reads" 4 "$(jq -c 'select(.label and .at and .prompt and .model)' "$results" | grep -c .)"
+eq  "  all scored right (bounced a known-bad case)" 4 "$(jq -c 'select(.correct == true)' "$results" | grep -c .)"
+eq  "driver: deploys each case's commit, then develop" "$sha1 $sha2 develop " "$(deploys)"
+eq  "driver: books each session's cost in its spend record" 4 "$(grep -c 'bench:tester:1304-h1' "$T/h/logs/spend.tsv")"
+eq  "driver: lets mini-ai go" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2>/dev/null)"
+eq  "driver: removes its harness copy" 1 "$(git -C "$T/h" worktree list | grep -c .)"
+eq  "bench_status: the tester bench is current after a run" current "$(cd "$T/h" && python3 -m harness.bench_status --json | jq -r '.[] | select(.role == "tester") | .state')"
+drive -- --summary L1
+has "driver: --summary prints the label" "L1" "$(cat "$T/drive.out")"
+has "  and its numbers" "bad n=4 bounced=100%" "$(cat "$T/drive.out")"
+
+# --- a case whose commit won't deploy is a row, not a session
+: > "$T/ssh.log"; rm -f "$results"
+drive FAKE_DEPLOY_FAIL="${sha1:0:12}" -- --runs 1 --label L2
+eq  "undeployable: the run still exits cleanly" 0 "$rc"
+eq  "undeployable: one row says so" 1 "$(jq -c 'select(.verdict == "undeployable")' "$results" | grep -c .)"
+eq  "  and the next case runs" 1 "$(jq -c 'select(.verdict == "bounced")' "$results" | grep -c .)"
+
+# --- the run cap stops sessions; develop still goes back
+: > "$T/ssh.log"; rm -f "$results"
+drive TESTER_BENCH_MAX_USD=0.3 -- --runs 2 --label L3
+eq  "cap: two \$0.25 sessions under \$0.30, then none" 2 "$(grep -c . "$results")"
+has "cap: says it stopped" "stopping:" "$(cat "$T/drive.out")"
+has "cap: develop is back" "develop " "$(deploys | awk '{print $NF" "}')"
+
+# --- a server the loop holds is refused, untouched
+: > "$T/ssh.log"; mkdir -p "$T/h/logs/.driver.lock.mini-ai"; echo "$$ run-loop" > "$T/h/logs/.driver.lock.mini-ai/owner"
+drive -- --runs 1
+eq  "held: exits 2" 2 "$rc"
+has "held: names the holder" "held by run-loop" "$(cat "$T/drive.out")"
+eq  "held: no ssh at all" "" "$(cat "$T/ssh.log")"
+rm -rf "$T/h/logs/.driver.lock.mini-ai"
+
+# --- SIGTERM mid-session: the session goes, develop comes back, the lock goes
+: > "$T/ssh.log"
+(cd "$T/h" && exec env SOURCE_DIR="$T/src" FAKE_CLAUDE_SLEEP=30.6 python3 -m harness.drivers.tester_bench --runs 1 --cases 1304-h1a) > "$T/drive.out" 2>&1 &
+dpid=$!
+for i in $(seq 1 300); do grep -q 'deploy.sh' "$T/ssh.log" 2>/dev/null && pgrep -f 'sleep 30.6' >/dev/null && break; sleep 0.1; done
+kill -TERM "$dpid"; wait "$dpid"; rc=$?
+eq  "sigterm: exits 143" 143 "$rc"
+eq  "sigterm: develop is the last deploy" develop "$(deploys | awk '{print $NF}')"
+eq  "sigterm: the session's processes are gone" "" "$(pgrep -f 'sleep 30.6' || true)"
+eq  "sigterm: the lock is gone" "" "$(ls -d "$T/h/logs/.driver.lock.mini-ai" 2>/dev/null)"
+
+# --- develop won't come back: a marker, exit 3
+: > "$T/ssh.log"; touch "$T/never-develop"
+drive -- --runs 1 --cases 1304-h1a
+eq  "restore failure: exits 3" 3 "$rc"
+has "restore failure: a marker names where mini-ai is" "1111111" "$(cat "$T/h/logs/tester-bench/RESTORE-FAILED" 2>/dev/null)"
+has "  and says so loudly" "RESTORE FAILED" "$(cat "$T/drive.out")"
+rm -f "$T/never-develop"
+
 finish

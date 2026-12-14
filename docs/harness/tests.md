@@ -88,6 +88,14 @@ Twenty files:
   `scripts/install-schedules.sh` (retro, digest, suite audit, the weekly bench) under a throwaway `HOME`.
 - `test-sync.sh`: `scripts/sync-fixtures.sh` with fake curl, rsync and ssh.
 - `test-testbed.sh`: `scripts/testbed.sh` with fake ssh and curl.
+- `test-tester-bench.sh`: the tester replay bench (harnest#432) offline: one session through the
+  real `lib/run-item.sh` in a harness copy, on a fake board seeded from a frozen case, with a stub
+  claude that verifies, bounces or files an issue (all of it stays on the board; live `logs/` is
+  untouched; the prompt states the head the tester was told and the plugin at the case's commit);
+  then the driver: two cases by two runs, an undeployable case, the run cap, a held server refused,
+  SIGTERM mid-session (develop back, lock gone), and a restore that fails (marker, exit 3). The
+  pieces have unit tests in `tests/py/test_tester_cases.py`, `test_tester_snapshot.py`,
+  `test_tester_bench_server.py` and `test_tester_bench_score.py`.
 - `test-handoff-gate.sh`: the implementer's hand-off gate on a fixture dw checkout, with npm
   and the venv's python stubbed: the UI's Playwright e2e on a `ui/` change (HEAD built and run
   once, the base only when HEAD fails and then kept per base commit, the stamp skipping a rerun), a new failure
