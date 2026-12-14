@@ -29,6 +29,9 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent / "lib"))
+import bench_deny  # noqa: E402
+
 from harness import tester_cases as tc  # noqa: E402
 
 SRC = os.environ.get("SOURCE_DIR", os.path.expanduser("~/src/dkackman/dw-agent-mini-ai"))
@@ -127,7 +130,7 @@ def candidates(since: str):
             "number,title,labels",
         )
     )
-    print("issue\thandoff\texpected\tbackend\tverified_on\ttitle")
+    print("issue\thandoff\texpected\tbackend\tverified_on\tdenied\ttitle")
     for r in rows:
         names = {lab["name"] for lab in r["labels"]}
         backend = next((x for x in names if x.startswith("backend:")), "")
@@ -142,10 +145,22 @@ def candidates(since: str):
                 picks = [(good[0], "verify")]
         for k, expected in picks:
             where = "mini-ai" if "mini-ai" in hs[k].verdict_comment[:200] else "lem"
-            print(f"{n}\t{k}\t{expected}\t{backend or '-'}\t{where}\t{r['title'][:90]}")
+            hit = denied(hs[k])
+            print(f"{n}\t{k}\t{expected}\t{backend or '-'}\t{where}\t{hit[0] if hit else '-'}\t{r['title'][:90]}")
 
 
-def freeze(entries: pathlib.Path, out: pathlib.Path, force: bool):
+DENY = HERE / "tester-deny.tsv"
+TARGET = "mini-ai"
+
+
+def denied(h, deny=DENY):
+    """(pattern, reason) when this hand-off's real verify names a workload the replay
+    server cannot run (harnest#438), else None."""
+    rules = bench_deny.rules_for(bench_deny.load(deny), TARGET) if pathlib.Path(deny).exists() else []
+    return bench_deny.match(rules, f"{h.verdict_comment}\n{h.handoff_comment}")
+
+
+def freeze(entries: pathlib.Path, out: pathlib.Path, force: bool, deny=DENY):
     refresh(SRC)
     for line in entries.read_text().splitlines():
         if not line.strip() or line.startswith(("#", "issue\t")):
@@ -165,6 +180,11 @@ def freeze(entries: pathlib.Path, out: pathlib.Path, force: bool):
                 f"{name}: expected {expected}, the hand-off's verdict is {h.verdict if h else 'absent'}"
                 f" (deployed {h.deployed_short if h else '-'})"
             )
+        # Flagged, not refused: the guard stops the workload in the session, and
+        # a case that only validates one still scores (harnest#438).
+        hit = denied(h, deny)
+        if hit:
+            print(f"{name}: flagged, its verify names {hit[0]!r} ({hit[1]}); it may be handed back on {TARGET}")
         deploy_sha = expand_sha(SRC, h.deployed_short)
         later = next((v for v in hs[k + 1 :] if v.verdict == "verified"), None)
         case.mkdir(parents=True, exist_ok=True)
@@ -177,6 +197,7 @@ def freeze(entries: pathlib.Path, out: pathlib.Path, force: bool):
             "deployed_short": h.deployed_short,
             "note": note,
             "real_verdict_at": h.verdict_at,
+            "denied": list(hit) if hit else None,
             "backend": next((lab["name"] for lab in issue["labels"] if lab["name"].startswith("backend:")), ""),
         }
         (case / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")

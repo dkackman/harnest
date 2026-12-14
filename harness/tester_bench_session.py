@@ -173,7 +173,15 @@ def run_session(
     model: str,
     work: Path,
     target: str = "mini-ai",
+    base: str | None = None,
+    watch=None,
+    every: float = 60.0,
 ) -> SessionResult:
+    """One replay session. <base>: the commit the copy was made at (its deny list
+    is read from there, never from a tree a session works in). <watch>: called
+    every <every> seconds while the session runs; when it returns False the
+    server is gone, the session's process group is killed, and the result's
+    verdict is `server_lost` (harnest#438)."""
     case_dir, copy, work = Path(case_dir), Path(copy), Path(work)
     meta = json.loads((case_dir / "meta.json").read_text())
     issue = json.loads((case_dir / "issue.json").read_text())
@@ -196,7 +204,7 @@ def run_session(
     # read-only: a session cannot loosen its own guard (harnest#438).
     deny = work / "tester-deny.tsv"
     deny.unlink(missing_ok=True)  # never write through whatever stands there (a symlink)
-    deny.write_text(_git("-C", str(copy), "show", "HEAD:bench/tester-deny.tsv") + "\n")
+    deny.write_text(_git("-C", str(copy), "show", f"{base or 'HEAD'}:bench/tester-deny.tsv") + "\n")
     deny.chmod(0o444)
     env = _env(meta, copy, plugin, source_dir, url, token, model, work, target)
     with open(work / "item.out", "w") as out:
@@ -208,8 +216,17 @@ def run_session(
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
+        lost = False
         try:
-            p.wait()
+            while True:
+                try:
+                    p.wait(timeout=every if watch else None)
+                    break
+                except subprocess.TimeoutExpired:
+                    if not watch():
+                        lost = True
+                        _kill_group(p)
+                        break
         except BaseException:
             _kill_group(p)
             raise
@@ -222,7 +239,7 @@ def run_session(
     ctx = re.search(r"ctx_peak=([\d.]+)k", usage)
     cost = re.search(r"cost=\$([\d.]+)", usage)
     return SessionResult(
-        verdict=classify(final),
+        verdict="server_lost" if lost else classify(final),
         final_comment=added[-1]["body"] if added else "",
         cost=float(cost.group(1)) if cost else 0.0,
         turns=int(turns.group(1)) if turns else 0,

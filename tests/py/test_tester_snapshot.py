@@ -1,6 +1,8 @@
 """bench/tester_snapshot.py: which hand-offs are tester cases, and freezing them (harnest#432)."""
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -113,6 +115,35 @@ class Freeze(unittest.TestCase):
                     ts.freeze(entries, d / "cases", force=False)
             self.assertIn("1304-h1", str(e.exception))
             self.assertFalse((d / "cases" / "1304-h1").exists())
+
+    def _freeze_with_deny(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            bindir = d / "bin"
+            bindir.mkdir()
+            (bindir / "gh").symlink_to(ROOT / "tests" / "fake-gh.py")
+            board = d / "board.json"
+            board.write_text(json.dumps({"dkackman/diffusers-workflow": [json.loads((FIX / "1304.json").read_text())]}))
+            entries = d / "e.tsv"
+            entries.write_text("1304\t1\tbounce\tx\n")
+            deny = d / "deny.tsv"
+            deny.write_text("server\tpattern\treason\nmini-ai\tVerify on mini-ai\ta test hazard\n")
+            env = {"PATH": f"{bindir}:{os.environ['PATH']}", "FAKE_GH_BOARD": str(board)}
+            out = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, env),
+                mock.patch.object(ts, "expand_sha", lambda src, s: s + "0" * (40 - len(s))),
+                mock.patch.object(ts, "refresh", lambda src: None),
+                contextlib.redirect_stdout(out),
+            ):
+                ts.freeze(entries, d / "cases", force=False, deny=deny)
+            return json.loads((d / "cases" / "1304-h1" / "meta.json").read_text()), out.getvalue()
+
+    def test_freeze_flags_a_hand_off_whose_verify_names_a_denied_workload(self):
+        meta, said = self._freeze_with_deny()
+        self.assertIn("1304-h1: flagged", said)
+        self.assertIn("a test hazard", said)
+        self.assertEqual(["Verify on mini-ai", "a test hazard"], meta["denied"])
 
 
 if __name__ == "__main__":

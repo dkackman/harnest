@@ -48,6 +48,9 @@ from harness import tester_bench_session as sess
 from harness.drivers.loop import role_model
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "lib"))
+import bench_deny  # noqa: E402
+
 LOGS = REPO / "logs"
 CASES = REPO / "bench" / "tester-cases"
 RESULTS = REPO / "bench" / "results" / "tester.jsonl"
@@ -83,6 +86,52 @@ def source_dir(server):
     if base:
         return os.path.expanduser(base + ("" if server.primary else server.clone_suffix))
     return os.path.expanduser(prof.load().get("clones.source") + server.clone_suffix)
+
+
+def reachable(server) -> bool:
+    """mini-ai answers ssh. When it thrashed under H3 (harnest#438) ssh timed out
+    at the banner while its HTTP still answered, so ssh is the probe."""
+    try:
+        return (
+            subprocess.run(
+                ["ssh", "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", server.host, "true"],
+                capture_output=True,
+                timeout=20,
+            ).returncode
+            == 0
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def watchdog(server, fails):
+    """A watch for run_session: False after <fails> failed probes in a row."""
+    n = [0]
+
+    def ok():
+        n[0] = 0 if reachable(server) else n[0] + 1
+        if n[0]:
+            say(f"{server.name} did not answer ssh ({n[0]}/{fails})")
+        return n[0] < fails
+
+    return ok
+
+
+def cancel_jobs(url, token) -> list:
+    """Cancel every running or queued job on the server, over its HTTP API (which
+    may answer when ssh does not). Best effort: returns the ids it asked to cancel."""
+    base = url.rstrip("/").removesuffix("/mcp")
+    # The token goes in on stdin (-H @-), never on a command line ps can show.
+    auth = {"input": f"Authorization: Bearer {token}\n", "capture_output": True, "text": True, "timeout": 20}
+    try:
+        out = subprocess.run(["curl", "-s", "-m", "10", "-H", "@-", f"{base}/api/jobs"], **auth).stdout
+        jobs = json.loads(out).get("jobs") or []
+    except (OSError, subprocess.TimeoutExpired, ValueError, AttributeError):
+        return []
+    ids = [j.get("id") for j in jobs if isinstance(j, dict) and j.get("status") in ("running", "queued")]
+    for i in ids:
+        subprocess.run(["curl", "-s", "-m", "10", "-X", "POST", "-H", "@-", f"{base}/api/jobs/{i}/cancel"], **auth)
+    return ids
 
 
 def develop_tip(src):
@@ -130,9 +179,28 @@ def run(args) -> int:
     cap = float(env("TESTER_BENCH_MAX_USD", "100"))
     judge_model = env("TESTER_BENCH_JUDGE_MODEL", "claude-opus-5-5")
     judge_budget = float(env("TESTER_BENCH_JUDGE_BUDGET_USD", "1"))
+    watch_secs = float(env("TESTER_BENCH_WATCH_SECS", "60"))
+    watch_fails = int(env("TESTER_BENCH_WATCH_FAILS", "3"))
     names = (
         args.cases.split(",") if args.cases else sorted(d.name for d in CASES.iterdir() if (d / "meta.json").exists())
     )
+    # A case whose real verify names a workload this server cannot run
+    # (bench/tester-deny.tsv) is said, and still run: the guard refuses the
+    # workload itself, and a case that only validates one still scores
+    # (1205-h0 bounced that way). --skip-denied leaves them out (harnest#438).
+    deny = REPO / "bench" / "tester-deny.tsv"
+    rules = bench_deny.rules_for(bench_deny.load(deny), TARGET) if deny.exists() else []
+    keep = []
+    for name in names:
+        hit = bench_deny.case_hit(rules, CASES / name)
+        if hit:
+            say(
+                f"{name}: its verify names {hit[0]!r} ({hit[1]}); the guard refuses that in the session,"
+                f" so it may be handed back{' (skipped: --skip-denied)' if args.skip_denied else ''}"
+            )
+        if not (hit and args.skip_denied):
+            keep.append(name)
+    names = keep
 
     try:
         srvmod.hold(LOGS, server, say)
@@ -176,7 +244,19 @@ def run(args) -> int:
                         say("stopping: DAY_BUDGET_USD reached")
                         stop = True
                         break
-                    res = sess.run_session(case, copy, plugin, src, url, token, model, cwork / f"r{n}")
+                    res = sess.run_session(
+                        case,
+                        copy,
+                        plugin,
+                        src,
+                        url,
+                        token,
+                        model,
+                        cwork / f"r{n}",
+                        base=base,
+                        watch=watchdog(server, watch_fails),
+                        every=watch_secs,
+                    )
                     spend.record(str(LOGS), f"bench:tester:{name}", str(res.log))
                     judged = None
                     if meta["expected"] == "bounce" and res.verdict == "bounced":
@@ -193,6 +273,14 @@ def run(args) -> int:
                         )
                     row = score.row(label, name, meta, res, n, model, prompt, judged)
                     append(row)
+                    if res.verdict == "server_lost":
+                        ids = cancel_jobs(url, token)
+                        say(
+                            f"lost {TARGET} during {name} run {n}: session stopped, "
+                            f"cancelled {len(ids)} job(s) {' '.join(ids)}; stopping the run"
+                        )
+                        rc, stop = 4, True
+                        break
                     say(
                         f"{name} run {n}: {res.verdict} (expected {meta['expected']}), ${res.cost:.2f}"
                         + (f", defect {judged['defect']}" if judged else "")
@@ -231,6 +319,7 @@ def main(argv=None) -> int:
     ap.add_argument("--runs", type=int)
     ap.add_argument("--cases")
     ap.add_argument("--label")
+    ap.add_argument("--skip-denied", action="store_true", help="leave out cases whose verify names a denied workload")
     ap.add_argument("--summary", nargs="?", const="", default=None, metavar="LABEL")
     a = ap.parse_args(argv)
     if a.summary is not None:

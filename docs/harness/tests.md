@@ -97,9 +97,13 @@ Twenty files:
   two runs (the suites as of each verdict, committed), an undeployable case, the run cap, a held
   server refused, SIGTERM mid-session and mid-deploy (the deploy finishes, then develop), SIGHUP,
   develop moving mid-run (the restore takes the new tip), and a restore that fails (marker, exit 3,
-  lock gone; the next good restore removes the marker). The
+  lock gone; the next good restore removes the marker), a case whose verify names a denied workload
+  (named and still run; `--skip-denied` leaves it out), and a server that stops answering ssh mid-session (the
+  watchdog kills the session, cancels the running and queued jobs over HTTP with the token on
+  stdin, writes a `server_lost` row, exits 4). The
   pieces have unit tests in `tests/py/test_tester_cases.py`, `test_tester_snapshot.py`,
-  `test_tester_bench_server.py`, `test_tester_bench_score.py` and `test_tester_bench_pin.py`.
+  `test_tester_bench_server.py`, `test_tester_bench_score.py`, `test_tester_bench_pin.py` and
+  `test_bench_deny.py` (`lib/bench_deny.py`, the deny list the guard, the freezer and the driver share).
 - `test-handoff-gate.sh`: the implementer's hand-off gate on a fixture dw checkout, with npm
   and the venv's python stubbed: the UI's Playwright e2e on a `ui/` change (HEAD built and run
   once, the base only when HEAD fails and then kept per base commit, the stamp skipping a rerun), a new failure
