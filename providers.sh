@@ -823,7 +823,9 @@ short_host() {
 target_health() {
   local base="${DW_URL%/}" h
   base="${base%/mcp}"
-  h="$(curl -s -m 5 -H "Authorization: Bearer ${DW_TOKEN:-}" "$base/api/health" 2>/dev/null)" || return 1
+  # The token goes in on stdin (-H @-; printf is a builtin): never in an
+  # argument list ps can show (harnest#440).
+  h="$(printf 'Authorization: Bearer %s\n' "${DW_TOKEN:-}" | curl -s -m 5 -H @- "$base/api/health" 2>/dev/null)" || return 1
   jq -er 'select(.status == "ok") | "\(.device) on \(.hostname)"' <<<"$h" 2>/dev/null
 }
 
@@ -1667,8 +1669,9 @@ mcp_config_file() {
   done
   rm -f "$f"
   ( umask 077
-    jq -nc --arg url "$1" --arg tok "$2" \
-      '{mcpServers: {dw: {type: "http", url: $url, headers: {Authorization: ("Bearer " + $tok)}}}}' > "$f" ) || return 1
+    # The token reaches jq on stdin, not as an argument ps can show (harnest#440).
+    printf '%s\n' "$2" | jq -Rnc --arg url "$1" \
+      'input as $tok | {mcpServers: {dw: {type: "http", url: $url, headers: {Authorization: ("Bearer " + $tok)}}}}' > "$f" ) || return 1
   chmod 600 "$f"
   printf '%s\n' "$f"
 }

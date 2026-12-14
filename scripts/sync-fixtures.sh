@@ -51,7 +51,8 @@ if [ -z "$root" ]; then
   base="${DW_URL%/}"; base="${base%/mcp}"
   # The default workspace's root is the server's --workspace root, which
   # holds common/. A path on the test bed, not here.
-  root="$(curl -s -m 5 -H "Authorization: Bearer $DW_TOKEN" "$base/api/server?workspace=default" 2>/dev/null \
+  # The token goes in on stdin, never in curl's arguments (harnest#440).
+  root="$(printf 'Authorization: Bearer %s\n' "$DW_TOKEN" | curl -s -m 5 -H @- "$base/api/server?workspace=default" 2>/dev/null \
     | jq -er '.directories.workspace // empty' 2>/dev/null)" \
     || { echo "could not ask the server at $DW_URL for its workspace root: scripts/testbed.sh $DW_TARGET start, or set DW_TARGET_WORKSPACE" >&2; exit 1; }
 fi

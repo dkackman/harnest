@@ -199,6 +199,14 @@ eq  "mcp config: the url survives a quote" 'http://x/"q' "$(jq -r '.mcpServers.d
 eq  "mcp config: private" "600" "$(stat -f %Lp "$f")"
 eq  "mcp config: under the logs dir, named by pid" "$LOGS/.mcp.$$.json" "$f"
 
+# the token is never in jq's arguments either (harnest#440)
+realjq="$(command -v jq)"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" >> "%s"\nexec "%s" "$@"\n' "$T/jq-args" "$realjq" > "$T/bin/jq"; chmod +x "$T/bin/jq"
+f="$(mcp_config_file http://x/mcp secret-tok-440)"
+eq  "mcp config: the token is not in jq's arguments" "" "$(grep secret-tok-440 "$T/jq-args")"
+eq  "  and is still in the file" "Bearer secret-tok-440" "$(jq -r '.mcpServers.dw.headers.Authorization' "$f")"
+rm -f "$T/bin/jq"
+
 # a live driver's file survives another call (however old); a dead one's is swept
 sleep 30 & livepid=$!
 echo '{}' > "$LOGS/.mcp.$livepid.json"; touch -t 202001010000 "$LOGS/.mcp.$livepid.json"
@@ -310,9 +318,12 @@ eq  "head comes from the target's checkout, over ssh" "develop @ abc1234" "$(tgt
 has "  on its host" "ssh -o ConnectTimeout=8 -o BatchMode=yes mini-ai cd ~/diffusers-workflow" "$(cat "$T/ssh-calls")"
 eq  "the mini-ai lock is its own" "run-x" "$(tgt mini-ai 'acquire_driver_lock run-x; cut -d" " -f2 "$LOGS/.driver.lock.mini-ai/owner"')"
 eq  "lem's lock is untouched by a mini-ai run" "" "$(ls -d "$LOGS/.driver.lock" 2>/dev/null)"
-printf '#!/usr/bin/env bash\necho "curl $*" >> "%s"\necho '"'"'{"status":"ok","device":"mps","hostname":"mini-ai.lan"}'"'"'\n' "$T/curl-calls" > "$T/bin/curl"; chmod +x "$T/bin/curl"
+printf '#!/usr/bin/env bash\necho "curl $*" >> "%s"\ncase "$*" in *@-*) cat >> "%s" ;; esac\necho '"'"'{"status":"ok","device":"mps","hostname":"mini-ai.lan"}'"'"'\n' "$T/curl-calls" "$T/curl-stdin" > "$T/bin/curl"; chmod +x "$T/bin/curl"
+: > "$T/curl-calls"
 eq  "health reports device and host" "mps on mini-ai.lan" "$(tgt mini-ai target_health)"
 has "health asks the base URL, not /mcp" "http://mini-ai:8765/api/health" "$(cat "$T/curl-calls")"
+eq  "health: the token is never in curl's arguments (harnest#440)" "" "$(grep -i bearer "$T/curl-calls")"
+has "  it goes in on stdin" "Authorization: Bearer" "$(cat "$T/curl-stdin" 2>/dev/null)"
 printf '#!/usr/bin/env bash\nexit 7\n' > "$T/bin/curl"
 fails "health fails when nothing answers" env DW_TARGET=mini-ai bash -c '. "$1/providers.sh"; resolve_target; target_health' _ "$HARNEST"
 has "preflight says how to start it" "scripts/testbed.sh mini-ai start" "$(tgt mini-ai 'target_preflight && echo ran')"
