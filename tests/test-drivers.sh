@@ -658,10 +658,10 @@ jq --arg old "$old" --arg new "$new" '.["h/r"] = [
   {number: 75, state: "CLOSED", stateReason: "COMPLETED", closedAt: $new, title: "retro: applied today", labels: [{name: "harness"}], body: "", comments: []},
   {number: 76, state: "CLOSED", stateReason: "COMPLETED", closedAt: $old, title: "guard: not a retro proposal", labels: [{name: "harness"}], body: "", comments: []}]' \
   "$T/board.keep" > "$T/board.json"
-printf 'a ZZ-DENIED-MARK line\nanother ZZ-DENIED-MARK line\nZZ.DENIED.MARK is not it\n' >> "$T/h/logs/loop.log"
+printf 'a ZZ-DENIED-MARK line\nanother ZZ-DENIED-MARK line\nZZ.DENIED.MARK is not it\n[retro]   - Measure: `ZZ-DENIED-MARK`, currently 9 in 40 sessions\n' >> "$T/h/logs/loop.log"
 (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r RETRO_EVIDENCE_ONLY=1 ./run-retro.sh) > "$T/retro.ev" 2>&1
 has "retro outcomes: two applied proposals are due" "## Applied proposals to check: 2" "$(cat "$T/retro.ev")"
-has "retro outcomes: the measure is counted as literal text" 'measure: `ZZ-DENIED-MARK` | baseline when filed: 9 in 40 sessions | expected: zero | this window: 2 loop.log lines' "$(cat "$T/retro.ev")"
+has "retro outcomes: the measure is counted as literal text, not in a retro's own lines (#441)" 'measure: `ZZ-DENIED-MARK` | baseline when filed: 9 in 40 sessions | expected: zero | this window: 2 loop.log lines' "$(cat "$T/retro.ev")"
 has "retro outcomes: one without a measure line quotes what it said" "no \`measure:\` line; what it said would move: Denials for \`cat >\` should drop to zero." "$(cat "$T/retro.ev")"
 fails "retro outcomes: ruled, declined, too new and non-retro issues are left out" grep -qE '#7[3456] ' "$T/retro.ev"
 (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r RETRO_EVIDENCE_ONLY=1 RETRO_OUTCOME_MIN_DAYS=20 ./run-retro.sh) > "$T/retro.ev" 2>&1
