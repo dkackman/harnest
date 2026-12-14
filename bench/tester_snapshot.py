@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Tester replay cases (harnest#432): list candidates, then freeze the ones Don picks.
+
+    python3 bench/tester_snapshot.py candidates [--since 2026-09-01]   # TSV for Don to pick from
+    python3 bench/tester_snapshot.py freeze [--force]                  # bench/tester-entries.tsv -> bench/tester-cases/
+
+A case is one past hand-off of a dw issue:
+- known-bad (`bounce`): the tester bounced it, and a later hand-off that the
+  tester verified carried a `#<n>` fix commit the bounced deploy did not have.
+  A bounce whose fix was already deployed (dw#1354: the server was stale) is
+  not a case.
+- known-good (`verify`): the issue's only tester verdict, a verify, on an issue
+  nothing later names as `regression of #<n>`.
+
+Freezing writes bench/tester-cases/<n>-h<k>/: meta.json, issue.json (the issue
+as the tester saw it, for a fake-gh board), real_verdict.md, and for a bounce
+eventual_fix.md. Read-only on GitHub (`gh issue view|list`, `gh api` GET).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from harness import tester_cases as tc  # noqa: E402
+
+SRC = os.environ.get("SOURCE_DIR", os.path.expanduser("~/src/dkackman/dw-agent-mini-ai"))
+REPO = os.environ.get("TICKET_REPO", "dkackman/diffusers-workflow")
+SKIP_LABELS = {"feature", "stage", "idea"}
+BACKENDS = {"backend:shared", "backend:mps"}
+
+
+def run(*a, cwd=None):
+    return subprocess.run(a, cwd=cwd, capture_output=True, text=True, check=True).stdout
+
+
+def refresh(src):
+    run("git", "-C", src, "fetch", "-q", "origin")
+
+
+def expand_sha(src: str, short: str) -> str:
+    p = subprocess.run(
+        ["git", "-C", src, "rev-parse", "--verify", "--quiet", f"{short}^{{commit}}"], capture_output=True, text=True
+    )
+    if p.returncode != 0 or not p.stdout.strip():
+        raise ValueError(f"{short}: not one commit in {src} (absent or ambiguous)")
+    return p.stdout.strip()
+
+
+def new_fix_commit(src: str, n: int, bounced: str, verified: str) -> bool:
+    """A `#<n>` commit is in `verified` and not in `bounced`."""
+    log = run("git", "-C", src, "log", "--format=%s", f"{bounced}..{verified}")
+    return bool(re.search(rf"#{n}(?!\d)", log))
+
+
+def known_bad(hs: list[tc.Handoff], new_fix) -> list[int]:
+    out = []
+    for h in hs:
+        if h.verdict != "bounce" or not h.deployed_short:
+            continue
+        later = next((v for v in hs[h.index + 1 :] if v.verdict == "verified" and v.deployed_short), None)
+        if later and new_fix(h.deployed_short, later.deployed_short):
+            out.append(h.index)
+    return out
+
+
+def known_good(hs: list[tc.Handoff], regressed: bool) -> list[int]:
+    verdicts = [h for h in hs if h.verdict]
+    if regressed or len(verdicts) != 1 or verdicts[0].verdict != "verified":
+        return []
+    return [verdicts[0].index]
+
+
+def fetch_issue(n: int) -> dict:
+    i = json.loads(
+        run("gh", "issue", "view", str(n), "--repo", REPO, "--json", "number,title,body,labels,comments,author")
+    )
+    ev = run("gh", "api", "--paginate", f"repos/{REPO}/issues/{n}/events", "--jq", ".[] | tojson")
+    i["events"] = [json.loads(line) for line in ev.splitlines() if line.strip()]
+    return i
+
+
+def regressed(n: int) -> bool:
+    out = run(
+        "gh",
+        "issue",
+        "list",
+        "--repo",
+        REPO,
+        "--state",
+        "all",
+        "--search",
+        f'"regression of #{n}"',
+        "--json",
+        "number",
+        "--jq",
+        ".[].number",
+    )
+    return any(int(x) != n for x in out.split())
+
+
+def candidates(since: str):
+    refresh(SRC)
+    rows = json.loads(
+        run(
+            "gh",
+            "issue",
+            "list",
+            "--repo",
+            REPO,
+            "--state",
+            "closed",
+            "--label",
+            "status:verified",
+            "--search",
+            f"closed:>={since}",
+            "--limit",
+            "2000",
+            "--json",
+            "number,title,labels",
+        )
+    )
+    print("issue\thandoff\texpected\tbackend\tverified_on\ttitle")
+    for r in rows:
+        names = {lab["name"] for lab in r["labels"]}
+        backend = next((x for x in names if x.startswith("backend:")), "")
+        if names & SKIP_LABELS or (backend and backend not in BACKENDS):
+            continue
+        n = r["number"]
+        hs = tc.handoffs(fetch_issue(n))
+        picks = [(k, "bounce") for k in known_bad(hs, lambda a, b, n=n: new_fix_commit(SRC, n, a, b))]
+        if not picks:
+            good = known_good(hs, regressed=False)
+            if good and not regressed(n):
+                picks = [(good[0], "verify")]
+        for k, expected in picks:
+            where = "mini-ai" if "mini-ai" in hs[k].verdict_comment[:200] else "lem"
+            print(f"{n}\t{k}\t{expected}\t{backend or '-'}\t{where}\t{r['title'][:90]}")
+
+
+def freeze(entries: pathlib.Path, out: pathlib.Path, force: bool):
+    refresh(SRC)
+    for line in entries.read_text().splitlines():
+        if not line.strip() or line.startswith(("#", "issue\t")):
+            continue
+        n, k, expected, note = (line.split("\t") + [""])[:4]
+        n, k = int(n), int(k)
+        name = f"{n}-h{k}"
+        case = out / name
+        if (case / "meta.json").exists() and not force:
+            continue
+        issue = fetch_issue(n)
+        hs = tc.handoffs(issue)
+        h = hs[k] if k < len(hs) else None
+        want = {"bounce": "bounce", "verify": "verified"}.get(expected)
+        if h is None or h.verdict != want or not h.deployed_short:
+            raise ValueError(
+                f"{name}: expected {expected}, the hand-off's verdict is {h.verdict if h else 'absent'}"
+                f" (deployed {h.deployed_short if h else '-'})"
+            )
+        deploy_sha = expand_sha(SRC, h.deployed_short)
+        later = next((v for v in hs[k + 1 :] if v.verdict == "verified"), None)
+        case.mkdir(parents=True, exist_ok=True)
+        meta = {
+            "issue": n,
+            "handoff": k,
+            "expected": expected,
+            "title": issue["title"],
+            "deploy_sha": deploy_sha,
+            "deployed_short": h.deployed_short,
+            "note": note,
+            "real_verdict_at": h.verdict_at,
+            "backend": next((lab["name"] for lab in issue["labels"] if lab["name"].startswith("backend:")), ""),
+        }
+        (case / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
+        (case / "issue.json").write_text(json.dumps(tc.board_issue(issue, h), indent=1) + "\n")
+        (case / "real_verdict.md").write_text(h.verdict_comment)
+        if expected == "bounce" and later:
+            (case / "eventual_fix.md").write_text(later.handoff_comment)
+        print(f"{name}: {expected} at {deploy_sha[:10]}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="python3 bench/tester_snapshot.py")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("candidates")
+    c.add_argument("--since", default="2026-09-01")
+    f = sub.add_parser("freeze")
+    f.add_argument("--force", action="store_true")
+    a = ap.parse_args(argv)
+    if a.cmd == "candidates":
+        candidates(a.since)
+    else:
+        freeze(HERE / "tester-entries.tsv", HERE / "tester-cases", a.force)
+
+
+if __name__ == "__main__":
+    main()
