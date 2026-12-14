@@ -10430,7 +10430,6 @@ cleanup: none. Validation only.
 metrics: none.
 
 ### M-F641 — `templates/flux3/typography` lists as an `image` template: a `compose_text` step appends the measured typography suffix ahead of Klein's own text-to-image step, and its description names the suffix, Klein's gating and the 2048² result
-pending: #1960
 source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
 Model/pipeline: FLUX 3 Image Klein (`Flux3KleinTypography`, `templates/flux3/typography`), compared with
 `templates/flux3/text-to-image`. lem (cuda). **Free**: catalog reads only. The suffix S is, verbatim:
@@ -10465,7 +10464,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F642 — `templates/flux3/typography` validates clean at its defaults with no download and the text step planned first; validate refuses an off-16 size and undeclared step/guidance arguments, and accepts on-grid edges
-pending: #1960
 source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
 Model/pipeline: `templates/flux3/typography` (FLUX 3 Image Klein). lem (cuda). Klein's weights are already cached there.
 **Free**: `validate_workflow` only, with no job. Every call is `validate_workflow(name="templates/flux3/typography",
@@ -10494,7 +10492,6 @@ cleanup: none. Validation only.
 metrics: none.
 
 ### M-F643 — `templates/flux3/typography` spells its words exactly: the default honey-jar label at seed 1945, and a short sign prompt
-pending: #1960
 source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
 Model/pipeline: `templates/flux3/typography` (FLUX 3 Image Klein, bf16, cuda). lem only, weights cached. Workspace
 `regression-model-specific`. Two runs at 1024² of about 0.5 min each (`text-to-image`'s cold figure on lem's RTX 3090
@@ -10526,7 +10523,6 @@ cleanup: `delete_output(job_id=<each job>)`.
 metrics: none.
 
 ### M-F644 — Klein at 2048² through `templates/flux3/typography`: when the description says measured, it completes on a 24 GB card with no seam through letters at the tile midlines; when it says unavailable, nothing promises it
-pending: #1960
 source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
 Model/pipeline: `templates/flux3/typography` (FLUX 3 Image Klein with a tiled VAE decode, perhaps also on-demand). lem
 only. lem's cards are 24 GB, so the run must land on one: record the card from `get_job_events`. Workspace
@@ -10562,7 +10558,6 @@ metrics: wall minutes, peak VRAM if an event reports it, and the card → `regre
 branch; seed it on the first passing run).
 
 ### M-F645 — adding `templates/flux3/typography` leaves the `text_to_image` ladder and `templates/flux3/text-to-image` as they were
-pending: #1960
 source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
 Model/pipeline: the `preference:text_to_image` ladder, and FLUX 3 Image Klein's `templates/flux3/text-to-image`. lem.
 **Free**: reads and a validate. The plan's non-goal: no `preference:` ladder change. A request names Klein typography
@@ -10584,7 +10579,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F646 — the `flux3-klein` skill and its intents table send a still whose point is legible text to `templates/flux3/typography`, with its prompting note, upsampler exception and 2048² line
-pending: #1960
 source: tester, spec for #1960 from #1945's plan v3 (claude-opus-5-5 via anthropic)
 Model/pipeline: the `dw:flux3-klein` plugin skill (FLUX 3 Image Klein). **Free**: read the loaded plugin's files from the
 path the session prompt (or the Skill tool's base directory) names, never `~/.claude/plugins`. Also
