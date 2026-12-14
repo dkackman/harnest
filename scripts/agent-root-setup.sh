@@ -19,6 +19,7 @@
 #     harnest/                    harnest-agents, read (the loop's checkout)
 #     harnest/logs/               harnest-code   2750 (transcripts: never the consumer roles)
 #     harnest/.env                don 0600       (copied from this checkout if missing)
+#     harnest/qa-bible.md         harnest-consumer 0660 (the tester's memory; copied if missing)
 #     .harnest-worktrees/         harnest-agents 2750 (the suite trees; the loop shares
 #                                 each one's working files with its session's user)
 #
@@ -112,10 +113,16 @@ fi
 # even for a moment
 dir "$ROOT/harnest/logs" harnest-code 2750
 [ ! -e "$ROOT/harnest/.env" ] || chmod 0600 "$ROOT/harnest/.env"
-find "$ROOT/harnest" \( -path "$ROOT/harnest/logs" -o -path "$ROOT/harnest/.env" \) -prune \
-  -o -exec chgrp harnest-agents {} + -exec chmod g+rX,o-rwx {} +
-find "$ROOT/harnest" \( -path "$ROOT/harnest/logs" -o -path "$ROOT/harnest/.env" \) -prune \
-  -o -type d -exec chmod g+s {} +
+# the tester's memory: the one file in the checkout it writes (run-loop.sh,
+# "Your bible is"), edited in place; the directory stays closed
+if [ ! -e "$ROOT/harnest/qa-bible.md" ] && [ -f "$here/qa-bible.md" ]; then
+  install -m 0660 -g harnest-consumer "$here/qa-bible.md" "$ROOT/harnest/qa-bible.md"
+  say "copied qa-bible.md"
+fi
+[ ! -f "$ROOT/harnest/qa-bible.md" ] || { chgrp harnest-consumer "$ROOT/harnest/qa-bible.md"; chmod 0660 "$ROOT/harnest/qa-bible.md"; }
+skip=( \( -path "$ROOT/harnest/logs" -o -path "$ROOT/harnest/.env" -o -path "$ROOT/harnest/qa-bible.md" \) -prune )
+find "$ROOT/harnest" "${skip[@]}" -o -exec chgrp harnest-agents {} + -exec chmod g+rX,o-rwx {} +
+find "$ROOT/harnest" "${skip[@]}" -o -type d -exec chmod g+s {} +
 if [ ! -e "$ROOT/harnest/.env" ] && [ -f "$here/.env" ]; then
   install -m 0600 -g "$(id -gn)" "$here/.env" "$ROOT/harnest/.env"
   say "copied .env"

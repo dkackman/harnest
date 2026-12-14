@@ -30,6 +30,7 @@ g -C "$T/h" init -q -b main && g -C "$T/h" add -A && g -C "$T/h" commit -qm h
 git clone -q --no-local --bare "$T/h" "$T/h.git"
 git -C "$T/h" remote add origin "$T/h.git"
 printf 'DW_TOKEN=x\n' > "$T/h/.env" && chmod 0600 "$T/h/.env"
+printf '# bible\n' > "$T/h/qa-bible.md"
 
 # don's dw clones under a temp HOME, each with a local origin
 mkdir -p "$T/dw" && g -C "$T/dw" init -q -b develop && echo a > "$T/dw/a" && g -C "$T/dw" add -A && g -C "$T/dw" commit -qm a
@@ -71,6 +72,7 @@ eq "  harnest: group read, nothing for others" "harnest-agents 2750" "$(st "$R/h
 eq "  harnest: no git metadata the group can write" "" "$(find "$R/harnest/.git" -perm -g+w | head -3)"
 eq "  harnest/logs: the code roles only" "harnest-code 2750" "$(st "$R/harnest/logs")"
 eq "  harnest/.env: copied, 600, not the group's" "staff 0600" "$(st "$R/harnest/.env")"
+eq "  harnest/qa-bible.md: the tester's to edit" "harnest-consumer 0660" "$(st "$R/harnest/qa-bible.md")"
 A="$T/agent-harnest-agent/.gitconfig"
 eq "  agent: credential helper is the router" "$(printf '\n!%s auth git-credential' "$R/bin/route/gh")" \
   "$(HOME=/nonexistent git config -f "$A" --get-all credential.https://github.com.helper)"
@@ -84,6 +86,7 @@ setup > "$T/out2" 2>&1
 eq "rerun: exits 0" 0 $?
 eq "  adds no second safe.directory" "$R/*" "$(git config -f "$T/agent-harnest-tester/.gitconfig" --get-all safe.directory)"
 eq "  nor a third helper" 2 "$(git config -f "$A" --get-all credential.https://github.com.helper | wc -l | tr -d ' ')"
+eq "  and the bible's" "harnest-consumer 0660" "$(st "$R/harnest/qa-bible.md")"
 eq "  leaves a log's group alone" "harnest-code 0640" "$(st "$R/harnest/logs/loop.log")"
 
 rm -rf "$R/plugins" && ln -s "$T" "$R/plugins"

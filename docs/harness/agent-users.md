@@ -209,33 +209,42 @@ The agents can't search `/Users/don`, so everything they read lives under `AGENT
 (`/Users/Shared/harnest`). `scripts/agent-root-setup.sh` lays it out and says what each
 directory is for. It runs as you, not with `sudo`, and it is safe to run again.
 
-1. Stop the loop (`scripts/loop.zsh stop`) and let nothing else run from the checkout.
-   Commit or set aside any edits in it first: the new checkout is a fresh clone of `main`.
-2. Lay out `AGENT_ROOT`, from the checkout that holds the script:
+1. Before you start:
+   - The script comes from the checkout you run it from, so that checkout must hold it
+     (`main` once R18 is merged; until then, the `r18-agent-users` worktree).
+   - The new checkout is a fresh clone of `origin/main`. Commit **and push** what the loop should
+     run; `git log origin/main..main` must be empty.
+   - Stop the loop (`scripts/loop.zsh stop`) and the dashboard (`pkill -f dashboard/serve.py`):
+     `loop.zsh` leaves a running dashboard alone, and the old one would keep serving the old
+     checkout.
+2. Lay out `AGENT_ROOT`, from that checkout:
 
    ```sh
    cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh
    ```
 
-   It clones the dw clones and harnest from their GitHub origins, copies `.env`, and sets the
-   agents' git: the credential helper is `AGENT_ROOT/bin/route/gh` (the repo's own token, by
-   path) and `AGENT_ROOT/*` is a `safe.directory`.
-3. Move the logs (same disk, so `mv` is a rename), then the schedules and the loop:
+   It clones the dw clones and harnest from their GitHub origins, and copies `.env` (0600) and
+   `qa-bible.md` (the tester's memory, `harnest-consumer` 0660, the one file in the checkout an
+   agent writes). It sets the agents' git: the credential helper is `AGENT_ROOT/bin/route/gh`
+   (the repo's own token, by path), and `AGENT_ROOT/*` is a `safe.directory`.
+3. Move the logs (same disk, so `mv` is a rename), install the UI runner, then the schedules and
+   the loop:
 
    ```sh
    rmdir /Users/Shared/harnest/harnest/logs
    mv ~/testing/harnest/logs /Users/Shared/harnest/harnest/logs
    cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh
+   cd /Users/Shared/harnest/harnest/tools/ui-check && npm install --no-audit --no-fund
    cd /Users/Shared/harnest/harnest && scripts/install-schedules.sh
    scripts/loop.zsh start
    ```
 
-   The second setup run gives the moved `logs/` its group. `install-schedules.sh` rewrites the
-   launchd jobs to the new checkout. `loop.zsh` starts the dashboard from there too.
-4. Check: `ps -o command= -p "$(pgrep -f harness.drivers.loop | head -1)"` and `lsof -a -d cwd -p` on
-   that pid show `/Users/Shared/harnest/harnest`, and `scripts/loop.zsh log` shows the plugin
-   tree refreshed. `AGENT_USERS` is still `0`: nothing runs as
-   an agent yet. That is plan Task 9.
+   The second setup run gives the moved `logs/` its group. Without `node_modules` every UI case
+   is skipped. `install-schedules.sh` rewrites the launchd jobs to the new checkout, and
+   `loop.zsh` starts the dashboard from there.
+4. Check: `lsof -a -d cwd -p "$(pgrep -f harness.drivers.loop | head -1)"` shows
+   `/Users/Shared/harnest/harnest`, and `scripts/loop.zsh log` shows the plugin tree refreshed.
+   `AGENT_USERS` is still `0`: nothing runs as an agent yet. That is plan Task 9.
 
 Your `~/testing/harnest` stays your working clone. Pull there and push as before; the loop's
 checkout pulls `main` like any other clone.
