@@ -314,7 +314,7 @@ def run(args) -> int:
                         break
                     say(
                         f"{name} run {n}: {res.verdict} (expected {meta['expected']}), ${res.cost:.2f}"
-                        + (f", defect {judged['defect']}" if judged else "")
+                        + (f", defect {judged['defect']}: {judged.get('reason', '')}" if judged else "")
                     )
             finally:
                 sess.remove_plugin_tree(src, plugin)
