@@ -82,6 +82,57 @@ class Env(unittest.TestCase):
         )
         self.assertEqual(agent_user.kept(env), ["ANTHROPIC_MODEL", "DW_URL", "HARNEST_ROOT", "SUITE_EDITS"])
 
+    def test_drops_credentials_under_kept_prefixes(self):
+        env = dict.fromkeys(
+            [
+                "ANTHROPIC_API_KEY",
+                "ANTHROPIC_AUTH_TOKEN",
+                "CLAUDE_CODE_OAUTH_TOKEN",
+                "GW_TOKEN",
+                "OLLAMA_TOKEN",
+                "HARNEST_SECRET",
+                "MCP_PASSWORD",
+                "DW_GATE_KEY",
+                "ANTHROPIC_MODEL",
+                "ANTHROPIC_BASE_URL",
+                "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+            ],
+            "1",
+        )
+        self.assertEqual(
+            agent_user.kept(env), ["ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"]
+        )
+
+    def test_token_counts_are_not_credentials(self):
+        names = [
+            "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+            "CLAUDE_CODE_TOTAL_TOKENS_REMINDER",
+            "GW_CONTEXT_TOKENS",
+            "OLLAMA_CONTEXT_TOKENS",
+        ]
+        self.assertEqual(agent_user.kept(dict.fromkeys(names, "1")), sorted(names))
+
+    def test_keeps_dw_server_tokens(self):
+        # the session's own access to its server (contract/run.py reads them), not one of Don's
+        env = dict.fromkeys(["DW_TOKEN", "DW_TOKEN_LEM", "DW_TOKEN_MINI_AI"], "1")
+        self.assertEqual(agent_user.kept(env), ["DW_TOKEN", "DW_TOKEN_LEM", "DW_TOKEN_MINI_AI"])
+
+    def test_a_named_secret_is_kept(self):
+        # a gateway session needs the model env's own token
+        env = dict.fromkeys(["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"], "1")
+        self.assertEqual(agent_user.kept(env, secrets=["ANTHROPIC_AUTH_TOKEN"]), ["ANTHROPIC_AUTH_TOKEN"])
+
+    def test_never_beats_a_named_secret(self):
+        env = dict.fromkeys(["GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"], "1")
+        self.assertEqual(agent_user.kept(env, secrets=["GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]), [])
+
+    def test_wrap_passes_named_secrets(self):
+        env = {"ANTHROPIC_AUTH_TOKEN": "g", "ANTHROPIC_API_KEY": "don", "HARNEST_ROOT": "/r"}
+        got = agent_user.wrap(
+            ARGV, "tester:verify", env, environ={"AGENT_USERS": "all"}, secrets=["ANTHROPIC_AUTH_TOKEN"]
+        )
+        self.assertEqual(got[5], "--preserve-env=ANTHROPIC_AUTH_TOKEN,HARNEST_ROOT")
+
     def test_never_list_wins_over_a_prefix(self):
         self.assertEqual(agent_user.kept({"USER": "don", "LOGNAME": "don", "LANG": "C"}), ["LANG"])
 

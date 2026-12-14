@@ -28,8 +28,17 @@ KEEP_PREFIXES = ("HARNEST_", "DW_", "CLAUDE_CODE_", "MCP_", "ANTHROPIC_", "GW_",
 KEEP_NAMES = frozenset(
     "SUITE_EDITS TICKET_REPO HARNESS_REPO SOURCE_DIR PLUGIN_TREE DEPLOYED_HEAD LOGS DAY_BUDGET_USD TERM LANG".split()
 )
-# Don's credentials and identity: never handed to an agent, whatever a prefix says.
-NEVER = frozenset("GH_TOKEN GITHUB_TOKEN SSH_AUTH_SOCK HOME USER LOGNAME PATH".split())
+# Don's credentials and identity: never handed to an agent, even when named
+# as a secret. The agent's own CLAUDE_CODE_OAUTH_TOKEN and GH_TOKEN come from
+# its env file (agent-exec), never from Don's environment.
+NEVER = frozenset("GH_TOKEN GITHUB_TOKEN CLAUDE_CODE_OAUTH_TOKEN SSH_AUTH_SOCK HOME USER LOGNAME PATH".split())
+# A name that looks like a credential is dropped even under a kept prefix
+# (ANTHROPIC_API_KEY, GW_TOKEN), unless the caller names it in `secrets`: a
+# gateway session's ANTHROPIC_AUTH_TOKEN is the model env's, set on purpose.
+SECRET = re.compile(r"TOKEN(?!S)|KEY|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH", re.I)
+# The dw server's MCP token: the session's own access to its server, which
+# its --mcp-config already carries (contract/run.py reads it from here).
+SERVER_TOKEN = re.compile(r"DW_TOKEN(_[A-Z0-9_]+)?")
 
 
 class UnmappedRole(Exception):
@@ -65,17 +74,29 @@ def user_for(role, environ=None):
     return e.get("AGENT_USER_CONSUMER") or "harnest-tester"
 
 
-def kept(env):
-    """The names of <env> an agent session keeps, sorted."""
-    return sorted(k for k in env if k not in NEVER and (k in KEEP_NAMES or k.startswith(KEEP_PREFIXES)))
+def kept(env, secrets=()):
+    """The names of <env> an agent session keeps, sorted: harness names by
+    prefix or name, minus anything credential-shaped the caller did not name
+    in <secrets>, minus NEVER whatever the caller says."""
+    named = set(secrets)
+
+    def keep(k):
+        if k in NEVER:
+            return False
+        if not (k in KEEP_NAMES or k.startswith(KEEP_PREFIXES)):
+            return False
+        return k in named or SERVER_TOKEN.fullmatch(k) is not None or not SECRET.search(k)
+
+    return sorted(k for k in env if keep(k))
 
 
 def root(environ=None):
     return _env(environ).get("AGENT_ROOT") or DEFAULT_ROOT
 
 
-def wrap(argv, role, env, environ=None):
-    """<argv> as <role>'s user runs it; <argv> itself when that is don."""
+def wrap(argv, role, env, environ=None, secrets=()):
+    """<argv> as <role>'s user runs it; <argv> itself when that is don.
+    <secrets>: credential names in <env> the session needs (see kept)."""
     user = user_for(role, environ)
     if user is None:
         return list(argv)
@@ -85,7 +106,7 @@ def wrap(argv, role, env, environ=None):
         "-u",
         user,
         "-H",
-        "--preserve-env=" + ",".join(kept(env)),
+        "--preserve-env=" + ",".join(kept(env, secrets)),
         f"{root(environ)}/bin/agent-exec",
         *argv,
     ]
