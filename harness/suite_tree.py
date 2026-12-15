@@ -24,12 +24,11 @@ import fnmatch
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 import time
 from typing import NamedTuple
 
-from . import suite
+from . import gitops, suite
 from .gitops import git
 
 # The full ref, so a tag or other ref named `main` is never taken for it.
@@ -68,6 +67,28 @@ def default_base_dir(harnest):
     return os.path.join(os.path.dirname(harnest), ".harnest-worktrees", os.path.basename(harnest))
 
 
+def _gitdir(harnest, tree):
+    """(gitdir, common dir) of the worktree at <tree>, found from harnest's own metadata (the
+    `worktrees/*/gitdir` file naming <tree>/.git), never from the tree; None when harnest has no
+    worktree there. R18: the tree's user can write the tree, not harnest's .git."""
+    common = git("-C", str(harnest), "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+    want = os.path.join(os.path.realpath(str(tree)), ".git")
+    wt = os.path.join(common, "worktrees")
+    try:
+        names = sorted(os.listdir(wt)) if common else []
+    except OSError:
+        return None
+    for name in names:
+        try:
+            with open(os.path.join(wt, name, "gitdir")) as f:
+                got = f.read().strip()
+        except OSError:
+            continue
+        if os.path.normpath(got) == want:
+            return os.path.join(wt, name), common
+    return None
+
+
 def _sid(tree):
     return os.path.basename(os.path.normpath(tree))
 
@@ -81,17 +102,22 @@ def make(harnest, session_id, base_dir=None, say=print):
     tree = os.path.join(os.path.realpath(base_dir or default_base_dir(harnest)), session_id)
     if os.path.exists(tree):
         kept = False
-        if git("-C", tree, "rev-parse", "--git-dir").returncode != 0:
-            pass
-        elif _holds_nothing(harnest, tree):
-            say(
-                f"[audit] stale tree {tree} from session {session_id} was clean and on {BASE_NAME}: replaced, nothing to keep"
-            )
+        pin = _gitdir(harnest, tree)
+        if pin is None:
+            pass  # not a worktree of harnest: no git runs there, it is removed
         else:
-            try:
-                _strand(tree, "suite-stranded", "a stale tree from a session that did not land", say)
-            except StrandError:
-                kept = _move_aside(harnest, tree, say)
+            with gitops.pinned(tree, *pin):
+                if git("-C", tree, "rev-parse", "--git-dir").returncode != 0:
+                    pass
+                elif _holds_nothing(harnest, tree):
+                    say(
+                        f"[audit] stale tree {tree} from session {session_id} was clean and on {BASE_NAME}: replaced, nothing to keep"
+                    )
+                else:
+                    try:
+                        _strand(tree, "suite-stranded", "a stale tree from a session that did not land", say)
+                    except StrandError:
+                        kept = _move_aside(harnest, tree, say)
         if not kept:
             remove(harnest, tree)
     git("-C", harnest, "worktree", "prune")
@@ -172,10 +198,10 @@ def _snapshot(tree):
     fd, index = tempfile.mkstemp(prefix="suite-tree-index-")
     os.close(fd)
     try:
-        env = {**os.environ, **STRAND_ENV, "GIT_INDEX_FILE": index}
+        env = {**STRAND_ENV, "GIT_INDEX_FILE": index}
 
         def run(*a):
-            r = subprocess.run(["git", "-C", tree, *a], env=env, capture_output=True, text=True)
+            r = git("-C", tree, *a, env=env)
             if r.returncode != 0:
                 raise StrandError(f"git {a[0]} in {tree}: {(r.stderr or '').strip()}")
             return r.stdout.strip()
@@ -323,8 +349,13 @@ def land(
     logs = logs or os.path.join(harnest, "logs")
     os.makedirs(logs, exist_ok=True)
     with suite_lock:
+        pin = _gitdir(harnest, path)
+        if pin is None:
+            say(f"[audit] WARNING: {path} is not a worktree of {harnest}: nothing landed, the tree is kept for Don")
+            return "error"
         try:
-            return _land(harnest, path, base, msg, name, email, say, paths, logs, kind, renamed)
+            with gitops.pinned(path, *pin):
+                return _land(harnest, path, base, msg, name, email, say, paths, logs, kind, renamed)
         except StrandError:
             return "error"  # said by _strand; the driver keeps the tree
 

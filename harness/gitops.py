@@ -4,19 +4,60 @@ import contextlib
 import os
 import signal
 import subprocess
+import threading
 
 # A fetch over ssh must fail, not wait for a password or a dead host.
 SSH_COMMAND = "ssh -o ConnectTimeout=10 -o BatchMode=yes"
 
+# R18: trees an agent user can write, each with the git environment Don's git must use there
+# (pinned()). realpath(tree) -> env.
+_PINNED = {}
+_PIN_MX = threading.Lock()
+# What a pinned call adds before the subcommand: nothing in the tree's reach runs as Don.
+PIN_CONFIG = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null")
 
-def git(*args, cwd=None, check=False, timeout=None):
-    """git <args>. With a timeout it runs in its own process group (with ssh
-    told to give up and never to prompt), and past the timeout the group is
-    killed and the result is exit 124, stderr saying so."""
-    argv = ["git", *args]
+
+@contextlib.contextmanager
+def pinned(tree, gitdir, common):
+    """While open, every git() run in <tree> or below it (by -C or cwd) uses <gitdir> and
+    <common> for its repository, never the tree's own `.git`, which the tree's user could
+    point at a repo whose config runs code (core.fsmonitor). Pass a gitdir found from Don's
+    own metadata, never read from the tree."""
+    tree = os.path.realpath(str(tree))
+    env = {"GIT_DIR": str(gitdir), "GIT_COMMON_DIR": str(common), "GIT_WORK_TREE": tree}
+    with _PIN_MX:
+        _PINNED[tree] = env
+    try:
+        yield
+    finally:
+        with _PIN_MX:
+            _PINNED.pop(tree, None)
+
+
+def _pin_for(where):
+    if where is None or not _PINNED:
+        return None
+    w = os.path.realpath(str(where))
+    with _PIN_MX:
+        for tree, env in _PINNED.items():
+            if w == tree or w.startswith(tree + os.sep):
+                return env
+    return None
+
+
+def git(*args, cwd=None, check=False, timeout=None, env=None):
+    """git <args>, with <env> (a dict) over os.environ. With a timeout it runs in its own process
+    group (with ssh told to give up and never to prompt), and past the timeout the group is
+    killed and the result is exit 124, stderr saying so. In a pinned() tree it runs with that
+    tree's repository and with PIN_CONFIG."""
+    pin = _pin_for(args[1] if args[:1] == ("-C",) and len(args) > 1 else cwd)
+    argv = ["git", *(PIN_CONFIG if pin else ()), *args]
+    env = {**os.environ, **(env or {}), **(pin or {})} if (env or pin) else None
     if timeout is None:
-        return subprocess.run(argv, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=check)
-    env = os.environ.copy()
+        return subprocess.run(
+            argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=check
+        )
+    env = (env or os.environ).copy()
     env.setdefault("GIT_SSH_COMMAND", SSH_COMMAND)
     env["GIT_TERMINAL_PROMPT"] = "0"
     p = subprocess.Popen(

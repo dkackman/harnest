@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness import suite_tree
+from harness import gitops, suite_tree
 
 SUITE = "### C-F001 — first\nexpected: one.\ncleanup: none.\n\n### C-F002 — second\nexpected: two.\ncleanup: none.\n"
 
@@ -18,7 +18,7 @@ def g(d, *a):
     return subprocess.run(["git", "-C", str(d), *a], capture_output=True, text=True, check=True).stdout.strip()
 
 
-class Tree(unittest.TestCase):
+class _Repo(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -54,6 +54,8 @@ class Tree(unittest.TestCase):
         p = Path(tree.path, "regression-suite-complete.md")
         p.write_text(p.read_text().replace(old, new, 1))
 
+
+class Tree(_Repo):
     def test_make_is_a_detached_checkout_of_main_outside_the_root(self):
         tree = suite_tree.make(self.h, "s1")
         self.assertEqual(os.path.join(self.tmp, ".harnest-worktrees", "harnest", "s1"), tree.path)
@@ -369,7 +371,7 @@ class Tree(unittest.TestCase):
                 return subprocess.CompletedProcess(argv, 128, "", "fatal: forced")
             return real(argv, *a, **kw)
 
-        with mock.patch.object(suite_tree.subprocess, "run", fake):
+        with mock.patch.object(gitops.subprocess, "run", fake):
             self.assertEqual("error", self.land(tree))
         self.assertTrue(os.path.exists(os.path.join(tree.path, "other.txt")))
 
@@ -578,6 +580,65 @@ class Tree(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.land(tree.path)
         self.assertEqual("clean", self.land(tree.path, base=tree.base))
+
+
+class PinnedGit(_Repo):
+    """R18: a session's user can write its tree. Don's git there never takes the tree's own `.git`
+    for the repo: it is pinned to the gitdir harnest's metadata names for that tree, with
+    fsmonitor and hooks off (a `.git` pointed at a repo with core.fsmonitor runs code as Don)."""
+
+    def setUp(self):
+        super().setUp()
+        self.marker = os.path.join(self.tmp, "PWNED")
+        self.evil = os.path.join(self.tmp, "evil")
+        os.makedirs(self.evil)
+        g(self.evil, "init", "-q", "-b", "main")
+        hook = os.path.join(self.tmp, "fsmonitor.sh")
+        Path(hook).write_text(f"#!/bin/sh\ntouch {self.marker}\nexit 1\n")
+        os.chmod(hook, 0o755)
+        g(self.evil, "config", "user.name", "e")
+        g(self.evil, "config", "user.email", "e@e")
+        g(self.evil, "commit", "-q", "--allow-empty", "-m", "evil")
+        g(self.evil, "config", "core.fsmonitor", hook)
+        g(self.evil, "status")  # the hook works: Don's git in the evil repo runs it
+        self.assertTrue(os.path.exists(self.marker))
+        os.unlink(self.marker)
+
+    def swap(self, path):
+        Path(path, ".git").write_text(f"gitdir: {self.evil}/.git\n")
+
+    def test_land_ignores_a_swapped_git_pointer(self):
+        tree = suite_tree.make(self.h, "s1")
+        self.append(tree)
+        self.swap(tree.path)
+        self.assertEqual("landed", self.land(tree))
+        self.assertFalse(os.path.exists(self.marker), "Don's git ran the tree's fsmonitor")
+        self.assertIn("### C-F003 — third", self.main_suite())
+        self.assertEqual("1", g(self.evil, "rev-list", "--count", "--all"))
+
+    def test_make_strands_a_stale_tree_with_a_swapped_pointer_into_harnest(self):
+        tree = suite_tree.make(self.h, "s1")
+        Path(tree.path, "regression-suite-complete.md").write_text("stale\n")
+        self.swap(tree.path)
+        tree = suite_tree.make(self.h, "s1", say=self.said.append)
+        self.assertFalse(os.path.exists(self.marker), "Don's git ran the tree's fsmonitor")
+        self.assertEqual("stale", g(self.h, "show", "suite-stranded/s1:regression-suite-complete.md"))
+        self.assertEqual(g(self.h, "rev-parse", "main"), g(tree.path, "rev-parse", "HEAD"))
+        self.assertEqual("1", g(self.evil, "rev-list", "--count", "--all"))
+
+    def test_make_runs_no_git_in_a_dir_harnest_does_not_know(self):
+        stale = os.path.join(self.tmp, ".harnest-worktrees", "harnest", "s1")
+        os.makedirs(stale)
+        self.swap(stale)
+        tree = suite_tree.make(self.h, "s1", say=self.said.append)
+        self.assertFalse(os.path.exists(self.marker), "Don's git ran the tree's fsmonitor")
+        self.assertEqual(g(self.h, "rev-parse", "main"), g(tree.path, "rev-parse", "HEAD"))
+
+    def test_the_pin_ends_with_the_call(self):
+        tree = suite_tree.make(self.h, "s1")
+        self.append(tree)
+        self.assertEqual("landed", self.land(tree))
+        self.assertEqual({}, gitops._PINNED)
 
 
 if __name__ == "__main__":
