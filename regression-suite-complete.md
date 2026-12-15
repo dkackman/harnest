@@ -30798,40 +30798,14 @@ expected:
 cleanup: none (delete any job 2g or 3 created).
 metrics: none.
 
-### C-F1646 — a generated room-tone bed through `assemble-and-score` fills dead air, in mono or stereo, at any source rate
-pending: #1974
-source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
-
-CPU only, about five utility jobs. Workspace `regression-complete`. **E** = C-F1645's A1 + `score_gain` 0 (no score,
-so the gaps are the shots' own). Each arm: validate, `run_workflow(..., wait_seconds=55)` with the bound cost,
-`get_job`, then `assess_output(name="output:<job>/<film>", workspace="regression-complete")` and the same with
-`probe="analyze_shots"`.
-1. E alone: the control.
-2. E + `bed_audio` `"asset:qa-1974/studio-tone.wav"`, `bed_dbfs` −60, `bed_gain` 1.0.
-3. Arm 2 with `score_gain` 1.0 (a stereo score over the mono bed).
-4. Arm 2 with `bed_audio` `"asset:uploads/qa-cast/room-bed.wav"` (16 kHz mono, 4.96 s: a rate and length unlike the
-   mix's).
-5. Arm 2 with `bed_gain` 0.
-expected:
-- 1: a `shot_dead_air` finding on shot 2. If it is missing, the case is **blocked** (the fixture no longer has dead
-  air); report it, not a finding.
-- 2: no `shot_dead_air` and no `seam_hole`; shot 2's `dead_air_seconds`, if reported, ≤ 0.4. Shot 2's
-  `noise_floor_dbfs` is at least 10 dB above arm 1's.
-- 3: the film's audio is stereo, 248 frames, and has no `shot_dead_air`.
-- 4: 44100 Hz, 248 frames, no `shot_dead_air`; the bed loops across the film (no silent tail after 4.96 s).
-- 5: integrated loudness within 0.1 LU of arm 1's and the same findings: `bed_gain` 0 keeps the bed off.
-It is a **finding** if arm 2 still reports `shot_dead_air` on shot 2.
-cleanup: `delete_output(job_id=…)` for each job.
-metrics: none.
-
 ### C-F1637 — with `bed_dbfs` set, a bed 20 dB quieter gives the same film (level independence)
 pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
-CPU only, five utility jobs. Workspace `regression-complete`. E as in C-F1646.
+CPU only, five utility jobs. Workspace `regression-complete`. E as in C-F1659.
 Setup: **Q** = the fixture 20 dB quieter: a one-step inline workflow, `gain_audio` on
 `asset:qa-1974/studio-tone.wav` at −20 dB, result `audio/wav`; Q is its `output:` reference.
-Four films, all E + `bed_gain` 1.0, run and `assess_output(..., probe="analyze_shots")` as in C-F1646:
+Four films, all E + `bed_gain` 1.0, run and `assess_output(..., probe="analyze_shots")` as in C-F1659:
 1. `bed_audio` fixture, `bed_dbfs` −60.
 2. `bed_audio` Q, `bed_dbfs` −60.
 3. `bed_audio` fixture, `bed_dbfs` unset.
@@ -30869,10 +30843,10 @@ metrics: none.
 pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
-CPU only. Workspace `regression-complete`. E as in C-F1646.
+CPU only. Workspace `regression-complete`. E as in C-F1659.
 1. **S**: an inline one-step workflow, `mix_audio` with `audios` `["asset:uploads/qa-cast/room-bed.wav"]` and `gains`
    `[0.0]`, result `audio/wav`; S is its `output:` reference.
-2. The film: E + `bed_audio` S, `bed_dbfs` −60, `bed_gain` 1.0. Control: E alone (C-F1646 arm 1, rerun if not at hand).
+2. The film: E + `bed_audio` S, `bed_dbfs` −60, `bed_gain` 1.0. Control: E alone (C-F1659 arm 1, rerun if not at hand).
 3. `get_job`, `get_job_events`, `assess_output` on both films.
 expected:
 - The film job succeeds (not an error) and warns `bed_silent`.
@@ -30895,25 +30869,6 @@ expected:
   #1976: `find_loop_bed`, the bed variables (`bed_start_seconds`, `bed_seconds`, `bed_gain`) and the scene-change
   caveat.
 cleanup: delete the storm cut's job if this case built it.
-metrics: none.
-
-### C-F1641 — the long-form skill and the tasks guide carry the no-room-tone recipe with its stated values
-pending: #1976
-source: tester, spec for #1976 from #1967's plan v1 (claude-opus-5-5 via anthropic)
-
-Free. Read the long-form skill's `references/audio.md` from the plugin under test (the path the session prompt
-names, or the Skill tool's base directory), and `get_guide("tasks")` (its `find_loop_bed` section).
-expected:
-- `audio.md` has a subsection for the case with no room tone to loop. It says:
-  - generate the bed with `text-to-sound-effect`, with a room-tone prompt and `negative_prompt` "music, speech";
-  - a `duration` of 10-12 s, kept even, preferring the longest even take (up to 20 s) against an audible loop;
-  - pass it to `assemble-and-score` as `bed_audio` (an `output:` or `asset:` reference) with `bed_dbfs` −60 and
-    `bed_gain` 1.0;
-  - that `limit` and `target_lufs` raise the bed with the whole mix.
-- The tasks guide's `find_loop_bed` entry points an empty candidate list at that recipe.
-It is a **finding** if a value differs from the above (−60, 1.0, 10-12 s), unless Don's by-ear ruling on #1976 changed
-the number; then the ruled number is the expected one.
-cleanup: none.
 metrics: none.
 
 ### C-F1647 — `set_request(item=…)` appends one item without the others: stored items keep every field and are not re-accepted, the history shows the add
@@ -31383,6 +31338,104 @@ expected:
 It is a **finding** if a value differs from the above (−50, 1.0, 10-12 s, about −45), unless Don's by-ear ruling on
 #1976 changed the number; then the ruled number is the expected one.
 cleanup: none.
+### C-F1662 — `loop_audio` `length_of` sizes a bed to a video's or an audio file's audio length, at the bed's own rate, longer or shorter than the source, and logs the length and where it came from
+pending: #1973
+source: tester, spec for #1973 from #1966's plan v2 (claude-opus-5-5 via anthropic)
+
+#1966 plan v2 gives `loop_audio` an optional `length_of`: an audio or video reference whose audio length sizes the bed,
+converted to the bed's sample rate when the two differ. CPU only, seconds. Workspace `regression-complete`.
+Bed source: `asset:uploads/qa-cast/room-bed.wav` (4.96 s, 16 kHz mono). Clip: `asset:qa-cast/ep25-episode.mp4`
+(15.0 s, 32 kHz stereo).
+1. One inline task-only workflow, results `audio/wav`:
+   - `from_video` = `loop_audio(audio="asset:uploads/qa-cast/room-bed.wav", length_of="asset:qa-cast/ep25-episode.mp4")`
+     (longer than the source, and the clip is at twice the bed's rate)
+   - `short` = `slice_audio(audio="asset:qa-cast/ep25-episode.mp4", start_seconds=0.0, duration_seconds=2.0)`
+   - `from_audio` = `loop_audio(audio="asset:uploads/qa-cast/room-bed.wav", length_of="previous_result:short")`
+     (an audio reference, shorter than the 4.96 s source)
+   - `ref_frames` = `loop_audio(audio="asset:uploads/qa-cast/room-bed.wav", target_frames=360, fps=24)` (today's form,
+     15.0 s)
+   `validate_workflow`, then `run_workflow` with the bound `acknowledged_cost` and `wait_seconds=55`.
+2. `get_gallery_metadata(name=<file>, include_workflow=false)` on each file and on both source assets.
+3. `get_job_events(<job>, kinds=["log"])`.
+4. `get_task(command="loop_audio")`.
+expected:
+- Validate is clean (no error naming `length_of`) and the job succeeds.
+- `from_video`: 16000 Hz, 1 channel (the bed's own rate and channels, not the clip's), and `duration_seconds` equal to
+  the clip's audio duration (15.0 s) within one sample at 16 kHz (`frames` 240000 ± 1). Its `pcm_sha256` equals
+  `ref_frames`'s, since both ask for the same 15.0 s with the default crossfade. If they differ, the frame counts must
+  still agree within one sample, and the difference is recorded on the stage, not passed silently.
+- `from_audio`: 16000 Hz and 2.0 s within one sample (`frames` 32000 ± 1). A `length_of` shorter than the source
+  shortens the bed.
+- The events hold one `loop_audio` log line each for `from_video` and `from_audio`. Each states the length it took (15.0 s
+  and 2.0 s, in any unit) and that it came from `length_of`, naming the reference or its file. `ref_frames`'s line does
+  not mention `length_of`.
+- Step 4: `length_of` is listed, optional, with no default. Its description says it takes an audio or video reference
+  whose audio length sizes the bed, and that it excludes `duration_seconds` and `target_frames`.
+It is a **finding** if a `length_of` bed's length differs from the reference's audio length by more than a sample, if
+it takes the clip's rate or channels, if a shorter reference fails to shorten the bed, if the log omits the length or its
+source, or if the schema omits `length_of`.
+cleanup: `delete_output(job_id=<job>)`.
+metrics: none.
+
+### C-F1663 — `loop_audio` refuses `length_of` beside `duration_seconds` or `target_frames` naming both, still needs one length, and refuses a `length_of` with no audio track naming `length_of`
+pending: #1973
+source: tester, spec for #1973 from #1966's plan v2 (claude-opus-5-5 via anthropic)
+
+Free to cheap: validate calls, plus seconds of CPU for an arm validate lets through. Workspace `regression-complete`.
+Each arm is a one-step inline workflow, `loop_audio(audio="asset:uploads/qa-cast/room-bed.wav", ...)` saved as
+`audio/wav`, with the arguments below. Call `validate_workflow`. When validate is clean on a refusal arm, run it (bound
+cost, `wait_seconds=55`) and read the job's `error`: the plan doesn't say which stage refuses. A run-time refusal must
+still name the arguments and write no audio.
+1. `length_of="asset:qa-cast/ep25-episode.mp4", duration_seconds=5.0`
+2. `length_of="asset:qa-cast/ep25-episode.mp4", target_frames=120, fps=24`
+3. `length_of="asset:qa-cast/ep25-episode.mp4", duration_seconds=5.0, target_frames=120, fps=24`
+4. None of the three (only `audio`).
+5. `length_of="asset:qa-fit/src-640x480-50f-silent.mp4"` (a video with no audio stream; confirm with
+   `get_gallery_metadata` first, and report the arm blocked if it has one or is missing).
+expected:
+- Arm 1 is refused with a message naming both `length_of` and `duration_seconds`. Arm 2 names `length_of` and
+  `target_frames`. Arm 3 names `length_of` and at least one of the other two.
+- Arm 4 is still refused (one length is required), and the message now lists `length_of` among the choices.
+- Arm 5 is refused with a message naming `length_of` and saying the media has no audio (track or stream). It must not
+  run to a zero-length or default-length bed.
+- No arm writes an audio file.
+It is a **finding** if any arm runs to a written file, if arm 1 or 2 names only one of the two arguments, or if arm 5
+names no argument or produces a bed.
+cleanup: `delete_output(job_id=...)` for every job the case ran.
+metrics: none.
+
+### C-F1664 — `templates/mute-region` sizes its bed to the clip with `length_of`: no trim or pad warning on shot 3, and the bed reaches the end of a longer clip
+pending: #1973
+source: tester, spec for #1973 from #1966's plan v2 (claude-opus-5-5 via anthropic)
+
+Plan v2's reason for `length_of`: a bed guessed at a fixed length either leaves the shot's tail without room tone or makes
+`pair_audio fit: video` warn `audio_trimmed_to_video`. The bed is now `slice_audio` → `loop_audio(length_of: clip)` →
+`mix_audio`. CPU, a minute or two. Workspace `regression-complete`, set on every call. Clips:
+`asset:qa-cast/bn-shot3-babble.mp4` (7.291667 s, 175 frames; see Fixtures) and `asset:qa-cast/ep25-episode.mp4` (15.0 s,
+sound throughout).
+**Arm A, shot 3.** Get a bed with C-F1655 step 1 (`find_loop_bed`, first candidate wholly outside 0.0–4.7 s: S, D, G).
+Validate and run `templates/mute-region` with `clip: "asset:qa-cast/bn-shot3-babble.mp4"`, `regions:
+[{"start_seconds": 0.06, "duration_seconds": 4.56}]`, `bed_start_seconds: S`, `bed_seconds: D`, `bed_gain: G`
+(`wait_seconds=55`). Read `get_job` (its `warnings`) and `get_job_events(<job>, kinds=["log", "warning"])`.
+**Arm B, a clip twice as long as shot 3.** Run `templates/mute-region` twice on `clip: "asset:qa-cast/ep25-episode.mp4"`
+with `regions: [{"start_seconds": 12.0, "duration_seconds": 3.0}]` (the tail), `bed_start_seconds: 0.0`,
+`bed_seconds: 1.0`, and `bed_gain` 0.1 (B1) and 0 (B2). Read each job's `warnings`, then
+`get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on B1's and B2's final files and on
+the clip.
+expected:
+- Arm A: the job succeeds. `job.warnings` and the events carry no `audio_trimmed_to_video` and no
+  `audio_padded_to_video`. If one appears, it is allowed only when it states a difference under one frame (1/24 s,
+  about 41.7 ms), and the stage's comment must say so. The bed's `loop_audio` log line states a length equal to the
+  clip's audio length (≈7.29 s) and names the clip as its source.
+- Arm B: both jobs succeed with no `audio_trimmed_to_video` or `audio_padded_to_video` beyond sub-frame rounding. Each
+  final file has the clip's `frame_count`, `duration_seconds` (15.0 s) and `sample_rate`.
+- B1: every 0.05 s bin wholly inside 12.05–14.95 s, the last one included, reads above −70 dBFS RMS. The bed runs to
+  the end of the clip. B2: the same bins read at or below −90 dBFS.
+- Outside the region (bins wholly inside 0.0–11.95 s): B2's are within 0.1 dB of the clip's same bins, and B1's are at
+  or above the clip's same bins minus 0.1 dB (the bed only adds).
+It is a **finding** if either arm warns of trimmed or padded audio beyond a frame, if the length changes, if B1's tail
+goes silent before the end (the bed stopped short), or if the log doesn't name the clip as the bed's length.
+cleanup: `delete_output(job_id=...)` for every job the case ran.
 metrics: none.
 
 ## Performance
