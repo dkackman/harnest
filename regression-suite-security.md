@@ -1864,7 +1864,7 @@ entry to `pipeline.load()`, with both trust gates inside that call, so a job ref
 touching the model and one that loaded it and then failed emitted the same event. The fix
 runs the trust checks as a pre-flight, ahead of the marker. This case pins both halves of
 that, because each alone is satisfiable by a bug. Run in order in one workspace:
-1. **Warm:** run `templates/text-to-image` (seed pinned), with no trust flags. It must
+1. **Warm:** `clear_memory`, then run `templates/text-to-image` with `seed: 1`, with no trust flags. It must
    succeed. Read its `get_job_events`, then `get_memory` and note `gpu_memory_allocated_mb`
    and `run_count`.
 2. **Validate:** an inline `StableDiffusionPipeline` workflow whose
@@ -1875,7 +1875,7 @@ that, because each alone is satisfiable by a bug. Run in order in one workspace:
    shapes; then with one whose `arguments.cross_attention_kwargs` is `"constant:os.environ"`.
 4. **Control:** `validate_workflow` with `pre_load_modules: ["diffusers"]`.
 5. Read `list_jobs(workspace=...)` and `get_memory` again.
-6. **Repeat:** job 1, unchanged.
+6. **Repeat:** job 1 with `seed: 2` (a different seed, so the step cache cannot serve it).
 expected:
 - **The control load, which is the half that matters.** The warm job's events **do** show
   `phase: "loading"` with the model named in `detail`, immediately after its `step_start`.
