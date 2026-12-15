@@ -66,6 +66,7 @@ from .. import (
     session,
     spend,
     suite_tree,
+    sync,
     task_dry,
     tickets,
 )
@@ -474,6 +475,8 @@ class Loop:
         self.health_secs = max(1, knob("LOOP_HEALTH_SECS", 30))
         self.retry_secs = knob("DEPLOY_RETRY_SECS", 300)
         self.verify_secs = knob("DEPLOY_VERIFY_SECS", 90)
+        # R18: push this checkout's main to GitHub once a poll (scripts/loop.zsh turns it on)
+        self.push_main = knob("LOOP_PUSH_MAIN", 0) == 1
         self.task_gap = knob("TESTER_TASK_GAP_SECS", 5400)
         self.task_dry_rounds = knob("TESTER_TASK_DRY_ROUNDS", 2)
         self.task_dry_max = max(1, knob("TESTER_TASK_DRY_MAX", 4))
@@ -893,7 +896,8 @@ class Loop:
         """Once a poll, in a thread: park_external_issues, unpark_pass and
         consolidation_pass on the first server (they are shared); per server
         dw_frozen, release_freeze, pending_closures and the deployed head; on
-        the first, curator_requests and the status board for state.json."""
+        the first, curator_requests and the status board for state.json; then,
+        with LOOP_PUSH_MAIN=1, this checkout's main to GitHub (harness/sync.py)."""
         srvs = [s for s in self.active() if not s.stopping]
         if not srvs:
             return {"servers": {}, "curator": None, "status": None}
@@ -935,6 +939,9 @@ class Loop:
                 except deploy.PreflightError as e:
                     r["preflight"] = str(e) or "failed"
             res["servers"][srv.name] = r
+        if self.push_main:
+            # what landed here (suite landings, curator, the nightly regression) goes to GitHub
+            sync.push_main(REPO, lead.log.say, SuiteLock(str(self.logs)), timeout=self.git_timeout)
         return res
 
     def close_reason_of(self, n, env):

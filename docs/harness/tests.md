@@ -67,6 +67,9 @@ Twenty files:
   - `test_suite_tree.PinnedGit`: a tree's `.git` swapped for a repo whose fsmonitor leaves a marker,
     a nested repo (any case, unreadable dirs fail closed), a staged nested repo with a filter and a
     hostile `.gitmodules`, and a symlink on a renumbered file's path.
+  - `test_sync`: the loop's checkout pushes its `main` against a local bare repo. It covers
+    ahead (a push), behind (left alone), diverged (a merge outside the checkout), a merge conflict,
+    a refused push retried after a fetch, and GitHub unreachable.
   - `test_agent_user.LandAsTester`: the whole make, write, land, renumber and remove cycle, with
     the tester writing through sudo and `agent-exec`. It is skipped without the account.
 

@@ -538,6 +538,33 @@ def hk(lp, deployed=None, gen=0, preflight=None, freeze=None):
     return {"servers": {"lem": r}, "curator": None, "status": None}
 
 
+class PushMainTest(unittest.TestCase):
+    """R18: housekeeping pushes the loop checkout's main to GitHub, when LOOP_PUSH_MAIN is 1
+    (scripts/loop.zsh sets it; off by default, so tests and one-off runs stay offline)."""
+
+    def run_hk(self, **env):
+        lp = mk(**env)
+        lp.item_pass = lambda *a, **k: (0, "")
+        calls = []
+        with (
+            mock.patch.object(loop.board, "query", return_value=""),
+            mock.patch.object(loop.deploy, "deployed_head", return_value="develop @ def5678"),
+            mock.patch.object(loop.sync, "push_main", side_effect=lambda *a, **k: calls.append(a) or "current"),
+        ):
+            lp.housekeeping()
+        return lp, calls
+
+    def test_on_it_pushes_from_the_loops_checkout_under_the_suite_lock(self):
+        lp, calls = self.run_hk(LOOP_PUSH_MAIN=1)
+        self.assertEqual(1, len(calls))
+        self.assertEqual(str(loop.REPO), str(calls[0][0]))
+        self.assertIsInstance(calls[0][2], loop.SuiteLock)
+
+    def test_off_by_default(self):
+        lp, calls = self.run_hk()
+        self.assertEqual([], calls)
+
+
 class AnswerTriggersDeployTest(unittest.TestCase):
     def test_an_answer_waits_for_a_deploy_like_a_verify(self):
         lp = mk()

@@ -16,8 +16,15 @@ After you push `main`, bring the loop's checkout up to date between runs. Items 
 cd /Users/Shared/harnest/harnest
 scripts/loop.zsh stop
 git pull --ff-only
-scripts/loop.zsh start
+AGENT_USERS=consumer scripts/loop.zsh start
 ```
+
+What lands in the loop's checkout reaches GitHub on its own: suite cases, curator applications
+and the nightly regression's commits. Once a poll the loop pushes its `main` (`harness/sync.py`,
+`LOOP_PUSH_MAIN`). When you have pushed code since, it merges the two outside its checkout and
+pushes the merge. So `git pull --ff-only` here always fast-forwards. Never pull by plain
+`git pull`, which would make a merge commit of its own. A merge that conflicts or a refused push
+is an `[audit] WARNING` in `scripts/loop.zsh log`, and the commits stay local until the next try.
 
 If `tools/ui-check/package.json` changed, run `npm install --no-audit --no-fund` in
 `tools/ui-check` too. If a schedule changed, run `scripts/install-schedules.sh --load`. How the

@@ -1971,11 +1971,12 @@ Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consu
   checkout make merge commits, so the two copies diverge.
   - **Stopgap:** fetch the loop checkout's `main` into a working clone, merge, push. The loop's
     checkout then fast-forwards.
-  - **Fix:** after a landing, the driver pushes `main`, as Don, under the `suite` lock. A rejected
-    push is retried after a fetch and fast-forward, and never forced. Pulls into the loop checkout
-    are fast-forward only (`git pull --ff-only`), and a refused one is an `[audit] WARNING`.
+  - **Fixed the same night** (`harness/sync.py`, `LOOP_PUSH_MAIN`, on from `scripts/loop.zsh`).
+    Once a poll, under the suite lock, the loop pushes its checkout's `main`. A refused push is
+    retried after a fetch. When Don has pushed code since, the two are merged in a temporary
+    worktree and the merge is pushed, so the running checkout's files never change and Don's
+    `git pull --ff-only` there always fast-forwards. Never a force push.
 - Next:
-  - make the loop push its own suite landings (above);
   - check that the first suite case the tester adds lands on `main` (done 2026-12-14: the cases for dw#1967, #1968 and #1970);
   - around 2026-12-17, compare bounce and session-failure rates with the 3 days before;
   - give regression lanes their own suite trees;

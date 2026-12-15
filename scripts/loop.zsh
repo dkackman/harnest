@@ -70,7 +70,8 @@ $(bash_loops)"
   # Left over from a stop that was asked for and never consumed: the new
   # driver would stop that server at once.
   rm -f "$logs"/stop-after-cycle*(N)
-  nohup python3 -m harness.drivers.loop "$@" >> "$out" 2>&1 &!
+  # R18: the loop pushes its checkout's main to GitHub (harness/sync.py); LOOP_PUSH_MAIN=0 keeps it local
+  LOOP_PUSH_MAIN="${LOOP_PUSH_MAIN:-1}" nohup python3 -m harness.drivers.loop "$@" >> "$out" 2>&1 &!
   local i
   for i in {1..20}; do
     sleep 0.5
