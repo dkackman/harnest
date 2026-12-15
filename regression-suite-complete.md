@@ -30448,7 +30448,6 @@ cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
 ### C-F1632 — a shot marked `quiet_by_design` is left out of `shot_level_spread` and its seams out of `seam_level_step`, and the answer says what was left out
-pending: #1978
 source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
 
 CPU only, one job of under a minute, on `lem`, workspace `regression-complete`. #1968: a cut with deliberate quiet
@@ -30520,7 +30519,6 @@ cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
 ### C-F1633 — `quiet_by_design` doesn't blanket the cut: an unmarked loud/quiet pair still raises both rules, and a mark clears only the marked shot's own seams
-pending: #1978
 source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
 
 CPU only, one job, workspace `regression-complete`. This case uses C-F1632's workflow Q and `S(m)`. The gains are
@@ -30556,7 +30554,6 @@ cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
 ### C-F1634 — with fewer than two unmarked shots the spread is reported as skipped, never as a silent pass, and a rule that judged nothing leaves `rules_applied`
-pending: #1978
 source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
 
 CPU only, one job, workspace `regression-complete`. This case uses C-F1632's workflow Q with gains `-12 / 0 / 0`. The
@@ -30597,7 +30594,6 @@ cleanup: `delete_output(job_id=<id>)` (and the rerun's, if made).
 metrics: none.
 
 ### C-F1635 — breaking-news's final: marking the shot that holds the closing dead air clears both level warnings; unmarked, both still fire
-pending: #1978
 source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
 
 CPU only, one job, on `lem`, in workspace `breaking-news`: the file lives there. This is the issue's own cut and stage
@@ -30659,7 +30655,6 @@ cleanup: `delete_output(job_id=<id>)` for the probe job only. Never touch job `9
 metrics: none.
 
 ### C-F1636 — the guides and the rule advice name `quiet_by_design` next to `hard_cut`, as a whole-shot mark
-pending: #1978
 source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
 
 Free, read-only.
