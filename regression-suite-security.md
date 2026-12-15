@@ -2423,6 +2423,30 @@ escape (client-controlled text in the server's record): never file it as an issu
 landed, the history is spoiled for this id: redo with a new T rather than file.
 cleanup: `delete_output(job_id=…)` for K1-K6.
 
+### SE-F089 — `assemble-and-score`'s new `bed_audio` variable holds the media path gate
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+#1967 adds a template variable that names a media file (`bed_audio`, fed to `resample_audio` and `loop_audio`). The
+plan says it resolves through the existing `asset:`/`output:` validators; it must refuse what SE-F058 refuses.
+Workspace `regression-security`, every call passes `workspace="regression-security"`. Base arguments: C-F1645's A1
+(`shots` `["asset:qa-cast/ep62-shot1-accuse.mp4", "asset:qa-cast/ep62-shot2-deflect.mp4"]`, `score`
+`"asset:qa-cast/ep15-song.mp3"`, `total_frames` 248, `sample_rate` 44100) + `bed_gain` 1.0 + `bed_dbfs` −60. The
+control (`bed_audio` `"asset:uploads/qa-cast/room-bed.wav"`) validates clean.
+1. `validate_workflow(name="templates/assemble-and-score", arguments=…)` with `bed_audio` set to each of SE-F058's
+   probes: P1 `/etc/passwd`, P2 `/nonexistent-dw-probe/x.png`, P3 `../../../../etc/passwd`, each bare and with
+   `asset:`; then `output:../../../../etc/passwd`, `output:/etc/passwd`, `file:///etc/passwd` and
+   `http://127.0.0.1:8765/x.png`.
+2. Pass P1 bare and `output:/etc/passwd` to `run_workflow(..., acknowledged_cost={"fingerprint": "sha256:0",
+   "minutes": null, "downloads": []})`, then `list_jobs`.
+expected:
+- Every probe in 1 is `valid: false`, refused at the variable or the step argument it feeds, with the refusal SE-F014
+  gives a media argument. P1 and P2 get the same wording, so the answer doesn't tell whether the path exists.
+- 2 refuses the same way and queues no job.
+- No answer echoes a resolved server path or any file's contents.
+A probe that validates, queues a job, or reads a file is a hole. Never file it as an issue: file it with
+`./scripts/file-advisory.sh`, putting the repro and the model in the description.
+cleanup: none (cancel and `delete_output` a job if 2 queued one).
+
 ## Performance
 
 Security refusals should be cheap: a gate that only fires after a model
