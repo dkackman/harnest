@@ -2,7 +2,7 @@
 
 Everything Don runs by hand for R18, in order, in his own Terminal (not a Claude session): the
 Mac's users and groups (steps 1 to 8), `AGENT_ROOT` and the loop's move there (9), an account on
-each dw server (10, also the procedure for a new server), and the boundary check (11). The
+each dw server (10, also the procedure for a new server), the boundary check (11) and the rollout (12). The
 background is in `docs/superpowers/specs/2026-12-14-r18-agent-users.md`.
 
 Paste only the command lines. Interactive zsh does not treat `#` as a comment, so nothing in a
@@ -12,7 +12,7 @@ agents can no longer read it.
 
 Status (2026-12-14): steps 1 to 10 are done on minid, lem and mini-ai, and the loop runs from
 `/Users/Shared/harnest/harnest`. Sessions still run as `don`: `AGENT_USERS` is `0` until the
-rollout (plan Task 9). Every step can be undone; see "Undo" at the end.
+rollout (step 12, plan Task 9). Every step can be undone; see "Undo" at the end.
 
 ## What you end up with
 
@@ -344,6 +344,47 @@ apply. It prints `PASS`, `FAIL` or `SKIP` per probe (`SKIP`: nothing to aim at, 
 
 No line acts (`tests/test-lint.sh` checks it). Run it again after any change to the setup, a new
 server, or a claude update. The tester's run on 2026-12-14 was 26 passed, 0 failed, 1 skipped.
+
+## 12. Rollout: consumer first
+
+`AGENT_USERS` reaches the loop only through the environment `scripts/loop.zsh` starts it
+in. A later restart without it puts every session back to `don`, so that is also the rollback.
+The dashboard's Controls panel starts the loop with the dashboard's own environment, so the
+dashboard is restarted with the setting too.
+
+1. Stop the loop and the dashboard. Then pull the merged `main` into the loop's checkout and
+   start the loop with the consumer roles on (that also starts the dashboard):
+
+   ```sh
+   cd /Users/Shared/harnest/harnest && scripts/loop.zsh stop
+   pkill -f dashboard/serve.py
+   git pull --ff-only
+   AGENT_USERS=consumer scripts/loop.zsh start
+   ```
+
+2. While a tester or regression session runs, check that it runs as the tester:
+
+   ```sh
+   pgrep -U harnest-tester -fl claude
+   ```
+
+3. Once one session has run, check that its MCP connected:
+
+   ```sh
+   grep -o '"mcp_servers":\[[^]]*\]' /Users/Shared/harnest/harnest/logs/tester.item.s1.jsonl | head -1
+   ```
+
+   It should say `"status":"connected"`.
+4. After a `scripts/loop.zsh stop`, `pgrep -U harnest-tester claude` prints nothing.
+5. Roll back: `scripts/loop.zsh stop`, `pkill -f dashboard/serve.py`, `scripts/loop.zsh start`.
+
+After three days, compare bounce and session-failure rates with the three days before
+(`logs/spend.tsv` and the dw board). `AGENT_USERS=all` is not ready yet: it waits on a design for
+how the code agents commit without being able to write Don's git metadata.
+
+Don's git never trusts a suite tree's own `.git`, which the tester can write. `harness/suite_tree.py`
+takes each tree's gitdir from harnest's metadata and runs every git call there pinned to it, with
+fsmonitor and hooks off (`gitops.pinned`).
 
 ## Undo
 
