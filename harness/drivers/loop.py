@@ -2260,7 +2260,7 @@ class Loop:
                 for rec in list(self.running.values()):
                     if rec.tree is not None:
                         self.say(
-                            f"[loop] {rec.label} was stopped: its suite tree {rec.tree.path} is kept (the next make() strands it)"
+                            f"[loop] {rec.label} was stopped: its suite tree {rec.tree.path} is kept (the next make() strands it; {suite_tree.KEPT})"
                         )
                     if rec.code_tree is not None:
                         self.say(
