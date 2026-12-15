@@ -76,6 +76,21 @@ def _prompt_commits(root, sha, files):
     return int(out.stdout.strip()) if out.returncode == 0 else None
 
 
+def covered_case_set(rows, row):
+    """The case-set id a tester row really covers (harnest#438).
+
+    A stamped `case_set` counts only if the `case` values of the rows of its label that carry
+    the same stamp hash to it: a run that stopped early stamps the full id on fewer cases, and
+    reads as the id of the cases actually present. Unstamped rows read as their label's cases."""
+    stamp = row.get("case_set")
+    if not stamp:
+        return row_case_set(rows, row)
+    ran = {
+        r["case"] for r in rows if r.get("label") == row.get("label") and r.get("case_set") == stamp and r.get("case")
+    }
+    return stamp if not ran or case_set_id(ran) == stamp else case_set_id(ran)
+
+
 def status(root, role, model_now):
     b = BENCHES[role]
     rows = read_rows(pathlib.Path(root) / b["results"])
@@ -88,10 +103,17 @@ def status(root, role, model_now):
         if sha not in counts:
             counts[sha] = _prompt_commits(root, sha, prompt_files(role)) if sha else None
 
+    # The cases the tester bench ran must be the cases that are active now (harnest#438).
+    now = None
+    if role == "tester":
+        now = case_set_id(active_case_names(pathlib.Path(root) / "bench" / "tester-cases"))
+
     def key(r):
         n = counts[str(r.get("prompt", "")).split("+", 1)[0]]
-        # known before unknown, current model first, fewest commits since.
-        return (n is None, r.get("model") != model_now, n or 0)
+        # known before unknown, current model first, fewest commits since; for the tester, last,
+        # a run of the current case set before one that is not (a later partial run hides no full one).
+        k = (n is None, r.get("model") != model_now, n or 0)
+        return k + (covered_case_set(rows, r) != now,) if role == "tester" else k
 
     # min keeps the first of equal keys: newest first, so a tie goes to the newest row.
     last = min(sorted(rows, key=lambda r: r["at"], reverse=True), key=key)
@@ -99,9 +121,7 @@ def status(root, role, model_now):
     s["model_changed"] = last.get("model") != model_now
     s["prompt_commits"] = counts[str(last.get("prompt", "")).split("+", 1)[0]]
     if role == "tester":
-        # The cases the bench ran must be the cases that are active now (harnest#438).
-        now = case_set_id(active_case_names(pathlib.Path(root) / "bench" / "tester-cases"))
-        s["case_set_changed"] = row_case_set(rows, last) != now
+        s["case_set_changed"] = covered_case_set(rows, last) != now
     if s["prompt_commits"] is None:
         state = "unknown"
     elif s["prompt_commits"] or s["model_changed"] or s.get("case_set_changed"):

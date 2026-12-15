@@ -171,26 +171,41 @@ class BenchStatus(unittest.TestCase):
         self.assertEqual(s["state"], "stale")
         self.assertIn("case set changed", bs.render([s]))
 
-    def test_a_row_case_set_wins_over_its_cases(self):
-        self._tester_bench(["a", "b"], ["a"])
-        rows = bs.read_rows(self.repo.root / bs.BENCHES["tester"]["results"])
-        self.repo.rows("tester", [dict(r, case_set=case_set_id(["a", "b"])) for r in rows])
-        self.assertFalse(bs.status(self.repo.root, "tester", "claude-opus-5-5")["case_set_changed"])
+    def _stamp(self, rows, ids):
+        return [dict(r, case_set=case_set_id(ids)) for r in rows]
 
-    def _stamped(self, ran_set):
-        self._tester_bench(["a", "b"], ["a"])
-        rows = bs.read_rows(self.repo.root / bs.BENCHES["tester"]["results"])
-        self.repo.rows("tester", [dict(r, case_set=case_set_id(ran_set)) for r in rows])
-        return bs.status(self.repo.root, "tester", "claude-opus-5-5")
+    def _ran(self, active, ran):
+        self._tester_bench(active, ran)
+        return bs.read_rows(self.repo.root / bs.BENCHES["tester"]["results"])
 
-    def test_a_subset_run_newest_row_is_stale(self):
-        s = self._stamped(["a"])
+    def test_a_stamped_id_counts_only_if_its_rows_cover_it(self):
+        rows = self._ran(["a", "b"], ["a"])
+        self.repo.rows("tester", self._stamp(rows, ["a", "b"]))  # stamped full, ran only a
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
         self.assertTrue(s["case_set_changed"])
         self.assertEqual(s["state"], "stale")
+
+    def test_a_subset_run_stamped_with_its_own_cases_is_stale(self):
+        rows = self._ran(["a", "b"], ["a"])
+        self.repo.rows("tester", self._stamp(rows, ["a"]))
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertTrue(s["case_set_changed"])
         self.assertIn("The case set changed.", bs.render([s]))
 
-    def test_a_full_set_run_newest_row_is_current(self):
-        s = self._stamped(["a", "b"])
+    def test_a_full_stamped_run_is_current(self):
+        rows = self._ran(["a", "b"], ["a", "b"])
+        self.repo.rows("tester", self._stamp(rows, ["a", "b"]))
+        self.assertEqual(bs.status(self.repo.root, "tester", "claude-opus-5-5")["state"], "current")
+
+    def test_a_later_partial_run_at_the_same_prompt_and_model_does_not_hide_a_full_one(self):
+        self._tester_bench(["a", "b"], ["a", "b"])
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        kw = dict(model="claude-opus-5-5")
+        full = [dict(row(base, label="full", at="2026-12-01T00:00:00Z", **kw), case=c) for c in "ab"]
+        part = [dict(row(base, label="part", at="2026-12-02T00:00:00Z", **kw), case="a")]
+        self.repo.rows("tester", self._stamp(full, ["a", "b"]) + self._stamp(part, ["a", "b"]))
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertEqual(s["last"]["label"], "full")
         self.assertEqual(s["state"], "current")
 
     def test_implementer_status_has_no_case_set(self):

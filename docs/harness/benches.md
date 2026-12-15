@@ -72,20 +72,25 @@ on known-good ones, and cost per correct verdict.
 `python3 bench/tester_snapshot.py propose --bad --good` before it looks at the implementer bench,
 so intake runs whether or not that bench is stale, and a failure is logged and never stops the
 implementer run. It needs `SOURCE_DIR`, the mini-ai dw clone (default in the script). Each
-proposal is one harness issue (`owner:don` + `status:needs-approval`) for a hand-off. A
-known-bad one (`--bad`) is a bounce whose eventual fix the bounced deploy lacked. A known-good
+proposal is one harness issue (`owner:don` + `status:needs-approval`) per kind (bad or good),
+holding many hand-offs, not one issue per hand-off. A known-bad one (`--bad`) is a bounce whose eventual fix the bounced deploy lacked. A known-good
 one (`--good`) is a single verify nothing later regressed, sampled at most `TESTER_BENCH_GOOD_MAX`
 per proposal and `TESTER_BENCH_GOOD_EVERY_DAYS` apart. What was filed is recorded in
 `bench/results/intake-proposals.jsonl`; a hand-off that has been proposed is never proposed
-again, so reopen its issue to reconsider it.
+again, so reopen its issue to reconsider it. The ledgers (`bench/results/intake-*.jsonl`) are the
+state of the checkout the weekly job (`scripts/bench-if-stale.sh`, run by launchd) uses, so run the
+tester bench from that checkout: an approval for an issue missing from this checkout's ledger is
+skipped, with an `intake: approved #N is not in this checkout's ledger` line.
 
 **Approval.** Add the `bench-approved` label, then close the issue as completed. Only you can add
-it: the guard refuses every agent the label and every `gh` label write. A close alone, or a close
-as not planned, approves nothing.
+it: the guard refuses agents adding the label (removing it is allowed), every `gh label` write
+and `gh alias set/import/delete`. A close without the label, whatever its reason, approves
+nothing and counts as a denial: those hand-offs are not re-proposed (reopen the issue to
+reconsider). A freeze that fails with a bad hand-off is logged and not retried; any other error
+is retried the next run.
 
 **Apply.** The next bench run freezes the approved cases at its start, from the ledger and not
-the issue body, and records them in `bench/results/intake-applied.jsonl`. A freeze that fails is
-logged and not retried. Commit the new cases with the results.
+the issue body, and records them in `bench/results/intake-applied.jsonl`. Commit the new cases with the results.
 
 **Case-set id.** Each row in `bench/results/tester.jsonl` records the set of cases its run
 covered. A changed set makes the tester bench stale, and only a run over the full set makes it

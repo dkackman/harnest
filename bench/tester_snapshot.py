@@ -43,8 +43,13 @@ SKIP_LABELS = {"feature", "stage", "idea"}
 BACKENDS = {"backend:shared", "backend:mps"}
 
 
+def gh_timeout() -> int:
+    """Seconds a gh or git call may take: a hung one must not hold the weekly bench lock."""
+    return int(os.environ.get("TESTER_BENCH_GH_TIMEOUT_SECS") or 120)
+
+
 def run(*a, cwd=None):
-    return subprocess.run(a, cwd=cwd, capture_output=True, text=True, check=True).stdout
+    return subprocess.run(a, cwd=cwd, capture_output=True, text=True, check=True, timeout=gh_timeout()).stdout
 
 
 def refresh(src):

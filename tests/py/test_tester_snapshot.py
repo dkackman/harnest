@@ -238,5 +238,21 @@ class Freeze(unittest.TestCase):
         self.assertEqual(["Verify on mini-ai", "a test hazard"], meta["denied"])
 
 
+class GhTimeout(unittest.TestCase):
+    def test_run_and_refresh_pass_a_timeout(self):
+        with mock.patch.object(ts.subprocess, "run") as r:
+            r.return_value.stdout = ""
+            ts.run("gh", "x")
+            ts.refresh("/src")
+        self.assertEqual([120, 120], [c.kwargs.get("timeout") for c in r.call_args_list])
+
+    def test_the_timeout_follows_the_knob_and_expiry_propagates(self):
+        with mock.patch.dict(os.environ, {"TESTER_BENCH_GH_TIMEOUT_SECS": "7"}):
+            with mock.patch.object(ts.subprocess, "run", side_effect=subprocess.TimeoutExpired("gh", 7)) as r:
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    ts.run("gh", "x")
+        self.assertEqual(7, r.call_args.kwargs["timeout"])
+
+
 if __name__ == "__main__":
     unittest.main()

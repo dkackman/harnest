@@ -1,5 +1,7 @@
 """harness/tester_intake.py: proposing new tester bench cases for Don's approval (harnest#438)."""
 
+import contextlib
+import io
 import json
 import pathlib
 import tempfile
@@ -157,6 +159,35 @@ class Apply(unittest.TestCase):
         self.apply([self.issue()], self.stub)
         self.assertEqual(1, self.entries.read_text().count("1700\t0"))
         self.assertIn("1701\t2\tverify\ty\n", self.entries.read_text())
+
+    def test_a_transient_error_is_not_recorded_and_is_retried(self):
+        def stub(line, out):
+            if line.startswith("1701"):
+                raise OSError("network down")
+            return self.stub(line, out)
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(["1700-h0"], self.apply([self.issue()], stub))
+        self.assertIn("intake: 1701-h2 not frozen (will retry): network down", buf.getvalue())
+        logged = [json.loads(x) for x in self.applied.read_text().splitlines()]
+        self.assertEqual(["1700-h0"], [x["case"] for x in logged])
+        self.assertEqual(["1701-h2"], self.apply([self.issue()], self.stub))
+
+    def test_an_approved_issue_missing_from_the_ledger_is_named(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.apply([{**self.issue(), "number": 5}], self.stub)
+        self.assertIn(f"intake: approved #5 is not in this checkout's ledger ({self.ledger})", buf.getvalue())
+
+    def test_the_first_ledger_entry_for_an_issue_wins(self):
+        self.ledger.write_text(
+            json.dumps({"issue": 77, "lines": ["1700\t0\tbounce\tfirst"], "kind": "bad"})
+            + "\n"
+            + json.dumps({"issue": 77, "lines": ["1701\t2\tverify\tlater"], "kind": "bad"})
+            + "\n"
+        )
+        self.assertEqual(["1700-h0"], self.apply([self.issue()], self.stub))
 
 
 if __name__ == "__main__":

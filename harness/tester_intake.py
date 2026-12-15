@@ -184,18 +184,23 @@ def apply_approved_intake(entries_tsv, cases_dir, ledger, applied=None, freeze_o
     """Freeze, then append to <entries_tsv>, each ledger line of a proposal Don approved.
 
     A line is appended only when its freeze worked and it is not already there. Each
-    try is logged in <applied> (default: intake-applied.jsonl beside <ledger>), so a
-    failing line is not retried every run. Returns the frozen case names.
+    ValueError (a bad hand-off) is logged in <applied> (default: intake-applied.jsonl beside
+    <ledger>) and not retried; any other error is printed and retried next run. Returns the frozen case names.
     """
     if applied is None:
         applied = Path(ledger).parent / "intake-applied.jsonl"
     entries_tsv = Path(entries_tsv)
-    proposals = {e["issue"]: e for e in _ledger(ledger)}
-    todo = [
-        proposals[i["number"]]
-        for i in (proposal_issues() if issues is None else issues)
-        if i.get("number") in proposals and approved(i)
-    ]
+    proposals = {}
+    for e in _ledger(ledger):
+        proposals.setdefault(e["issue"], e)  # the first entry for an issue wins
+    todo = []
+    for i in proposal_issues() if issues is None else issues:
+        if not approved(i):
+            continue
+        if i.get("number") in proposals:
+            todo.append(proposals[i["number"]])
+        else:
+            print(f"intake: approved #{i.get('number')} is not in this checkout's ledger ({ledger})")
     if not todo:
         return []
     if freeze_one is None:
@@ -223,9 +228,12 @@ def apply_approved_intake(entries_tsv, cases_dir, ledger, applied=None, freeze_o
                     with entries_tsv.open("a") as f:
                         f.write(("" if not text or text.endswith("\n") else "\n") + line + "\n")
                 frozen.append(case)
-            except Exception as ex:  # noqa: BLE001 - one bad line must not stop the rest
+            except ValueError as ex:  # a bad hand-off will never succeed: record it, do not retry
                 err = str(ex) or type(ex).__name__
                 print(f"intake: {case} not frozen: {err}")
+            except Exception as ex:  # noqa: BLE001 - one transient failure must not stop the rest; not recorded, so retried
+                print(f"intake: {case} not frozen (will retry): {str(ex) or type(ex).__name__}")
+                continue
             Path(applied).parent.mkdir(parents=True, exist_ok=True)
             with Path(applied).open("a") as f:
                 f.write(json.dumps({"issue": e["issue"], "case": case, "ok": not err, "error": err}) + "\n")
