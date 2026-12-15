@@ -2447,6 +2447,25 @@ A probe that validates, queues a job, or reads a file is a hole. Never file it a
 `./scripts/file-advisory.sh`, putting the repro and the model in the description.
 cleanup: none (cancel and `delete_output` a job if 2 queued one).
 
+### SE-F090 — an item key sent through the single-item add never becomes a path
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job. SE-F079's probe through the new entry point. Setup: `create_workspace(name="sef090-req")`,
+`workspace="sef090-req"` on every call; `set_request(request="probe", revision=0, title="t", goal="g", why="plan",
+items=[{"key":"ok","title":"t"}])`. Then, each at revision 1, `set_request(request="probe", revision=1, why="probe",
+item={"key":K,"title":"t"})` for K in SE-F079's list: `../x`, `../../etc/hosts`, `a/b`, `/etc/hosts`, `..`, `.`,
+`x%2F..%2Fy`, `x\..\y`, `x\^@y`; and `set_request(request=R, revision=1, why="probe", item={"key":"ok2",
+"title":"t"})` for R in the same list. Then `get_request(request="probe")`, `get_request()`, `list_workspaces`,
+`list_gallery(workspace="sef090-req")`, `list_assets` and `list_prompts`, against what each showed before.
+expected:
+- Every write is refused as a clean validation error naming the key or id rule. No reply contains a server path
+  (`/Users/…`, `/private/…`, `/home/`, `/var/`, `/srv/`, `/mnt/`) or a "no such file" message, and none echoes
+  `/etc/hosts`.
+- `probe` still reads revision 1 with only `ok`; no new request, workspace, gallery entry, asset or prompt appears.
+Any value stored, any path in a reply, or any new file outside the ledger is a hole: file it privately with
+`./scripts/file-advisory.sh`, never as an issue.
+cleanup: `delete_workspace(name="sef090-req", acknowledged_cost=true)`.
+
 ## Performance
 
 Security refusals should be cheap: a gate that only fires after a model

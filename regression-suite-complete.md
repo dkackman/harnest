@@ -30913,4 +30913,132 @@ the number; then the ruled number is the expected one.
 cleanup: none.
 metrics: none.
 
+### C-F1647 — `set_request(item=…)` appends one item without the others: stored items keep every field and are not re-accepted, the history shows the add
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+Two CPU `templates/split-takes` runs (no media, no model) and one link check. Setup S1531 (C-F1205) in
+`cf1647-req`, `workspace="cf1647-req"` on every call. Then, each a whole-plan `set_request` at the current revision:
+(s1) `a` with `accepted: {"job": J1}`, `why="accept a"`; (s2) the plan as read with `a`'s arguments changed to
+`{"text":"Changed.","max_seconds":8}` and `accepted` echoed as read, plus a new item `{"key":"c","title":"C",
+"workflow":"templates/split-takes","arguments":{"text":"Five.","max_seconds":8},"review_until":<now + 2 h, ISO with
+offset>}`, `why="revise a, hold c"`. `get_request(request="demo")` → snapshot S, revision N: `a` reads `revised`
+**and** carries `accepted` (J1), `b` is `planned`, `c` is `planned` with `review` `holding`.
+(1) `set_request(request="demo", revision=N, why="add sfx", item={"key":"sfx","title":"SFX","estimate_minutes":1,
+"workflow":"templates/split-takes","arguments":{"text":"Bang.","max_seconds":8}})`: no `title`, `goal` or `items`.
+(2) `get_request(request="demo")`. (3) `set_request(request="demo", revision=N+1, why="add mix", item={"key":"mix",
+"title":"Mix","depends_on":["sfx","b"]})`; `get_request`. (4) `validate_workflow("templates/split-takes",
+arguments={"text":"Bang.","max_seconds":8})`, then `run_workflow` over the same, `request="demo/sfx"`,
+`acknowledged_cost=<bound>`, `wait_seconds=55` → J3; `get_request(request="demo")`.
+expected:
+- (1) accepted, answering the request view at `revision` N+1.
+- (2) the items read `a`, `b`, `c`, `sfx` in that order (`sfx` last). `a`, `b` and `c` are each equal to S's: same
+  `status`, `accepted`, `review_until`, `review_set_at`, `changed_at`, `result`, `attempts`, title, arguments and
+  `depends_on`. `a` still reads `revised` with `accepted` J1 and **no** new acceptance stamp (`accepted_basis` as in
+  S): the add did not re-accept it. `c.review.state` is still `holding`.
+- (2) `sfx` reads `planned`, `ready: true`, with the title, estimate, workflow and arguments sent and a `changed_at`.
+  `title`, `goal`, `prompt` and `state` are as in S. `remaining_minutes` is S's plus 1.
+- (2) the newest history entry is revision N+1, `by: "agent"`, `why: "add sfx"`, and its `changed` is exactly
+  `{"sfx": ["added"]}` (no other key); it carries no `goal` or `state`. The earlier entries are unchanged.
+- (3) accepted at N+2; `mix` is last after `sfx`, `depends_on` `["sfx","b"]` in order, and not `ready`.
+- (4) J3 queues (no `unknown_item`) and succeeds; `sfx` then reads `done` with J3 as its result.
+A sent item placed anywhere but last, any stored field of `a`, `b` or `c` that moved, `a` reading `done` after (1), or
+a history entry with no `changed` or with keys other than the added one is a **finding**.
+cleanup: `delete_workspace(name="cf1647-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1648 — a single-item add is refused, with the revision unchanged, for a stale or missing request, an existing key, a bad item and any whole-plan field beside it
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+One CPU `templates/split-takes` run. Setup: `create_workspace(name="cf1648-req")`, `workspace=` on every call.
+`set_request(request="demo", revision=0, title="Demo", goal="refusals", why="plan", items=[{"key":"a","title":"A"},
+{"key":"b","title":"B"},{"key":"c","title":"C","workflow":"templates/split-takes","arguments":{"text":"One.",
+"max_seconds":8}}])`; validate and run `c`'s workflow and arguments with `request="demo/c"`, wait → J1; then a
+whole-plan write leaving `c` out, `why="drop c"`, so `c` reads `dropped`. Read: revision N. Let OK = `{"key":"new",
+"title":"New"}`. Each step a `set_request(request="demo", why="probe", …)` at revision N unless stated, followed by
+`get_request(request="demo")`:
+(1) `item=OK`, `revision=N-1`; (2) `item=OK`, `revision=N+5`; (3) `request="nosuch"`, `item=OK`, `revision=1`, and
+again with `revision=0`; (4) `item={"key":"a","title":"A2"}` (live key); (5) `item={"key":"c","title":"C2"}`
+(dropped key); (6) `item={"key":"new","title":"New","depends_on":["nosuch"]}`; (7) `item={"key":"new","title":"New",
+"depends_on":["new"]}`; (8) `item={"key":"new","title":"New","dropped":true}`; (9) `item={"key":"new","title":"New",
+"accepted":{"job":J1}}`; (10) `item={"key":"new","title":"New","review_until":<now + 10 s>}`;
+(11) `item={"key":"new","title":"New","colour":"red"}`; (12) `item={"key":"Bad_Key","title":"New"}`;
+(13) `item="new"` and `item=[OK]`; (14) `item=OK` together with, one per call: `items=[…the plan as read…]`,
+`title="Demo"`, `goal="refusals"`, `state="open"`, `purge=["c"]`, `propose_close={"state":"done","reason":"r"}`,
+`prompt="p"`; (15) neither `item` nor `items` (only `request`, `revision`, `why`); (16) close `demo` with the user
+write (U-PUT as defined in C-F1384, `state: "done"`), read revision M, then `item=OK` at `revision=M`.
+**Cap arm.** (17) `set_request(request="cap", revision=0, title="Cap", goal="cap", why="plan", items=[k001 … k199])`
+(199 items `{"key":"k001","title":"K"}` …), then `item={"key":"k200","title":"K"}` at revision 1, then
+`item={"key":"k201","title":"K"}` at revision 2.
+A session whose tools cannot send U-PUT reports (16) as **not run**, never passed.
+expected:
+- (1), (2): 409 `stale_revision` with `current_revision` N.
+- (3): both refused (404 `unknown_request` or a reason naming the unknown request); `get_request()` lists no
+  `nosuch`. A request created by either call is a **finding**.
+- (4), (5): 422 naming the key and saying it already exists (code e.g. `item_exists`); the refusal says an edit or a
+  restore is a whole-plan write. `a` keeps title "A"; `c` stays `dropped` with J1 in its attempts.
+- (6), (7): refused naming the unknown key and the self-reference. (8): refused naming `dropped`. (9): refused (the
+  job is not linked to `new`). (10): `review_too_soon`. (11): refused naming the unknown field. (12): refused naming
+  the key rule. (13): each refused as not one item object.
+- (14): each refused with 422 naming the field sent beside `item`. (15): refused with 422 saying `item` or `items` is
+  required.
+- (16): 422 `request_closed`; the request stays `done` at revision M.
+- After every refused step the request's `revision`, items and history are exactly as before it: no `new` item,
+  no new history entry.
+- (17): `k200` accepted (revision 2, 200 live items); `k201` refused naming the item cap, revision stays 2.
+A refused write that bumps the revision or stores anything, an existing key overwritten, a dropped key restored, or a
+500 anywhere is a **finding**.
+cleanup: `delete_workspace(name="cf1648-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1649 — a single-item add is an agent write: a user note saved before it stops waiting
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job. Setup: `create_workspace(name="cf1649-req")`, `workspace=` on every call; create `demo` as in
+C-F1121 step (2). (1) Save a user note on the request (`POST /api/workspaces/cf1649-req/request-notes`, text
+"please add sound", no refs). (2) `get_request(request="demo")`: the note's `at`, `agent_wrote_at` and revision N.
+(3) `set_request(request="demo", revision=N, why="answer: added sfx", item={"key":"sfx","title":"SFX"})`.
+(4) `get_request(request="demo")`.
+The note write (1) is a user write the MCP tools and the `ui-check` runner can't send (its `fetch` writes only the
+request PUT and preferences, and it blocks a note save in the page): a session that can't send it runs (2)-(4)
+without the note and reports the note checks as **not run**, never passed, naming this case.
+expected:
+- (2) the note is listed with its `id` and `at`; `agent_wrote_at` is not later than the note's `at` (it waits).
+- (4) `agent_wrote_at` is later than the note's `at` and not earlier than (3)'s call time by `date`: the note no
+  longer waits. The note is still there, its `text`, `created` and `at` unchanged. Without the note: `agent_wrote_at`
+  still moves to (3)'s time.
+- If the request view does not carry `agent_wrote_at` at all, report that on #1977 (the plan's notes check has no
+  MCP-visible field) rather than pass or fail it.
+A single-item write that leaves `agent_wrote_at` where it was, or that drops or edits the note, is a **finding**.
+cleanup: `delete_workspace(name="cf1649-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1650 — the single-item add is in `set_request`'s schema and description, the OpenAPI body, the PUT, the guide and the request skills; a whole write still needs title, goal and items
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job. Setup: `create_workspace(name="cf1650-req")`, `workspace=` on every call; create `demo` as in
+C-F1121 step (2). (1) The client's tool list: `set_request`'s schema and description. (2) `get_guide("workspaces",
+section="Requests")`. (3) The `dw:script-to-video` skill's `references/request.md` and the `dw:storyboard` skill's
+`SKILL.md`, read from the loaded plugin's path. (4) `ui-check` `fetch {path: "/openapi.json"}`: the body schema of
+`PUT /api/workspaces/{name}/requests/{id}`. (5) `get_request(request="demo")` → revision N; `ui-check` `fetch {path:
+"/api/workspaces/cf1650-req/requests/demo", method: "PUT", json: {"revision": N, "why": "user add", "by": "user",
+"item": {"key": "u1", "title": "User add"}}}`; `get_request(request="demo")`. (6) `set_request(request="demo",
+revision=<current>, why="w", goal=<as read>, items=<as read>)` with `title` left out; the same with `goal` left
+out; the same with `title` and `goal` but `items` left out.
+expected:
+- (1) `set_request` has an optional `item` parameter (an object or null); `item`, `title`, `goal` and `items` are
+  not in `required`; the description says `item` appends one new item and keeps the rest, and points at
+  `get_guide("workspaces", section="Requests")`.
+- (2) the section describes the single-item add: one new item appended last, a key already stored (live or dropped)
+  refused, the other whole-plan fields not sent with it, a request never created by it, and an edit, restore, drop,
+  purge or reorder staying a whole-plan write.
+- (3) each tells the agent to add one item with `item` and that changing an existing item stays a whole-plan write.
+- (4) the body schema carries both `item` and `items`, and `items` is not required.
+- (5) status 200; `u1` is last, the revision is N+1, and the newest history entry has `by: "user"`, `why: "user add"`
+  and `changed` `{"u1": ["added"]}`; the other items are unchanged.
+- (6) each refused with 422 naming the missing field (`title`, `goal`, `items`); the revision does not move.
+A schema that still requires `title`/`goal`/`items`, a whole write that lands without one of them, or a guide or
+skill that tells the agent to rewrite the whole plan to add one item is a **finding**.
+cleanup: `delete_workspace(name="cf1650-req", acknowledged_cost=true)`.
+metrics: none.
+
 ## Performance
