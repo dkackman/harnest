@@ -2424,7 +2424,6 @@ landed, the history is spoiled for this id: redo with a new T rather than file.
 cleanup: `delete_output(job_id=…)` for K1-K6.
 
 ### SE-F089 — `assemble-and-score`'s new `bed_audio` variable holds the media path gate
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 #1967 adds a template variable that names a media file (`bed_audio`, fed to `resample_audio` and `loop_audio`). The
 plan says it resolves through the existing `asset:`/`output:` validators; it must refuse what SE-F058 refuses.

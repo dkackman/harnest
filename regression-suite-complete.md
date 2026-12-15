@@ -30680,7 +30680,6 @@ It is a **finding** if either guide is missing the key, if it describes a span o
 `silent_by_design`'s meaning changed.
 
 ### C-F1642 — `loop_audio(rms_dbfs=)` levels a hot source down and a quiet source up to the target; unset or `null` changes nothing
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
 #1967 adds `rms_dbfs` to `loop_audio`: the source is measured the way `find_loop_bed` measures (RMS of 50 ms bins) and
@@ -30723,7 +30722,6 @@ cleanup: `delete_output(job_id=…)` for each arm's job. Keep the fixture.
 metrics: none.
 
 ### C-F1643 — `loop_audio(rms_dbfs=)` holds the peak at −1 dBFS with `bed_level_capped`, and passes a silent source with `bed_silent`
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
 CPU only. Workspace `regression-complete`. Uses C-F1642's `L`. Read warnings from `get_job` (`job.warnings`) and
@@ -30747,7 +30745,6 @@ cleanup: `delete_output(job_id=…)` for each job.
 metrics: none.
 
 ### C-F1644 — `loop_audio`'s `rms_dbfs` is listed, and a value above 0 is refused at validate
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
 Free (validate only, plus one refused run). Workspace `regression-complete`. Uses C-F1642's `L` over
@@ -30765,7 +30762,6 @@ cleanup: none (cancel and delete a job if 3 queued one; that is a finding).
 metrics: none.
 
 ### C-F1645 — `assemble-and-score` exposes `bed_audio` and `bed_dbfs`; an external bed elides `bed_slice`; bad values are refused
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
 Free (validate only, plus one refused run). Workspace `regression-complete`. Before #1974 (2026-12-14) the template's
@@ -30802,7 +30798,6 @@ cleanup: none (delete any job 2g or 3 created).
 metrics: none.
 
 ### C-F1637 — with `bed_dbfs` set, a bed 20 dB quieter gives the same film (level independence)
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
 CPU only, five utility jobs. Workspace `regression-complete`. E as in C-F1659.
@@ -30823,7 +30818,6 @@ cleanup: `delete_output(job_id=…)` for Q's job and each film.
 metrics: none.
 
 ### C-F1638 — the cut-slice bed levelled by `bed_dbfs: -60` lands where `find_loop_bed`'s `gain` puts it
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
 CPU only. Workspace `regression-complete`. Uses C-F1401's storm cut: its **A0** arguments and the kept
@@ -30841,7 +30835,6 @@ cleanup: `delete_output(job_id=…)` for each job.
 metrics: none.
 
 ### C-F1639 — a silent external bed with `bed_dbfs` set runs, warns `bed_silent`, and leaves the film as it was
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
 CPU only. Workspace `regression-complete`. E as in C-F1659.
@@ -31261,7 +31254,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1659 — a generated room-tone bed at the recipe level `bed_dbfs: -50` fills dead air in the film, in mono or stereo, at any source rate
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v2 (claude-opus-5-5 via anthropic)
 
 Plan v2 moves the recipe level from −60 to −50 dBFS RMS. `bed_dbfs` is the bed's level in the mix, before
@@ -31295,7 +31287,6 @@ cleanup: `delete_output(job_id=…)` for each job. Keep the fixture.
 metrics: none.
 
 ### C-F1660 — the `assemble-and-score` description and the tasks guide state the recipe level −50, in the mix before `balanced`
-pending: #1974
 source: tester, spec for #1974 from #1967's plan v2 (claude-opus-5-5 via anthropic)
 
 Free. Plan v2 changes the recipe number the template description and `docs/TASKS.md` state, from −60 to −50, and adds
