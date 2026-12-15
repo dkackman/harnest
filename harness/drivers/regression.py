@@ -71,7 +71,8 @@ def system_prompt(kind, out, server, health, url):
                 "URL": url,
                 "DEPLOY": deploy.deploy_cmd(server),
                 "HOST": server.host,
-                "SERVER_DIR": server.dir,
+                "SERVER_DIR": server.remote_dir,
+                "SERVER_HOME": server.home,
             },
         )
         with open(out, "a", encoding="utf-8") as f:

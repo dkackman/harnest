@@ -47,6 +47,15 @@ class Server:
     deny_models: tuple = ()
     clone_suffix_: object = None
     loop_gpu_slots: int = 1  # R17: loop sessions that may run jobs on it at once
+    home: str = ""  # R18: Don's home on the host, what `~` in dir means there
+
+    @property
+    def remote_dir(self):
+        """dir with `~` as Don's home: what a prompt names, since an agent
+        user reaching the host has a `~` of its own (R18)."""
+        if self.home and (self.dir == "~" or self.dir.startswith("~/")):
+            return self.home + self.dir[1:]
+        return self.dir
 
     @property
     def suffix(self):
@@ -151,6 +160,7 @@ def load(target=None, path=None):
                     deny_models=tuple(s.get("deny_models", ())),
                     clone_suffix_=s.get("clone_suffix"),
                     loop_gpu_slots=int(s.get("loop_gpu_slots", 1)),
+                    home=s.get("home", ""),
                 )
             )
         except (KeyError, TypeError, ValueError) as e:

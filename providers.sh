@@ -702,11 +702,12 @@ DW_TARGET="${DW_TARGET:-lem}"
 TARGET_SUFFIX=""   # set by resolve_target; lem's names until then
 TARGET_HOST=""     # resolve_target: the ssh host, which /api/health must name
 TARGET_DIR=""      # resolve_target: the dw checkout on that host
+TARGET_HOME=""     # resolve_target: Don's home there, what ~ in TARGET_DIR means (R18)
 TARGET_HEALTH=""  # target_preflight sets it: "<device> on <host>"
 SUITE_EDITS=0     # run-loop.sh sets 1 after sourcing: its tester may add cases
 LOOP_LOG="$LOGS/loop.log"   # resolve_target sets the target's own; every driver sets LOGS first
 
-# target_row <target>: "<ssh host> <checkout on it> <backend>", or 1 for an
+# target_row <target>: "<ssh host> <checkout on it> <backend> <Don's home there>", or 1 for an
 # unknown target. The checkout is ~-relative, for the remote shell.
 # classify.jq's serves() reads only "lem is the CUDA box, every other
 # target is a Mac", so a new target here needs no change there unless it
@@ -714,8 +715,8 @@ LOOP_LOG="$LOGS/loop.log"   # resolve_target sets the target's own; every driver
 # shellcheck disable=SC2088  # the ~ is for the remote shell
 target_row() {
   case "$1" in
-    lem)     echo "lem ~/diffusers-workflow cuda" ;;
-    mini-ai) echo "mini-ai ~/diffusers-workflow mps" ;;
+    lem)     echo "lem ~/diffusers-workflow cuda /home/don" ;;
+    mini-ai) echo "mini-ai ~/diffusers-workflow mps /Users/don" ;;
     *) return 1 ;;
   esac
 }
@@ -739,7 +740,7 @@ resolve_target() {
   local row
   row="$(target_row "$DW_TARGET")" \
     || { echo "DW_TARGET must be one of: $TARGETS (got '$DW_TARGET')" >&2; return 1; }
-  read -r TARGET_HOST TARGET_DIR _ <<<"$row"
+  read -r TARGET_HOST TARGET_DIR _ TARGET_HOME <<<"$row"
   if [ "$DW_TARGET" = lem ]; then TARGET_SUFFIX=""; else TARGET_SUFFIX=".$DW_TARGET"; fi
   LOOP_LOG="$LOGS/loop$TARGET_SUFFIX.log"
   DW_URL="${DW_URL:-http://$TARGET_HOST:8765/mcp}"
@@ -862,15 +863,18 @@ deployed_head() {
 # target_note <role> <server>
 # The rules a <role> session on a server other than lem follows, from
 # agents/<role>/target.md with {{TARGET}}, {{SERVER}}, {{URL}}, {{DEPLOY}},
-# {{HOST}} and {{SERVER_DIR}} filled in; prints nothing for lem. <server> is
+# {{HOST}}, {{SERVER_DIR}} (by absolute path: an agent user's ~ on the host
+# is its own) and {{SERVER_HOME}} filled in; prints nothing for lem. <server> is
 # TARGET_HEALTH. Each file says why its rules exist; guard.py enforces the
 # ones a mistake could not be taken back from.
 target_note() {
   [ "${DW_TARGET:-lem}" = lem ] && return 0
   local f="$HARNEST_ROOT/agents/$1/target.md"
   [ -f "$f" ] || { echo "target_note: $f is missing" >&2; return 1; }
+  local sdir="$TARGET_DIR"
+  [ -z "$TARGET_HOME" ] || sdir="${TARGET_DIR/#\~/$TARGET_HOME}"
   sed -e "s|{{TARGET}}|$DW_TARGET|g" -e "s|{{SERVER}}|$2|g" -e "s|{{URL}}|$DW_URL|g" \
-      -e "s|{{DEPLOY}}|$(deploy_cmd)|g" -e "s|{{HOST}}|$TARGET_HOST|g" -e "s|{{SERVER_DIR}}|$TARGET_DIR|g" "$f"
+      -e "s|{{DEPLOY}}|$(deploy_cmd)|g" -e "s|{{HOST}}|$TARGET_HOST|g" -e "s|{{SERVER_DIR}}|$sdir|g" -e "s|{{SERVER_HOME}}|$TARGET_HOME|g" "$f"
 }
 
 # deploy_cmd / deploy_target

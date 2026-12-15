@@ -80,3 +80,18 @@ class Clones(unittest.TestCase):
             env = {"AGENT_USERS": mode, "AGENT_ROOT": "/srv/h"}
             self.assertEqual(clone_dir("~/src/dkackman/dw-agent-mini-ai", env), "/srv/h/clones/dw-agent-mini-ai")
         self.assertEqual(clone_dir("~/src/x/dw-agent", {"AGENT_USERS": "all"}), "/Users/Shared/harnest/clones/dw-agent")
+
+
+class Home(unittest.TestCase):
+    """R18: a server's checkout by absolute path, for prompts: an agent user's
+    ~ on the server is its own home, not Don's."""
+
+    def test_the_dw_profile_names_each_loop_servers_home(self):
+        p = load()
+        self.assertEqual("/home/don/diffusers-workflow", p.server("lem").remote_dir)
+        self.assertEqual("/Users/don/diffusers-workflow", p.server("mini-ai").remote_dir)
+        self.assertEqual("/Users/don", p.server("mini-ai").home)
+
+    def test_no_home_leaves_the_dir_as_written(self):
+        p = profile()
+        self.assertEqual("/d", p.server("lem").remote_dir)

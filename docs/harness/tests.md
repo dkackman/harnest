@@ -4,6 +4,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
 
 `tests/run.sh [name]` runs every `tests/test-*.sh` (plain bash on `tests/lib.sh`, no bats).
 Twenty files:
+- `test-server-agent-setup.sh`: R18's `scripts/server-agent-setup.sh`, the commands it prints for lem
+  (Linux) and mini-ai (macOS) from the profile and a fake `sudo` holding a key: the account, the
+  home's traverse ACL for the agent alone, log access, `safe.directory` and the checks by absolute
+  path, no `#` line in a paste block, block 1 only while the agent has no key, an unknown host refused.
 - `test-agent-root-setup.sh`: R18's `scripts/agent-root-setup.sh` against a temp `AGENT_ROOT`.
   It checks the layout's groups and modes, that no git metadata is group-writable, the clones
   and the harnest checkout from local origins, the copied `.env`, the agents' git config

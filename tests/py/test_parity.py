@@ -299,24 +299,26 @@ class Prompts(unittest.TestCase):
                 self.assertEqual(want, prompts.runtime_note(role, "anthropic", model, secondary=bool(sfx)))
 
     def test_target_note_against_bash(self):
-        want = bash(
-            'DW_TARGET=mini-ai; resolve_target; target_note regression "mps on mini-ai.lan"', DW_TARGET="mini-ai"
-        )
         from harness import deploy
 
         s = load().server("mini-ai")
-        got = prompts.target_note(
-            "regression",
-            {
-                "TARGET": s.name,
-                "SERVER": "mps on mini-ai.lan",
-                "URL": resolve_url(s),
-                "DEPLOY": deploy.deploy_cmd(s),
-                "HOST": s.host,
-                "SERVER_DIR": s.dir,
-            },
-        )
-        self.assertEqual(want, got)
+        for role in ("regression", "implementer", "lead"):
+            want = bash(
+                f'DW_TARGET=mini-ai; resolve_target; target_note {role} "mps on mini-ai.lan"', DW_TARGET="mini-ai"
+            )
+            got = prompts.target_note(
+                role,
+                {
+                    "TARGET": s.name,
+                    "SERVER": "mps on mini-ai.lan",
+                    "URL": resolve_url(s),
+                    "DEPLOY": deploy.deploy_cmd(s),
+                    "HOST": s.host,
+                    "SERVER_DIR": s.remote_dir,
+                    "SERVER_HOME": s.home,
+                },
+            )
+            self.assertEqual(want, got, role)
 
 
 class Profile(unittest.TestCase):
@@ -325,7 +327,7 @@ class Profile(unittest.TestCase):
         loop = [s for s in p.servers if s.loop]  # the bash drivers know only these
         for s in loop:
             row = bash(f"target_row {s.name}").split()
-            self.assertEqual(row, [s.host, s.dir, s.backend])
+            self.assertEqual(row, [s.host, s.dir, s.backend, s.home])
         self.assertEqual(bash('echo "$TARGETS"').strip(), " ".join(s.name for s in loop))
         self.assertIsNone(bash("target_row minid"))
         self.assertTrue(p.server("minid").local and p.server("minid").suffix == ".minid")

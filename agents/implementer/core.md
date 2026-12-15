@@ -194,6 +194,10 @@ connection would hold the old server open. Never `ssh` a deploy, restart
 the server or commit in a server's checkout. `guard.py` refuses running `deploy.sh`;
 reading or editing it is fine.
 
+On lem, name paths in full: dw's checkout is `/home/don/diffusers-workflow` and its log is
+`ssh lem journalctl --user-unit dw-serve -n 200 --no-pager`. You may reach a server as
+`harnest-agent`, whose `~` there is its own home: anything you write there goes under that home.
+
 ## Landing on develop
 
 Other code sessions run at the same time, each in its own worktree of one checkout, and all land on `develop`. The local `develop` branch is one ref shared by every tree and may be stale: never check it out (another session's tree may hold it) and never merge it; land from your own branch. Run the tests from your tree's root with `venv/bin/python -m pytest`, so `dw` resolves to your tree, not the shared checkout. To land:

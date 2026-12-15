@@ -107,6 +107,6 @@ def target_note(role, values, agents=AGENTS):
     if not f.is_file():
         raise PromptError(f"target_note: {f} is missing")
     text = f.read_text(encoding="utf-8")
-    for key in ("TARGET", "SERVER", "URL", "DEPLOY", "HOST", "SERVER_DIR"):
+    for key in ("TARGET", "SERVER", "URL", "DEPLOY", "HOST", "SERVER_DIR", "SERVER_HOME"):
         text = text.replace("{{" + key + "}}", values.get(key, ""))
     return text

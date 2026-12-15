@@ -356,7 +356,10 @@ has "the note never comments on lem's issues" "Never comment on a \`target:lem\`
 inote="$(tgt mini-ai 'target_note implementer "mps on mini-ai.lan"')"
 has "implementer note leaves the deploy to the driver" "The driver deploys" "$inote"
 has "implementer note names the test bed's host" "MPS test bed on host \`mini-ai\`" "$inote"
-has "implementer note reads the server over ssh" "ssh mini-ai git -C ~/diffusers-workflow log" "$inote"
+# R18: by absolute path, since an agent user's ~ on the server is its own home
+has "implementer note reads the server over ssh" "ssh mini-ai git -C /Users/don/diffusers-workflow log" "$inote"
+has "  and its log by absolute path" "ssh mini-ai tail -200
+/Users/don/dw-serve.log" "$inote"
 has "implementer note hands cuda to lem" "--remove-label target:mini-ai --add-label target:lem" "$inote"
 eq  "implementer note leaves no placeholder" "" "$(printf '%s' "$inote" | grep -o '{{[A-Z_]*}}' || true)"
 tnote="$(tgt mini-ai 'target_note tester "mps on mini-ai.lan"')"

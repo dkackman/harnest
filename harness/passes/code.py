@@ -348,7 +348,8 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt):
                 "URL": c.url,
                 "DEPLOY": deploy.deploy_cmd(c.server),
                 "HOST": c.server.host,
-                "SERVER_DIR": c.server.dir,
+                "SERVER_DIR": c.server.remote_dir,
+                "SERVER_HOME": c.server.home,
             },
         )
         with open(prompt_file, "a", encoding="utf-8") as f:

@@ -249,6 +249,26 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
 Your `~/testing/harnest` stays your working clone. Pull there and push as before; the loop's
 checkout pulls `main` like any other clone.
 
+## 10. The servers: harnest-agent on lem and mini-ai
+
+Code sessions reach a server as `harnest-agent`, not as you: they can read dw's checkout, its venv,
+its log and the HF cache there, and can't write the checkout, restart `dw-serve` or signal your
+processes, so `deploy.sh` fails as that user under any name. Consumer roles get no ssh.
+
+For each server, print the commands and paste them block by block:
+
+```sh
+cd /tmp && ~/testing/harnest/scripts/server-agent-setup.sh lem
+```
+
+Block 1 runs on minid (the agent's key and ssh config); if the agent has no key yet, the script
+stops there, so run it again for block 2. Block 2 runs on the server, as you, with `sudo`. Block 3
+runs on minid and is the check: the agent's `id`, then `ro` (it cannot write the checkout), the
+deployed commit, three log lines, `hf-ok`, and a Permission denied. Paste the output into the
+chat. Then the same for `mini-ai`.
+
+The script applies nothing itself. What it grants and why, per host, is in its header.
+
 ## Undo
 
 ```sh
@@ -260,6 +280,11 @@ sudo sysadminctl -deleteUser harnest-agent
 sudo sysadminctl -deleteUser harnest-tester
 for g in harnest-code harnest-consumer harnest-agents; do sudo dseditgroup -o delete "$g"; done
 ```
+
+On the servers: on lem `sudo setfacl -x u:harnest-agent /home/don; sudo userdel -r harnest-agent`; on
+mini-ai `sudo chmod -a "user:harnest-agent allow search" /Users/don`, then
+`sudo sysadminctl -deleteUser harnest-agent` (the HF_HOME ACL entries name a user that no longer
+exists and grant nothing).
 
 Then revoke the four GitHub tokens on github.com. To revoke the Claude tokens, use claude.ai's
 settings.

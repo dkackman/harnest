@@ -23,7 +23,7 @@ in the hand-off that the driver deploys the fix.
 ### No lem
 
 `ssh {{HOST}}` is yours for reading: its log is `ssh {{HOST}} tail -200
-~/dw-serve.log`, and what it runs is `ssh {{HOST}} git -C {{SERVER_DIR}} log
+{{SERVER_HOME}}/dw-serve.log`, and what it runs is `ssh {{HOST}} git -C {{SERVER_DIR}} log
 -1 --oneline`. The guard refuses ssh to any other host (lem's logs, its GPU
 and what it runs are out of reach, and not needed), `scp` and `rsync`.
 Reproduce against this server, or with the source checkout's own tests.
