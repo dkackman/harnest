@@ -204,7 +204,11 @@ Hard enforcement is R18's: sessions run as separate OS users (`AGENT_USERS`,
 read the dw source or ssh anywhere; a code session reaches a server as `harnest-agent`, which
 cannot write the checkout, restart `dw-serve` or signal Don's processes; and no agent can read
 Don's home or the loop's `.env`. Agents still hold a credential that can push `develop`;
-removing it is R18's phase 2 (`HARNESS-ROADMAP.md`).
+removing it is R18's phase 2 (`HARNESS-ROADMAP.md`). A tester's suite tree is its to write, so Don's
+git there never trusts it. Every git call is pinned to the gitdir that harnest's own metadata
+names, with fsmonitor and hooks off and without descending into nested repos. A tree holding a
+nested `.git` is not landed. Renumbering reads the commit and writes without following links
+(`harness/suite_tree.py`, `harness/gitops.py`; [agent-users.md](agent-users.md), step 12).
 `HARNEST_HOOKS` (exported by `providers.sh`) is how the settings files find the script.
 The role prompts' cores carry each guard rule as one line under "Enforced by the harness".
 `arch_gate` also refuses a hand-off or a push of `develop` whose own commits touch dw's hot zone or, while `docs/stabilization/FREEZE` is on dw's `develop`, worsen a

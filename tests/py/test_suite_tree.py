@@ -720,14 +720,35 @@ class PinnedGit(_Repo):
         os.makedirs(os.path.join(tree.path, "contract", "cases"))
         os.symlink(victim, os.path.join(tree.path, "contract", "cases", "C-F003.json"))
         os.symlink(self.tmp, os.path.join(tree.path, "elsewhere"))
-        for rel in ("contract/cases/C-F003.json", "elsewhere/victim"):
-            with self.assertRaises(OSError, msg=rel):
-                suite_tree._write_in(tree.path, rel, "x\n")
-            with self.assertRaises(OSError, msg=rel):
-                suite_tree._read_in(tree.path, rel)
+        with self.assertRaises(OSError):
+            suite_tree._write_in(tree.path, "elsewhere/victim", "x\n")
+        # a link as the last name is replaced, not written through
+        suite_tree._write_in(tree.path, "contract/cases/C-F003.json", "x\n")
+        self.assertFalse(os.path.islink(os.path.join(tree.path, "contract", "cases", "C-F003.json")))
         self.assertEqual("Don's\n", Path(victim).read_text())
-        suite_tree._write_in(tree.path, "contract/cases/real.json", "ok\n")
-        self.assertEqual("ok\n", suite_tree._read_in(tree.path, "contract/cases/real.json"))
+
+    def test_a_rewrite_never_writes_into_what_was_in_the_tree(self):
+        # a hard link to a file of Don's, or a FIFO (an open for writing would block): the
+        # rewrite replaces the entry, it never opens it
+        import signal
+
+        tree = suite_tree.make(self.h, "s1")
+        victim = os.path.join(self.tmp, "victim")
+        Path(victim).write_text("Don's\n")
+        os.makedirs(os.path.join(tree.path, "contract", "cases"))
+        os.link(victim, os.path.join(tree.path, "contract", "cases", "C-F003.json"))
+        os.mkfifo(os.path.join(tree.path, "contract", "cases", "C-F004.json"))
+        old = signal.signal(signal.SIGALRM, lambda *a: (_ for _ in ()).throw(TimeoutError("blocked")))
+        signal.alarm(5)
+        try:
+            suite_tree._write_in(tree.path, "contract/cases/C-F003.json", "new\n")
+            suite_tree._write_in(tree.path, "contract/cases/C-F004.json", "new\n")
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old)
+        self.assertEqual("Don's\n", Path(victim).read_text())
+        for n in ("C-F003.json", "C-F004.json"):
+            self.assertEqual("new\n", Path(tree.path, "contract", "cases", n).read_text())
 
     def test_the_pin_ends_with_the_call(self):
         tree = suite_tree.make(self.h, "s1")

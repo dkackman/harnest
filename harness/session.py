@@ -411,6 +411,10 @@ def _attempt(argv, cwd, env, label, jsonl, logfile, last, log, on_line=None, use
         dog.stop.set()
         if proc.poll() is None:
             _kill_group(proc)
+        elif getattr(proc, "agent_user", None):
+            # R18: what an agent session left running in its group (a background shell) is
+            # gone before the driver lands the session's tree
+            agent_user.kill_group(proc.pid, signal.SIGKILL, proc.agent_user)
         with _LIVE_LOCK:
             _LIVE.discard(proc)
 

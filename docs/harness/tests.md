@@ -63,7 +63,14 @@ Twenty files:
   renderer against `tests/fixtures/stream.expected`, model/effort validation, the
   no-progress ledger, `handoff_count`, `park_external_issues`, the driver lock, suite commits,
   the board snapshot cache, and the spend record with `day_budget_reached`.
-- `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`: contract,
+- `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`). R18's suite-tree hardening:
+  - `test_suite_tree.PinnedGit`: a tree's `.git` swapped for a repo whose fsmonitor leaves a marker,
+    a nested repo (any case, unreadable dirs fail closed), a staged nested repo with a filter and a
+    hostile `.gitmodules`, and a symlink on a renumbered file's path.
+  - `test_agent_user.LandAsTester`: the whole make, write, land, renumber and remove cycle, with
+    the tester writing through sudo and `agent-exec`. It is skipped without the account.
+
+  The suites the tests cover: contract,
   dashboard, fleet, parity, perf check, rank, results, rotation (`fleet --rotate`'s slice, harnest#408), suite, bench status (a stale bench, and its prompt files held to `role_prompt`, harnest#434); R17: scheduler, board,
   loop, loop state, deploy policy, lock, gpu-busy; spend, with the day budget and the dry-round
   rule in the loop driver; R17 1b: `code_tree.py` (`test_code_tree`), `tickets.py`, `landing.py`

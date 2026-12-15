@@ -489,10 +489,11 @@ def _renumber(path, base, sha, tip, name, email, say):
     return mapping, git("-C", path, "rev-parse", "HEAD").stdout.strip()
 
 
-def _open_in(tree, rel, flags, mode=0o666):
-    """An fd for <tree>/<rel>, opened one component at a time without following a symlink
-    anywhere on the way (OSError when one is there). The tree is the session user's to write:
-    a link swapped in must not turn Don's read or write into one of his own files."""
+def _dir_in(tree, rel):
+    """(fd of <tree>/<rel>'s directory, its last name), the directory opened one component at a
+    time without following a symlink anywhere on the way (OSError when one is there). The tree
+    is the session user's to write: a link swapped in must not turn Don's write into one of his
+    own files."""
     parts = [p for p in rel.split("/") if p not in ("", ".")]
     if not parts or ".." in parts:
         raise OSError(f"not a path inside the tree: {rel!r}")
@@ -502,18 +503,25 @@ def _open_in(tree, rel, flags, mode=0o666):
             nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = nxt
-        return os.open(parts[-1], flags | os.O_NOFOLLOW, mode, dir_fd=fd)
-    finally:
+    except BaseException:
         os.close(fd)
-
-
-def _read_in(tree, rel):
-    with os.fdopen(_open_in(tree, rel, os.O_RDONLY), encoding="utf-8") as fh:
-        return fh.read()
+        raise
+    return fd, parts[-1]
 
 
 def _write_in(tree, rel, text):
-    with os.fdopen(_open_in(tree, rel, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), "w", encoding="utf-8") as fh:
+    """<tree>/<rel> replaced by a new file holding <text>: whatever was there (a symlink, a hard
+    link to a file of Don's, a FIFO) is unlinked, never opened."""
+    fd, name = _dir_in(tree, rel)
+    try:
+        try:
+            os.unlink(name, dir_fd=fd)
+        except FileNotFoundError:
+            pass
+        out = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o666, dir_fd=fd)
+    finally:
+        os.close(fd)
+    with os.fdopen(out, "w", encoding="utf-8") as fh:
         fh.write(text)
 
 

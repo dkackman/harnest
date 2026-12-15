@@ -525,6 +525,15 @@ class Sessions(unittest.TestCase):
         self.assertIn(f"-n -u harnest-tester /bin/kill -15 -- -{p.pid}", self.sudo_lines())
         self.assertIsNotNone(p.poll())
 
+    def test_a_normal_exit_as_an_agent_still_kills_what_is_left_of_its_group(self):
+        # a background process the session left would otherwise write its tree during the landing
+        os.environ["AGENT_USERS"] = "consumer"
+        self.run_session()
+        self.assertTrue(self.outcome.ok(str(self.last)))
+        lines = self.sudo_lines()
+        self.assertTrue(lines[0].startswith("-n -u harnest-tester -H"), lines)
+        self.assertTrue(any(l.startswith("-n -u harnest-tester /bin/kill -9 -- -") for l in lines), lines)
+
     def test_mcp_status_wraps_and_kills_as_the_user(self):
         os.environ["AGENT_USERS"] = "consumer"
         env = {"PATH": os.environ["PATH"], "HARNEST_ROLE": "regression", "GH_TOKEN": "dons-gh"}
