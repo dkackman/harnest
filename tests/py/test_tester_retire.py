@@ -181,6 +181,7 @@ class Github(unittest.TestCase):
         with self.ledger.open("w") as f:
             f.write(json.dumps({"issue": 1, "cases": bad}) + "\n")
         self.gh("issue", "create", "--repo", "o/harness", "--title", "tester bench: retire", "--body", "b")
+        self.gh("issue", "edit", "1", "--repo", "o/harness", "--add-label", "bench-approved")
         self.gh("issue", "close", "1", "--repo", "o/harness", "--reason", "completed")
         self.assertEqual([], tr.apply_approved(self.cases, self.ledger, set(bad)))
         self.assertTrue((outside / "x" / "meta.json").exists())

@@ -76,6 +76,14 @@ for r in implementer lead consumer curator reviewer; do
   row 2 $r "" $none 'gh issue edit 5 --add-label bench-approved'
   row 2 $r "" $none 'gh issue create --title x -l harness,bench-approved'
   row 0 $r "" $none 'gh issue edit 5 --remove-label bench-approved'
+  # a label can be made or renamed into an approval label: label writes are Don's
+  row 2 $r "" $none 'gh label create bench-approved -R dkackman/harnest'
+  row 2 $r "" $none 'gh label edit foo --name bench-approved'
+  row 2 $r "" $none 'gh -R dkackman/harnest label edit foo --name release'
+  row 2 $r "" $none 'echo x && gh label delete x --yes'
+  row 2 $r "" $none 'gh label delete x --yes'
+  row 2 $r "" $none 'gh label clone o/r'
+  row 0 $r "" $none 'gh label list --repo o/r'
   row 2 $r "" $none 'gh issue create --title x --label status:verified'
   row 2 $r "" $none 'gh issue create --title x --label status:fixed-pending-verify'
   # the marker key, its ledger and the signer are run-release.sh's (harnest#140)
