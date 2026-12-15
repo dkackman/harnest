@@ -336,6 +336,14 @@ smoke's Fixtures lists the asset too.
   `ep6-30f.mp4`, `ep21-39f-audio.mp4` (made by C-F296's setup) and `ep13-141f.mp4` (made by C-F974's setup), each
   only when `list_assets` lacks it. Those setups describe them in full. Keep them across runs.
   (Added by the final sweep, model `claude-sonnet-5-5` via `anthropic`.)
+- `asset:qa-cast/bn-shot3-babble.mp4` is breaking-news shot 3, used by C-F1654–C-F1658 (#1966's babble mute): an H3
+  `dialogue-short` shot (job `03538fe20835`, seed 7301), 175 frames, 24 fps, 7.291667 s, 1344×768, 32 kHz stereo. It
+  has off-mouth babble at about 0.06–4.62 s, then the scripted line "Thank you, Dana.". It is shared and read-only:
+  never sweep it. When it is missing, C-F1654's setup keeps it with `keep_output(name="templates/minimax/dialogue-short/
+  20261214-053536-7f547939/final/MiniMaxH3SitcomShort-episode.1-0.0.mp4", asset_name="qa-cast/bn-shot3-babble.mp4",
+  shared=true, workspace="breaking-news")`. If that run is gone, report the cases blocked. A substitute needs unscripted
+  babble before one scripted line, and `check_script` must flag it as `unscripted_speech`.
+  (Added by the spec session for #1966, model `claude-opus-5-5` via `anthropic`.)
 
 ## Functional
 
@@ -31039,6 +31047,273 @@ expected:
 A schema that still requires `title`/`goal`/`items`, a whole write that lands without one of them, or a guide or
 skill that tells the agent to rewrite the whole plan to add one item is a **finding**.
 cleanup: `delete_workspace(name="cf1650-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1651 — `gain_audio` `regions` mutes two stretches in one pass, `ramp_ms` fades their edges, the log names both, and a one-entry `regions` matches the single-region form
+pending: #1972
+source: tester, spec for #1972 from #1966's plan v1 (claude-opus-5-5 via anthropic)
+
+#1966 stage 1 gives `gain_audio` a `regions` list (`{start_seconds, duration_seconds}` entries, applied together) and a
+`ramp_ms` (default 0): a linear ramp of that length at each region edge, **inside** the region. CPU only, seconds. Workspace
+`regression-complete`. Source: the shared `asset:qa-cast/ep25-episode.mp4` (15.0 s, 32 kHz stereo; every whole second's
+RMS sits between −21 and −36 dBFS, so each edge below has sound to fade).
+1. One inline task-only workflow, every step reading `audio: "asset:qa-cast/ep25-episode.mp4"` and saving its result as
+   `audio/wav`:
+   - `two` = `gain_audio(gain_db=-120, regions=[{"start_seconds": 2.0, "duration_seconds": 2.0}, {"start_seconds": 8.0,
+     "duration_seconds": 3.0}], ramp_ms=30)`
+   - `hard` = the same as `two` with `ramp_ms` omitted
+   - `old` = `gain_audio(gain_db=-6, start_seconds=2.0, duration_seconds=2.0)` (today's single-region form)
+   - `one` = `gain_audio(gain_db=-6, regions=[{"start_seconds": 2.0, "duration_seconds": 2.0}])`
+   `validate_workflow` it, then `run_workflow` with its bound `acknowledged_cost` (`minutes: null` when the basis is
+   `unknown`) and `wait_seconds=55`.
+2. `get_gallery_metadata(name=<file>, include_workflow=false, envelope=true, interval_seconds=0.05)` on each of the four
+   files and on the source asset.
+3. `get_job_events(<job>, kinds=["log"])`.
+4. `get_output_audio` on `two`, listening across 1.5–4.5 s.
+expected:
+- Validate is clean (no error naming `regions` or `ramp_ms`) and the job succeeds. Every file keeps the source's 15.0 s,
+  32000 Hz and 2 channels.
+- `two`: every 0.05 s bin lying wholly inside 2.05–3.95 s or 8.05–10.95 s reads at or below −90 dBFS RMS (or as
+  silence). Every bin lying wholly outside 2.0–4.0 s and 8.0–11.0 s is within 0.1 dB of the source's same bin.
+- The edges fade rather than step: each of `two`'s four edge bins (starting at 2.00, 3.95, 8.00 and 10.95 s) is at least
+  20 dB louder than `hard`'s same bin, and still below the source's same bin. `hard`'s edge bins are as silent as its
+  interiors: `ramp_ms` defaults to 0.
+- `one` and `old` have equal `pcm_sha256` (with equal `sample_format`, `frames`, `sample_rate` and `channels`): a
+  one-entry `regions` is the single-region form. `old`'s bins wholly inside 2.0–4.0 s are 6.0 ± 0.1 dB below the
+  source's, and its bins outside are within 0.1 dB of the source's.
+- The events hold a `gain_audio` log line for `two` naming both regions (2.0 s for 2.0 s, and 8.0 s for 3.0 s, in any
+  unit or format) and the 30 ms ramp.
+- Step 4: the two muted stretches are silent and there is no click at either edge.
+It is a **finding** if any interior bin of `two` carries sound, any outside bin moves, an edge bin steps like `hard`'s,
+`one` and `old` differ, a default run ramps, or the log omits a region or the ramp.
+cleanup: `delete_output(job_id=<job>)`.
+metrics: none.
+
+### C-F1652 — `gain_audio` `regions` that overlap, touch, nest or arrive unsorted are merged and logged as one; a ramp over half a region is clamped and logged, and one of exactly half is not
+pending: #1972
+source: tester, spec for #1972 from #1966's plan v1 (claude-opus-5-5 via anthropic)
+
+The plan: regions that overlap or touch are merged, and `ramp_ms` is clamped to half the region with a log line saying
+so. Each arm compares a run against its already-merged equivalent by `pcm_sha256`. They are at −6 dB, not a mute,
+so a gain applied twice (−12 dB) or a ramp at an inner seam shows in the samples. CPU only, seconds. Workspace
+`regression-complete`. Source: `asset:qa-cast/ep25-episode.mp4`.
+1. One inline task-only workflow, every step `gain_audio(audio="asset:qa-cast/ep25-episode.mp4", gain_db=-6, ...)` saved
+   as `audio/wav`, with these `regions` / `ramp_ms` (start, duration in seconds):
+   - `overlap` = `[(2.0, 2.0), (3.0, 2.0)]`, ramp 0; `overlap_ref` = `[(2.0, 3.0)]`, ramp 0
+   - `touch` = `[(2.0, 1.0), (3.0, 1.0)]`, ramp 30; `touch_ref` = `[(2.0, 2.0)]`, ramp 30
+   - `nested` = `[(2.0, 4.0), (3.0, 1.0)]`, ramp 0; `nested_ref` = `[(2.0, 4.0)]`, ramp 0
+   - `unsorted` = `[(8.0, 1.0), (2.0, 1.0)]`, ramp 0; `unsorted_ref` = `[(2.0, 1.0), (8.0, 1.0)]`, ramp 0
+   - `clamped` = `[(2.0, 0.04)]`, ramp 30 (half the region is 20 ms); `clamped_ref` = `[(2.0, 0.04)]`, ramp 20
+   - `half` = `[(2.0, 0.06)]`, ramp 30 (exactly half)
+   `validate_workflow`, then `run_workflow` with the bound cost and `wait_seconds=55`.
+2. `get_gallery_metadata(include_workflow=false)` on every file; add `envelope=true, interval_seconds=0.05` for `nested`
+   and the source.
+3. `get_job_events(<job>, kinds=["log"])`.
+expected:
+- The job succeeds. Each pair has equal `pcm_sha256`: `overlap`/`overlap_ref`, `touch`/`touch_ref`,
+  `nested`/`nested_ref`, `unsorted`/`unsorted_ref` and `clamped`/`clamped_ref`.
+- `nested`'s bins wholly inside 3.0–4.0 s are 6.0 ± 0.1 dB below the source's, not 12 dB.
+- The log line for `overlap` names one region, 2.0 s for 3.0 s. `touch`'s names one region, 2.0 s for 2.0 s. `nested`'s
+  names one region, 2.0 s for 4.0 s. `unsorted`'s names two regions, 2.0 s first. Each merge is stated as a merge, in any
+  wording.
+- `clamped`'s log line says its 30 ms ramp was clamped (to 20 ms, or "half the region"). `half`'s line carries no clamp
+  wording.
+It is a **finding** if any pair differs, if a nested stretch is cut twice, if a merged run's log lists the entries as
+given, or if a clamp goes unlogged (or a ramp of exactly half is reported clamped).
+cleanup: `delete_output(job_id=<job>)`.
+metrics: none.
+
+### C-F1653 — `gain_audio` refuses an empty, mixed, malformed or oversized `regions` and a negative `ramp_ms`, naming the argument; 32 entries and `ramp_ms` 0 are accepted, and `get_task` documents both
+pending: #1972
+source: tester, spec for #1972 from #1966's plan v1 (claude-opus-5-5 via anthropic)
+
+Free to cheap: validate calls, plus seconds of CPU for an arm validate lets through. Workspace `regression-complete`.
+Each arm is a one-step inline workflow, `gain_audio(audio="asset:qa-cast/ep25-episode.mp4", gain_db=-120, ...)` saved as
+`audio/wav`, with the arguments below. Call `validate_workflow` on it. When validate is clean on a refusal arm, run it
+(bound cost, `wait_seconds=55`) and read the job's `error`: the plan allows a refusal at either stage. A run-time refusal
+must still name the argument.
+1. `regions=[]`
+2. `regions=[{"start_seconds": 1.0, "duration_seconds": 1.0}], start_seconds=1.0, duration_seconds=1.0`
+3. `regions=[{"start_seconds": 1.0, "duration_seconds": 1.0}], start_frame=24, num_frames=24, fps=24`
+4. `regions=[{"start_seconds": -0.5, "duration_seconds": 1.0}]`
+5. `regions=[{"start_seconds": 1.0, "duration_seconds": 0}]`
+6. `regions=[{"start_seconds": 1.0, "duration_seconds": -1.0}]`
+7. `regions=[{"start_seconds": 1.0}]` (no duration)
+8. 33 entries: `{"start_seconds": 0.4*i, "duration_seconds": 0.1}` for i = 0…32
+9. `regions=[{"start_seconds": 1.0, "duration_seconds": 1.0}], ramp_ms=-1`
+10. Accepted boundaries: 32 entries (arm 8 for i = 0…31), and `regions=[{"start_seconds": 0.0, "duration_seconds": 1.0}],
+    ramp_ms=0`. Validate, then run both.
+11. `get_task(command="gain_audio")`.
+expected:
+- Arms 1–9 are each refused before any audio is written. The message names the argument: `regions` for arms 1, 7 and
+  8, with arm 8's naming the limit of 32. Arms 2 and 3 name `regions` and the single-region argument they were mixed
+  with. Arm 4 names `start_seconds`, arms 5 and 6 `duration_seconds`, and arm 9 `ramp_ms`. Arm 1 must never run as a
+  whole-track mute.
+- Arm 10: both validate clean and both jobs succeed. The 32-entry log line names 32 regions (none touch: each ends
+  0.3 s before the next).
+- Arm 11: the schema lists `regions` and `ramp_ms` as optional. `ramp_ms` defaults to 0 with a non-negative range. The
+  descriptions say a region is `{start_seconds, duration_seconds}`, that `regions` excludes the single-region arguments
+  and may not be empty, and that the ramp sits inside the region.
+It is a **finding** if any arm 1–9 runs to a written file, a refusal names no argument, a boundary arm is refused, or
+the schema omits either argument.
+cleanup: `delete_output(job_id=...)` for every job the case ran.
+metrics: none.
+
+### C-F1654 — `templates/mute-region` is a listed, unpriced utility template with the planned variables, validates clean on a clip, and refuses an empty `regions` and a missing `clip`; the minimax-h3 skill names it
+pending: #1973
+source: tester, spec for #1973 from #1966's plan v1 (claude-opus-5-5 via anthropic)
+
+Free: catalog reads, validate calls and the skill loader. Workspace `regression-complete`. Clip: the shared
+`asset:qa-cast/bn-shot3-babble.mp4` (see Fixtures; any short clip with sound does for this case).
+Setup: if `get_gallery_metadata(name="asset:qa-cast/bn-shot3-babble.mp4")` answers "Unknown asset", run the `keep_output`
+call in its Fixtures line first.
+1. `list_workflows(shape="utility")`.
+2. `get_workflow(name="templates/mute-region")`.
+3. `validate_workflow(name="templates/mute-region", workspace="regression-complete", arguments={"clip":
+   "asset:qa-cast/bn-shot3-babble.mp4", "regions": [{"start_seconds": 0.06, "duration_seconds": 4.56}]})`.
+4. The same with `"regions": []`.
+5. The same as 3 with no `clip`.
+6. Load the `dw:minimax-h3` skill and read its references (the skill loader's base directory).
+expected:
+- Step 1: `templates/mute-region` is listed. Its traits include `needs-input-media`, and its cost carries an
+  unpriced reason (task-only), not a minutes figure.
+- Step 2: the variables are `clip` (required), `regions` (default `[{"start_seconds": 0.0, "duration_seconds": 1.0}]`),
+  `gain_db` (−120), `ramp_ms` (30), `bed_start_seconds`, `bed_seconds` and `bed_gain` (0). Every step is a task. There is
+  no pipeline step. The definition has a `gain_audio` step that reads `regions` and `ramp_ms`, and a final `pair_audio`
+  with `fit: "video"`. The description says the bed runs under the whole shot, and what `bed_gain` 0 does (the bed
+  steps are skipped, or they mix in silence).
+- Step 3: clean, with no errors. The plan's estimate is unpriced, with a reason.
+- Step 4 is refused naming `regions`. Step 5 is refused naming `clip`.
+- Step 6: the skill names `templates/mute-region` as the repair for off-mouth babble that `check_script` reports as
+  `unscripted_speech`. It says to listen first, since the babble may be a wanted ad-lib. Any variable or default it
+  states matches step 2.
+It is a **finding** if the template is missing from the utility shape, is priced in minutes, lacks a listed variable
+or default, validates an empty `regions`, or if the skill doesn't name it.
+cleanup: none.
+metrics: none.
+
+### C-F1655 — `templates/mute-region` on breaking-news shot 3 replaces the babble with room tone, keeps the line and the length, and clears `unscripted_speech`; at `bed_gain` 0 the stretch is silent
+pending: #1973
+source: tester, spec for #1973 from #1966's plan v1 (claude-opus-5-5 via anthropic)
+
+This is #1966's acceptance. Shot 3 (`asset:qa-cast/bn-shot3-babble.mp4`, see Fixtures) has H3 babble at about
+0.06–4.62 s while the speaker's mouth is shut, and then the scripted line "Thank you, Dana.". CPU (Whisper on cpu), about
+a minute in all. Workspace `regression-complete`, set on every call.
+1. **Bed.** An inline workflow with one step, `find_loop_bed(audio="asset:qa-cast/bn-shot3-babble.mp4")`, saved as
+   JSON. Run it and `get_output_text` its JSON. Take the first candidate that lies wholly outside 0.0–4.7 s. Note its
+   `start_seconds` (S), `duration_seconds` (D) and `gain` (G). If no candidate qualifies, rerun with
+   `max_bin_dbfs=-45, max_mean_dbfs=-50`. If there is still none, report the case blocked: that is not a pass.
+2. **R1.** `validate_workflow(name="templates/mute-region", arguments={"clip": "asset:qa-cast/bn-shot3-babble.mp4",
+   "regions": [{"start_seconds": 0.06, "duration_seconds": 4.56}], "bed_start_seconds": S, "bed_seconds": D,
+   "bed_gain": G})`, then `run_workflow` with the bound cost and `wait_seconds=55`.
+3. **R2.** The same with `"bed_gain": 0`.
+4. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on R1's and R2's final files
+   and on the source asset.
+5. `templates/check-script` (`validate_workflow`, then `run_workflow` with `wait_seconds=55`, then `get_output_text` on
+   its JSON) with `lines: ["Thank you, Dana."]`, on each of three inputs: R1's final file (as `output:<name>`), R2's
+   final file, and the source asset.
+6. `get_output_audio` on R1's final file, listening across 0–7.3 s.
+expected:
+- Steps 2–3: validate is clean and both jobs succeed. Each final file is a video with 175 frames at 24 fps, the source's
+  `duration_seconds` (7.291667) and size, and an audio stream at the source's `sample_rate`.
+- R1: every 0.05 s bin wholly inside 0.15–4.55 s reads at or below −45 dBFS RMS, with no speech. The mean of those bins
+  is at least 10 dB above R2's same bins, so the bed is there.
+- R2: those same bins read at or below −90 dBFS RMS (silent).
+- In R1 and R2, every bin from 4.75 s to the end where the source reads above −40 dBFS is within 1 dB of the source's.
+  The line is intact.
+- Step 5, source: there is an `unscripted_speech` finding (the control; without it the case proves nothing, so report
+  it blocked).
+- Step 5, R1 and R2: no `unscripted_speech` finding. "Thank you, Dana." is matched, with no `line_missing` or
+  `line_mismatch` on it.
+- Step 6: room tone under the first 4.6 s, no clicks at 0.06 s or 4.62 s, and the line clear after.
+It is a **finding** if the length or frame count changes, speech or babble survives in the stretch, R1 carries no bed,
+R2 isn't silent there, the line loses level or its match, or `check_script` still raises `unscripted_speech` on R1 or R2.
+cleanup: `delete_output(job_id=...)` for every job the case ran.
+metrics: none.
+
+### C-F1656 — `check_script`'s `unscripted_speech` on shot 3 gives one padded `at.regions` stretch that stops short of the line and a `says` naming `mute-region`; pasting the regions in clears the finding
+pending: #1975
+source: tester, spec for #1975 from #1966's plan v1 (claude-opus-5-5 via anthropic)
+
+#1966 stage 3 groups the finding's unmatched words into `at.regions`, `{start_seconds, duration_seconds}` entries in the
+checked file's seconds. A new stretch starts at a matched word or at a gap over 0.75 s. Each stretch is padded 0.1 s on
+both sides but never into a matched word. `seconds`/`end` stay as they were. CPU, about a minute. Workspace
+`regression-complete`.
+1. `templates/check-script` on `asset:qa-cast/bn-shot3-babble.mp4` with `lines: ["Thank you, Dana."]` (validate, then
+   run with `wait_seconds=55`, then `get_output_text` its JSON).
+2. Run `templates/mute-region` on the same clip with `regions` set to step 1's `at.regions`, **copied verbatim**, and
+   `bed_gain` 0.
+3. `templates/check-script` on step 2's final file with the same `lines`.
+expected:
+- Step 1: exactly one `unscripted_speech` finding. Its `at` still carries `seconds` (≈0.06) and `end` (≈4.62) as
+  before, and now also `regions`, a list of exactly one `{start_seconds, duration_seconds}`. `start_seconds` is within
+  0.05 of max(0, `seconds` − 0.1), so ≈0.0. `start_seconds + duration_seconds` is within 0.05 of `end` + 0.1 (≈4.72),
+  but never past the start of the line's first matched word.
+- The finding's `says` names `templates/mute-region` (or `mute-region`) as the repair for off-mouth babble. It says the
+  regions are in the checked file's seconds, so a finding from a joined cut needs the shot's offset subtracted. It
+  still tells the agent to listen first.
+- Step 2 validates clean and succeeds with the pasted list unedited.
+- Step 3: no `unscripted_speech`. "Thank you, Dana." is matched.
+It is a **finding** if `at.regions` is missing or has a different count, `seconds`/`end` disappear, a region reaches
+into the line, the `says` omits the template, the pasted list is refused, or step 3 still flags babble.
+cleanup: `delete_output(job_id=...)` for every job the case ran.
+metrics: none.
+
+### C-F1657 — `at.regions` splits babble on both sides of a scripted line, and at a gap over 0.75 s; muting them keeps the line
+pending: #1975
+source: tester, spec for #1975 from #1966's plan v1 (claude-opus-5-5 via anthropic)
+
+The plan's two-sided case, plus the gap rule it states. Both fixtures are built per run from shot 3. CPU, a few
+minutes. Workspace `regression-complete`.
+Setup: run C-F1656 step 1 (or reuse its JSON) and note the line's first matched word's start `L0` and its last word's
+end `L1`, in seconds.
+**Arm A: babble, line, babble.** One inline workflow, all from `asset:qa-cast/bn-shot3-babble.mp4`, `video/mp4` results:
+- `pre` = `trim_video(start_frame=0, num_frames=floor(L0*24) - 2)`
+- `line` = `trim_video(start_frame=floor(L0*24) - 2, num_frames=ceil(L1*24) - floor(L0*24) + 4)`
+- `post` = `trim_video(start_frame=24, num_frames=72)` (babble again, 1.0–4.0 s of the source)
+- `two_sided` = `concat_videos([pre, line, post], crossfade_ms=0)`
+Then `templates/check-script` on `two_sided` with `lines: ["Thank you, Dana."]`. Run `templates/mute-region` on it with
+the finding's `at.regions` copied verbatim and `bed_gain` 0, and run `templates/check-script` on that result.
+**Arm B: one gap.** Mute 2.0–3.5 s of the source's babble with `gain_audio(audio=<the clip>, gain_db=-120,
+regions=[{"start_seconds": 2.0, "duration_seconds": 1.5}])` and `pair_audio(video=<the clip>, audio=<that>,
+fit="video")`, saved as `video/mp4`. Then `templates/check-script` on it with the same `lines`.
+expected:
+- Arm A: the `unscripted_speech` finding's `at.regions` has exactly two entries in time order. The first ends at or
+  before `two_sided`'s line start (`pre`'s length + 2 frames). The second starts at or after the line's end. Neither
+  covers a matched word.
+- Arm A after the mute: no `unscripted_speech`, and "Thank you, Dana." is still matched (no `line_missing` or
+  `line_mismatch`).
+- Arm B: `at.regions` has two entries, one ending at or before ≈2.1 s and one starting at or after ≈3.4 s (the 1.5 s
+  silence is over 0.75 s, and the 0.1 s pads don't bridge it).
+It is a **finding** if a region spans the line, the line is lost or mismatched after the mute, either arm yields one
+region, or Arm B's gap isn't split.
+cleanup: `delete_output(job_id=...)` for every job the case ran.
+metrics: none.
+
+### C-F1658 — the minimax-h3 and long-form skills and the tasks guide name the babble repair: `unscripted_speech` → listen → `mute-region` with `at.regions`
+pending: #1975
+source: tester, spec for #1975 from #1966's plan v1 (claude-opus-5-5 via anthropic)
+
+Free: skill text and guide reads. Stage 3 brings the remaining text. There is no MCP call for skill text, so the
+loader (and the files under its base directory) is the read.
+1. Load `dw:minimax-h3`. Read its `SKILL.md` and `references/watching-a-run.md`.
+2. Load `dw:long-form`. Read `references/run-and-repair.md`.
+3. `get_guide(name="tasks")` (the index), then the `check_script` section and the `gain_audio` section.
+expected:
+- `dw:minimax-h3`'s run-and-judge step maps `unscripted_speech` → listen → `templates/mute-region`.
+- `watching-a-run.md` has a section on off-mouth babble (the plan's title is "Babble off-mouth: mute it") beside the
+  room-tone section. It says to paste `at.regions` into `regions` and to take the bed from `find_loop_bed`.
+- `run-and-repair.md` names the same repair, and says a finding from a joined cut is in the cut's seconds (check the
+  shot itself, or subtract its offset).
+- In the tasks guide, the `unscripted_speech` rule documents `at.regions` (shape, the 0.75 s gap split and the 0.1 s
+  pad) and points at `mute-region`. The `gain_audio` section documents `regions` (list, at most 32, not empty, merged
+  when overlapping or touching, exclusive of the single-region arguments) and `ramp_ms` (default 0, inside the region,
+  clamped to half).
+- Every default or limit any of these states matches `get_task(command="gain_audio")` and
+  `get_workflow(name="templates/mute-region")`.
+It is a **finding** if any of the four places omits the repair, a stated default disagrees with the schema, or a
+text still tells the agent to hand-write a gain/mix/pair workflow for babble.
+cleanup: none.
 metrics: none.
 
 ## Performance
