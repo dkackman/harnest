@@ -711,6 +711,24 @@ class PinnedGit(_Repo):
             gitops.git("-C", tree.path, "diff", "--quiet")
         self.assertFalse(os.path.exists(self.marker), "Don's git ran a nested repo's filter")
 
+    def test_tree_files_open_without_following_a_symlink_anywhere_on_the_path(self):
+        # _renumber reads and rewrites a session's files as Don: a link swapped in mid-landing
+        # must not redirect that to a file of Don's
+        tree = suite_tree.make(self.h, "s1")
+        victim = os.path.join(self.tmp, "victim")
+        Path(victim).write_text("Don's\n")
+        os.makedirs(os.path.join(tree.path, "contract", "cases"))
+        os.symlink(victim, os.path.join(tree.path, "contract", "cases", "C-F003.json"))
+        os.symlink(self.tmp, os.path.join(tree.path, "elsewhere"))
+        for rel in ("contract/cases/C-F003.json", "elsewhere/victim"):
+            with self.assertRaises(OSError, msg=rel):
+                suite_tree._write_in(tree.path, rel, "x\n")
+            with self.assertRaises(OSError, msg=rel):
+                suite_tree._read_in(tree.path, rel)
+        self.assertEqual("Don's\n", Path(victim).read_text())
+        suite_tree._write_in(tree.path, "contract/cases/real.json", "ok\n")
+        self.assertEqual("ok\n", suite_tree._read_in(tree.path, "contract/cases/real.json"))
+
     def test_the_pin_ends_with_the_call(self):
         tree = suite_tree.make(self.h, "s1")
         self.append(tree)

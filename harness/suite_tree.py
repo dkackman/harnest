@@ -460,28 +460,23 @@ def _renumber(path, base, sha, tip, name, email, say):
     status = git("-C", path, "diff", "--name-status", "--no-renames", base, sha).stdout.splitlines()
     for line in status:
         kind, f = line.split("\t", 1)
-        full = os.path.join(path, f)
+        # what lands is the commit's: read from it, never through the tree (a session's link)
         if kind == "A":
-            with open(full) as fh:
-                text = fh.read()
+            text = git("-C", path, "show", f"{sha}:{f}").stdout
             dest = os.path.join(os.path.dirname(f), swap(os.path.basename(f)))
             if dest != f:
                 git("-C", path, "mv", f, dest)
-                full = os.path.join(path, dest)
-            with open(full, "w") as fh:
-                fh.write(swap(text))
+            _write_in(path, dest, swap(text))
         elif kind == "M":
             old_lines = git("-C", path, "show", f"{base}:{f}").stdout.splitlines(keepends=True)
-            with open(full) as fh:
-                new_lines = fh.read().splitlines(keepends=True)
+            new_lines = git("-C", path, "show", f"{sha}:{f}").stdout.splitlines(keepends=True)
             out = []
             for op, _i1, _i2, j1, j2 in difflib.SequenceMatcher(
                 None, old_lines, new_lines, autojunk=False
             ).get_opcodes():
                 chunk = new_lines[j1:j2]
                 out += [swap(x) for x in chunk] if op in ("insert", "replace") else chunk
-            with open(full, "w") as fh:
-                fh.write("".join(out))
+            _write_in(path, f, "".join(out))
     git("-C", path, "add", "-A", "--", ".")
     r = git("-C", path, "-c", f"user.name={name}", "-c", f"user.email={email}", "commit", "-q", "--amend", "--no-edit")
     if r.returncode != 0:
@@ -492,6 +487,34 @@ def _renumber(path, base, sha, tip, name, email, say):
             f"[audit] suite: renumbered {old} -> {new} in {_sid(path)}'s landing: another session's {old} reached {BASE_NAME} first"
         )
     return mapping, git("-C", path, "rev-parse", "HEAD").stdout.strip()
+
+
+def _open_in(tree, rel, flags, mode=0o666):
+    """An fd for <tree>/<rel>, opened one component at a time without following a symlink
+    anywhere on the way (OSError when one is there). The tree is the session user's to write:
+    a link swapped in must not turn Don's read or write into one of his own files."""
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    if not parts or ".." in parts:
+        raise OSError(f"not a path inside the tree: {rel!r}")
+    fd = os.open(str(tree), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in parts[:-1]:
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        return os.open(parts[-1], flags | os.O_NOFOLLOW, mode, dir_fd=fd)
+    finally:
+        os.close(fd)
+
+
+def _read_in(tree, rel):
+    with os.fdopen(_open_in(tree, rel, os.O_RDONLY), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _write_in(tree, rel, text):
+    with os.fdopen(_open_in(tree, rel, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), "w", encoding="utf-8") as fh:
+        fh.write(text)
 
 
 def _rebase(path, tip, union):
