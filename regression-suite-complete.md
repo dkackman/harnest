@@ -31278,8 +31278,9 @@ workspace="regression-complete")` and the same with `probe="analyze_shots"`.
 1. E alone: the control.
 2. E + `bed_audio` `"asset:qa-1974/studio-tone.wav"`, `bed_dbfs` −50, `bed_gain` 1.0.
 3. Arm 2 with `score_gain` 1.0 (a stereo score over the mono bed).
-4. Arm 2 with `bed_audio` `"asset:uploads/qa-cast/room-bed.wav"` (16 kHz mono, 4.96 s: a rate and length unlike the
-   mix's).
+4. Arm 2 with `bed_audio` `"asset:qa-1974/studio-tone-16k.wav"` (16 kHz mono, 4.96 s: a rate and length unlike the
+   mix's). Make it if missing: `asset:qa-1974/studio-tone.wav` resampled to 16 kHz mono and trimmed to 4.96 s in one
+   utility job, then `keep_output` under that name.
 5. Arm 2 with `bed_gain` 0.
 expected:
 1. A `shot_dead_air` finding on shot 2. If it is missing, the case is **blocked** (the fixture no longer has dead air);
