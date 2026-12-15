@@ -591,20 +591,23 @@ class ShareTree(unittest.TestCase):
                 os.umask(old)
             mode = lambda p: stat.S_IMODE(os.lstat(p).st_mode)
             self.assertEqual(0o060, mode(f"{d}/t/sub/f.md") & 0o060)
-            # setgid, group rwx, and sticky: the agent can't unlink the .git
-            # pointer or rename a don-owned directory over it
-            self.assertEqual(0o3070, mode(f"{d}/t/sub") & 0o3070)
-            self.assertEqual(0o3070, mode(f"{d}/t") & 0o3070)
+            # setgid and group rwx, not sticky: Claude Code saves by renaming over a
+            # don-owned file (harnest#445); the pin, not the directory, keeps .git out
+            self.assertEqual(0o2070, mode(f"{d}/t/sub") & 0o3070)
+            self.assertEqual(0o2070, mode(f"{d}/t") & 0o3070)
             self.assertEqual(0, mode(f"{d}/t/.git") & 0o020)  # the pointer file
             for root, dirs, files in os.walk(f"{d}/h/.git"):
                 for n in dirs + files:
                     self.assertEqual(0, mode(os.path.join(root, n)) & 0o020, os.path.join(root, n))
 
     @unittest.skipUnless(_account("harnest-tester"), "needs the harnest-tester account (R18 setup)")
-    def test_the_agent_cannot_swap_in_a_git_dir_of_its_own(self):
-        # the attack, as harnest-tester through sudo: fill a don-owned
-        # subdirectory with a repo whose config runs a command, drop the
-        # .git pointer, rename the subdirectory to .git; then don runs git
+    def test_a_git_dir_the_agent_swaps_in_is_never_read_by_the_pinned_git(self):
+        # the attack, as harnest-tester through sudo: fill a don-owned subdirectory with a
+        # repo whose config runs a command, drop the .git pointer, rename the subdirectory
+        # to .git. Without the sticky bit (harnest#445) it succeeds on disk; Don's git in
+        # the tree is pinned to harnest's gitdir and never runs it. A plain git does.
+        from harness import gitops, suite_tree
+
         with tempfile.TemporaryDirectory(dir="/tmp") as d:
             d = os.path.realpath(d)
             run = lambda *a: subprocess.run(a, check=True, capture_output=True)
@@ -627,26 +630,17 @@ class ShareTree(unittest.TestCase):
                 text=True,
                 cwd="/tmp",
             )
+            self.assertEqual(0, p.returncode, p.stdout + p.stderr)
+            pin = suite_tree._gitdir(f"{d}/h", f"{d}/t")
+            self.assertIsNotNone(pin)
+            with gitops.pinned(f"{d}/t", *pin):
+                st = gitops.git("-C", f"{d}/t", "status", "--porcelain")
+            self.assertEqual(0, st.returncode, st.stderr)
+            self.assertFalse(os.path.exists(f"{d}/PWNED"), "Don's pinned git ran the swapped-in config")
+            # why a kept tree is inspected with --git-dir, never a plain git
             subprocess.run(["git", "-C", f"{d}/t", "status"], capture_output=True)
-            pwned = os.path.exists(f"{d}/PWNED")
-            subprocess.run(
-                [
-                    "sudo",
-                    "-n",
-                    "-u",
-                    "harnest-tester",
-                    "/bin/rm",
-                    "-rf",
-                    f"{d}/t/sub/refs",
-                    f"{d}/t/sub/objects",
-                    f"{d}/t/sub/HEAD",
-                    f"{d}/t/sub/config",
-                ],
-                capture_output=True,
-                cwd="/tmp",
-            )
-            self.assertNotEqual(0, p.returncode, p.stdout + p.stderr)
-            self.assertFalse(pwned)
+            self.assertTrue(os.path.exists(f"{d}/PWNED"))
+            subprocess.run(["sudo", "-n", "-u", "harnest-tester", "/bin/rm", "-rf", f"{d}/t/.git"], cwd="/tmp")
 
     def test_the_main_checkouts_git_dir_is_skipped(self):
         with tempfile.TemporaryDirectory() as d:
@@ -697,7 +691,11 @@ class LandAsTester(unittest.TestCase):
             agent_user.share_tree(tree.path, "harnest-tester")
             p = self.as_tester(
                 d,
-                f"cd {tree.path} && printf '\\n### C-F002 — two\\ncleanup: none.\\n' >> regression-suite-complete.md"
+                # saved the way Claude Code's Edit/Write save: a temp file renamed over the
+                # suite file, which Don owns (harnest#445)
+                f"cd {tree.path} && cp regression-suite-complete.md s.tmp"
+                " && printf '\\n### C-F002 — two\\ncleanup: none.\\n' >> s.tmp"
+                " && mv -f s.tmp regression-suite-complete.md"
                 """ && mkdir -p contract/cases && echo '{"case": "C-F002"}' > contract/cases/C-F002.json""",
             )
             self.assertEqual(0, p.returncode, p.stderr)

@@ -1954,6 +1954,17 @@ Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consu
   `AGENT_USERS=0` for the nightly run and for one started from the dashboard, until its lanes get
   their own suite trees (Don's call, 2026-12-14). The `[clones]` paths move under `AGENT_ROOT`
   only at `all`.
+- harnest#445 (2026-12-14): the sticky bit on suite-tree directories refused Claude Code's
+  save, which renames a temp file over the target, so every tester spec session failed to save
+  its case. The sticky bit came off (Don's call). The pin now keeps a planted `.git` out of
+  Don's git, and the real two-user test saves the way Edit does. The remaining exposure is a
+  plain `git` run by hand in a tree kept for Don, so every keep warning names `--git-dir`.
+- Later hardening, logged for when it is wanted (harnest#445 option 2): the tester drafts, the
+  driver lands. The tester would write new cases, `pending:` removals, the perf and results lines
+  and `contract/cases/*.json` to its handoff area, never into the tree. The driver, as Don, would
+  apply them with the add-only check in driver code, not in a hook. It takes the tester out of
+  the suite tree entirely. The cost is a tester-prompt change for every edit kind, plus a
+  drafts-to-landing step.
 - Next:
   - check that the first suite case the tester adds lands on `main`;
   - around 2026-12-17, compare bounce and session-failure rates with the 3 days before;

@@ -387,8 +387,9 @@ each regression lane gets its own suite tree.
    It should say `"status":"connected"`.
 4. When a tester session adds a case, check that it reached `main`: `scripts/loop.zsh log` shows no
    `[audit] WARNING` for that session's suite tree, and `git log -1 -- regression-suite-*.md` names it.
-   The tree is the tester's to write but its files are Don's, in sticky directories. An edit that
-   replaces a file instead of rewriting it is refused there, and would show here.
+   Claude Code saves a file by renaming a temp file over it. The tree's directories are not sticky,
+   so that works on Don's files. They were sticky until harnest#445, which made every spec session
+   fail with `EACCES ... rename`.
 5. After a `scripts/loop.zsh stop`, `pgrep -U harnest-tester claude` prints nothing.
 6. Roll back: `scripts/loop.zsh stop`, `pkill -f dashboard/serve.py`, `scripts/loop.zsh start`.
 
@@ -402,6 +403,12 @@ fsmonitor and hooks off and without descending into nested repos (`gitops.pinned
 a `.git` below its top is not landed: it is kept for Don, with an `[audit] WARNING`. Sessions run with
 umask 002 (`agent-exec`), so Don, in the session user's group, can renumber, commit and remove
 what the tester made.
+
+The pin, not the directories, keeps a planted `.git` out. The tester can replace the tree's own
+`.git` (harnest#445 took the sticky bit off), and only the driver's git is pinned. So in a tree kept
+for you, read the files, or run git with `--git-dir` pointed at harnest's
+`.git/worktrees/<id>`. **Never run a plain `git` there**: it would run whatever config the session
+planted. Every keep warning says so.
 
 ## Undo
 

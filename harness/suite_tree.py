@@ -49,6 +49,9 @@ UNION_ATTRIBUTES = (
 )
 # A rebase that lost the race to another writer of main is tried again.
 FF_TRIES = 3
+# Said wherever a session's tree is kept for Don: the session user could write its `.git`, and
+# only the driver's git is pinned (gitops.pinned), so a plain git there would run its config.
+KEPT = "read its files, or git with --git-dir; never a plain git there, the session could write its .git"
 # Who commits a stranded snapshot (a branch for Don, never main).
 STRAND_ENV = {
     "GIT_AUTHOR_NAME": "harnest driver",
@@ -138,7 +141,7 @@ def make(harnest, session_id, base_dir=None, say=print):
         if pin is None:
             pass  # not a worktree of harnest: no git runs there, it is removed
         elif nested:
-            say(f"[audit] WARNING: the stale tree {tree} holds a nested repo at {nested}: no git runs there")
+            say(f"[audit] WARNING: the stale tree {tree} holds a nested repo at {nested}: no git runs there ({KEPT})")
             kept = _move_aside(harnest, tree, say)
         else:
             with gitops.pinned(tree, *pin):
@@ -174,7 +177,7 @@ def _move_aside(harnest, tree, say):
             os.rename(tree, dest)
         except OSError as e:
             raise RuntimeError(f"suite_tree.make: could not strand or move aside the stale tree {tree}: {e}") from e
-    say(f"[audit] WARNING: the stale tree {tree} could not be stranded; moved to {dest} for Don")
+    say(f"[audit] WARNING: the stale tree {tree} could not be stranded; moved to {dest} for Don ({KEPT})")
     return True
 
 
@@ -295,7 +298,7 @@ def _strand(tree, prefix, why, say, sha=None):
     except StrandError as e:
         say(
             f"[audit] WARNING: could not strand suite work from session {_sid(tree)} ({why}): {e}; "
-            f"the tree {tree} is kept as it is for Don"
+            f"the tree {tree} is kept as it is for Don ({KEPT})"
         )
         raise
     say(
@@ -386,11 +389,15 @@ def land(
     with suite_lock:
         pin = _gitdir(harnest, path)
         if pin is None:
-            say(f"[audit] WARNING: {path} is not a worktree of {harnest}: nothing landed, the tree is kept for Don")
+            say(
+                f"[audit] WARNING: {path} is not a worktree of {harnest}: nothing landed, the tree is kept for Don ({KEPT})"
+            )
             return "error"
         nested = _nested_git(path)
         if nested:
-            say(f"[audit] WARNING: {path} holds a nested repo at {nested}: nothing landed, the tree is kept for Don")
+            say(
+                f"[audit] WARNING: {path} holds a nested repo at {nested}: nothing landed, the tree is kept for Don ({KEPT})"
+            )
             return "error"
         try:
             with gitops.pinned(path, *pin):

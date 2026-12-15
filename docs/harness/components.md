@@ -507,7 +507,7 @@ runs everything as `don`). Setup and the boundary check: [agent-users.md](agent-
   (`AGENT_ROOT/handoff/<user>`, a fresh 0640 copy, never through a planted name); builds the
   `sudo -n -u <user> -H AGENT_ROOT/bin/agent-exec` prefix; stops a session through
   `sudo -u <user> /bin/kill`; and shares a suite tree's working files with the session's user,
-  never its git metadata (sticky directories). A refusal never falls back to running as `don`.
+  never its git metadata; Don's git there is pinned to harnest's gitdir (`harness/gitops.py`). A refusal never falls back to running as `don`.
   `harness/session.py` (Python drivers) and `providers.sh` `run_claude_session` (bash items) call it.
 - `harness/plugin_export.py`: the consumer roles' plugin tree when agent users are on, a
   `git archive` of `plugins/dw` under `AGENT_ROOT/plugins/<server>`, no `.git`, swapped in by one
