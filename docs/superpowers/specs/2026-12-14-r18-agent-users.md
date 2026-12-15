@@ -145,10 +145,17 @@ The guard stays, as a fence against mistakes (`permissions.md` already says it i
 
 The check runs as Don. It launches each probe as the agent user through `sudo -n -u <user> -H AGENT_ROOT/bin/agent-exec`, which is the driver's own path.
 
+Both users had every forbidden action refused:
+- reading Don's `.ssh`, `.claude`, Keychains, his checkout and the loop's `.env`;
+- writing to the loop's checkout, a role prompt, its git config, `AGENT_ROOT/bin`, `agent-exec`, the plugin exports or the clones;
+- `ssh don@<server>`;
+- signalling Don's loop driver or a dw.serve.
+
+Results:
 - **`harnest-tester`:** 26 passed, 0 failed, 1 skipped.
-  - Refused: Don's home and the checkout's source, `.env`, the clones, writes to `plugins/`, every push, and ssh to each loop server.
-  - Works: dw over MCP and the plugin export.
+  - Also refused: listing the dw clones and the logs, and ssh to every loop server.
+  - Works: the plugin exports hold no `.git`, and it can write its bible.
 - **`harnest-agent`:** 34 passed, 0 failed, 1 skipped.
-  - Refused: Don's home and `.env`, a push to harnest, `ssh don@<server>`, and any deploy or restart.
-  - Works: read and fetch of the clones, a push of a probe branch to dw (deleted afterwards; no `r18-probe` branch remained), ssh as `harnest-agent` to each loop server, the dw checkout read and the log read.
+  - Also refused on each loop server: writing the dw checkout, deploying, Don's dw-serve unit and signalling dw-serve.
+  - Works: reading the logs and a dw clone; on each server, reading the dw source and the GPU; pushing a probe branch to dw and deleting it (no `r18-probe` branch remained); gh on both repos; `claude -p`.
 - **The skip in both runs:** no dw.serve runs on minid.
