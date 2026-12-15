@@ -88,5 +88,76 @@ class Intake(unittest.TestCase):
         self.assertFalse(self.ledger.exists())
 
 
+class Apply(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = pathlib.Path(self.tmp.name)
+        self.ledger = self.dir / "intake-proposals.jsonl"
+        self.applied = self.dir / "intake-applied.jsonl"
+        self.entries = self.dir / "entries.tsv"
+        self.entries.write_text("issue\thandoff\texpected\tnote\n1634\t0\tbounce\tbounced\n")
+        self.ledger.write_text(
+            json.dumps({"issue": 77, "lines": ["1700\t0\tbounce\tx", "1701\t2\tverify\ty"], "kind": "bad"}) + "\n"
+        )
+
+    def apply(self, issues, stub):
+        return ti.apply_approved_intake(
+            self.entries, self.dir / "cases", self.ledger, self.applied, freeze_one=stub, issues=issues
+        )
+
+    @staticmethod
+    def stub(line, out):
+        n, k = line.split("\t")[:2]
+        return f"{n}-h{k}"
+
+    def issue(self, state="CLOSED", reason="COMPLETED", label=True):
+        return {
+            "number": 77,
+            "state": state,
+            "stateReason": reason,
+            "labels": [{"name": "bench-approved"}] if label else [],
+        }
+
+    def test_an_approved_proposal_is_frozen_and_appended(self):
+        got = self.apply([self.issue()], self.stub)
+        self.assertEqual(["1700-h0", "1701-h2"], got)
+        text = self.entries.read_text()
+        self.assertIn("1700\t0\tbounce\tx\n1701\t2\tverify\ty\n", text)
+        self.assertTrue(text.startswith("issue\thandoff"))
+        logged = [json.loads(x) for x in self.applied.read_text().splitlines()]
+        self.assertEqual([True, True], [x["ok"] for x in logged])
+
+    def test_a_line_that_fails_to_freeze_is_not_appended(self):
+        def stub(line, out):
+            if line.startswith("1701"):
+                raise ValueError("1701-h2: expected verify, absent")
+            return self.stub(line, out)
+
+        self.assertEqual(["1700-h0"], self.apply([self.issue()], stub))
+        self.assertNotIn("1701", self.entries.read_text())
+        logged = [json.loads(x) for x in self.applied.read_text().splitlines()]
+        self.assertEqual([("1701-h2", False)], [(x["case"], x["ok"]) for x in logged if not x["ok"]])
+        self.assertIn("absent", logged[1]["error"])
+        # the failed line is not retried
+        self.assertEqual([], self.apply([self.issue()], stub))
+
+    def test_unapproved_or_already_applied_does_nothing(self):
+        for iss in (self.issue(reason="NOT_PLANNED"), self.issue(label=False), self.issue("OPEN", None)):
+            self.assertEqual([], self.apply([iss], self.stub))
+        self.assertEqual([], self.apply([{**self.issue(), "number": 5}], self.stub))
+        self.assertNotIn("1700", self.entries.read_text())
+        self.assertEqual(2, len(self.apply([self.issue()], self.stub)))
+        before = self.entries.read_text()
+        self.assertEqual([], self.apply([self.issue()], self.stub))
+        self.assertEqual(before, self.entries.read_text())
+
+    def test_a_line_already_in_the_entries_is_not_duplicated(self):
+        self.entries.write_text(self.entries.read_text() + "1700\t0\tbounce\tx")  # no trailing newline
+        self.apply([self.issue()], self.stub)
+        self.assertEqual(1, self.entries.read_text().count("1700\t0"))
+        self.assertIn("1701\t2\tverify\ty\n", self.entries.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

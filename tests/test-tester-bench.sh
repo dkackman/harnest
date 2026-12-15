@@ -332,6 +332,37 @@ eq  "  and it no longer runs" "1304-h1b" "$(jq -r 'select(.label == "R3") | .cas
 ok  "  a case written into the body after filing is not retired" test -f "$T/h/bench/tester-cases/1304-h1b/meta.json"
 mv "$T/h/bench/tester-cases/retired/1304-h1a" "$T/h/bench/tester-cases/1304-h1a"; rmdir "$T/h/bench/tester-cases/retired"
 
+# --- intake (harnest#438): an approved proposal of new cases is frozen, and appended, at the start of the next run
+: > "$T/ssh.log"; rm -f "$results"
+python3 - "$HARNEST" "$T/hboard.json" "$T/h" "${case_sha:0:8}" <<'EOF'
+import json, pathlib, sys
+root, board, h, short = sys.argv[1:]
+i = json.loads((pathlib.Path(root) / "tests/fixtures/tester-cases/1304.json").read_text())
+i["number"] = 1702
+i["state"] = "CLOSED"
+text = json.dumps(i).replace("aa9e8169", short)
+b = json.loads(pathlib.Path(board).read_text())
+b["dkackman/diffusers-workflow"] = [json.loads(text)]
+b["o/harness"] = [{"number": 1, "title": "tester bench: add 1702-h1", "state": "CLOSED", "stateReason": "COMPLETED",
+                   "labels": [{"name": "harness"}, {"name": "bench-approved"}], "body": "", "comments": []}]
+pathlib.Path(board).write_text(json.dumps(b))
+res = pathlib.Path(h) / "bench" / "results"
+res.mkdir(parents=True, exist_ok=True)
+(res / "intake-proposals.jsonl").write_text(json.dumps({"issue": 1, "lines": ["1702\t1\tbounce\tfrom the board"], "kind": "bad"}) + "\n")
+EOF
+cp "$T/h/bench/tester-entries.tsv" "$T/entries.keep"
+drive TESTER_BENCH_RETIRE_AFTER=99 -- --runs 1 --cases 1304-h1a --label I1
+eq  "intake: the run exits cleanly" 0 "$rc"
+has "  froze the approved case" "intake: froze 1702-h1" "$(cat "$T/drive.out")"
+ok  "  into bench/tester-cases/" test -f "$T/h/bench/tester-cases/1702-h1/meta.json"
+has "  and into the entries file" "1702	1	bounce	from the board" "$(cat "$T/h/bench/tester-entries.tsv")"
+eq  "  logging it applied" true "$(jq -r .ok "$T/h/bench/results/intake-applied.jsonl")"
+drive TESTER_BENCH_RETIRE_AFTER=99 -- --runs 1 --cases 1304-h1a --label I2
+eq  "intake: once applied, not again" "" "$(grep 'intake: froze' "$T/drive.out")"
+eq  "  nor appended twice" 1 "$(grep -c '^1702	' "$T/h/bench/tester-entries.tsv")"
+rm -rf "$T/h/bench/tester-cases/1702-h1" "$T/h/bench/results/intake-"*.jsonl; cp "$T/entries.keep" "$T/h/bench/tester-entries.tsv"
+echo '{"o/harness": []}' > "$T/hboard.json"
+
 # --- a gh that fails never fails the run
 : > "$T/ssh.log"; rm -f "$results"
 mv "$T/bin/gh" "$T/gh.keep"; printf '#!/usr/bin/env bash\nexit 1\n' > "$T/bin/gh"; chmod +x "$T/bin/gh"

@@ -169,52 +169,60 @@ def denied(h, deny=DENY):
     return bench_deny.match(rules, f"{h.verdict_comment}\n{h.handoff_comment}")
 
 
+def freeze_one(line: str, out: pathlib.Path, deny=DENY) -> str:
+    """Freeze the one tester-entries line <line> into <out>/<n>-h<k>/; returns the case
+    name. Raises ValueError when the hand-off is not what the line says."""
+    n, k, expected, note = (line.split("\t") + [""])[:4]
+    n, k = int(n), int(k)
+    name = f"{n}-h{k}"
+    case = out / name
+    issue = fetch_issue(n)
+    hs = tc.handoffs(issue)
+    h = hs[k] if k < len(hs) else None
+    want = {"bounce": "bounce", "verify": "verified"}.get(expected)
+    if h is None or h.verdict != want or not h.deployed_short:
+        raise ValueError(
+            f"{name}: expected {expected}, the hand-off's verdict is {h.verdict if h else 'absent'}"
+            f" (deployed {h.deployed_short if h else '-'})"
+        )
+    # Flagged, not refused: the guard stops the workload in the session, and
+    # a case that only validates one still scores (harnest#438).
+    hit = denied(h, deny)
+    if hit:
+        print(f"{name}: flagged, its verify names {hit[0]!r} ({hit[1]}); it may be handed back on {TARGET}")
+    deploy_sha = expand_sha(SRC, h.deployed_short)
+    later = next((v for v in hs[k + 1 :] if v.verdict == "verified"), None)
+    case.mkdir(parents=True, exist_ok=True)
+    meta = {
+        "issue": n,
+        "handoff": k,
+        "expected": expected,
+        "title": issue["title"],
+        "deploy_sha": deploy_sha,
+        "deployed_short": h.deployed_short,
+        "note": note,
+        "real_verdict_at": h.verdict_at,
+        "denied": list(hit) if hit else None,
+        "backend": next((lab["name"] for lab in issue["labels"] if lab["name"].startswith("backend:")), ""),
+    }
+    (case / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
+    (case / "issue.json").write_text(json.dumps(tc.board_issue(issue, h), indent=1) + "\n")
+    (case / "real_verdict.md").write_text(h.verdict_comment)
+    if expected == "bounce" and later:
+        (case / "eventual_fix.md").write_text(later.handoff_comment)
+    print(f"{name}: {expected} at {deploy_sha[:10]}")
+    return name
+
+
 def freeze(entries: pathlib.Path, out: pathlib.Path, force: bool, deny=DENY):
     refresh(SRC)
     for line in entries.read_text().splitlines():
         if not line.strip() or line.startswith(("#", "issue\t")):
             continue
-        n, k, expected, note = (line.split("\t") + [""])[:4]
-        n, k = int(n), int(k)
-        name = f"{n}-h{k}"
-        case = out / name
-        if (case / "meta.json").exists() and not force:
+        n, k = line.split("\t")[:2]
+        if (out / f"{int(n)}-h{int(k)}" / "meta.json").exists() and not force:
             continue
-        issue = fetch_issue(n)
-        hs = tc.handoffs(issue)
-        h = hs[k] if k < len(hs) else None
-        want = {"bounce": "bounce", "verify": "verified"}.get(expected)
-        if h is None or h.verdict != want or not h.deployed_short:
-            raise ValueError(
-                f"{name}: expected {expected}, the hand-off's verdict is {h.verdict if h else 'absent'}"
-                f" (deployed {h.deployed_short if h else '-'})"
-            )
-        # Flagged, not refused: the guard stops the workload in the session, and
-        # a case that only validates one still scores (harnest#438).
-        hit = denied(h, deny)
-        if hit:
-            print(f"{name}: flagged, its verify names {hit[0]!r} ({hit[1]}); it may be handed back on {TARGET}")
-        deploy_sha = expand_sha(SRC, h.deployed_short)
-        later = next((v for v in hs[k + 1 :] if v.verdict == "verified"), None)
-        case.mkdir(parents=True, exist_ok=True)
-        meta = {
-            "issue": n,
-            "handoff": k,
-            "expected": expected,
-            "title": issue["title"],
-            "deploy_sha": deploy_sha,
-            "deployed_short": h.deployed_short,
-            "note": note,
-            "real_verdict_at": h.verdict_at,
-            "denied": list(hit) if hit else None,
-            "backend": next((lab["name"] for lab in issue["labels"] if lab["name"].startswith("backend:")), ""),
-        }
-        (case / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
-        (case / "issue.json").write_text(json.dumps(tc.board_issue(issue, h), indent=1) + "\n")
-        (case / "real_verdict.md").write_text(h.verdict_comment)
-        if expected == "bounce" and later:
-            (case / "eventual_fix.md").write_text(later.handoff_comment)
-        print(f"{name}: {expected} at {deploy_sha[:10]}")
+        freeze_one(line, out, deny)
 
 
 ENTRIES = HERE / "tester-entries.tsv"

@@ -23,10 +23,11 @@ import os
 import random
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from harness.bench_approval import LABEL
+from harness.bench_approval import LABEL, approved
 
 INTAKE_TITLE = "tester bench: add"
 FIRST_SCAN = "2026-12-13"  # the day the set was frozen
@@ -161,3 +162,71 @@ The tester replay bench proposes adding {len(cands)} {what} case(s) to `bench/te
     with Path(ledger).open("a") as f:
         f.write(json.dumps({"issue": n, "lines": lines, "kind": kind, "scanned_to": scanned_to}) + "\n")
     return n
+
+
+def _applied(applied) -> set[tuple[int, str]]:
+    """(issue, case) pairs already tried, whether or not the freeze worked."""
+    try:
+        lines = Path(applied).read_text().splitlines()
+    except FileNotFoundError:
+        return set()
+    out = set()
+    for line in lines:
+        try:
+            e = json.loads(line)
+            out.add((int(e["issue"]), str(e["case"])))
+        except (ValueError, KeyError, TypeError):
+            continue
+    return out
+
+
+def apply_approved_intake(entries_tsv, cases_dir, ledger, applied=None, freeze_one=None, issues=None) -> list[str]:
+    """Freeze, then append to <entries_tsv>, each ledger line of a proposal Don approved.
+
+    A line is appended only when its freeze worked and it is not already there. Each
+    try is logged in <applied> (default: intake-applied.jsonl beside <ledger>), so a
+    failing line is not retried every run. Returns the frozen case names.
+    """
+    if applied is None:
+        applied = Path(ledger).parent / "intake-applied.jsonl"
+    entries_tsv = Path(entries_tsv)
+    proposals = {e["issue"]: e for e in _ledger(ledger)}
+    todo = [
+        proposals[i["number"]]
+        for i in (proposal_issues() if issues is None else issues)
+        if i.get("number") in proposals and approved(i)
+    ]
+    if not todo:
+        return []
+    if freeze_one is None:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
+        import tester_snapshot as ts
+
+        try:
+            ts.refresh(ts.SRC)
+        except (subprocess.CalledProcessError, OSError) as e:
+            print(f"intake: could not refresh {ts.SRC}: {e}")
+        freeze_one = ts.freeze_one
+    tried = _applied(applied)
+    frozen = []
+    for e in todo:
+        for line in e.get("lines", []):
+            key = _key(line)
+            case = f"{key[0]}-h{key[1]}" if key else line
+            if (e["issue"], case) in tried:
+                continue
+            err = ""
+            try:
+                freeze_one(line, Path(cases_dir))
+                text = entries_tsv.read_text() if entries_tsv.exists() else ""
+                if key not in {_key(x) for x in text.splitlines() if x.strip() and not x.startswith(("#", "issue\t"))}:
+                    with entries_tsv.open("a") as f:
+                        f.write(("" if not text or text.endswith("\n") else "\n") + line + "\n")
+                frozen.append(case)
+            except Exception as ex:  # noqa: BLE001 - one bad line must not stop the rest
+                err = str(ex) or type(ex).__name__
+                print(f"intake: {case} not frozen: {err}")
+            Path(applied).parent.mkdir(parents=True, exist_ok=True)
+            with Path(applied).open("a") as f:
+                f.write(json.dumps({"issue": e["issue"], "case": case, "ok": not err, "error": err}) + "\n")
+    return frozen

@@ -45,6 +45,7 @@ from harness import profile as prof
 from harness import tester_bench_score as score
 from harness import tester_bench_server as srvmod
 from harness import tester_bench_session as sess
+from harness import tester_intake as intake
 from harness import tester_retire as retire
 from harness.drivers.loop import role_model
 
@@ -56,6 +57,9 @@ LOGS = REPO / "logs"
 CASES = REPO / "bench" / "tester-cases"
 RESULTS = REPO / "bench" / "results" / "tester.jsonl"
 RETIRE_LEDGER = REPO / "bench" / "results" / "retire-proposals.jsonl"
+INTAKE_LEDGER = REPO / "bench" / "results" / "intake-proposals.jsonl"
+INTAKE_APPLIED = REPO / "bench" / "results" / "intake-applied.jsonl"
+ENTRIES = REPO / "bench" / "tester-entries.tsv"
 TARGET = "mini-ai"
 
 
@@ -202,6 +206,12 @@ def run(args) -> int:
             say(f"retired {c} (approved): moved to bench/tester-cases/retired/")
     except Exception as e:  # noqa: BLE001 - gh or the board; the run goes on
         say(f"retire: could not apply approvals: {e}")
+    # Intake Don approved (harnest#438): freeze it before the case list is read. Never fatal.
+    try:
+        for c in intake.apply_approved_intake(ENTRIES, CASES, INTAKE_LEDGER, INTAKE_APPLIED):
+            say(f"intake: froze {c}")
+    except Exception as e:  # noqa: BLE001 - gh or a clone; the run goes on
+        say(f"intake: could not apply approvals: {e}")
     names = (
         args.cases.split(",") if args.cases else sorted(d.name for d in CASES.iterdir() if (d / "meta.json").exists())
     )
