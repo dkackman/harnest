@@ -227,9 +227,12 @@ def propose(bad: bool, good: bool, today: str | None = None, ledger=LEDGER, entr
     for kind, on in (("bad", bad), ("good", good)):
         if not on:
             continue
-        since = ti.last_scan(ledger, kind) or ti.FIRST_SCAN
-        if kind == "good" and (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(since)).days < (
-            ti.good_every_days()
+        last = ti.last_scan(ledger, kind)
+        since = last or ti.FIRST_SCAN
+        if (
+            kind == "good"
+            and last
+            and (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(since)).days < (ti.good_every_days())
         ):
             print(f"good: last scan {since}, not due")
             continue

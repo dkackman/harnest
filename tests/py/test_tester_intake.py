@@ -37,11 +37,20 @@ class Intake(unittest.TestCase):
         got = ti.pick_new(cands, entries, self.ledger, issues)
         self.assertEqual(["1702-h0"], [f"{x.issue}-h{x.handoff}" for x in got])
 
-    def test_a_proposal_closed_as_completed_does_not_block(self):
+    def test_any_recorded_proposal_blocks_whatever_its_state(self):
         self.ledger.write_text(json.dumps({"issue": 9, "lines": ["1700\t0\tbounce\tx"], "kind": "bad"}) + "\n")
-        issues = [{"number": 9, "state": "CLOSED", "stateReason": "COMPLETED"}]
-        got = ti.pick_new([c(1700)], self.dir / "none.tsv", self.ledger, issues)
-        self.assertEqual([1700], [x.issue for x in got])
+        for state, reason in (("CLOSED", "COMPLETED"), ("OPEN", None), ("CLOSED", "NOT_PLANNED")):
+            issues = [{"number": 9, "state": state, "stateReason": reason}]
+            got = ti.pick_new([c(1700)], self.dir / "none.tsv", self.ledger, issues)
+            self.assertEqual([], got, state)
+        # a ledger line whose issue the lookup no longer lists still blocks
+        self.assertEqual([], ti.pick_new([c(1700)], self.dir / "none.tsv", self.ledger, []))
+
+    def test_an_unparseable_gh_reply_raises_naming_the_output(self):
+        with mock.patch.object(ti, "_gh", return_value="something odd\n"):
+            with self.assertRaises(RuntimeError) as cm:
+                ti.file_intake([c(1702)], "bad", "2026-12-15", self.ledger)
+        self.assertIn("something odd", str(cm.exception))
 
     def test_good_sample_keeps_the_ratio_and_cap(self):
         good = [c(n, 0, "verify") for n in range(100, 120)]

@@ -96,7 +96,12 @@ def _key(line: str):
 
 
 def pick_new(cands, entries_tsv, ledger, issues) -> list[Candidate]:
-    """<cands> that are not already an entry nor on an open or denied proposal."""
+    """<cands> that are not already an entry nor on any recorded proposal.
+
+    A hand-off on a proposal in the ledger is taken whatever that issue's state
+    (open, approved but not yet applied, denied): Don reconsiders by reopening
+    the issue, not by a re-proposal. <issues> is kept for the call shape.
+    """
     taken = set()
     try:
         text = Path(entries_tsv).read_text()
@@ -105,10 +110,8 @@ def pick_new(cands, entries_tsv, ledger, issues) -> list[Candidate]:
     for line in text.splitlines():
         if line.strip() and not line.startswith(("#", "issue\t")):
             taken.add(_key(line))
-    blocking = {i.get("number") for i in issues if i.get("state") == "OPEN" or i.get("stateReason") == "NOT_PLANNED"}
     for e in _ledger(ledger):
-        if int(e["issue"]) in blocking:
-            taken.update(_key(x) for x in e.get("lines", []))
+        taken.update(_key(x) for x in e.get("lines", []))
     return [x for x in cands if (str(x.issue), str(x.handoff)) not in taken]
 
 
@@ -152,7 +155,7 @@ The tester replay bench proposes adding {len(cands)} {what} case(s) to `bench/te
     )  # fmt: skip
     m = re.search(r"/issues/(\d+)", out)
     if not m:
-        return None
+        raise RuntimeError(f"gh issue create gave no issue number (the issue may exist; look): {out!r}")
     n = int(m.group(1))
     Path(ledger).parent.mkdir(parents=True, exist_ok=True)
     with Path(ledger).open("a") as f:

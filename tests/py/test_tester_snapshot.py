@@ -84,6 +84,78 @@ class ExpandSha(unittest.TestCase):
         self.assertIn("deadbee", str(e.exception))
 
 
+class Propose(unittest.TestCase):
+    def setUp(self):
+        from harness import tester_intake as ti
+
+        self.ti = ti
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = pathlib.Path(tmp.name)
+        self.ledger = self.dir / "intake-proposals.jsonl"
+        self.entries = self.dir / "entries.tsv"
+        self.text = "issue\thandoff\texpected\tnote\n" + "".join(f"{n}\t0\tbounce\tx\n" for n in range(1, 16))
+        self.text += "".join(f"{n}\t0\tverify\tx\n" for n in range(20, 30))
+        self.entries.write_text(self.text)
+
+    def run_propose(self, rows, today, bad=False, good=False):
+        seen = []
+
+        def fake_rows(since):
+            seen.append(since)
+            return iter(rows)
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(ts, "candidate_rows", fake_rows),
+            mock.patch.object(self.ti, "proposal_issues", return_value=[]),
+            mock.patch.object(self.ti, "_gh", return_value="https://github.com/h/r/issues/50\n") as gh,
+            contextlib.redirect_stdout(out),
+        ):
+            ts.propose(bad, good, today=today, ledger=self.ledger, entries=self.entries)
+        return seen, gh, out.getvalue()
+
+    def cand(self, n, expected):
+        return ts.Candidate(n, 0, expected, "mini-ai", None, f"t{n}")
+
+    def test_bad_with_no_prior_scan_starts_at_the_freeze_day(self):
+        seen, gh, _ = self.run_propose([self.cand(100, "bounce")], "2026-12-20", bad=True)
+        self.assertEqual(["2026-12-13"], seen)
+        self.assertEqual(1, gh.call_count)
+        self.assertEqual("2026-12-20", self.ti.last_scan(self.ledger, "bad"))
+        self.assertEqual(self.text, self.entries.read_text())
+
+    def test_bad_with_a_prior_scan_starts_at_its_scanned_to(self):
+        self.ledger.write_text(json.dumps({"issue": 3, "lines": [], "kind": "bad", "scanned_to": "2026-12-18"}) + "\n")
+        seen, _, _ = self.run_propose([], "2026-12-25", bad=True)
+        self.assertEqual(["2026-12-18"], seen)
+
+    def test_good_not_due_files_nothing(self):
+        self.ledger.write_text(json.dumps({"issue": 3, "lines": [], "kind": "good", "scanned_to": "2026-12-14"}) + "\n")
+        seen, gh, out = self.run_propose([self.cand(100, "verify")], "2027-01-10", good=True)
+        self.assertEqual([], seen)
+        gh.assert_not_called()
+        self.assertIn("not due", out)
+        self.assertEqual(1, len(self.ledger.read_text().splitlines()))
+
+    def test_good_with_no_prior_proposal_is_due_at_once(self):
+        # 15 bad : 10 good in the entries file -> the ratio wants 0 more
+        seen, gh, _ = self.run_propose([self.cand(100, "verify")], "2026-12-15", good=True)
+        self.assertEqual(["2026-12-13"], seen)
+        gh.assert_not_called()
+
+    def test_good_sample_follows_the_ratio_from_the_entries_file(self):
+        self.entries.write_text(self.text + "".join(f"{n}\t0\tbounce\tx\n" for n in range(40, 43)))  # 18 : 10
+        self.text = self.entries.read_text()
+        rows = [self.cand(n, "verify") for n in range(100, 110)] + [self.cand(200, "bounce")]
+        seen, gh, _ = self.run_propose(rows, "2026-12-15", good=True)
+        body = gh.call_args.args[gh.call_args.args.index("--body") + 1]
+        self.assertEqual(2, body.count("\tverify\t"))
+        self.assertNotIn("\tbounce\t", body.split("```tsv")[1].split("```")[0])
+        self.assertEqual(self.text, self.entries.read_text())
+        self.assertEqual("2026-12-15", self.ti.last_scan(self.ledger, "good"))
+
+
 class Freeze(unittest.TestCase):
     def test_freeze_writes_case(self):
         with tempfile.TemporaryDirectory() as d:
