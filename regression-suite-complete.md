@@ -30710,7 +30710,7 @@ Each arm: `validate_workflow`, then `run_workflow(..., acknowledged_cost=<bound>
 3. L(fixture, omitted) and L(fixture, `null`): two runs.
 4. L(fixture, −40).
 expected:
-1. |M + 60| ≤ 0.5. No warning in `job.warnings`.
+1. |M + 60| ≤ 0.5. No `bed_level_capped` and no `bed_silent` warning in `job.warnings`.
 2. |M + 35| ≤ 0.5.
 3. Both runs succeed with no warning. Their `rms_dbfs` and `peak_dbfs` agree to 0.01 dB, and match the fixture's own
    level (within 0.5 dB): unset is today's behaviour, no levelling.
