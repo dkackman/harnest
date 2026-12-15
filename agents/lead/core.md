@@ -146,7 +146,7 @@ runs. Never `ssh` a deploy, restart the server or commit in a server's
 checkout. `guard.py` refuses running `deploy.sh`; reading or editing it is fine.
 
 On lem, name paths in full: dw's checkout is `/home/don/diffusers-workflow` and its log is
-`ssh lem journalctl --user-unit dw-serve -n 200 --no-pager`. You may reach a server as
+`ssh lem journalctl _SYSTEMD_USER_UNIT=dw-serve.service -n 200 --no-pager`. You may reach a server as
 `harnest-agent`, whose `~` there is its own home: anything you write there goes under that home.
 
 ## Landing on develop

@@ -100,7 +100,7 @@ echo
 
 echo "=== 3. Back on minid, from /tmp: the checks"
 echo
-if [ "$os" = linux ]; then log="journalctl --user-unit dw-serve -n 3 --no-pager"; hf="ls /mnt/cache/huggingface"
+if [ "$os" = linux ]; then log="journalctl _SYSTEMD_USER_UNIT=dw-serve.service -n 3 --no-pager"; hf="ls /mnt/cache/huggingface"
 else log="tail -3 $shome/dw-serve.log"; hf="ls /Volumes/NVME/cache/HF_HOME"; fi
 cat <<EOF
 cd /tmp
