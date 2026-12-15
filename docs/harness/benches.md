@@ -55,14 +55,13 @@ Every replay also starts as a first session, with the copy's progress ledger cle
 **Retiring a case** (harnest#438). After a run, the driver files one harness issue for you
 (`owner:don` + `status:needs-approval`, titled `tester bench: retire …`) listing the cases that
 were unrunnable (every replay undeployable, handed back or incomplete) in each of their last
-`TESTER_BENCH_RETIRE_AFTER` bench runs. Close it as completed to approve: the next run moves those
+`TESTER_BENCH_RETIRE_AFTER` bench runs. To approve, add the `bench-approved` label, then close it as completed: the next run moves those
 cases to `bench/tester-cases/retired/`, recording the issue in their meta; commit the move with
 the results. Close it as not planned to deny, and they won't be proposed again. Nothing is
 deleted, and a `server_lost` replay doesn't count against a case. The cases an approval covers
 come from the driver's own record of what it filed (`bench/results/retire-proposals.jsonl`), not
 from the issue body, so a look-alike issue or an edited body retires nothing, and a case is moved
-only while it still qualifies. The close itself is the approval, and agents share your `gh` login:
-the guard does not stop a tester closing one of these issues as completed, so read the run's
-`retired …` lines. Rows go to
+only while it still qualifies. A close alone approves nothing: agents share your `gh` login, but the guard refuses every
+agent the `bench-approved` label, so only you can approve. Rows go to
 `bench/results/tester.jsonl`; `--summary` gives the bounce rate on known-bad cases, the verify rate
 on known-good ones, and cost per correct verdict.

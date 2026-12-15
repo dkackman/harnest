@@ -66,6 +66,8 @@ every role:
     status:needs-approval only right after its own ruling (delegate_ruling)
   - no adding or removing `release` or `release-blocker`: a freeze, and
     what moves during one, are Don's (roadmap R14)
+  - no adding `bench-approved`: it approves a change to the tester bench's
+    case set, a human decision (harnest#438)
   - removing `status:plan-approved` only in the plain form, `gh issue edit
     <n> [--repo R] --remove-label status:plan-approved` and nothing else:
     implementer.json allowlists that withdrawal past the classifier, and
@@ -4181,6 +4183,11 @@ def main():
             deny(
                 "release and release-blocker are Don's to add: a freeze, and what may move during "
                 "one, are his calls (R14)."
+            )
+        if "bench-approved" in added:
+            deny(
+                "bench-approved is Don's to add: it approves a change to the tester bench's case set, "
+                "a human decision (harnest#438)."
             )
         if is_gh_issue(words, "edit"):
             removed_all = flag_values(words, "--remove-label")

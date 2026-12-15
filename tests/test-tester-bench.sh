@@ -322,6 +322,7 @@ FAKE_CLAUDE_DO="$handback" drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 1 --cases
 eq  "retire: a case on an open proposal is not proposed again" 1 "$(jq '[.["o/harness"][] | select(.body | contains("1304-h1a"))] | length' "$T/hboard.json")"
 has "  while a new one gets its own" "<!-- bench-retire: 1304-h1b -->" "$(jq -r '.["o/harness"][1].body' "$T/hboard.json")"
 gh issue edit 1 --repo o/harness --body '<!-- bench-retire: 1304-h1a 1304-h1b -->' >/dev/null
+gh issue edit 1 --repo o/harness --add-label bench-approved >/dev/null
 gh issue close 1 --repo o/harness --reason completed >/dev/null
 drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 1 --label R3
 has "retire: approved, the next run retires it" "retired 1304-h1a" "$(cat "$T/drive.out")"
