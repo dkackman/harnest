@@ -1289,6 +1289,30 @@ class ReviewerTreeTest(unittest.TestCase):
         self.assertEqual(self.lp.runner.started, [])
 
 
+class NightlyRunsAsDonTest(unittest.TestCase):
+    """R18: regression does not run as an agent user yet (its sessions write the loop's own
+    checkout; run-regression.sh refuses AGENT_USERS), so the nightly child gets AGENT_USERS=0."""
+
+    def test_the_nightly_child_runs_at_agent_users_0(self):
+        lp = mk(AGENT_USERS="consumer")
+        srv = lp.srv["lem"]
+        seen = {}
+
+        class P:
+            pid = 4242
+
+            def poll(self):
+                return None
+
+        def popen(argv, **kw):
+            seen.update(kw["env"])
+            return P()
+
+        with mock.patch.object(loop.subprocess, "Popen", popen), mock.patch.dict(os.environ, AGENT_USERS="consumer"):
+            lp.start_regression(srv)
+        self.assertEqual("0", seen.get("AGENT_USERS"))
+
+
 class NightlyTest(unittest.TestCase):
     def setUp(self):
         self.lp = mk(REGRESSION_NIGHTLY_AT=23)

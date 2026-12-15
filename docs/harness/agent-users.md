@@ -352,6 +352,11 @@ in. A later restart without it puts every session back to `don`, so that is also
 The dashboard's Controls panel starts the loop with the dashboard's own environment, so the
 dashboard is restarted with the setting too.
 
+At `consumer`, the loop's tester sessions run as `harnest-tester`. Regression still runs as `don`: the
+nightly run and a Controls regression run both start with `AGENT_USERS=0`. Its sessions write the
+loop's own checkout, and `run-regression.sh` refuses any other value. Moving regression over waits until
+each regression lane gets its own suite tree.
+
 1. Stop the loop and the dashboard. Then pull the merged `main` into the loop's checkout and
    start the loop with the consumer roles on (that also starts the dashboard):
 

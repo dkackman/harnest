@@ -152,13 +152,13 @@ class Plan(unittest.TestCase):
     def test_regression_start(self):
         c = self.plan({"action": "regression.start", "level": "smoke"})
         self.assertEqual(c.argv[1:], ["-m", "harness.drivers.fleet", "smoke"])
-        self.assertEqual(c.env, {"FLEET_SERVERS": None, "REGRESSION_CASES": None})
+        self.assertEqual(c.env, {"FLEET_SERVERS": None, "REGRESSION_CASES": None, "AGENT_USERS": "0"})
         self.assertTrue(c.detach)
         c = self.plan(
             {"action": "regression.start", "level": "all", "servers": ["mini-ai"], "cases": "C-F1538, SE-F085 C-F1538"}
         )
         self.assertEqual(c.argv[-1], "all")
-        self.assertEqual(c.env, {"FLEET_SERVERS": "mini-ai", "REGRESSION_CASES": "C-F1538 SE-F085"})
+        self.assertEqual(c.env, {"FLEET_SERVERS": "mini-ai", "REGRESSION_CASES": "C-F1538 SE-F085", "AGENT_USERS": "0"})
         c = self.plan({"action": "regression.start", "level": "security", "rotate": True})
         self.assertEqual(c.argv[-2:], ["--rotate", "security"])
 

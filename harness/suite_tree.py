@@ -26,6 +26,7 @@ import re
 import shutil
 import tempfile
 import time
+import unicodedata
 from typing import NamedTuple
 
 from . import gitops, suite
@@ -89,16 +90,33 @@ def _gitdir(harnest, tree):
     return None
 
 
+# Code points HFS+ ignores in a name, which git's own is_hfs_dotgit strips too.
+_IGNORABLE = dict.fromkeys([*range(0x200C, 0x2010), *range(0x202A, 0x202F), *range(0x206A, 0x2070), 0xFEFF], None)
+
+
+def _is_dotgit(name):
+    return unicodedata.normalize("NFC", name.translate(_IGNORABLE)).casefold() == ".git"
+
+
 def _nested_git(tree):
     """The first `.git` below <tree>'s top (a nested repo or a pointer: git would stage it as a
     gitlink and may run git in it, with that repo's config), relative to <tree>; "" when none.
-    Symlinks are not followed."""
+    The name is matched as the disk and git match it (any case, HFS+ ignorables). A directory
+    that cannot be read counts as one (nothing is known about it). Symlinks are not followed."""
     tree = str(tree)
-    for d, dirs, files in os.walk(tree):
-        if d != tree and (".git" in dirs or ".git" in files):
-            return os.path.relpath(os.path.join(d, ".git"), tree)
-        if d == tree:
+    unreadable = []
+    for d, dirs, files in os.walk(tree, onerror=unreadable.append):
+        if unreadable:
+            break
+        top = d == tree
+        hit = [n for n in (*dirs, *files) if _is_dotgit(n) and not (top and n == ".git")]
+        if hit:
+            return os.path.relpath(os.path.join(d, hit[0]), tree)
+        if top:
             dirs[:] = [x for x in dirs if x != ".git"]
+    if unreadable:
+        e = unreadable[0]
+        return f"{os.path.relpath(e.filename or tree, tree)} (unreadable: {e.strerror})"
     return ""
 
 
@@ -252,7 +270,7 @@ def _holds_nothing(harnest, tree):
     a stale tree like that has no work to strand. Any git failure says False, so it strands, and
     so does an index entry marked assume-unchanged or skip-worktree (status cannot see an edit
     behind either)."""
-    st = git("-C", tree, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")
+    st = git("-C", tree, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=dirty")
     if st.returncode != 0 or st.stdout.strip():
         return False
     ls = git("-C", tree, "ls-files", "-v")

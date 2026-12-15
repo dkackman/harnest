@@ -309,6 +309,8 @@ def plan(body, procs, profile=None, logs=LOGS):
         env = {
             "FLEET_SERVERS": " ".join(servers) if servers else None,
             "REGRESSION_CASES": " ".join(cases) if cases else None,
+            # R18: regression still runs as don (its sessions write the loop's checkout)
+            "AGENT_USERS": "0",
         }
         what = f"{len(cases)} case(s) of " if cases else "the rotated slice of " if rotate else ""
         return Command(

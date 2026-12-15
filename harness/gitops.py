@@ -13,8 +13,20 @@ SSH_COMMAND = "ssh -o ConnectTimeout=10 -o BatchMode=yes"
 # (pinned()). realpath(tree) -> env.
 _PINNED = {}
 _PIN_MX = threading.Lock()
-# What a pinned call adds before the subcommand: nothing in the tree's reach runs as Don.
-PIN_CONFIG = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null")
+# What a pinned call adds before the subcommand: nothing in the tree's reach runs as Don. git
+# hands -c settings on to the git it runs in a nested repo; ignoreSubmodules=dirty keeps status
+# and diff from running git in one at all (its config can name a filter), while a gitlink's
+# own commit change still shows.
+PIN_CONFIG = (
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "diff.ignoreSubmodules=dirty",
+    "-c",
+    "submodule.recurse=false",
+)
 
 
 @contextlib.contextmanager

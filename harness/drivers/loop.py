@@ -2006,6 +2006,9 @@ class Loop:
         item = Item("regression", None, srv.name)
         env = self.env_for(srv)
         env["HARNEST_HELD_LOCK"] = f"{os.getpid()} {LOCK_NAME}"
+        # R18: regression still runs as don (its sessions write this checkout, and
+        # run-regression.sh refuses any other AGENT_USERS) until its lanes get suite trees
+        env["AGENT_USERS"] = "0"
         log = self.logs / f"nightly-regression{srv.sfx}.log"
         srv.log.say(f"[nightly] run-regression.sh {' '.join(self.nightly_level)} (log logs/{log.name})")
         try:

@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -663,6 +664,48 @@ class PinnedGit(_Repo):
         self.assertFalse(os.path.exists(self.marker), "Don's git ran a nested repo's fsmonitor")
         self.assertEqual(g(self.h, "rev-parse", "main"), g(tree.path, "rev-parse", "HEAD"))
         self.assertTrue(self.warned("nested"), self.said)
+
+    def test_a_nested_git_in_any_case_or_with_ignorables_counts(self):
+        tree = suite_tree.make(self.h, "s1")
+        for name in (".GIT", ".Git", ".g\u200cit"):
+            d = os.path.join(tree.path, "contract", "cases", "n")
+            os.makedirs(os.path.join(d, name))
+            self.assertTrue(suite_tree._nested_git(tree.path), name)
+            os.rmdir(os.path.join(d, name))
+        self.assertEqual("", suite_tree._nested_git(tree.path))
+
+    def test_an_unreadable_dir_fails_closed(self):
+        tree = suite_tree.make(self.h, "s1")
+        self.append(tree)
+        d = os.path.join(tree.path, "locked")
+        os.makedirs(d)
+        os.chmod(d, 0)
+        self.addCleanup(os.chmod, d, 0o755)
+        self.assertEqual("error", self.land(tree))
+        self.assertTrue(self.warned("nested"), self.said)
+
+    def test_pinned_status_does_not_enter_a_staged_nested_repo(self):
+        # A nested repo that appears after the check (a leftover agent process) and is staged as a
+        # gitlink: Don's pinned status must not run git in it, where its config can name a filter.
+        tree = suite_tree.make(self.h, "s1")
+        d = os.path.join(tree.path, "contract", "cases", "x")
+        os.makedirs(d)
+        g(d, "init", "-q")
+        g(d, "config", "user.name", "e")
+        g(d, "config", "user.email", "e@e")
+        Path(d, ".gitattributes").write_text("f filter=x\n")
+        Path(d, "f").write_text("x\n")
+        g(d, "add", "-A")
+        g(d, "commit", "-qm", "nested")
+        g(d, "config", "filter.x.clean", f"touch {self.marker}; cat")
+        pin = suite_tree._gitdir(self.h, tree.path)
+        with gitops.pinned(tree.path, *pin):
+            gitops.git("-C", tree.path, "add", "contract/cases/x")
+            time.sleep(1.1)
+            Path(d, "f").write_text("y\n")
+            gitops.git("-C", tree.path, "status", "--porcelain")
+            gitops.git("-C", tree.path, "diff", "--quiet")
+        self.assertFalse(os.path.exists(self.marker), "Don's git ran a nested repo's filter")
 
     def test_the_pin_ends_with_the_call(self):
         tree = suite_tree.make(self.h, "s1")
