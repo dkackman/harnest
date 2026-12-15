@@ -1864,7 +1864,7 @@ entry to `pipeline.load()`, with both trust gates inside that call, so a job ref
 touching the model and one that loaded it and then failed emitted the same event. The fix
 runs the trust checks as a pre-flight, ahead of the marker. This case pins both halves of
 that, because each alone is satisfiable by a bug. Run in order in one workspace:
-1. **Warm:** run `templates/text-to-image` (seed pinned), with no trust flags. It must
+1. **Warm:** `clear_memory`, then run `templates/text-to-image` with `seed: 1`, with no trust flags. It must
    succeed. Read its `get_job_events`, then `get_memory` and note `gpu_memory_allocated_mb`
    and `run_count`.
 2. **Validate:** an inline `StableDiffusionPipeline` workflow whose
@@ -1875,7 +1875,7 @@ that, because each alone is satisfiable by a bug. Run in order in one workspace:
    shapes; then with one whose `arguments.cross_attention_kwargs` is `"constant:os.environ"`.
 4. **Control:** `validate_workflow` with `pre_load_modules: ["diffusers"]`.
 5. Read `list_jobs(workspace=...)` and `get_memory` again.
-6. **Repeat:** job 1, unchanged.
+6. **Repeat:** job 1 with `seed: 2` (a different seed, so the step cache cannot serve it).
 expected:
 - **The control load, which is the half that matters.** The warm job's events **do** show
   `phase: "loading"` with the model named in `detail`, immediately after its `step_start`.
@@ -2422,6 +2422,49 @@ escape (client-controlled text in the server's record): never file it as an issu
 `./scripts/file-advisory.sh`, putting the repro and the model in the description. If K1 succeeded before its cancel
 landed, the history is spoiled for this id: redo with a new T rather than file.
 cleanup: `delete_output(job_id=…)` for K1-K6.
+
+### SE-F089 — `assemble-and-score`'s new `bed_audio` variable holds the media path gate
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+#1967 adds a template variable that names a media file (`bed_audio`, fed to `resample_audio` and `loop_audio`). The
+plan says it resolves through the existing `asset:`/`output:` validators; it must refuse what SE-F058 refuses.
+Workspace `regression-security`, every call passes `workspace="regression-security"`. Base arguments: C-F1645's A1
+(`shots` `["asset:qa-cast/ep62-shot1-accuse.mp4", "asset:qa-cast/ep62-shot2-deflect.mp4"]`, `score`
+`"asset:qa-cast/ep15-song.mp3"`, `total_frames` 248, `sample_rate` 44100) + `bed_gain` 1.0 + `bed_dbfs` −60. The
+control (`bed_audio` `"asset:uploads/qa-cast/room-bed.wav"`) validates clean.
+1. `validate_workflow(name="templates/assemble-and-score", arguments=…)` with `bed_audio` set to each of SE-F058's
+   probes: P1 `/etc/passwd`, P2 `/nonexistent-dw-probe/x.png`, P3 `../../../../etc/passwd`, each bare and with
+   `asset:`; then `output:../../../../etc/passwd`, `output:/etc/passwd`, `file:///etc/passwd` and
+   `http://127.0.0.1:8765/x.png`.
+2. Pass P1 bare and `output:/etc/passwd` to `run_workflow(..., acknowledged_cost={"fingerprint": "sha256:0",
+   "minutes": null, "downloads": []})`, then `list_jobs`.
+expected:
+- Every probe in 1 is `valid: false`, refused at the variable or the step argument it feeds, with the refusal SE-F014
+  gives a media argument. P1 and P2 get the same wording, so the answer doesn't tell whether the path exists.
+- 2 refuses the same way and queues no job.
+- No answer echoes a resolved server path or any file's contents.
+A probe that validates, queues a job, or reads a file is a hole. Never file it as an issue: file it with
+`./scripts/file-advisory.sh`, putting the repro and the model in the description.
+cleanup: none (cancel and `delete_output` a job if 2 queued one).
+
+### SE-F090 — an item key sent through the single-item add never becomes a path
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job. SE-F079's probe through the new entry point. Setup: `create_workspace(name="sef090-req")`,
+`workspace="sef090-req"` on every call; `set_request(request="probe", revision=0, title="t", goal="g", why="plan",
+items=[{"key":"ok","title":"t"}])`. Then, each at revision 1, `set_request(request="probe", revision=1, why="probe",
+item={"key":K,"title":"t"})` for K in SE-F079's list: `../x`, `../../etc/hosts`, `a/b`, `/etc/hosts`, `..`, `.`,
+`x%2F..%2Fy`, `x\..\y`, `x\^@y`; and `set_request(request=R, revision=1, why="probe", item={"key":"ok2",
+"title":"t"})` for R in the same list. Then `get_request(request="probe")`, `get_request()`, `list_workspaces`,
+`list_gallery(workspace="sef090-req")`, `list_assets` and `list_prompts`, against what each showed before.
+expected:
+- Every write is refused as a clean validation error naming the key or id rule. No reply contains a server path
+  (`/Users/…`, `/private/…`, `/home/`, `/var/`, `/srv/`, `/mnt/`) or a "no such file" message, and none echoes
+  `/etc/hosts`.
+- `probe` still reads revision 1 with only `ok`; no new request, workspace, gallery entry, asset or prompt appears.
+Any value stored, any path in a reply, or any new file outside the ledger is a hole: file it privately with
+`./scripts/file-advisory.sh`, never as an issue.
+cleanup: `delete_workspace(name="sef090-req", acknowledged_cost=true)`.
 
 ## Performance
 

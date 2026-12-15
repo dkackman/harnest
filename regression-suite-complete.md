@@ -29763,10 +29763,10 @@ Free, read-only.
 3. `get_guide("remote")`.
 
 expected:
-1. The `mcp` guide has a "Client time limits" subsection that names all three limits:
+1. The `mcp` guide has a "Client time limits" subsection that covers all three of these:
    - `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, with its defaults of 5 min for HTTP/SSE and 30 min for stdio;
-   - the 60 s per-request limit on HTTP servers, raised by `MCP_TOOL_TIMEOUT` or a per-server `timeout` above
-     60000;
+   - that there is **no** 60 s per-request limit on HTTP servers (measured with Claude Code 2.1.346, #1907 stage
+     B), and that a client that still cuts a wait is raised by `MCP_TOOL_TIMEOUT` or a per-server `timeout`;
    - `MCP_TOOL_TIMEOUT` as the cap on the whole call.
 2. The subsection says that a progress notification resets the idle limit, and only when the client sent a
    `progressToken`. It says the server sends one from `wait_for_job` and `run_workflow`'s wait. It states the
@@ -30437,6 +30437,608 @@ expected:
 It is a **finding** if `first_pass_s` exceeds `pass_s` by more than 30 s: the first-step autotune is back on the int8
 path, and the retired 6-min term under-quotes every new shape. Report `load_s`, `first_pass_s`, `pass_s` and the shape.
 cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
+### C-F1632 — a shot marked `quiet_by_design` is left out of `shot_level_spread` and its seams out of `seam_level_step`, and the answer says what was left out
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+CPU only, one job of under a minute, on `lem`, workspace `regression-complete`. #1968: a cut with deliberate quiet
+always raised `shot_level_spread` and `seam_level_step`. Stage A lets a shot record carry `quiet_by_design: true`.
+That shot is left out of the spread's loudest/quietest pick, and every seam touching it skips `seam_level_step`. Each
+skip is reported in `rules_skipped`, shaped like the existing `seam_hole` entry. C-F1633 and C-F1634 reuse this case's
+workflow Q.
+
+**Workflow Q** (inline, id `qa-quiet-q`, seed 1). It takes the arguments `g_b`, `g_c` and `g_d`, and has these steps:
+1. `cut`: `concat_videos` `{"videos": ["asset:qa-cast/ep3-shot1-incident.mp4"` ×4`], "fps": 24}`, saved `video/mp4`
+   in `intermediate`. This makes 496 frames, with seams at frames 124, 248 and 372 (seams 1, 2 and 3).
+2. `dk_b`: `gain_audio` `{"audio": "previous_result:cut", "gain_db": "variable:g_b", "start_frame": 124,
+   "num_frames": 124, "fps": 24}`.
+3. `dk_c`: the same on `previous_result:dk_b`, with `"gain_db": "variable:g_c"` and `"start_frame": 248`.
+4. `dk_d`: the same on `previous_result:dk_c`, with `"gain_db": "variable:g_d"` and `"start_frame": 372`.
+5. `q`: `pair_audio` `{"video": "previous_result:cut", "audio": "previous_result:dk_d"}`, saved `video/mp4` in
+   `final` with `file_base_name` `q`.
+
+If validate refuses `gain_db: 0`, drop that `dk_` step and point the next step at the one before it.
+
+`S(m)` is the shot list `[{"name": "a", "start_frame": 0, "num_frames": 124}, {"name": "b", "start_frame": 124,
+"num_frames": 124}, {"name": "c", "start_frame": 248, "num_frames": 124}, {"name": "d", "start_frame": 372,
+"num_frames": 124}]`, with `"quiet_by_design": true` added to each record named in `m`. An arm `X` adds two probe steps
+after `q`, each saving `application/json` in `final`:
+- `shots_X`: `analyze_shots` `{"video": "previous_result:q", "shots": <arm X's list>}`
+- `seams_X`: `analyze_seams` with the same arguments
+
+For this case, the gains are `g_b = -12`, `g_c = 0` and `g_d = 0`: shot b is 12 dB down, and the only level change is
+at seams 1 and 2. The arms are:
+- **U**: `S()`, nothing marked.
+- **M**: `S(b)`.
+- **F**: `S()`, with `"quiet_by_design": false` on b.
+
+Steps:
+1. `validate_workflow(inline_workflow=Q, arguments={"g_b": -12, "g_c": 0, "g_d": 0}, workspace="regression-complete")`.
+2. `run_workflow(...same..., acknowledged_cost=<bound from validate>, wait_seconds=55, note="C-F1632")`.
+3. `get_output_text` on each probe's JSON.
+
+expected:
+1. **U** (precondition and today's behaviour):
+   - `shots_U` has a `shot_level_spread` finding of about 12 dB (±1.5) that names b as the quietest.
+   - `seams_U` has `seam_level_step` at seams 1 and 2 (about 12 dB each), and none at seam 3.
+   - Both findings' advice (or `unless`) names `quiet_by_design`.
+   - There is no `quiet_by_design` entry in either `rules_skipped`.
+2. **M**, findings:
+   - `shots_M` has no `shot_level_spread` finding.
+   - `seams_M` has no `seam_level_step` finding at any seam.
+3. **M**, `rules_skipped`:
+   - `shots_M` holds `{rule: "shot_level_spread", reason: "quiet_by_design", shots: [{index: 1, name: "b"}]}`
+     (0-based index, as the record list counts).
+   - `seams_M` holds `{rule: "seam_level_step", reason: "quiet_by_design", seams: [1, 2]}`, numbered as the answer's
+     seam list and the `seam_hole` entry number seams.
+   - Neither entry names a, c, d or seam 3.
+4. **M**, `rules_applied`: it still lists `shot_level_spread` (it ran on a, c and d) and `seam_level_step` (it ran on
+   seam 3).
+5. **M**, measurements: every per-shot `rms_dbfs` and per-seam level step that M reports equals U's within 0.1 dB.
+   The mark changes what is judged, never what is measured.
+6. **F**: its findings and `rules_skipped` are identical to U's. `false` is no mark.
+
+It is a **finding** if any of the following happens:
+- M still fires either rule;
+- M's `rules_skipped` misses the shot or a seam, or names one that wasn't marked;
+- M drops a rule from `rules_applied` while it still ran on something;
+- a measurement moves;
+- F differs from U;
+- U doesn't fire both rules (a broken precondition: report the readings).
+
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
+### C-F1633 — `quiet_by_design` doesn't blanket the cut: an unmarked loud/quiet pair still raises both rules, and a mark clears only the marked shot's own seams
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+CPU only, one job, workspace `regression-complete`. This case uses C-F1632's workflow Q and `S(m)`. The gains are
+`g_b = -12`, `g_c = 0` and `g_d = -7`: b is a marked-quiet candidate, and c/d form a second, unmarked 7 dB pair. The
+arms are:
+- **Mb**: `S(b)`.
+- **Md**: `S(d)`.
+- **U**: `S()`.
+
+Validate, then `run_workflow(..., wait_seconds=55, note="C-F1633")`. Read each probe's JSON with `get_output_text`.
+
+expected:
+1. **U** (precondition): a `shot_level_spread` of about 12 dB, and `seam_level_step` at seams 1, 2 (about 12 dB) and 3
+   (about 7 dB).
+2. **Mb**:
+   - `shots_Mb` still has a `shot_level_spread` finding of about 7 dB (±1.5), between a or c (loudest) and d
+     (quietest). It does not name b.
+   - `seams_Mb` has `seam_level_step` at seam 3 only, about 7 dB.
+   - `rules_skipped` names shot b (index 1) and seams `[1, 2]` with reason `quiet_by_design`, and nothing else under
+     that reason.
+3. **Md**:
+   - `shots_Md` still has a `shot_level_spread` finding of about 12 dB, naming b as the quietest.
+   - `seams_Md` has `seam_level_step` at seams 1 and 2, and none at seam 3.
+   - `rules_skipped` names shot d (index 3) and seam `[3]` only.
+
+It is a **finding** if any of the following happens (each means the mark is blanketing the cut instead of leaving out
+one shot):
+- Mb has no spread finding, or one that names b;
+- Mb or Md skips a seam that doesn't touch its marked shot;
+- Md loses the b spread.
+
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
+### C-F1634 — with fewer than two unmarked shots the spread is reported as skipped, never as a silent pass, and a rule that judged nothing leaves `rules_applied`
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+CPU only, one job, workspace `regression-complete`. This case uses C-F1632's workflow Q with gains `-12 / 0 / 0`. The
+arms are:
+- **T1**, the two-shot case: `[{"name": "a", "start_frame": 0, "num_frames": 124}, {"name": "bcd", "start_frame":
+  124, "num_frames": 372, "quiet_by_design": true}]`.
+- **T0**: the same two records with neither marked (the control).
+- **K3**: `S(a, b, c)`, which leaves one unmarked shot.
+- **K4**: `S(a, b, c, d)`, with every shot marked.
+
+Validate, then `run_workflow(..., wait_seconds=55, note="C-F1634")`. Read each probe's JSON with `get_output_text`.
+
+expected:
+1. **T0** (precondition): `shots_T0` has a `shot_level_spread` finding, and `seams_T0` has a `seam_level_step` at its
+   one seam. **If T0 raises no spread** (bcd averages b's −12 dB with two 0 dB shots), rerun with `g_c = g_d = -12` and
+   judge T0/T1 on that run.
+2. **T1**:
+   - No `shot_level_spread` and no `seam_level_step` finding.
+   - `shots_T1`'s `rules_skipped` has a `shot_level_spread` entry, with reason `quiet_by_design` (or one saying fewer
+     than two unmarked shots remain), naming bcd (index 1).
+   - `shot_level_spread` is **not** in `rules_applied`.
+   - `seams_T1`'s `rules_skipped` has `seam_level_step` with `seams: [1]`, and `seam_level_step` is not in
+     `rules_applied`.
+3. **K3**:
+   - No `shot_level_spread` finding.
+   - The spread is reported skipped, naming a, b and c, and is not in `rules_applied`.
+   - `seam_level_step` is skipped for seams `[1, 2, 3]` and is not in `rules_applied`.
+4. **K4**: the same as K3, with all four shots named.
+5. **Every arm**: the answer still lists each shot's measurements.
+
+It is a **finding** if any of the following happens:
+- T1, K3 or K4 lists `shot_level_spread` in `rules_applied` with no `rules_skipped` entry for it (the silent pass the
+  plan rules out);
+- any of them raises either rule;
+- a probe fails or drops its shots.
+
+cleanup: `delete_output(job_id=<id>)` (and the rerun's, if made).
+metrics: none.
+
+### C-F1635 — breaking-news's final: marking the shot that holds the closing dead air clears both level warnings; unmarked, both still fire
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+CPU only, one job, on `lem`, in workspace `breaking-news`: the file lives there. This is the issue's own cut and stage
+A's acceptance intent. File F is `breaking-finish/20261214-081301-bb8f4804/final/BREAKING-0.0.mp4` (job
+`9f2e6bbd3fd1`).
+
+**Precondition.** `get_gallery_metadata(name=F, workspace="breaking-news", include_workflow=false)` gives 1084
+frames and six `media.shots`:
+
+| index | name | start_frame | num_frames |
+|---|---|---|---|
+| 0 | `MiniMaxH3SitcomShort-shot@shot-1a.0-0.0.mp4` | 0 | 209 |
+| 1 | `shot-1b-fixed-0.0.mp4` | 209 | 141 |
+| 2 | `MiniMaxH3SitcomShort-shot@shot-2a.0-0.0.mp4` | 350 | 209 |
+| 3 | `MiniMaxH3SitcomShort-shot@shot-2b.0-0.0.mp4` | 559 | 175 |
+| 4 | `shot-2c-fixed-0.0.mp4` | 734 | 175 |
+| 5 | `shot-3-fixed-0.0.mp4` | 909 | 175 |
+
+Shots 1–5 carry `hard_cut: true, seam_fade_ms: 30.0`. If F is gone, or its shots differ, the case is **blocked**: say
+so, and don't adapt it.
+
+`R(m)` is those six records copied verbatim from that call (every key, including `start_sample`, `num_samples`,
+`hard_cut` and `seam_fade_ms`), with `"quiet_by_design": true` added at the indices in `m`.
+
+The workflow is inline, with one `analyze_shots` + `analyze_seams` pair per arm (`"video": "output:" + F`), each saving
+`application/json`:
+- **U**: `R()`.
+- **M4**: `R(4)`.
+- **M5**: `R(5)`.
+
+The quiet sits in shot 4 or 5 (seam 5 joins them), and running both arms finds which one holds it. Validate in
+`breaking-news`, then `run_workflow(..., workspace="breaking-news", wait_seconds=55, note="C-F1635")`. Read each
+probe's JSON.
+
+expected:
+1. **U**: today's warnings, as the field report gave them:
+   - a `shot_level_spread` of about 14.9 dB (±1);
+   - a `seam_level_step` of about 11.5 dB (±1) at seam 5.
+   Note which shot the spread names as quietest. Call it Q (4 or 5).
+2. **Arm M(Q)**:
+   - **No `seam_level_step` at any seam touching Q.** For Q = 5 that is seam 5. For Q = 4 it is seams 4 and 5.
+   - **No `shot_level_spread` finding.**
+   - `rules_skipped` names Q, by index and name, and those seams, with reason `quiet_by_design`.
+   - Any other seam's `seam_level_step` matches U.
+3. **The other marked arm**: its seams touching the marked shot are skipped and reported the same way. Its spread may
+   still fire.
+
+It is a **finding** if M(Q) still fires `seam_level_step` at a seam touching Q, or if its `rules_skipped` misses Q or
+those seams.
+
+**If M(Q) still raises `shot_level_spread`** between two unmarked shots:
+- This is not an engine bug: the remaining shots are ≥ 6 dB apart without Q.
+- It is a finding against the issue's acceptance, and it is the result Don is waiting on for stage B.
+- Report the pair and its spread.
+
+Either way, state plainly whether one whole-shot mark cleared both warnings.
+
+cleanup: `delete_output(job_id=<id>)` for the probe job only. Never touch job `9f2e6bbd3fd1`'s outputs.
+metrics: none.
+
+### C-F1636 — the guides and the rule advice name `quiet_by_design` next to `hard_cut`, as a whole-shot mark
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+Free, read-only.
+
+Steps:
+1. Run `get_guide("workflows")`, find the section in its index that documents `hard_cut` (the shot-record keys), and
+   read it.
+2. Run `get_guide("tasks")`, find the section(s) holding the assessment rules table and the
+   `analyze_shots`/`analyze_seams` answers, and read them.
+
+expected:
+1. **The workflow guide**:
+   - It names `quiet_by_design` beside `hard_cut` (and `silent_by_design`).
+   - It says that a shot record with it set to `true` is left out of `shot_level_spread` and that its seams skip
+     `seam_level_step`, as a whole shot.
+   - It doesn't describe spans, a join-time setting or an `assess_output` parameter.
+2. **The tasks guide**:
+   - Its rules table names `quiet_by_design` as the exemption on `shot_level_spread` and `seam_level_step`.
+   - The answer docs mention the `rules_skipped` reason `quiet_by_design`.
+   - `silent_by_design` is still described as silent throughout, exempting `shot_dead_air`/`shot_bed_drop`.
+
+It is a **finding** if either guide is missing the key, if it describes a span or per-call form as available, or if
+`silent_by_design`'s meaning changed.
+
+### C-F1642 — `loop_audio(rms_dbfs=)` levels a hot source down and a quiet source up to the target; unset or `null` changes nothing
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+#1967 adds `rms_dbfs` to `loop_audio`: the source is measured the way `find_loop_bed` measures (RMS of 50 ms bins) and
+the looped bed gained to that level. Before #1974 (2026-12-14) `get_task("loop_audio")` lists no `rms_dbfs`. Workspace
+`regression-complete` on every call. CPU only, except the one-time fixture below (one short MMAudio job).
+**Fixture `asset:qa-1974/studio-tone.wav`** (a generated, hot room tone). When `get_gallery_metadata` on it answers
+"Unknown asset":
+1. `validate_workflow(name="templates/text-to-sound-effect", arguments={"prompt": "quiet studio room tone, ventilation
+   hum", "negative_prompt": "music, speech", "duration": 12.0, "seed": 1974})` (if the template has no `seed` variable,
+   drop it), then `run_workflow` the same with the bound `acknowledged_cost` and `wait_seconds=55`.
+2. `keep_output` its wav as `qa-1974/studio-tone.wav`.
+3. `assess_output(name="asset:qa-1974/studio-tone.wav", probe="analyze_shots")`: its `rms_dbfs` must be above −45
+   (hot). If not, run a one-step `gain_audio` workflow raising it to about −30 dBFS RMS and keep that under the name
+   instead.
+Keep the fixture across passes; C-F1645 to C-F1637 use it too.
+**Workflow `L(src, rms)`** (`inline_workflow`, id `qa-c-f1632`), three steps:
+- `bed`: task `loop_audio`, arguments `{"audio": <src>, "duration_seconds": 20.0, "rms_dbfs": <rms>}`, result
+  `audio/wav`;
+- `level`: task `find_loop_bed` on `previous_result:bed`, with `min_seconds` 2.0, `max_seconds` 2.0, `max_bin_dbfs`
+  0, `max_mean_dbfs` 0, `max_spike_db` 96, `target_bed_dbfs` −60. The bed's measured level M is the first
+  candidate's `mean_dbfs` if it reports one, else −60 − 20·log10(its `gain`);
+- `stats`: `assess_output(name="output:<job>/<bed wav>", probe="analyze_shots")` after the run, giving `rms_dbfs` and
+  `peak_dbfs`.
+Each arm: `validate_workflow`, then `run_workflow(..., acknowledged_cost=<bound>, wait_seconds=55)`, then `get_job`.
+1. L(`asset:qa-1974/studio-tone.wav`, −60).
+2. L(`asset:uploads/qa-cast/room-bed.wav` (about −50), −35): the quiet source raised.
+3. L(fixture, omitted) and L(fixture, `null`): two runs.
+4. L(fixture, −40).
+expected:
+1. |M + 60| ≤ 0.5. No warning in `job.warnings`.
+2. |M + 35| ≤ 0.5.
+3. Both runs succeed with no warning. Their `rms_dbfs` and `peak_dbfs` agree to 0.01 dB, and match the fixture's own
+   level (within 0.5 dB): unset is today's behaviour, no levelling.
+4. |M + 40| ≤ 0.5, and its `rms_dbfs` is 20 ± 0.5 dB above arm 1's.
+It is a **finding** if any arm misses its target by more than 0.5 dB, or if arm 3 changes the level.
+cleanup: `delete_output(job_id=…)` for each arm's job. Keep the fixture.
+metrics: none.
+
+### C-F1643 — `loop_audio(rms_dbfs=)` holds the peak at −1 dBFS with `bed_level_capped`, and passes a silent source with `bed_silent`
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+CPU only. Workspace `regression-complete`. Uses C-F1642's `L`. Read warnings from `get_job` (`job.warnings`) and
+`get_job_events`.
+1. L(`asset:qa-cast/ep11-coldopen.mp4` (peak about −1.04, RMS about −20.9), −10): a gain that would push the peak
+   past −1.
+2. L(the same source, −30): the control, gained down.
+3. Silence: an inline workflow whose first step `silence` is `mix_audio` with `audios`
+   `["asset:uploads/qa-cast/room-bed.wav"]` and `gains` `[0.0]`, then `bed` = `loop_audio` on `previous_result:silence`
+   with `duration_seconds` 20.0 and `rms_dbfs` −60.
+4. Arm 3 with `rms_dbfs` omitted.
+expected:
+1. The job succeeds. The bed's `peak_dbfs` is −1.0 ± 0.1 and never above −0.9; its `rms_dbfs` is below −10 (held
+   short of the target). A `bed_level_capped` warning names the step `bed`.
+2. |M + 30| ≤ 0.5, and no `bed_level_capped` warning.
+3. The job succeeds (not an error) and warns `bed_silent`, naming the step. The output is still silent (`rms_dbfs` at
+   or below −90 or reported as silent), 20 s ± 0.05, with no NaN and no burst.
+4. No `bed_silent` warning: the warning is tied to a level being asked for.
+It is a **finding** if arm 1 clips or carries no warning, or arm 3 errors or emits non-silent audio.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1644 — `loop_audio`'s `rms_dbfs` is listed, and a value above 0 is refused at validate
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+Free (validate only, plus one refused run). Workspace `regression-complete`. Uses C-F1642's `L` over
+`asset:uploads/qa-cast/room-bed.wav`.
+1. `get_task(command="loop_audio")`.
+2. `validate_workflow(inline_workflow=L(room-bed, X))` for X = 3, 0.0001, `"loud"`, 0, −60, −200.
+3. `run_workflow(inline_workflow=L(room-bed, 3), acknowledged_cost={"fingerprint": "sha256:0", "minutes": null,
+   "downloads": []}, workspace="regression-complete")`, then `list_jobs(workspace="regression-complete")`.
+expected:
+- 1: a `rms_dbfs` parameter, not required, default `null`, whose `range`/`domain` says at or below full scale (0).
+  The existing parameters are unchanged.
+- 2: 3, 0.0001 and `"loud"` are `valid: false`, the error at the `bed` step's `rms_dbfs`. 0, −60 and −200 are valid.
+- 3: refused, and no new job appears.
+cleanup: none (cancel and delete a job if 3 queued one; that is a finding).
+metrics: none.
+
+### C-F1645 — `assemble-and-score` exposes `bed_audio` and `bed_dbfs`; an external bed elides `bed_slice`; bad values are refused
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+Free (validate only, plus one refused run). Workspace `regression-complete`. Before #1974 (2026-12-14) the template's
+bed variables are `bed_start_seconds` 0.0, `bed_seconds` 1.0 and `bed_gain` 0.0, and nothing else.
+**A1**, the base arguments: `shots` `["asset:qa-cast/ep62-shot1-accuse.mp4", "asset:qa-cast/ep62-shot2-deflect.mp4"]`,
+`score` `"asset:qa-cast/ep15-song.mp3"`, `total_frames` 248, `sample_rate` 44100. Fixture: C-F1642's
+`asset:qa-1974/studio-tone.wav` (make it per C-F1642 if missing).
+1. `get_workflow(name="templates/assemble-and-score")` (full form, to read the bed steps).
+2. `validate_workflow(name="templates/assemble-and-score", arguments=…)` for each arm:
+   - a: A1 alone.
+   - b: A1 + `bed_audio` `"asset:qa-1974/studio-tone.wav"`, `bed_dbfs` −60, `bed_gain` 1.0.
+   - c: arm b with `bed_audio` an `output:` reference to the fixture's generating job's wav (or any finished job's
+     wav in this workspace).
+   - d: A1 + `bed_dbfs` −60, `bed_gain` 1.0 (no `bed_audio`: the cut-slice path, levelled).
+   - e: arm b with `bed_dbfs` 3.
+   - f: arm b with `bed_dbfs` 0.
+   - g: arm b with `bed_audio` `"asset:qa-1974/no-such-bed.wav"`.
+3. `run_workflow` with arm e's arguments and `acknowledged_cost={"fingerprint": "sha256:0", "minutes": null,
+   "downloads": []}`, then `list_jobs`.
+expected:
+- 1: variables include `bed_audio` (default `"previous_result:bed_slice"`) and `bed_dbfs` (default `null`);
+  `bed_start_seconds`, `bed_seconds` and `bed_gain` keep 0.0, 1.0 and 0.0. `bed_resampled` reads
+  `variable:bed_audio`, and the `bed` step passes `rms_dbfs: variable:bed_dbfs`.
+- a: valid, and `elided_steps` holds no bed step (`bed_slice`, `bed_resampled`, `bed`) that it didn't hold before
+  #1974.
+- b and c: valid; `elided_steps` lists `bed_slice` and lists neither `bed_resampled` nor `bed`.
+- d: valid, and `bed_slice` is not elided.
+- e: `valid: false`, the error naming `bed_dbfs` or `rms_dbfs`.
+- f: valid.
+- g: `valid: false` with an error naming `no-such-bed.wav`. If validate passes it, running arm g must fail with an
+  error naming the file (record which); a run that succeeds without the bed is a finding.
+- 3: refused, and no new job appears.
+cleanup: none (delete any job 2g or 3 created).
+metrics: none.
+
+### C-F1646 — a generated room-tone bed through `assemble-and-score` fills dead air, in mono or stereo, at any source rate
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+CPU only, about five utility jobs. Workspace `regression-complete`. **E** = C-F1645's A1 + `score_gain` 0 (no score,
+so the gaps are the shots' own). Each arm: validate, `run_workflow(..., wait_seconds=55)` with the bound cost,
+`get_job`, then `assess_output(name="output:<job>/<film>", workspace="regression-complete")` and the same with
+`probe="analyze_shots"`.
+1. E alone: the control.
+2. E + `bed_audio` `"asset:qa-1974/studio-tone.wav"`, `bed_dbfs` −60, `bed_gain` 1.0.
+3. Arm 2 with `score_gain` 1.0 (a stereo score over the mono bed).
+4. Arm 2 with `bed_audio` `"asset:uploads/qa-cast/room-bed.wav"` (16 kHz mono, 4.96 s: a rate and length unlike the
+   mix's).
+5. Arm 2 with `bed_gain` 0.
+expected:
+- 1: a `shot_dead_air` finding on shot 2. If it is missing, the case is **blocked** (the fixture no longer has dead
+  air); report it, not a finding.
+- 2: no `shot_dead_air` and no `seam_hole`; shot 2's `dead_air_seconds`, if reported, ≤ 0.4. Shot 2's
+  `noise_floor_dbfs` is at least 10 dB above arm 1's.
+- 3: the film's audio is stereo, 248 frames, and has no `shot_dead_air`.
+- 4: 44100 Hz, 248 frames, no `shot_dead_air`; the bed loops across the film (no silent tail after 4.96 s).
+- 5: integrated loudness within 0.1 LU of arm 1's and the same findings: `bed_gain` 0 keeps the bed off.
+It is a **finding** if arm 2 still reports `shot_dead_air` on shot 2.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1637 — with `bed_dbfs` set, a bed 20 dB quieter gives the same film (level independence)
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+CPU only, five utility jobs. Workspace `regression-complete`. E as in C-F1646.
+Setup: **Q** = the fixture 20 dB quieter: a one-step inline workflow, `gain_audio` on
+`asset:qa-1974/studio-tone.wav` at −20 dB, result `audio/wav`; Q is its `output:` reference.
+Four films, all E + `bed_gain` 1.0, run and `assess_output(..., probe="analyze_shots")` as in C-F1646:
+1. `bed_audio` fixture, `bed_dbfs` −60.
+2. `bed_audio` Q, `bed_dbfs` −60.
+3. `bed_audio` fixture, `bed_dbfs` unset.
+4. `bed_audio` Q, `bed_dbfs` unset.
+expected:
+- 1 and 2: every shot's `noise_floor_dbfs` agrees within 1 dB; integrated loudness within 0.2 LU.
+- 3 and 4 (the control): shot 2's floors differ by at least 10 dB. If they don't, the case is **blocked** (the bed
+  doesn't reach the gaps); report it.
+- No `bed_level_capped` or `bed_silent` warning on any job.
+It is a **finding** if 1 and 2 differ by more than 1 dB in any shot's floor.
+cleanup: `delete_output(job_id=…)` for Q's job and each film.
+metrics: none.
+
+### C-F1638 — the cut-slice bed levelled by `bed_dbfs: -60` lands where `find_loop_bed`'s `gain` puts it
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+CPU only. Workspace `regression-complete`. Uses C-F1401's storm cut: its **A0** arguments and the kept
+`asset:qa-beddrop/{left,mid,right}.mp4` (build them per C-F1401's setup if missing), with `score_gain` 0.
+1. An inline one-step workflow: `find_loop_bed` on `asset:qa-beddrop/left.mp4` with `start_seconds` 1.0,
+   `end_seconds` 4.0, `min_seconds` 3.0, `max_seconds` 3.0, `max_bin_dbfs` 0, `max_mean_dbfs` 0, `max_spike_db` 96,
+   `target_bed_dbfs` −60. **G** = its first candidate's `gain`.
+2. Two films over A0 + `score_gain` 0 + `bed_start_seconds` 1.0 + `bed_seconds` 3.0:
+   - Old: `bed_gain` G.
+   - New: `bed_gain` 1.0, `bed_dbfs` −60.
+3. `assess_output` on each film, plain and with `probe="analyze_shots"`.
+expected:
+- Each shot's `noise_floor_dbfs` agrees between Old and New within 1 dB; integrated loudness within 0.2 LU.
+- Neither film has a `shot_bed_drop` finding.
+- Old runs as it did before #1974: `bed_gain` is still a linear multiplier.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1639 — a silent external bed with `bed_dbfs` set runs, warns `bed_silent`, and leaves the film as it was
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+CPU only. Workspace `regression-complete`. E as in C-F1646.
+1. **S**: an inline one-step workflow, `mix_audio` with `audios` `["asset:uploads/qa-cast/room-bed.wav"]` and `gains`
+   `[0.0]`, result `audio/wav`; S is its `output:` reference.
+2. The film: E + `bed_audio` S, `bed_dbfs` −60, `bed_gain` 1.0. Control: E alone (C-F1646 arm 1, rerun if not at hand).
+3. `get_job`, `get_job_events`, `assess_output` on both films.
+expected:
+- The film job succeeds (not an error) and warns `bed_silent`.
+- Its integrated loudness is within 0.1 LU of the control's, it is 248 frames, and it keeps the control's
+  `shot_dead_air` finding on shot 2 (a silent bed fills nothing).
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1640 — the `shot_dead_air` and `shot_bed_drop` advice names the generated-bed recipe
+pending: #1976
+source: tester, spec for #1976 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+Free. Workspace `regression-complete`.
+1. `assess_output(name="asset:qa-cast/ep62-episode.mp4", workspace="regression-complete")`: its `shot_dead_air`
+   finding.
+2. The storm cut (C-F1394's storm arm, rebuilt if not at hand): `assess_output` on it, its `shot_bed_drop` finding.
+expected:
+- 1: the finding's `says` names `text-to-sound-effect`, `bed_audio` and `bed_dbfs`, and still names `find_loop_bed`.
+- 2: the finding's `says` names `text-to-sound-effect`, `bed_audio` and `bed_dbfs`, and keeps what it said before
+  #1976: `find_loop_bed`, the bed variables (`bed_start_seconds`, `bed_seconds`, `bed_gain`) and the scene-change
+  caveat.
+cleanup: delete the storm cut's job if this case built it.
+metrics: none.
+
+### C-F1641 — the long-form skill and the tasks guide carry the no-room-tone recipe with its stated values
+pending: #1976
+source: tester, spec for #1976 from #1967's plan v1 (claude-opus-5-5 via anthropic)
+
+Free. Read the long-form skill's `references/audio.md` from the plugin under test (the path the session prompt
+names, or the Skill tool's base directory), and `get_guide("tasks")` (its `find_loop_bed` section).
+expected:
+- `audio.md` has a subsection for the case with no room tone to loop. It says:
+  - generate the bed with `text-to-sound-effect`, with a room-tone prompt and `negative_prompt` "music, speech";
+  - a `duration` of 10-12 s, kept even, preferring the longest even take (up to 20 s) against an audible loop;
+  - pass it to `assemble-and-score` as `bed_audio` (an `output:` or `asset:` reference) with `bed_dbfs` −60 and
+    `bed_gain` 1.0;
+  - that `limit` and `target_lufs` raise the bed with the whole mix.
+- The tasks guide's `find_loop_bed` entry points an empty candidate list at that recipe.
+It is a **finding** if a value differs from the above (−60, 1.0, 10-12 s), unless Don's by-ear ruling on #1976 changed
+the number; then the ruled number is the expected one.
+cleanup: none.
+metrics: none.
+
+### C-F1647 — `set_request(item=…)` appends one item without the others: stored items keep every field and are not re-accepted, the history shows the add
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+Two CPU `templates/split-takes` runs (no media, no model) and one link check. Setup S1531 (C-F1205) in
+`cf1647-req`, `workspace="cf1647-req"` on every call. Then, each a whole-plan `set_request` at the current revision:
+(s1) `a` with `accepted: {"job": J1}`, `why="accept a"`; (s2) the plan as read with `a`'s arguments changed to
+`{"text":"Changed.","max_seconds":8}` and `accepted` echoed as read, plus a new item `{"key":"c","title":"C",
+"workflow":"templates/split-takes","arguments":{"text":"Five.","max_seconds":8},"review_until":<now + 2 h, ISO with
+offset>}`, `why="revise a, hold c"`. `get_request(request="demo")` → snapshot S, revision N: `a` reads `revised`
+**and** carries `accepted` (J1), `b` is `planned`, `c` is `planned` with `review` `holding`.
+(1) `set_request(request="demo", revision=N, why="add sfx", item={"key":"sfx","title":"SFX","estimate_minutes":1,
+"workflow":"templates/split-takes","arguments":{"text":"Bang.","max_seconds":8}})`: no `title`, `goal` or `items`.
+(2) `get_request(request="demo")`. (3) `set_request(request="demo", revision=N+1, why="add mix", item={"key":"mix",
+"title":"Mix","depends_on":["sfx","b"]})`; `get_request`. (4) `validate_workflow("templates/split-takes",
+arguments={"text":"Bang.","max_seconds":8})`, then `run_workflow` over the same, `request="demo/sfx"`,
+`acknowledged_cost=<bound>`, `wait_seconds=55` → J3; `get_request(request="demo")`.
+expected:
+- (1) accepted, answering the request view at `revision` N+1.
+- (2) the items read `a`, `b`, `c`, `sfx` in that order (`sfx` last). `a`, `b` and `c` are each equal to S's: same
+  `status`, `accepted`, `review_until`, `review_set_at`, `changed_at`, `result`, `attempts`, title, arguments and
+  `depends_on`. `a` still reads `revised` with `accepted` J1 and **no** new acceptance stamp (`accepted_basis` as in
+  S): the add did not re-accept it. `c.review.state` is still `holding`.
+- (2) `sfx` reads `planned`, `ready: true`, with the title, estimate, workflow and arguments sent and a `changed_at`.
+  `title`, `goal`, `prompt` and `state` are as in S. `remaining_minutes` is S's plus 1.
+- (2) the newest history entry is revision N+1, `by: "agent"`, `why: "add sfx"`, and its `changed` is exactly
+  `{"sfx": ["added"]}` (no other key); it carries no `goal` or `state`. The earlier entries are unchanged.
+- (3) accepted at N+2; `mix` is last after `sfx`, `depends_on` `["sfx","b"]` in order, and not `ready`.
+- (4) J3 queues (no `unknown_item`) and succeeds; `sfx` then reads `done` with J3 as its result.
+A sent item placed anywhere but last, any stored field of `a`, `b` or `c` that moved, `a` reading `done` after (1), or
+a history entry with no `changed` or with keys other than the added one is a **finding**.
+cleanup: `delete_workspace(name="cf1647-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1648 — a single-item add is refused, with the revision unchanged, for a stale or missing request, an existing key, a bad item and any whole-plan field beside it
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+One CPU `templates/split-takes` run. Setup: `create_workspace(name="cf1648-req")`, `workspace=` on every call.
+`set_request(request="demo", revision=0, title="Demo", goal="refusals", why="plan", items=[{"key":"a","title":"A"},
+{"key":"b","title":"B"},{"key":"c","title":"C","workflow":"templates/split-takes","arguments":{"text":"One.",
+"max_seconds":8}}])`; validate and run `c`'s workflow and arguments with `request="demo/c"`, wait → J1; then a
+whole-plan write leaving `c` out, `why="drop c"`, so `c` reads `dropped`. Read: revision N. Let OK = `{"key":"new",
+"title":"New"}`. Each step a `set_request(request="demo", why="probe", …)` at revision N unless stated, followed by
+`get_request(request="demo")`:
+(1) `item=OK`, `revision=N-1`; (2) `item=OK`, `revision=N+5`; (3) `request="nosuch"`, `item=OK`, `revision=1`, and
+again with `revision=0`; (4) `item={"key":"a","title":"A2"}` (live key); (5) `item={"key":"c","title":"C2"}`
+(dropped key); (6) `item={"key":"new","title":"New","depends_on":["nosuch"]}`; (7) `item={"key":"new","title":"New",
+"depends_on":["new"]}`; (8) `item={"key":"new","title":"New","dropped":true}`; (9) `item={"key":"new","title":"New",
+"accepted":{"job":J1}}`; (10) `item={"key":"new","title":"New","review_until":<now + 10 s>}`;
+(11) `item={"key":"new","title":"New","colour":"red"}`; (12) `item={"key":"Bad_Key","title":"New"}`;
+(13) `item="new"` and `item=[OK]`; (14) `item=OK` together with, one per call: `items=[…the plan as read…]`,
+`title="Demo"`, `goal="refusals"`, `state="open"`, `purge=["c"]`, `propose_close={"state":"done","reason":"r"}`,
+`prompt="p"`; (15) neither `item` nor `items` (only `request`, `revision`, `why`); (16) close `demo` with the user
+write (U-PUT as defined in C-F1384, `state: "done"`), read revision M, then `item=OK` at `revision=M`.
+**Cap arm.** (17) `set_request(request="cap", revision=0, title="Cap", goal="cap", why="plan", items=[k001 … k199])`
+(199 items `{"key":"k001","title":"K"}` …), then `item={"key":"k200","title":"K"}` at revision 1, then
+`item={"key":"k201","title":"K"}` at revision 2.
+A session whose tools cannot send U-PUT reports (16) as **not run**, never passed.
+expected:
+- (1), (2): 409 `stale_revision` with `current_revision` N.
+- (3): both refused (404 `unknown_request` or a reason naming the unknown request); `get_request()` lists no
+  `nosuch`. A request created by either call is a **finding**.
+- (4), (5): 422 naming the key and saying it already exists (code e.g. `item_exists`); the refusal says an edit or a
+  restore is a whole-plan write. `a` keeps title "A"; `c` stays `dropped` with J1 in its attempts.
+- (6), (7): refused naming the unknown key and the self-reference. (8): refused naming `dropped`. (9): refused (the
+  job is not linked to `new`). (10): `review_too_soon`. (11): refused naming the unknown field. (12): refused naming
+  the key rule. (13): each refused as not one item object.
+- (14): each refused with 422 naming the field sent beside `item`. (15): refused with 422 saying `item` or `items` is
+  required.
+- (16): 422 `request_closed`; the request stays `done` at revision M.
+- After every refused step the request's `revision`, items and history are exactly as before it: no `new` item,
+  no new history entry.
+- (17): `k200` accepted (revision 2, 200 live items); `k201` refused naming the item cap, revision stays 2.
+A refused write that bumps the revision or stores anything, an existing key overwritten, a dropped key restored, or a
+500 anywhere is a **finding**.
+cleanup: `delete_workspace(name="cf1648-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1649 — a single-item add is an agent write: a user note saved before it stops waiting
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job. Setup: `create_workspace(name="cf1649-req")`, `workspace=` on every call; create `demo` as in
+C-F1121 step (2). (1) Save a user note on the request (`POST /api/workspaces/cf1649-req/request-notes`, text
+"please add sound", no refs). (2) `get_request(request="demo")`: the note's `at`, `agent_wrote_at` and revision N.
+(3) `set_request(request="demo", revision=N, why="answer: added sfx", item={"key":"sfx","title":"SFX"})`.
+(4) `get_request(request="demo")`.
+The note write (1) is a user write the MCP tools and the `ui-check` runner can't send (its `fetch` writes only the
+request PUT and preferences, and it blocks a note save in the page): a session that can't send it runs (2)-(4)
+without the note and reports the note checks as **not run**, never passed, naming this case.
+expected:
+- (2) the note is listed with its `id` and `at`; `agent_wrote_at` is not later than the note's `at` (it waits).
+- (4) `agent_wrote_at` is later than the note's `at` and not earlier than (3)'s call time by `date`: the note no
+  longer waits. The note is still there, its `text`, `created` and `at` unchanged. Without the note: `agent_wrote_at`
+  still moves to (3)'s time.
+- If the request view does not carry `agent_wrote_at` at all, report that on #1977 (the plan's notes check has no
+  MCP-visible field) rather than pass or fail it.
+A single-item write that leaves `agent_wrote_at` where it was, or that drops or edits the note, is a **finding**.
+cleanup: `delete_workspace(name="cf1649-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1650 — the single-item add is in `set_request`'s schema and description, the OpenAPI body, the PUT, the guide and the request skills; a whole write still needs title, goal and items
+pending: #1977
+source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
+Free, no job. Setup: `create_workspace(name="cf1650-req")`, `workspace=` on every call; create `demo` as in
+C-F1121 step (2). (1) The client's tool list: `set_request`'s schema and description. (2) `get_guide("workspaces",
+section="Requests")`. (3) The `dw:script-to-video` skill's `references/request.md` and the `dw:storyboard` skill's
+`SKILL.md`, read from the loaded plugin's path. (4) `ui-check` `fetch {path: "/openapi.json"}`: the body schema of
+`PUT /api/workspaces/{name}/requests/{id}`. (5) `get_request(request="demo")` → revision N; `ui-check` `fetch {path:
+"/api/workspaces/cf1650-req/requests/demo", method: "PUT", json: {"revision": N, "why": "user add", "by": "user",
+"item": {"key": "u1", "title": "User add"}}}`; `get_request(request="demo")`. (6) `set_request(request="demo",
+revision=<current>, why="w", goal=<as read>, items=<as read>)` with `title` left out; the same with `goal` left
+out; the same with `title` and `goal` but `items` left out.
+expected:
+- (1) `set_request` has an optional `item` parameter (an object or null); `item`, `title`, `goal` and `items` are
+  not in `required`; the description says `item` appends one new item and keeps the rest, and points at
+  `get_guide("workspaces", section="Requests")`.
+- (2) the section describes the single-item add: one new item appended last, a key already stored (live or dropped)
+  refused, the other whole-plan fields not sent with it, a request never created by it, and an edit, restore, drop,
+  purge or reorder staying a whole-plan write.
+- (3) each tells the agent to add one item with `item` and that changing an existing item stays a whole-plan write.
+- (4) the body schema carries both `item` and `items`, and `items` is not required.
+- (5) status 200; `u1` is last, the revision is N+1, and the newest history entry has `by: "user"`, `why: "user add"`
+  and `changed` `{"u1": ["added"]}`; the other items are unchanged.
+- (6) each refused with 422 naming the missing field (`title`, `goal`, `items`); the revision does not move.
+A schema that still requires `title`/`goal`/`items`, a whole write that lands without one of them, or a guide or
+skill that tells the agent to rewrite the whole plan to add one item is a **finding**.
+cleanup: `delete_workspace(name="cf1650-req", acknowledged_cost=true)`.
 metrics: none.
 
 ## Performance
