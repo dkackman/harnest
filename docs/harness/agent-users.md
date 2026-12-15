@@ -1,15 +1,18 @@
 # Agent users (R18): setup runbook
 
-The root and GitHub steps of R18 Task 1. Don runs them in order, in his own Terminal (not a
-Claude session). The background is in `docs/superpowers/specs/2026-12-14-r18-agent-users.md`.
+Everything Don runs by hand for R18, in order, in his own Terminal (not a Claude session): the
+Mac's users and groups (steps 1 to 8), `AGENT_ROOT` and the loop's move there (9), an account on
+each dw server (10, also the procedure for a new server), and the boundary check (11). The
+background is in `docs/superpowers/specs/2026-12-14-r18-agent-users.md`.
 
 Paste only the command lines. Interactive zsh does not treat `#` as a comment, so nothing in a
 command block carries one. From step 3 on, run everything from `/tmp` (`cd /tmp` first). A
 `sudo -u <agent>` started inside your home warns "getcwd: Permission denied", because the
 agents can no longer read it.
 
-Nothing here changes what the loop does. Sessions keep running as `don` until `AGENT_USERS` is set
-(plan Tasks 2 to 9). Every step can be undone; see "Undo" at the end.
+Status (2026-12-14): steps 1 to 10 are done on minid, lem and mini-ai, and the loop runs from
+`/Users/Shared/harnest/harnest`. Sessions still run as `don`: `AGENT_USERS` is `0` until the
+rollout (plan Task 9). Every step can be undone; see "Undo" at the end.
 
 ## What you end up with
 
@@ -20,7 +23,7 @@ Nothing here changes what the loop does. Sessions keep running as `don` until `A
 | Also in | `harnest-agents` | `harnest-agents` |
 | GitHub | two fine-grained PATs: dw (contents, issues, PRs read/write) and harnest (issues read/write, contents read) | two fine-grained PATs: dw and harnest (issues read/write, contents read) |
 | Claude | its own `claude setup-token` token | its own `claude setup-token` token |
-| ssh | a key for `harnest-agent` on lem and mini-ai (plan Task 7) | none |
+| ssh | its own key, to its own account on lem and mini-ai (step 10) | none |
 
 `don` joins all three groups, so the driver can hand files to either user.
 
@@ -249,25 +252,98 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
 Your `~/testing/harnest` stays your working clone. Pull there and push as before; the loop's
 checkout pulls `main` like any other clone.
 
-## 10. The servers: harnest-agent on lem and mini-ai
+## 10. Adding a server: harnest-agent on a dw host
 
-Code sessions reach a server as `harnest-agent`, not as you: they can read dw's checkout, its venv,
-its log and the HF cache there, and can't write the checkout, restart `dw-serve` or signal your
-processes, so `deploy.sh` fails as that user under any name. Consumer roles get no ssh.
+Code sessions reach a dw server as `harnest-agent`, never as you. There it can read dw's checkout,
+its venv, its log and the HF cache, and it cannot write the checkout, restart `dw-serve` or signal
+your processes, so `deploy.sh` fails as that user under any name. Consumer roles get no ssh. lem
+and mini-ai have it (2026-12-14). For a new host, in order:
 
-For each server, print the commands and paste them block by block:
+1. **The profile.** The server's table in `targets/dw/profile.toml` needs `host`, `dir` and
+   `backend` (`cuda` means Linux and `mps` macOS: the script picks its commands by it), plus:
+   - `home`: your home on the host (`/home/don`, `/Users/don`). Prompts name server paths in full
+     with it, since an agent's `~` there is its own home.
+   - `hf_cache`: the host's Hugging Face cache, which the agent may read. Leave it out if none.
+
+   A loop server also needs its row in `providers.sh`'s `target_row`, with the home as the fourth
+   field (`tests/py/test_parity.py` checks the two agree).
+2. **Look before granting**, as you, read-only:
+
+   ```sh
+   ssh <host> 'uname -s; ls -ld ~ ~/diffusers-workflow ~/diffusers-workflow/venv <hf_cache>'
+   ssh-keygen -F <host>
+   ```
+
+   What is already world-readable needs nothing (lem's checkout, venv and cache were); a `700`
+   directory needs the grant (mini-ai's `HF_HOME`). `ssh-keygen -F` must find the host under the
+   profile's name: the agent copies its host key from your `known_hosts`. Check how dw logs: on
+   Linux, Don's `dw-serve` user unit writes to the journal; on macOS, `~/dw-serve.log`.
+3. **Print the commands**, on minid:
+
+   ```sh
+   cd /tmp && ~/testing/harnest/scripts/server-agent-setup.sh <host>
+   ```
+
+   It applies nothing. Its header says what it grants on each OS and why.
+4. **Block 1, on minid.** The agent's key and ssh config, once, and the host's key in its
+   `known_hosts`. The first time, the script stops after block 1 because the agent has no key
+   yet: run it again. For each later host, paste block 1 again: its last line is per host.
+5. **Block 2, on the host**, as you (`ssh <host>`), with `sudo`. It ends by listing what in your
+   home anyone can now open by name. Read it, and close what an agent shouldn't read: on mini-ai
+   `~/.claude` was `755` (`chmod 700 ~/.claude`). Look for tokens in what is open:
+
+   ```sh
+   grep -nIE 'TOKEN|SECRET|PASSWORD|API_KEY|Bearer' ~/.bashrc ~/.profile ~/.zshenv ~/.zshrc ~/.gitconfig ~/*.sh 2>/dev/null | cut -c1-80
+   ```
+
+   A secret in a file that is not in the list (lem's `~/.dw-bench-token`) stays closed.
+6. **Block 3, back on minid.** Not on the host: there, `sudo -u harnest-agent ssh` is the host's
+   own account, which has no key, and every line fails with `publickey`. Expected: the agent's
+   `id`, `ro`, the deployed commit and dw's path, log lines, `hf-ok`, and a Permission denied.
+7. **The boundary check** (step 11): it probes every loop server in the profile.
+
+What went wrong the first time, so it doesn't again:
+- **macOS `staff`.** A new macOS user is in `staff` unless it has its own primary group, and
+  `staff` could write mini-ai's `/Volumes/NVME`. Block 2 creates `harnest-code` for it; check
+  that `dsmemberutil checkmembership -U harnest-agent -G staff` says "not a member".
+- **macOS Remote Login.** It may be limited to `com.apple.access_ssh` (it is on mini-ai);
+  without that group the agent's key is refused.
+- **git ownership.** git refuses a repository another user owns, so block 2 adds the checkout to
+  the agent's `safe.directory` on the host.
+- **The journal filter.** `journalctl --user-unit` also filters by the caller's uid, so as the
+  agent it shows nothing. The prompts read lem's log with
+  `journalctl _SYSTEMD_USER_UNIT=dw-serve.service`.
+- **A different log.** If a new host logs dw somewhere else, the target note
+  (`agents/*/target.md`, `{{SERVER_HOME}}/dw-serve.log`) and the cores' lem line name the log:
+  update them.
+- **The MCP token in `ps`.** On Linux any local user can read dw-serve's `--token` from `ps`. The
+  code roles hold that MCP token anyway, so this gives the agent nothing new.
+
+## 11. The boundary check
 
 ```sh
-cd /tmp && ~/testing/harnest/scripts/server-agent-setup.sh lem
+cd /tmp && ~/testing/harnest/scripts/r18-boundary-check.sh harnest-tester
+cd /tmp && ~/testing/harnest/scripts/r18-boundary-check.sh harnest-agent
 ```
 
-Block 1 runs on minid (the agent's key and ssh config); if the agent has no key yet, the script
-stops there, so run it again for block 2. Block 2 runs on the server, as you, with `sudo`. Block 3
-runs on minid and is the check: the agent's `id`, then `ro` (it cannot write the checkout), the
-deployed commit, three log lines, `hf-ok`, and a Permission denied. Paste the output into the
-chat. Then the same for `mini-ai`.
+Run it as you. Each probe runs as the agent user through the driver's own launch path
+(`sudo -n -u <user> AGENT_ROOT/bin/agent-exec`), so the user's env file, `PATH` and gh router
+apply. It prints `PASS`, `FAIL` or `SKIP` per probe (`SKIP`: nothing to aim at, such as no
+`dw.serve` running here) and exits 1 on any `FAIL`.
 
-The script applies nothing itself. What it grants and why, per host, is in its header.
+- **Refused, for both users:** your home, the loop's `.env`, writes to the loop's checkout and to
+  `AGENT_ROOT`'s closed trees, ssh as `don`, and signalling your processes.
+- **Refused for the tester:** the clones, the logs, and ssh to any server.
+- **Refused for the agent, per server:** writing the checkout or its `.git` (what `deploy.sh`
+  needs), signalling `dw-serve`, and Don's `dw-serve` unit.
+- **Must work:** `gh` on both repos, `claude -p` (it prints each user's claude version beside
+  yours: the agents update on their own), and MCP on each loop server.
+- **Must work for the agent:** the logs, the clones, the GPU, the dw source on each server, and a
+  push: it pushes a branch `r18-probe-<pid>` to dw and deletes it. A push to harnest must be
+  refused.
+
+No line acts (`tests/test-lint.sh` checks it). Run it again after any change to the setup, a new
+server, or a claude update. The tester's run on 2026-12-14 was 26 passed, 0 failed, 1 skipped.
 
 ## Undo
 

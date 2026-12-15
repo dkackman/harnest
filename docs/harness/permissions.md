@@ -199,8 +199,12 @@ push past it still can, by:
   they are covered);
 - and under the rollback bash loop (`run-loop.sh`), which never sets `HARNEST_DEVELOP_REMOTE`, the
   push gate falls back to `HARNEST_BASE_COMMIT`.
-Hard enforcement, agents holding no credentials that can push `develop`, is roadmap R18's
-(`HARNESS-ROADMAP.md`).
+Hard enforcement is R18's: sessions run as separate OS users (`AGENT_USERS`,
+[agent-users.md](agent-users.md)). Its first phase is built and off by default. The tester cannot
+read the dw source or ssh anywhere; a code session reaches a server as `harnest-agent`, which
+cannot write the checkout, restart `dw-serve` or signal Don's processes; and no agent can read
+Don's home or the loop's `.env`. Agents still hold a credential that can push `develop`;
+removing it is R18's phase 2 (`HARNESS-ROADMAP.md`).
 `HARNEST_HOOKS` (exported by `providers.sh`) is how the settings files find the script.
 The role prompts' cores carry each guard rule as one line under "Enforced by the harness".
 `arch_gate` also refuses a hand-off or a push of `develop` whose own commits touch dw's hot zone or, while `docs/stabilization/FREEZE` is on dw's `develop`, worsen a

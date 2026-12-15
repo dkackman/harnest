@@ -21,6 +21,7 @@ stub `ssh`/`claude`), takes several minutes, and runs the real drivers end to en
 | Running the loop, the second server (`mini-ai`), driver lock, audit, MCP/plugin wiring | [docs/harness/running.md](docs/harness/running.md) |
 | What each `tests/test-*.sh` covers | [docs/harness/tests.md](docs/harness/tests.md) |
 | Per-role permissions, `guard.py`, the hand-off gate, deploy paths, bounce escalation | [docs/harness/permissions.md](docs/harness/permissions.md) |
+| R18 agent users (`AGENT_USERS`): setup, `AGENT_ROOT`, adding a server, the boundary check; the loop runs from `/Users/Shared/harnest/harnest` | [docs/harness/agent-users.md](docs/harness/agent-users.md), [docs/harness/operating.md](docs/harness/operating.md) |
 | Ticket protocol: owner/status labels, freezes, security advisories, regressions | [docs/harness/ticket-protocol.md](docs/harness/ticket-protocol.md) |
 | Planned evolution of the harness | `HARNESS-ROADMAP.md` — read it before a structural change to the drivers or role prompts |
 | Knobs | [docs/harness/knobs.md](docs/harness/knobs.md) |

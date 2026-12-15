@@ -2,6 +2,27 @@
 
 The commands you run day to day, how a cycle goes, what a run needs, and the schedules. Knobs are in [knobs.md](knobs.md); the agent-facing detail of the drivers is in [running.md](running.md).
 
+## Where the loop runs
+
+Since R18 (2026-12-14) the loop, its `logs/`, the dashboard and the launchd schedules run from
+`/Users/Shared/harnest/harnest` (`AGENT_ROOT/harnest`), which the agent users can read. Your
+`~/testing/harnest` is your working clone: edit, commit and push there, and run the commands
+below in the loop's checkout.
+
+After you push `main`, bring the loop's checkout up to date between runs. Items source
+`run-loop.sh` and `providers.sh` from it, so never pull while the loop runs:
+
+```sh
+cd /Users/Shared/harnest/harnest
+scripts/loop.zsh stop
+git pull --ff-only
+scripts/loop.zsh start
+```
+
+If `tools/ui-check/package.json` changed, run `npm install --no-audit --no-fund` in
+`tools/ui-check` too. If a schedule changed, run `scripts/install-schedules.sh --load`. How the
+loop moved there, and the agent users: [agent-users.md](agent-users.md).
+
 ## Common commands
 
 ```sh

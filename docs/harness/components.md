@@ -495,3 +495,34 @@ missing.
 Planned evolution of the harness itself (replay benchmark, hooks, feature specs, suite
 curation, retro loop, SDK port) is tracked in `HARNESS-ROADMAP.md`. Read it before a
 structural change to the drivers or role prompts.
+
+## R18: agent users
+
+Sessions run as separate OS users when `AGENT_USERS` is `consumer` or `all` (`0`, the default,
+runs everything as `don`). Setup and the boundary check: [agent-users.md](agent-users.md).
+
+- `harness/agent_user.py`: the seam. Maps every role to a class (code or consumer) and a user;
+  reduces a session's environment to an allowlist (no `GH_TOKEN`, `SSH_AUTH_SOCK` or secrets the
+  model env doesn't name); hands the prompt and `--mcp-config` files to the user
+  (`AGENT_ROOT/handoff/<user>`, a fresh 0640 copy, never through a planted name); builds the
+  `sudo -n -u <user> -H AGENT_ROOT/bin/agent-exec` prefix; stops a session through
+  `sudo -u <user> /bin/kill`; and shares a suite tree's working files with the session's user,
+  never its git metadata (sticky directories). A refusal never falls back to running as `don`.
+  `harness/session.py` (Python drivers) and `providers.sh` `run_claude_session` (bash items) call it.
+- `harness/plugin_export.py`: the consumer roles' plugin tree when agent users are on, a
+  `git archive` of `plugins/dw` under `AGENT_ROOT/plugins/<server>`, no `.git`, swapped in by one
+  symlink rename. The tester never sees the dw clone.
+- `scripts/agent-exec`: runs as the agent user; refuses an env file that is not the user's own
+  and 0600, sources it, fixes `PATH` (with the gh router first), and execs the session.
+- `scripts/gh-route`: installed as `AGENT_ROOT/bin/route/gh`. Picks the user's per-repo GitHub
+  token (`GH_TOKEN_DW` or `GH_TOKEN_HARNEST`) by the repo a command names, including git's
+  credential requests.
+- `scripts/agent-root-setup.sh`: lays out `AGENT_ROOT` (`/Users/Shared/harnest`): `bin/`,
+  `handoff/`, `plugins/`, `clones/`, the loop's checkout `harnest/` and the suite trees, with
+  groups and modes that never make git metadata Don owns writable by an agent.
+- `scripts/server-agent-setup.sh <host>`: prints the commands that give a dw server its
+  `harnest-agent` account, from the profile (`home`, `hf_cache`, `backend`).
+- `scripts/r18-boundary-check.sh <user>`: the live probe of the whole boundary.
+- `targets/dw/profile.toml` `[clones]`: with agent users on, the clones resolve under
+  `AGENT_ROOT/clones` (`profile.clone_dir`).
+

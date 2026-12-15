@@ -109,9 +109,11 @@ explicit allowlist that leaves out ssh, `curl`, `python`, `git` writes and every
 subcommand but `gh issue`, since `gh api` would read the source. A `PreToolUse` guard hook
 refuses protocol violations at the moment of the call: an implementer closing its own fix,
 adding `status:verified`, lifting a park, pushing to `master`, or handing off with failing
-tests or lint. Sessions see no user-level plugins, memory or MCP servers. The next step (R18,
-in progress) runs agent sessions as separate macOS users, so the fence holds at the OS level
-too.
+tests or lint. Sessions see no user-level plugins, memory or MCP servers. R18 makes the fence hold at the
+OS level too: sessions run as separate users, `harnest-tester` for the consumer roles and
+`harnest-agent` for the code roles, each with its own credentials, and each dw server gives
+`harnest-agent` an account that can read dw but not deploy it. It is built and checked, and off
+(`AGENT_USERS=0`) until its rollout.
 
 **Don's queue.** An issue parked with `owner:don` ends with a block naming the decision, its
 kind (taste, default, spend, trust, scope, ...), the default and whether it's reversible. An
@@ -179,11 +181,13 @@ Figures as of 2026-12-14 unless dated otherwise; the roadmap has their sources.
 | Logs and the dashboard | [docs/harness/watching.md](docs/harness/watching.md) |
 | Every environment variable; models and providers | [docs/harness/knobs.md](docs/harness/knobs.md) |
 | Isolation and permissions | [docs/harness/isolation.md](docs/harness/isolation.md), then [permissions.md](docs/harness/permissions.md) |
-| Agent sessions as separate OS users (R18) | [docs/harness/agent-users.md](docs/harness/agent-users.md) |
+| Agent sessions as separate OS users (R18): setup, adding a server, the boundary check | [docs/harness/agent-users.md](docs/harness/agent-users.md) |
 | Working on the harness itself | [CLAUDE.md](CLAUDE.md), then [components](docs/harness/components.md), [running](docs/harness/running.md), [ticket protocol](docs/harness/ticket-protocol.md), [tests](docs/harness/tests.md) |
 | Where it goes next | [HARNESS-ROADMAP.md](HARNESS-ROADMAP.md) |
 
-The few commands you'll use most:
+The few commands you'll use most, run in the loop's checkout, `/Users/Shared/harnest/harnest`
+(your own clone is for editing; [operating.md](docs/harness/operating.md) says how the two stay
+in step):
 
 ```sh
 scripts/loop.zsh start | status | log | stop | restart   # the loop, both servers, and the dashboard
@@ -206,7 +210,8 @@ regression-suite-*.md               the suites, one file per level; regression-p
 contract/                           script-run regression cases and their MCP client
 bench/                              replay bench cases and results
 dashboard/                          the local dashboard, with loop and fleet controls
-targets/dw/profile.toml             per-server policy for the Python drivers
+targets/dw/profile.toml             per-server policy for the Python drivers, and each server's home and HF cache
+scripts/agent-*, gh-route, r18-*    R18: launching sessions as agent users, AGENT_ROOT and server setup, the boundary check
 docs/harness/                       operating and design docs
 tools/ui-check/                     the tester's fixed web-UI runner (playwright-core)
 qa-bible.md, logs/                  the tester's memory across sessions; session output (both gitignored)
