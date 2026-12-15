@@ -40,6 +40,7 @@ import dataclasses
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -166,6 +167,8 @@ DEPLOY_WAIT_SECS = 1800 + 120
 # are read again (for up to DEPLOY_VERIFY_SECS): deploy.sh's own health loop
 # can race a systemd restart and fail a deploy that came up fine.
 DEPLOY_VERIFY_POLL_SECS = 5
+# What deploy.sh prints when it pulled but left the old process running (a job was on it).
+NOT_RESTARTED = re.compile(r"not restarting")
 # One closures-seen ledger per server: never both at once (task-5 report).
 CLOSURE_KINDS = frozenset({"tester:closures", "tester:task"})
 # A per-issue item that ended waits this long before it may run again (its
@@ -1849,7 +1852,11 @@ class Loop:
         target = srv.develop  # the develop sha this deploy is for
         try:
             ok, head = deploy.run_deploy(srv.server, srv.log.say, self.branch(), str(self.logs))
-            if not ok:
+            if not ok and self._not_restarted(srv):
+                # harnest#444: deploy.sh pulled, then left the old process running (a job was
+                # on it): healthy, at develop on disk, and still the old code
+                srv.log.say(f"[loop:deploy] deploy.sh did not restart {srv.name}: not deployed, it is tried again")
+            elif not ok:
                 ok, head = self._healthy_anyway(srv, target, head)
             if ok and not head_sha(head):
                 # what it runs can't be told: not a success (and adopting
@@ -1866,6 +1873,15 @@ class Loop:
             srv.log.say(f"[loop:deploy] deploy raised {e!r}")
             ok, head = False, "unknown"
         self.q.put(("deploy", srv, ok, head, time.time() - t0))
+
+    def _not_restarted(self, srv):
+        """Whether the deploy's own output (logs/.deploy<sfx>.out, run_deploy) says it left
+        the server running without a restart."""
+        try:
+            out = (self.logs / f".deploy{srv.server.suffix}.out").read_text(errors="replace")
+        except OSError:
+            return False
+        return NOT_RESTARTED.search(out) is not None
 
     def _healthy_anyway(self, srv, target, head):
         """deploy.sh failed: for up to DEPLOY_VERIFY_SECS, every

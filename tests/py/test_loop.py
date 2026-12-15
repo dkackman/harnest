@@ -419,15 +419,21 @@ class FailedDeployTest(unittest.TestCase):
         self.assertIn("deploy", srv.holds)
         self.assertEqual(srv.gate.state, "failed")
 
-    def false_failure(self, heads, preflights, develop="def5678", **env):
-        """_deploy with a deploy.sh that exits non-zero; heads and preflights
-        are what each re-read returns (a preflight item that is an exception
-        is raised). Returns (event, log text)."""
+    def false_failure(self, heads, preflights, develop="def5678", out="", **env):
+        """_deploy with a deploy.sh that exits non-zero, printing <out>; heads and
+        preflights are what each re-read returns (a preflight item that is an
+        exception is raised). Returns (event, log text)."""
         lp = mk(**env)
         srv = lp.srv["lem"]
         srv.develop = develop
+
+        def run_deploy(server, say, branch="develop", logs=None):
+            if logs:
+                Path(logs, f".deploy{server.suffix}.out").write_text(out)
+            return False, heads[0]
+
         with (
-            mock.patch.object(loop.deploy, "run_deploy", return_value=(False, heads[0])),
+            mock.patch.object(loop.deploy, "run_deploy", side_effect=run_deploy),
             mock.patch.object(loop.deploy, "deployed_head", side_effect=heads[1:] + [heads[-1]] * 50),
             mock.patch.object(loop.deploy, "preflight", side_effect=preflights + [preflights[-1]] * 50),
             mock.patch.object(loop, "DEPLOY_VERIFY_POLL_SECS", 0.01),
@@ -435,6 +441,19 @@ class FailedDeployTest(unittest.TestCase):
             lp._deploy(srv)
         log = Path(srv.log.path)
         return lp, srv, lp.q.get_nowait(), log.read_text() if log.exists() else ""
+
+    def test_a_deploy_that_did_not_restart_is_never_counted_deployed(self):
+        # harnest#444: deploy.sh pulls, then refuses to restart for a running job; the old
+        # process is healthy and the checkout is at develop, but the server runs the old code
+        lp, srv, ev, said = self.false_failure(
+            ["develop @ def5678", "develop @ def5678"],
+            ["cuda on lem"],
+            out='[deploy] a job is running ("current_job":"x"); waiting up to 5 min\n[deploy] still running; not restarting\n',
+            DEPLOY_VERIFY_SECS=1,
+        )
+        self.assertFalse(ev[2])
+        self.assertNotIn("counting it deployed", said)
+        self.assertIn("did not restart", said)
 
     def test_a_false_failure_on_a_healthy_server_at_develop_counts_as_deployed(self):
         lp, srv, ev, said = self.false_failure(
