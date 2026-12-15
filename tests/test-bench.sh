@@ -71,6 +71,27 @@ eq  "weekly: no verdict is a failure" 1 "$(weekly >/dev/null; echo $?)"
 has "weekly: says it has no verdict" "no verdict" "$out"
 eq  "  and runs no bench" "" "$(cat "$T/ran")"
 
+# --- weekly tester intake: propose --bad --good runs first, once, never gated or fatal
+mkdir -p "$R/bench"
+cat > "$R/bench/tester_snapshot.py" <<'EOF2'
+import os, sys
+open(os.environ["PROPOSE_LOG"], "a").write("ARGS=" + " ".join(sys.argv[1:]) + " SRC=" + os.environ.get("SOURCE_DIR", "") + "\n")
+print("stub proposed")
+sys.exit(int(os.environ.get("PROPOSE_RC", "0")))
+EOF2
+: > "$T/ran"; : > "$T/propose"
+verdict current claude-sonnet-5-5
+out="$(PROPOSE_LOG="$T/propose" weekly)"
+eq  "intake: runs once, even when the implementer bench is current" "1" "$(grep -c 'ARGS=propose --bad --good' "$T/propose")"
+has "intake: its output is prefixed with say" "bench: stub proposed" "$out"
+verdict stale claude-sonnet-5-5
+out="$(PROPOSE_LOG="$T/propose" PROPOSE_RC=3 weekly)"
+eq  "intake: a failing propose does not fail the script" 0 "$(PROPOSE_LOG="$T/propose" PROPOSE_RC=3 weekly >/dev/null; echo $?)"
+has "intake: and says it failed" "intake failed" "$out"
+has "intake: and the implementer branch still runs" "LABEL=weekly/" "$(cat "$T/ran")"
+has "intake: SOURCE_DIR is passed through" "SRC=/x/src" "$(SOURCE_DIR=/x/src PROPOSE_LOG="$T/propose" weekly >/dev/null; cat "$T/propose")"
+rm -rf "$R/bench"
+
 # --- run-bench.sh's run cap: checked before each case, against this label's rows
 B="$T/b"
 mkdir -p "$B/agents/implementer" "$B/agent-settings" "$B/bench/results"

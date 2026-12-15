@@ -10,6 +10,7 @@
 # is never what gets measured), the model the loop runs now (role_model, the
 # verdict's model_now), labelled weekly/<model>@<commit>, one case at a time
 # under BENCH_RUN_MAX_USD (default 40 here; a full run measured about $20).
+# Each run also files the weekly tester-case intake proposals (harnest#438).
 # Its rows make the next verdict current. One run at a time: a pid file in
 # logs/, ignored once its process is gone. Offline and lockless like
 # run-bench.sh itself, so it does not need the loop running.
@@ -27,6 +28,17 @@ if [ -s "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
 fi
 echo $$ > "$PID_FILE"
 trap 'rm -f "$PID_FILE"' EXIT
+
+# Weekly tester-case intake (harnest#438): file proposal issues for Don to
+# approve. Not gated on the implementer's staleness and never fatal: a failing
+# propose is logged and the implementer branch goes on. SOURCE_DIR (the dw
+# clone) defaults inside tester_snapshot.py.
+if out="$(python3 bench/tester_snapshot.py propose --bad --good 2>&1)"; then
+  [ -z "$out" ] || while IFS= read -r line; do say "$line"; done <<<"$out"
+else
+  say "intake failed (exit $?); continuing"
+  [ -z "$out" ] || while IFS= read -r line; do say "$line"; done <<<"$out"
+fi
 
 verdict="$(python3 -m harness.bench_status --json 2>/dev/null)" \
   && impl="$(printf '%s' "$verdict" | jq -ce '.[] | select(.role == "implementer")' 2>/dev/null)" \
