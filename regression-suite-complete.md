@@ -29763,10 +29763,10 @@ Free, read-only.
 3. `get_guide("remote")`.
 
 expected:
-1. The `mcp` guide has a "Client time limits" subsection that names all three limits:
+1. The `mcp` guide has a "Client time limits" subsection that covers all three of these:
    - `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, with its defaults of 5 min for HTTP/SSE and 30 min for stdio;
-   - the 60 s per-request limit on HTTP servers, raised by `MCP_TOOL_TIMEOUT` or a per-server `timeout` above
-     60000;
+   - that there is **no** 60 s per-request limit on HTTP servers (measured with Claude Code 2.1.346, #1907 stage
+     B), and that a client that still cuts a wait is raised by `MCP_TOOL_TIMEOUT` or a per-server `timeout`;
    - `MCP_TOOL_TIMEOUT` as the cap on the whole call.
 2. The subsection says that a progress notification resets the idle limit, and only when the client sent a
    `progressToken`. It says the server sends one from `wait_for_job` and `run_workflow`'s wait. It states the
