@@ -76,18 +76,32 @@ ts() { date '+%H:%M:%S'; }
 # only known per session, so it stays per chunk. A fleet run whose levels=
 # include <level> is a run of its own (harnest#407: its lane sessions were
 # booked to the level's last chunked run); its sessions list no cases here,
-# since loop.log does not name them. A session turned away before any work
+# since loop.log does not name them. A fleet lane on another server logs to
+# loop.<server>.log as [regression-<server>:...]: its sessions are booked to the
+# run whose fleet id= loop.log carries (harnest#407: the table read only the
+# primary server's lanes). A session turned away before any work
 # (one turn, $0, no tokens: an expired login or a spend limit) is no chunk:
 # each run's total line counts them, as cases handed out but never run.
 chunk_table() {
-  awk -v L="$1" '
+  local other=() f
+  for f in "$LOGS"/loop.*.log; do [ -f "$f" ] && other+=("$f"); done
+  awk -v L="$1" -v P="$LOGS/loop.log" '
     function isl(s,   a, n, i) {   # does a fleet header name level L?
       sub(/.*levels=/, "", s); sub(/, [0-9]+ cases.*/, "", s)
       n = split(s, a, ","); for (i = 1; i <= n; i++) if (a[i] == L) return 1
       return 0
     }
-    index($0, "regression run (") && index($0, "level=" L ",") { run++; fleet[run] = 0 }
-    index($0, "regression fleet run (") && isl($0) { run++; fleet[run] = 1 }
+    function fid(s) { if (!index(s, " id=")) return ""; sub(/.* id=/, "", s); sub(/[ )].*/, "", s); return s }
+    FNR == 1 { prim = (FILENAME == P); run = "" }
+    # Another server: only its fleet lanes count, booked to loop.log run of the same id.
+    !prim && index($0, "regression run (") { run = ""; next }
+    !prim && index($0, "regression fleet run (") { run = (isl($0) && (fid($0) in byid)) ? byid[fid($0)] : ""; next }
+    !prim && run == "" { next }
+    !prim && index($0, "[regression-") == 1 && index($0, ":" L ".") && index($0, "] usage:") {
+      sub(/^\[regression-[^:]*:/, "[regression:")
+    }
+    prim && index($0, "regression run (") && index($0, "level=" L ",") { run = ++runs; fleet[run] = 0 }
+    prim && index($0, "regression fleet run (") && isl($0) { run = ++runs; fleet[run] = 1; if (fid($0) != "") byid[fid($0)] = run }
     # "session 3: ..." (older logs) or "session 3 of 9: ...": keyed as the usage label is
     $0 ~ "^--- [0-9:]+ " L " session [0-9]+( of [0-9]+)?: " {
       s = $0; sub("^--- [0-9:]+ " L " session ", "", s)
@@ -103,8 +117,8 @@ chunk_table() {
       if (t == 1 && c + 0 == 0 && index($0, " in=0 ") && index($0, " out=0")) { print run "\t-\tAWAY"; next }
       cases = (k ~ /sweep$/ ? "(final sweep)" : fleet[run] ? "(fleet lane)" : chunk[run "," k])
       print run "\t" k "\t" c "\t" d "\t" t "\t" cases "\t" fleet[run]
-    }' "$LOGS/loop.log" 2>/dev/null \
-  | awk -F'\t' -v keep="$2" '{ rows[NR] = $0; r[NR] = $1; last = $1 } END {
+    }' "$LOGS/loop.log" ${other[@]+"${other[@]}"} 2>/dev/null \
+  | awk -F'\t' -v keep="$2" '{ rows[NR] = $0; r[NR] = $1; if ($1 > last) last = $1 } END {
       for (i = 1; i <= NR; i++) if (r[i] > last - keep) print rows[i] }' \
   | awk -F'\t' 'BEGIN { print "run\tsession\tcost_usd\twall_s\tturns\tcases" }
       { if (lo == "" || $1 < lo) lo = $1; if ($1 > hi) hi = $1; seen[$1] = 1 }
