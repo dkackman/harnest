@@ -89,6 +89,19 @@ def _gitdir(harnest, tree):
     return None
 
 
+def _nested_git(tree):
+    """The first `.git` below <tree>'s top (a nested repo or a pointer: git would stage it as a
+    gitlink and may run git in it, with that repo's config), relative to <tree>; "" when none.
+    Symlinks are not followed."""
+    tree = str(tree)
+    for d, dirs, files in os.walk(tree):
+        if d != tree and (".git" in dirs or ".git" in files):
+            return os.path.relpath(os.path.join(d, ".git"), tree)
+        if d == tree:
+            dirs[:] = [x for x in dirs if x != ".git"]
+    return ""
+
+
 def _sid(tree):
     return os.path.basename(os.path.normpath(tree))
 
@@ -103,8 +116,12 @@ def make(harnest, session_id, base_dir=None, say=print):
     if os.path.exists(tree):
         kept = False
         pin = _gitdir(harnest, tree)
+        nested = _nested_git(tree) if pin else ""
         if pin is None:
             pass  # not a worktree of harnest: no git runs there, it is removed
+        elif nested:
+            say(f"[audit] WARNING: the stale tree {tree} holds a nested repo at {nested}: no git runs there")
+            kept = _move_aside(harnest, tree, say)
         else:
             with gitops.pinned(tree, *pin):
                 if git("-C", tree, "rev-parse", "--git-dir").returncode != 0:
@@ -352,6 +369,10 @@ def land(
         pin = _gitdir(harnest, path)
         if pin is None:
             say(f"[audit] WARNING: {path} is not a worktree of {harnest}: nothing landed, the tree is kept for Don")
+            return "error"
+        nested = _nested_git(path)
+        if nested:
+            say(f"[audit] WARNING: {path} holds a nested repo at {nested}: nothing landed, the tree is kept for Don")
             return "error"
         try:
             with gitops.pinned(path, *pin):

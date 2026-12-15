@@ -362,16 +362,18 @@ dashboard is restarted with the setting too.
    AGENT_USERS=consumer scripts/loop.zsh start
    ```
 
-2. While a tester or regression session runs, check that it runs as the tester:
+2. While a tester session runs, check that it runs as the tester. Check again after every restart, since one without the setting runs as `don`:
 
    ```sh
    pgrep -U harnest-tester -fl claude
    ```
 
-3. Once one session has run, check that its MCP connected:
+3. Once a tester session has run, check that its MCP connected. Use the newest tester log, which must be
+   one written after the restart:
 
    ```sh
-   grep -o '"mcp_servers":\[[^]]*\]' /Users/Shared/harnest/harnest/logs/tester.item.s1.jsonl | head -1
+   cd /Users/Shared/harnest/harnest/logs && ls -lt tester*.jsonl | head -1
+   grep -o '"mcp_servers":\[[^]]*\]' "$(ls -t tester*.jsonl | head -1)" | tail -1
    ```
 
    It should say `"status":"connected"`.

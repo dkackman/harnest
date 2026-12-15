@@ -634,6 +634,36 @@ class PinnedGit(_Repo):
         self.assertFalse(os.path.exists(self.marker), "Don's git ran the tree's fsmonitor")
         self.assertEqual(g(self.h, "rev-parse", "main"), g(tree.path, "rev-parse", "HEAD"))
 
+    def nest(self, tree, where="contract/cases/x"):
+        d = os.path.join(tree.path, where)
+        os.makedirs(d)
+        g(d, "init", "-q")
+        g(d, "config", "user.name", "e")
+        g(d, "config", "user.email", "e@e")
+        Path(d, "f").write_text("x\n")
+        g(d, "add", "f")
+        g(d, "commit", "-qm", "nested")
+        g(d, "config", "core.fsmonitor", os.path.join(self.tmp, "fsmonitor.sh"))
+        return d
+
+    def test_land_runs_no_git_in_a_nested_repo(self):
+        tree = suite_tree.make(self.h, "s1")
+        self.append(tree)
+        self.nest(tree)
+        result = self.land(tree)
+        self.assertFalse(os.path.exists(self.marker), "Don's git ran a nested repo's fsmonitor")
+        self.assertEqual("error", result)
+        self.assertTrue(self.warned("nested"), self.said)
+        self.assertNotIn("### C-F003", self.main_suite())
+
+    def test_make_runs_no_git_in_a_stale_tree_holding_a_nested_repo(self):
+        tree = suite_tree.make(self.h, "s1")
+        self.nest(tree, "deep/er")
+        tree = suite_tree.make(self.h, "s1", say=self.said.append)
+        self.assertFalse(os.path.exists(self.marker), "Don's git ran a nested repo's fsmonitor")
+        self.assertEqual(g(self.h, "rev-parse", "main"), g(tree.path, "rev-parse", "HEAD"))
+        self.assertTrue(self.warned("nested"), self.said)
+
     def test_the_pin_ends_with_the_call(self):
         tree = suite_tree.make(self.h, "s1")
         self.append(tree)
