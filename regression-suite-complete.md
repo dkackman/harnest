@@ -31304,4 +31304,85 @@ text still tells the agent to hand-write a gain/mix/pair workflow for babble.
 cleanup: none.
 metrics: none.
 
+### C-F1659 — a generated room-tone bed at the recipe level `bed_dbfs: -50` fills dead air in the film, in mono or stereo, at any source rate
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v2 (claude-opus-5-5 via anthropic)
+
+Plan v2 moves the recipe level from −60 to −50 dBFS RMS. `bed_dbfs` is the bed's level in the mix, before
+`balanced`'s final normalize. That normalize costs a dialogue cut 6-8 dB, and `shot_dead_air` reads the film against an
+absolute −65 per 50 ms window. At −60 the bed's quiet windows land under that floor in the film (job `b9e7ccddcb2c`,
+0.6 s of dead air on shot 2), so this case runs at −50. C-F1646 is the same check at v1's −60.
+CPU only, about five utility jobs. Workspace `regression-complete` on every call. **E** = C-F1645's A1 + `score_gain`
+0 (no score, so the gaps are the shots' own). Fixture `asset:qa-1974/studio-tone.wav`: make it per C-F1642 if missing.
+Each arm: `validate_workflow(name="templates/assemble-and-score", arguments=…)`, then `run_workflow(...,
+acknowledged_cost=<bound>, wait_seconds=55)`, `get_job`, `get_job_events`, then `assess_output(name="output:<job>/<film>",
+workspace="regression-complete")` and the same with `probe="analyze_shots"`.
+1. E alone: the control.
+2. E + `bed_audio` `"asset:qa-1974/studio-tone.wav"`, `bed_dbfs` −50, `bed_gain` 1.0.
+3. Arm 2 with `score_gain` 1.0 (a stereo score over the mono bed).
+4. Arm 2 with `bed_audio` `"asset:uploads/qa-cast/room-bed.wav"` (16 kHz mono, 4.96 s: a rate and length unlike the
+   mix's).
+5. Arm 2 with `bed_gain` 0.
+expected:
+1. A `shot_dead_air` finding on shot 2. If it is missing, the case is **blocked** (the fixture no longer has dead air);
+   report it, not a finding.
+2. No `shot_dead_air` finding on any shot, and no `seam_hole`. Shot 2's `dead_air_seconds`, if reported, is 0. Shot
+   2's `noise_floor_dbfs` is at least 10 dB above arm 1's and at least 25 dB below shot 2's dialogue level (its
+   `rms_dbfs` or loudness as `analyze_shots` reports it): the bed fills the gaps without competing with the line. No
+   `bed_level_capped` and no `bed_silent` warning.
+3. The film's audio is stereo, 248 frames, and has no `shot_dead_air`.
+4. 44100 Hz, 248 frames, no `shot_dead_air`; the bed loops across the film (no silent tail after 4.96 s).
+5. Integrated loudness within 0.1 LU of arm 1's and the same findings: `bed_gain` 0 keeps the bed off.
+It is a **finding** if arm 2 still reports `shot_dead_air`, or if its bed sits within 25 dB of the dialogue.
+cleanup: `delete_output(job_id=…)` for each job. Keep the fixture.
+metrics: none.
+
+### C-F1660 — the `assemble-and-score` description and the tasks guide state the recipe level −50, in the mix before `balanced`
+pending: #1974
+source: tester, spec for #1974 from #1967's plan v2 (claude-opus-5-5 via anthropic)
+
+Free. Plan v2 changes the recipe number the template description and `docs/TASKS.md` state, from −60 to −50, and adds
+that the level is the bed's level in the mix, before the final `balanced` normalize.
+1. `get_workflow(name="templates/assemble-and-score")` (full form): its `description`.
+2. `get_guide("tasks", section="loop_audio")`, and the tasks guide's section on `assemble-and-score`'s bed (try
+   `section="assemble-and-score"`; else find it in the guide's index).
+3. `get_workflow(name="templates/assemble-and-score", variables_only=true)`.
+expected:
+1. The description has a sentence on the external-bed path: `bed_audio` an `asset:` or `output:` audio file, with
+   `bed_dbfs` and `bed_gain` 1.0. It states −50 as the level and says it is the level in the mix, before `balanced` (or
+   before the final normalize). It does not state −60 as the external bed's level.
+2. `loop_audio`'s entry documents `rms_dbfs` (optional, at or below 0, measured as RMS of 50 ms bins, peak held at −1
+   with `bed_level_capped`, silent source passed with `bed_silent`). The bed rows state `bed_audio`, `bed_dbfs`, the
+   recipe level −50 and the before-`balanced` meaning. A −60 that remains is tied to `find_loop_bed`'s own target or the
+   cut-slice path, never stated as the generated bed's recipe level.
+3. The defaults are unchanged by v2: `bed_audio` `"previous_result:bed_slice"`, `bed_dbfs` `null`, `bed_gain` 0.0.
+It is a **finding** if either place states −60 as the recipe level for a generated bed, or omits the before-normalize
+meaning.
+cleanup: none.
+metrics: none.
+
+### C-F1661 — the long-form skill and the tasks guide carry the no-room-tone recipe at −50, its before-normalize meaning and the −45 remedy
+pending: #1976
+source: tester, spec for #1976 from #1967's plan v2 (claude-opus-5-5 via anthropic)
+
+Free. Plan v2's recipe values replace C-F1641's −60. Read the long-form skill's `references/audio.md` from the plugin
+under test (the path the session prompt names, or the Skill tool's base directory), and `get_guide("tasks")` (its
+`find_loop_bed` section).
+expected:
+- `audio.md` has its own subsection for the case with no room tone to loop. It says:
+  - generate the bed with `text-to-sound-effect`, with a room-tone prompt and `negative_prompt` "music, speech";
+  - a `duration` of 10-12 s, kept even, preferring the longest even take (up to 20 s) against an audible loop;
+  - pass it to `assemble-and-score` as `bed_audio` (an `output:` or `asset:` reference) with `bed_dbfs` −50 and
+    `bed_gain` 1.0;
+  - that `bed_dbfs` is the bed's level in the mix, before the final normalize, so the film's floor lands lower by the
+    normalize's gain;
+  - that when `shot_dead_air` survives the recipe (a hot cut), the remedy is a higher `bed_dbfs`, about −45;
+  - that `limit` and `target_lufs` raise the bed with the whole mix.
+- The tasks guide's `find_loop_bed` entry points an empty candidate list at that recipe.
+- Neither place states −60 as the generated bed's level.
+It is a **finding** if a value differs from the above (−50, 1.0, 10-12 s, about −45), unless Don's by-ear ruling on
+#1976 changed the number; then the ruled number is the expected one.
+cleanup: none.
+metrics: none.
+
 ## Performance
