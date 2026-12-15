@@ -31117,7 +31117,7 @@ call in its Fixtures line first.
    "asset:qa-cast/bn-shot3-babble.mp4", "regions": [{"start_seconds": 0.06, "duration_seconds": 4.56}]})`.
 4. The same with `"regions": []`.
 5. The same as 3 with no `clip`.
-6. Load the `dw:minimax-h3` skill and read its references (the skill loader's base directory).
+6. Load the `dw:minimax-h3` skill and read `references/watching-a-run.md` (the skill loader's base directory).
 expected:
 - Step 1: `templates/mute-region` is listed. Its traits include `needs-input-media`, and its cost carries an
   unpriced reason (task-only), not a minutes figure.
@@ -31128,9 +31128,9 @@ expected:
   steps are skipped, or they mix in silence).
 - Step 3: clean, with no errors. The plan's estimate is unpriced, with a reason.
 - Step 4 is refused naming `regions`. Step 5 is refused naming `clip`.
-- Step 6: the skill names `templates/mute-region` as the repair for off-mouth babble that `check_script` reports as
-  `unscripted_speech`. It says to listen first, since the babble may be a wanted ad-lib. Any variable or default it
-  states matches step 2.
+- Step 6: `watching-a-run.md` has a section on off-mouth babble (the plan's title is "Babble off-mouth: mute it")
+  beside the room-tone section, and it names `templates/mute-region` as the repair. Any variable or default it states
+  matches step 2.
 It is a **finding** if the template is missing from the utility shape, is priced in minutes, lacks a listed variable
 or default, validates an empty `regions`, or if the skill doesn't name it.
 cleanup: none.
