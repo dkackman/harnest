@@ -46,6 +46,21 @@ def pinned(tree, gitdir, common):
             _PINNED.pop(tree, None)
 
 
+# Pinned commands that look into a nested repo's working tree. The flag outranks a
+# `submodule.<name>.ignore` in the tree's own .gitmodules, which outranks the config.
+_LOOKS_IN = frozenset(("status", "diff", "diff-files", "diff-index"))
+
+
+def _pinned_args(args):
+    """<args> with --ignore-submodules=dirty after a _LOOKS_IN subcommand that names none."""
+    i = 0
+    while i < len(args) - 1 and args[i] in ("-C", "-c"):
+        i += 2
+    if i < len(args) and args[i] in _LOOKS_IN and not any(str(a).startswith("--ignore-submodules") for a in args):
+        return (*args[: i + 1], "--ignore-submodules=dirty", *args[i + 1 :])
+    return args
+
+
 def _pin_for(where):
     if where is None or not _PINNED:
         return None
@@ -63,7 +78,7 @@ def git(*args, cwd=None, check=False, timeout=None, env=None):
     killed and the result is exit 124, stderr saying so. In a pinned() tree it runs with that
     tree's repository and with PIN_CONFIG."""
     pin = _pin_for(args[1] if args[:1] == ("-C",) and len(args) > 1 else cwd)
-    argv = ["git", *(PIN_CONFIG if pin else ()), *args]
+    argv = ["git", *PIN_CONFIG, *_pinned_args(args)] if pin else ["git", *args]
     env = {**os.environ, **(env or {}), **(pin or {})} if (env or pin) else None
     if timeout is None:
         return subprocess.run(

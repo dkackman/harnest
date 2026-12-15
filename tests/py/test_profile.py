@@ -61,13 +61,16 @@ if __name__ == "__main__":
 
 
 class Clones(unittest.TestCase):
-    """R18: with agent users on, the [clones] paths live under AGENT_ROOT/clones
-    (the agents can't search /Users/don); off, they are what they always were."""
+    """R18: with the code roles as agent users (`all`), the [clones] paths live under
+    AGENT_ROOT/clones (the agents can't search /Users/don); otherwise they are what they
+    always were."""
 
     def test_off_is_the_home_path_unchanged(self):
         from harness.profile import clone_dir
 
-        for env in ({}, {"AGENT_USERS": "0"}):
+        # at consumer only the tester runs as an agent, and it reads the plugin export: the
+        # clones are the code roles', who still run as don
+        for env in ({}, {"AGENT_USERS": "0"}, {"AGENT_USERS": "consumer", "AGENT_ROOT": "/srv/h"}):
             self.assertEqual(
                 clone_dir("~/src/dkackman/dw-agent-plugin-mini-ai", env),
                 str(Path("~/src/dkackman/dw-agent-plugin-mini-ai").expanduser()),
@@ -76,9 +79,8 @@ class Clones(unittest.TestCase):
     def test_on_is_under_agent_root_clones(self):
         from harness.profile import clone_dir
 
-        for mode in ("consumer", "all"):
-            env = {"AGENT_USERS": mode, "AGENT_ROOT": "/srv/h"}
-            self.assertEqual(clone_dir("~/src/dkackman/dw-agent-mini-ai", env), "/srv/h/clones/dw-agent-mini-ai")
+        env = {"AGENT_USERS": "all", "AGENT_ROOT": "/srv/h"}
+        self.assertEqual(clone_dir("~/src/dkackman/dw-agent-mini-ai", env), "/srv/h/clones/dw-agent-mini-ai")
         self.assertEqual(clone_dir("~/src/x/dw-agent", {"AGENT_USERS": "all"}), "/Users/Shared/harnest/clones/dw-agent")
 
 

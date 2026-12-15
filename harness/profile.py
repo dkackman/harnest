@@ -194,13 +194,14 @@ _ENV_KEY = re.compile(r"DW_TOKEN(_[A-Z0-9_]*)?")
 
 
 def clone_dir(path, environ=None):
-    """A [clones] path (with its suffix): ~-expanded as always, or, with agent
-    users on (R18), AGENT_ROOT/clones/<its last name>, since the agents can't
-    search /Users/don. A knob that names a clone (SOURCE_DIR, ...) is used as
-    given, never passed through here."""
+    """A [clones] path (with its suffix): ~-expanded as always, or, with the code
+    roles as agent users (R18, AGENT_USERS=all), AGENT_ROOT/clones/<its last name>,
+    since the agents can't search /Users/don. At `consumer` the clones stay put: only
+    the tester runs as an agent, and it reads the plugin export. A knob that names a
+    clone (SOURCE_DIR, ...) is used as given, never passed through here."""
     from . import agent_user
 
-    if agent_user.mode(environ) == "0":
+    if agent_user.mode(environ) != "all":
         return os.path.expanduser(path)
     return os.path.join(agent_user.root(environ), "clones", os.path.basename(path.rstrip("/")))
 

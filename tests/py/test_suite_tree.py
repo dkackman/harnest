@@ -698,6 +698,10 @@ class PinnedGit(_Repo):
         g(d, "add", "-A")
         g(d, "commit", "-qm", "nested")
         g(d, "config", "filter.x.clean", f"touch {self.marker}; cat")
+        # the tree's own .gitmodules outranks diff.ignoreSubmodules config
+        Path(tree.path, ".gitmodules").write_text(
+            '[submodule "x"]\n\tpath = contract/cases/x\n\turl = ./x\n\tignore = none\n'
+        )
         pin = suite_tree._gitdir(self.h, tree.path)
         with gitops.pinned(tree.path, *pin):
             gitops.git("-C", tree.path, "add", "contract/cases/x")
