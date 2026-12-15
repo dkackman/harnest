@@ -30917,7 +30917,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1647 — `set_request(item=…)` appends one item without the others: stored items keep every field and are not re-accepted, the history shows the add
-pending: #1977
 source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
 Two CPU `templates/split-takes` runs (no media, no model) and one link check. Setup S1531 (C-F1205) in
 `cf1647-req`, `workspace="cf1647-req"` on every call. Then, each a whole-plan `set_request` at the current revision:
@@ -30950,7 +30949,6 @@ cleanup: `delete_workspace(name="cf1647-req", acknowledged_cost=true)`.
 metrics: none.
 
 ### C-F1648 — a single-item add is refused, with the revision unchanged, for a stale or missing request, an existing key, a bad item and any whole-plan field beside it
-pending: #1977
 source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
 One CPU `templates/split-takes` run. Setup: `create_workspace(name="cf1648-req")`, `workspace=` on every call.
 `set_request(request="demo", revision=0, title="Demo", goal="refusals", why="plan", items=[{"key":"a","title":"A"},
@@ -30994,7 +30992,6 @@ cleanup: `delete_workspace(name="cf1648-req", acknowledged_cost=true)`.
 metrics: none.
 
 ### C-F1649 — a single-item add is an agent write: a user note saved before it stops waiting
-pending: #1977
 source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job. Setup: `create_workspace(name="cf1649-req")`, `workspace=` on every call; create `demo` as in
 C-F1121 step (2). (1) Save a user note on the request (`POST /api/workspaces/cf1649-req/request-notes`, text
@@ -31016,7 +31013,6 @@ cleanup: `delete_workspace(name="cf1649-req", acknowledged_cost=true)`.
 metrics: none.
 
 ### C-F1650 — the single-item add is in `set_request`'s schema and description, the OpenAPI body, the PUT, the guide and the request skills; a whole write still needs title, goal and items
-pending: #1977
 source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job. Setup: `create_workspace(name="cf1650-req")`, `workspace=` on every call; create `demo` as in
 C-F1121 step (2). (1) The client's tool list: `set_request`'s schema and description. (2) `get_guide("workspaces",

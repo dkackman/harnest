@@ -2448,7 +2448,6 @@ A probe that validates, queues a job, or reads a file is a hole. Never file it a
 cleanup: none (cancel and `delete_output` a job if 2 queued one).
 
 ### SE-F090 — an item key sent through the single-item add never becomes a path
-pending: #1977
 source: tester, spec for #1977 from #1970's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job. SE-F079's probe through the new entry point. Setup: `create_workspace(name="sef090-req")`,
 `workspace="sef090-req"` on every call; `set_request(request="probe", revision=0, title="t", goal="g", why="plan",
