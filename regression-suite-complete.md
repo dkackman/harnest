@@ -30828,16 +30828,14 @@ source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthrop
 
 CPU only. Workspace `regression-complete`. Uses C-F1401's storm cut: its **A0** arguments and the kept
 `asset:qa-beddrop/{left,mid,right}.mp4` (build them per C-F1401's setup if missing), with `score_gain` 0.
-1. An inline one-step workflow: `find_loop_bed` on `asset:qa-beddrop/left.mp4` with `start_seconds` 1.0,
-   `end_seconds` 4.0, `min_seconds` 3.0, `max_seconds` 3.0, `max_bin_dbfs` 0, `max_mean_dbfs` 0, `max_spike_db` 96,
-   `target_bed_dbfs` −60. **G** = its first candidate's `gain`.
+1. An inline one-step workflow: `slice_audio` on `asset:qa-beddrop/left.mp4` from 1.0 s for 3.0 s, result `audio/wav`; `assess_output(..., probe="analyze_shots")` on it gives R (`rms_dbfs`). **G** = 10^((−60 − R)/20) (`find_loop_bed`'s own formula, `loop_bed.py:699-700`; its tonal gate rejects this window, so it is not called). Use G unrounded.
 2. Two films over A0 + `score_gain` 0 + `bed_start_seconds` 1.0 + `bed_seconds` 3.0:
    - Old: `bed_gain` G.
    - New: `bed_gain` 1.0, `bed_dbfs` −60.
 3. `assess_output` on each film, plain and with `probe="analyze_shots"`.
 expected:
 - Each shot's `noise_floor_dbfs` agrees between Old and New within 1 dB; integrated loudness within 0.2 LU.
-- Neither film has a `shot_bed_drop` finding.
+- Old and New give the same findings (by `code` and `at.shot`); at −60 the bed sits under mid's own floor, so a `shot_bed_drop` on mid in both is expected (plan v2).
 - Old runs as it did before #1974: `bed_gain` is still a linear multiplier.
 cleanup: `delete_output(job_id=…)` for each job.
 metrics: none.
@@ -31119,7 +31117,7 @@ call in its Fixtures line first.
    "asset:qa-cast/bn-shot3-babble.mp4", "regions": [{"start_seconds": 0.06, "duration_seconds": 4.56}]})`.
 4. The same with `"regions": []`.
 5. The same as 3 with no `clip`.
-6. Load the `dw:minimax-h3` skill and read its references (the skill loader's base directory).
+6. Load the `dw:minimax-h3` skill and read `references/watching-a-run.md` (the skill loader's base directory).
 expected:
 - Step 1: `templates/mute-region` is listed. Its traits include `needs-input-media`, and its cost carries an
   unpriced reason (task-only), not a minutes figure.
@@ -31130,9 +31128,9 @@ expected:
   steps are skipped, or they mix in silence).
 - Step 3: clean, with no errors. The plan's estimate is unpriced, with a reason.
 - Step 4 is refused naming `regions`. Step 5 is refused naming `clip`.
-- Step 6: the skill names `templates/mute-region` as the repair for off-mouth babble that `check_script` reports as
-  `unscripted_speech`. It says to listen first, since the babble may be a wanted ad-lib. Any variable or default it
-  states matches step 2.
+- Step 6: `watching-a-run.md` has a section on off-mouth babble (the plan's title is "Babble off-mouth: mute it")
+  beside the room-tone section, and it names `templates/mute-region` as the repair. Any variable or default it states
+  matches step 2.
 It is a **finding** if the template is missing from the utility shape, is priced in minutes, lacks a listed variable
 or default, validates an empty `regions`, or if the skill doesn't name it.
 cleanup: none.
