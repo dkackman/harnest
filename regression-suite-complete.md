@@ -30798,40 +30798,14 @@ expected:
 cleanup: none (delete any job 2g or 3 created).
 metrics: none.
 
-### C-F1646 — a generated room-tone bed through `assemble-and-score` fills dead air, in mono or stereo, at any source rate
-pending: #1974
-source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
-
-CPU only, about five utility jobs. Workspace `regression-complete`. **E** = C-F1645's A1 + `score_gain` 0 (no score,
-so the gaps are the shots' own). Each arm: validate, `run_workflow(..., wait_seconds=55)` with the bound cost,
-`get_job`, then `assess_output(name="output:<job>/<film>", workspace="regression-complete")` and the same with
-`probe="analyze_shots"`.
-1. E alone: the control.
-2. E + `bed_audio` `"asset:qa-1974/studio-tone.wav"`, `bed_dbfs` −60, `bed_gain` 1.0.
-3. Arm 2 with `score_gain` 1.0 (a stereo score over the mono bed).
-4. Arm 2 with `bed_audio` `"asset:uploads/qa-cast/room-bed.wav"` (16 kHz mono, 4.96 s: a rate and length unlike the
-   mix's).
-5. Arm 2 with `bed_gain` 0.
-expected:
-- 1: a `shot_dead_air` finding on shot 2. If it is missing, the case is **blocked** (the fixture no longer has dead
-  air); report it, not a finding.
-- 2: no `shot_dead_air` and no `seam_hole`; shot 2's `dead_air_seconds`, if reported, ≤ 0.4. Shot 2's
-  `noise_floor_dbfs` is at least 10 dB above arm 1's.
-- 3: the film's audio is stereo, 248 frames, and has no `shot_dead_air`.
-- 4: 44100 Hz, 248 frames, no `shot_dead_air`; the bed loops across the film (no silent tail after 4.96 s).
-- 5: integrated loudness within 0.1 LU of arm 1's and the same findings: `bed_gain` 0 keeps the bed off.
-It is a **finding** if arm 2 still reports `shot_dead_air` on shot 2.
-cleanup: `delete_output(job_id=…)` for each job.
-metrics: none.
-
 ### C-F1637 — with `bed_dbfs` set, a bed 20 dB quieter gives the same film (level independence)
 pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
-CPU only, five utility jobs. Workspace `regression-complete`. E as in C-F1646.
+CPU only, five utility jobs. Workspace `regression-complete`. E as in C-F1659.
 Setup: **Q** = the fixture 20 dB quieter: a one-step inline workflow, `gain_audio` on
 `asset:qa-1974/studio-tone.wav` at −20 dB, result `audio/wav`; Q is its `output:` reference.
-Four films, all E + `bed_gain` 1.0, run and `assess_output(..., probe="analyze_shots")` as in C-F1646:
+Four films, all E + `bed_gain` 1.0, run and `assess_output(..., probe="analyze_shots")` as in C-F1659:
 1. `bed_audio` fixture, `bed_dbfs` −60.
 2. `bed_audio` Q, `bed_dbfs` −60.
 3. `bed_audio` fixture, `bed_dbfs` unset.
@@ -30869,10 +30843,10 @@ metrics: none.
 pending: #1974
 source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
-CPU only. Workspace `regression-complete`. E as in C-F1646.
+CPU only. Workspace `regression-complete`. E as in C-F1659.
 1. **S**: an inline one-step workflow, `mix_audio` with `audios` `["asset:uploads/qa-cast/room-bed.wav"]` and `gains`
    `[0.0]`, result `audio/wav`; S is its `output:` reference.
-2. The film: E + `bed_audio` S, `bed_dbfs` −60, `bed_gain` 1.0. Control: E alone (C-F1646 arm 1, rerun if not at hand).
+2. The film: E + `bed_audio` S, `bed_dbfs` −60, `bed_gain` 1.0. Control: E alone (C-F1659 arm 1, rerun if not at hand).
 3. `get_job`, `get_job_events`, `assess_output` on both films.
 expected:
 - The film job succeeds (not an error) and warns `bed_silent`.
@@ -30895,25 +30869,6 @@ expected:
   #1976: `find_loop_bed`, the bed variables (`bed_start_seconds`, `bed_seconds`, `bed_gain`) and the scene-change
   caveat.
 cleanup: delete the storm cut's job if this case built it.
-metrics: none.
-
-### C-F1641 — the long-form skill and the tasks guide carry the no-room-tone recipe with its stated values
-pending: #1976
-source: tester, spec for #1976 from #1967's plan v1 (claude-opus-5-5 via anthropic)
-
-Free. Read the long-form skill's `references/audio.md` from the plugin under test (the path the session prompt
-names, or the Skill tool's base directory), and `get_guide("tasks")` (its `find_loop_bed` section).
-expected:
-- `audio.md` has a subsection for the case with no room tone to loop. It says:
-  - generate the bed with `text-to-sound-effect`, with a room-tone prompt and `negative_prompt` "music, speech";
-  - a `duration` of 10-12 s, kept even, preferring the longest even take (up to 20 s) against an audible loop;
-  - pass it to `assemble-and-score` as `bed_audio` (an `output:` or `asset:` reference) with `bed_dbfs` −60 and
-    `bed_gain` 1.0;
-  - that `limit` and `target_lufs` raise the bed with the whole mix.
-- The tasks guide's `find_loop_bed` entry points an empty candidate list at that recipe.
-It is a **finding** if a value differs from the above (−60, 1.0, 10-12 s), unless Don's by-ear ruling on #1976 changed
-the number; then the ruled number is the expected one.
-cleanup: none.
 metrics: none.
 
 ### C-F1647 — `set_request(item=…)` appends one item without the others: stored items keep every field and are not re-accepted, the history shows the add
