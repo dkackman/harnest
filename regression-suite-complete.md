@@ -30439,4 +30439,244 @@ path, and the retired 6-min term under-quotes every new shape. Report `load_s`, 
 cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
+### C-F1632 — a shot marked `quiet_by_design` is left out of `shot_level_spread` and its seams out of `seam_level_step`, and the answer says what was left out
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+CPU only, one job of under a minute, on `lem`, workspace `regression-complete`. #1968: a cut with deliberate quiet
+always raised `shot_level_spread` and `seam_level_step`. Stage A lets a shot record carry `quiet_by_design: true`.
+That shot is left out of the spread's loudest/quietest pick, and every seam touching it skips `seam_level_step`. Each
+skip is reported in `rules_skipped`, shaped like the existing `seam_hole` entry. C-F1633 and C-F1634 reuse this case's
+workflow Q.
+
+**Workflow Q** (inline, id `qa-quiet-q`, seed 1). It takes the arguments `g_b`, `g_c` and `g_d`, and has these steps:
+1. `cut`: `concat_videos` `{"videos": ["asset:qa-cast/ep3-shot1-incident.mp4"` ×4`], "fps": 24}`, saved `video/mp4`
+   in `intermediate`. This makes 496 frames, with seams at frames 124, 248 and 372 (seams 1, 2 and 3).
+2. `dk_b`: `gain_audio` `{"audio": "previous_result:cut", "gain_db": "variable:g_b", "start_frame": 124,
+   "num_frames": 124, "fps": 24}`.
+3. `dk_c`: the same on `previous_result:dk_b`, with `"gain_db": "variable:g_c"` and `"start_frame": 248`.
+4. `dk_d`: the same on `previous_result:dk_c`, with `"gain_db": "variable:g_d"` and `"start_frame": 372`.
+5. `q`: `pair_audio` `{"video": "previous_result:cut", "audio": "previous_result:dk_d"}`, saved `video/mp4` in
+   `final` with `file_base_name` `q`.
+
+If validate refuses `gain_db: 0`, drop that `dk_` step and point the next step at the one before it.
+
+`S(m)` is the shot list `[{"name": "a", "start_frame": 0, "num_frames": 124}, {"name": "b", "start_frame": 124,
+"num_frames": 124}, {"name": "c", "start_frame": 248, "num_frames": 124}, {"name": "d", "start_frame": 372,
+"num_frames": 124}]`, with `"quiet_by_design": true` added to each record named in `m`. An arm `X` adds two probe steps
+after `q`, each saving `application/json` in `final`:
+- `shots_X`: `analyze_shots` `{"video": "previous_result:q", "shots": <arm X's list>}`
+- `seams_X`: `analyze_seams` with the same arguments
+
+For this case, the gains are `g_b = -12`, `g_c = 0` and `g_d = 0`: shot b is 12 dB down, and the only level change is
+at seams 1 and 2. The arms are:
+- **U**: `S()`, nothing marked.
+- **M**: `S(b)`.
+- **F**: `S()`, with `"quiet_by_design": false` on b.
+
+Steps:
+1. `validate_workflow(inline_workflow=Q, arguments={"g_b": -12, "g_c": 0, "g_d": 0}, workspace="regression-complete")`.
+2. `run_workflow(...same..., acknowledged_cost=<bound from validate>, wait_seconds=55, note="C-F1632")`.
+3. `get_output_text` on each probe's JSON.
+
+expected:
+1. **U** (precondition and today's behaviour):
+   - `shots_U` has a `shot_level_spread` finding of about 12 dB (±1.5) that names b as the quietest.
+   - `seams_U` has `seam_level_step` at seams 1 and 2 (about 12 dB each), and none at seam 3.
+   - Both findings' advice (or `unless`) names `quiet_by_design`.
+   - There is no `quiet_by_design` entry in either `rules_skipped`.
+2. **M**, findings:
+   - `shots_M` has no `shot_level_spread` finding.
+   - `seams_M` has no `seam_level_step` finding at any seam.
+3. **M**, `rules_skipped`:
+   - `shots_M` holds `{rule: "shot_level_spread", reason: "quiet_by_design", shots: [{index: 1, name: "b"}]}`
+     (0-based index, as the record list counts).
+   - `seams_M` holds `{rule: "seam_level_step", reason: "quiet_by_design", seams: [1, 2]}`, numbered as the answer's
+     seam list and the `seam_hole` entry number seams.
+   - Neither entry names a, c, d or seam 3.
+4. **M**, `rules_applied`: it still lists `shot_level_spread` (it ran on a, c and d) and `seam_level_step` (it ran on
+   seam 3).
+5. **M**, measurements: every per-shot `rms_dbfs` and per-seam level step that M reports equals U's within 0.1 dB.
+   The mark changes what is judged, never what is measured.
+6. **F**: its findings and `rules_skipped` are identical to U's. `false` is no mark.
+
+It is a **finding** if any of the following happens:
+- M still fires either rule;
+- M's `rules_skipped` misses the shot or a seam, or names one that wasn't marked;
+- M drops a rule from `rules_applied` while it still ran on something;
+- a measurement moves;
+- F differs from U;
+- U doesn't fire both rules (a broken precondition: report the readings).
+
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
+### C-F1633 — `quiet_by_design` doesn't blanket the cut: an unmarked loud/quiet pair still raises both rules, and a mark clears only the marked shot's own seams
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+CPU only, one job, workspace `regression-complete`. This case uses C-F1632's workflow Q and `S(m)`. The gains are
+`g_b = -12`, `g_c = 0` and `g_d = -7`: b is a marked-quiet candidate, and c/d form a second, unmarked 7 dB pair. The
+arms are:
+- **Mb**: `S(b)`.
+- **Md**: `S(d)`.
+- **U**: `S()`.
+
+Validate, then `run_workflow(..., wait_seconds=55, note="C-F1633")`. Read each probe's JSON with `get_output_text`.
+
+expected:
+1. **U** (precondition): a `shot_level_spread` of about 12 dB, and `seam_level_step` at seams 1, 2 (about 12 dB) and 3
+   (about 7 dB).
+2. **Mb**:
+   - `shots_Mb` still has a `shot_level_spread` finding of about 7 dB (±1.5), between a or c (loudest) and d
+     (quietest). It does not name b.
+   - `seams_Mb` has `seam_level_step` at seam 3 only, about 7 dB.
+   - `rules_skipped` names shot b (index 1) and seams `[1, 2]` with reason `quiet_by_design`, and nothing else under
+     that reason.
+3. **Md**:
+   - `shots_Md` still has a `shot_level_spread` finding of about 12 dB, naming b as the quietest.
+   - `seams_Md` has `seam_level_step` at seams 1 and 2, and none at seam 3.
+   - `rules_skipped` names shot d (index 3) and seam `[3]` only.
+
+It is a **finding** if any of the following happens (each means the mark is blanketing the cut instead of leaving out
+one shot):
+- Mb has no spread finding, or one that names b;
+- Mb or Md skips a seam that doesn't touch its marked shot;
+- Md loses the b spread.
+
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
+### C-F1634 — with fewer than two unmarked shots the spread is reported as skipped, never as a silent pass, and a rule that judged nothing leaves `rules_applied`
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+CPU only, one job, workspace `regression-complete`. This case uses C-F1632's workflow Q with gains `-12 / 0 / 0`. The
+arms are:
+- **T1**, the two-shot case: `[{"name": "a", "start_frame": 0, "num_frames": 124}, {"name": "bcd", "start_frame":
+  124, "num_frames": 372, "quiet_by_design": true}]`.
+- **T0**: the same two records with neither marked (the control).
+- **K3**: `S(a, b, c)`, which leaves one unmarked shot.
+- **K4**: `S(a, b, c, d)`, with every shot marked.
+
+Validate, then `run_workflow(..., wait_seconds=55, note="C-F1634")`. Read each probe's JSON with `get_output_text`.
+
+expected:
+1. **T0** (precondition): `shots_T0` has a `shot_level_spread` finding, and `seams_T0` has a `seam_level_step` at its
+   one seam. **If T0 raises no spread** (bcd averages b's −12 dB with two 0 dB shots), rerun with `g_c = g_d = -12` and
+   judge T0/T1 on that run.
+2. **T1**:
+   - No `shot_level_spread` and no `seam_level_step` finding.
+   - `shots_T1`'s `rules_skipped` has a `shot_level_spread` entry, with reason `quiet_by_design` (or one saying fewer
+     than two unmarked shots remain), naming bcd (index 1).
+   - `shot_level_spread` is **not** in `rules_applied`.
+   - `seams_T1`'s `rules_skipped` has `seam_level_step` with `seams: [1]`, and `seam_level_step` is not in
+     `rules_applied`.
+3. **K3**:
+   - No `shot_level_spread` finding.
+   - The spread is reported skipped, naming a, b and c, and is not in `rules_applied`.
+   - `seam_level_step` is skipped for seams `[1, 2, 3]` and is not in `rules_applied`.
+4. **K4**: the same as K3, with all four shots named.
+5. **Every arm**: the answer still lists each shot's measurements.
+
+It is a **finding** if any of the following happens:
+- T1, K3 or K4 lists `shot_level_spread` in `rules_applied` with no `rules_skipped` entry for it (the silent pass the
+  plan rules out);
+- any of them raises either rule;
+- a probe fails or drops its shots.
+
+cleanup: `delete_output(job_id=<id>)` (and the rerun's, if made).
+metrics: none.
+
+### C-F1635 — breaking-news's final: marking the shot that holds the closing dead air clears both level warnings; unmarked, both still fire
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+CPU only, one job, on `lem`, in workspace `breaking-news`: the file lives there. This is the issue's own cut and stage
+A's acceptance intent. File F is `breaking-finish/20261214-081301-bb8f4804/final/BREAKING-0.0.mp4` (job
+`9f2e6bbd3fd1`).
+
+**Precondition.** `get_gallery_metadata(name=F, workspace="breaking-news", include_workflow=false)` gives 1084
+frames and six `media.shots`:
+
+| index | name | start_frame | num_frames |
+|---|---|---|---|
+| 0 | `MiniMaxH3SitcomShort-shot@shot-1a.0-0.0.mp4` | 0 | 209 |
+| 1 | `shot-1b-fixed-0.0.mp4` | 209 | 141 |
+| 2 | `MiniMaxH3SitcomShort-shot@shot-2a.0-0.0.mp4` | 350 | 209 |
+| 3 | `MiniMaxH3SitcomShort-shot@shot-2b.0-0.0.mp4` | 559 | 175 |
+| 4 | `shot-2c-fixed-0.0.mp4` | 734 | 175 |
+| 5 | `shot-3-fixed-0.0.mp4` | 909 | 175 |
+
+Shots 1–5 carry `hard_cut: true, seam_fade_ms: 30.0`. If F is gone, or its shots differ, the case is **blocked**: say
+so, and don't adapt it.
+
+`R(m)` is those six records copied verbatim from that call (every key, including `start_sample`, `num_samples`,
+`hard_cut` and `seam_fade_ms`), with `"quiet_by_design": true` added at the indices in `m`.
+
+The workflow is inline, with one `analyze_shots` + `analyze_seams` pair per arm (`"video": "output:" + F`), each saving
+`application/json`:
+- **U**: `R()`.
+- **M4**: `R(4)`.
+- **M5**: `R(5)`.
+
+The quiet sits in shot 4 or 5 (seam 5 joins them), and running both arms finds which one holds it. Validate in
+`breaking-news`, then `run_workflow(..., workspace="breaking-news", wait_seconds=55, note="C-F1635")`. Read each
+probe's JSON.
+
+expected:
+1. **U**: today's warnings, as the field report gave them:
+   - a `shot_level_spread` of about 14.9 dB (±1);
+   - a `seam_level_step` of about 11.5 dB (±1) at seam 5.
+   Note which shot the spread names as quietest. Call it Q (4 or 5).
+2. **Arm M(Q)**:
+   - **No `seam_level_step` at any seam touching Q.** For Q = 5 that is seam 5. For Q = 4 it is seams 4 and 5.
+   - **No `shot_level_spread` finding.**
+   - `rules_skipped` names Q, by index and name, and those seams, with reason `quiet_by_design`.
+   - Any other seam's `seam_level_step` matches U.
+3. **The other marked arm**: its seams touching the marked shot are skipped and reported the same way. Its spread may
+   still fire.
+
+It is a **finding** if M(Q) still fires `seam_level_step` at a seam touching Q, or if its `rules_skipped` misses Q or
+those seams.
+
+**If M(Q) still raises `shot_level_spread`** between two unmarked shots:
+- This is not an engine bug: the remaining shots are ≥ 6 dB apart without Q.
+- It is a finding against the issue's acceptance, and it is the result Don is waiting on for stage B.
+- Report the pair and its spread.
+
+Either way, state plainly whether one whole-shot mark cleared both warnings.
+
+cleanup: `delete_output(job_id=<id>)` for the probe job only. Never touch job `9f2e6bbd3fd1`'s outputs.
+metrics: none.
+
+### C-F1636 — the guides and the rule advice name `quiet_by_design` next to `hard_cut`, as a whole-shot mark
+pending: #1978
+source: tester, spec for #1978 from #1968's plan v2 (claude-opus-5-5 via anthropic)
+
+Free, read-only.
+
+Steps:
+1. Run `get_guide("workflows")`, find the section in its index that documents `hard_cut` (the shot-record keys), and
+   read it.
+2. Run `get_guide("tasks")`, find the section(s) holding the assessment rules table and the
+   `analyze_shots`/`analyze_seams` answers, and read them.
+
+expected:
+1. **The workflow guide**:
+   - It names `quiet_by_design` beside `hard_cut` (and `silent_by_design`).
+   - It says that a shot record with it set to `true` is left out of `shot_level_spread` and that its seams skip
+     `seam_level_step`, as a whole shot.
+   - It doesn't describe spans, a join-time setting or an `assess_output` parameter.
+2. **The tasks guide**:
+   - Its rules table names `quiet_by_design` as the exemption on `shot_level_spread` and `seam_level_step`.
+   - The answer docs mention the `rules_skipped` reason `quiet_by_design`.
+   - `silent_by_design` is still described as silent throughout, exempting `shot_dead_air`/`shot_bed_drop`.
+
+It is a **finding** if either guide is missing the key, if it describes a span or per-call form as available, or if
+`silent_by_design`'s meaning changed.
+
+cleanup: none.
+metrics: none.
+
 ## Performance
