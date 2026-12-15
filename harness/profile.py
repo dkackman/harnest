@@ -48,6 +48,7 @@ class Server:
     clone_suffix_: object = None
     loop_gpu_slots: int = 1  # R17: loop sessions that may run jobs on it at once
     home: str = ""  # R18: Don's home on the host, what `~` in dir means there
+    hf_cache: str = ""  # R18: the host's Hugging Face cache, which its agent user may read
 
     @property
     def remote_dir(self):
@@ -161,6 +162,7 @@ def load(target=None, path=None):
                     clone_suffix_=s.get("clone_suffix"),
                     loop_gpu_slots=int(s.get("loop_gpu_slots", 1)),
                     home=s.get("home", ""),
+                    hf_cache=s.get("hf_cache", ""),
                 )
             )
         except (KeyError, TypeError, ValueError) as e:

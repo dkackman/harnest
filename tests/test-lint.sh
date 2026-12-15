@@ -63,4 +63,15 @@ for k in $(knobs | sort -u); do
   if grep -qw "$k" README.md docs/harness/*.md || { [ -n "${k2:-}" ] && grep -q "\`${k2}\`" README.md docs/harness/*.md; }; then _report 0 "knob $k"; else _report 1 "knob $k is not in README.md or docs/harness/"; fi
   k2=""
 done
+# R18: the boundary check probes the live setup, so no line of it may act:
+# never deploy.sh or testbed.sh, systemctl only to read (status, show), kill
+# only as kill -0 (a signal test that sends nothing)
+bc=scripts/r18-boundary-check.sh
+if [ ! -f "$bc" ]; then
+  _report 1 "boundary check: $bc is missing"
+else
+  bad="$(grep -nE 'deploy\.sh|testbed\.sh' "$bc"; grep -nE '(^|[[:space:];|&(])systemctl' "$bc" | grep -vE 'systemctl( --user)?( -M [^ ]+)? (status|show)'; grep -nE '(^|[[:space:];|&(])kill( |$)' "$bc" | grep -vE 'kill -0 ')"
+  if [ -z "$bad" ]; then _report 0 "boundary check runs nothing"; else _report 1 "boundary check line acts, not probes: $bad"; fi
+fi
+
 finish

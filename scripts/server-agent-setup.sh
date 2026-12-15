@@ -11,26 +11,29 @@
 #   3. on minid: the checks (Step 1's Expected line among them).
 # The blocks have no comment lines: zsh pastes a `#` line as a command.
 #
-# What it grants, by host (read 2026-12-14):
-#   lem (Ubuntu): the checkout, its venv and /mnt/cache/huggingface are
-#     already world-readable; only /home/don (750) is in the way. dw-serve is
-#     Don's user unit, so its log is the journal: systemd-journal.
-#   mini-ai (macOS): the checkout and ~/dw-serve.log are world-readable;
-#     HF_HOME (/Volumes/NVME/cache/HF_HOME) is 700, so it gets a read ACL.
-#     The user gets its own primary group, never staff (staff may write
-#     /Volumes/NVME), and com.apple.access_ssh (Remote Login is limited).
+# The host comes from targets/dw/profile.toml: host, dir, home, hf_cache,
+# and backend (cuda: Linux, mps: macOS). What it grants, by OS:
+#   Linux: traverse on home for the agent alone (setfacl); systemd-journal,
+#     since dw-serve runs as Don's user unit and logs to the journal. The
+#     checkout, venv and HF cache were already world-readable on lem.
+#   macOS: its own primary group, never staff (staff may write a volume such
+#     as mini-ai's /Volumes/NVME); com.apple.access_ssh (Remote Login may be
+#     limited to it); search on home by ACL; a read ACL on hf_cache, which was
+#     700 on mini-ai. The log is home/dw-serve.log.
+# docs/harness/agent-users.md, "Adding a server", is the whole procedure.
 set -euo pipefail
 
 host="${1:?usage: scripts/server-agent-setup.sh <lem|mini-ai>}"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 USER_NAME="${AGENT_USER_CODE:-harnest-agent}"
 
-read -r shost sdir shome sbackend < <(cd "$here" && python3 -c '
+read -r shost sdir shome sbackend shf < <(cd "$here" && python3 -c '
 import sys
 from harness.profile import load
 s = load().server(sys.argv[1])
-print(s.host, s.remote_dir, s.home, s.backend)
+print(s.host, s.remote_dir, s.home, s.backend, s.hf_cache or "-")
 ' "$host") || { echo "server-agent-setup: no server $host in the profile" >&2; exit 1; }
+[ "$shf" != - ] || shf=""
 [ -n "$shome" ] || { echo "server-agent-setup: $host has no home in targets/dw/profile.toml" >&2; exit 1; }
 case "$sbackend" in cuda) os=linux ;; mps) os=macos ;; *) echo "server-agent-setup: backend $sbackend: which OS?" >&2; exit 1 ;; esac
 
@@ -79,8 +82,12 @@ id $USER_NAME >/dev/null 2>&1 || sudo sysadminctl -addUser $USER_NAME -fullName 
 sudo dscl . create /Users/$USER_NAME IsHidden 1
 sudo dseditgroup -o edit -a $USER_NAME -t user com.apple.access_ssh
 sudo chmod +a "user:$USER_NAME allow search" $shome
-sudo find /Volumes/NVME/cache/HF_HOME -type d -exec chmod +a "user:$USER_NAME allow list,search,readattr,readextattr,readsecurity,file_inherit,directory_inherit" {} +
-sudo find /Volumes/NVME/cache/HF_HOME -type f -exec chmod +a "user:$USER_NAME allow read,readattr,readextattr,readsecurity" {} +
+EOF
+  [ -z "$shf" ] || cat <<EOF
+sudo find $shf -type d -exec chmod +a "user:$USER_NAME allow list,search,readattr,readextattr,readsecurity,file_inherit,directory_inherit" {} +
+sudo find $shf -type f -exec chmod +a "user:$USER_NAME allow read,readattr,readextattr,readsecurity" {} +
+EOF
+  cat <<EOF
 sudo install -d -m 700 -o $USER_NAME -g harnest-code /Users/$USER_NAME/.ssh
 echo '$key' | sudo tee /Users/$USER_NAME/.ssh/authorized_keys >/dev/null
 sudo chown $USER_NAME:harnest-code /Users/$USER_NAME/.ssh/authorized_keys
@@ -100,8 +107,9 @@ echo
 
 echo "=== 3. Back on minid, from /tmp: the checks"
 echo
-if [ "$os" = linux ]; then log="journalctl _SYSTEMD_USER_UNIT=dw-serve.service -n 3 --no-pager"; hf="ls /mnt/cache/huggingface"
-else log="tail -3 $shome/dw-serve.log"; hf="ls /Volumes/NVME/cache/HF_HOME"; fi
+if [ "$os" = linux ]; then log="journalctl _SYSTEMD_USER_UNIT=dw-serve.service -n 3 --no-pager"
+else log="tail -3 $shome/dw-serve.log"; fi
+hf="ls ${shf:-$shome/.cache/huggingface}"
 cat <<EOF
 cd /tmp
 sudo -u $USER_NAME -H ssh $shost 'id; test -w $sdir || echo ro'

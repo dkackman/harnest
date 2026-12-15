@@ -58,11 +58,17 @@ plugin_subdir = "plugins/dw"
 #                 primary); "" shares the primary's
 #   loop_gpu_slots  loop sessions that may run jobs on it at once (R17's
 #                 harness.drivers.loop; default 1)
+#   home          Don's home on the host: what `~` in dir means there. Prompts
+#                 name server paths in full with it, since an agent user's `~`
+#                 is its own (R18)
+#   hf_cache      the host's Hugging Face cache, which its harnest-agent may
+#                 read (scripts/server-agent-setup.sh grants it)
 [[servers]]
 name = "lem"
 host = "lem"
 dir = "~/diffusers-workflow"   # the checkout on the host, for the remote shell
 home = "/home/don"             # what ~ is there: prompts name paths in full (R18)
+hf_cache = "/mnt/cache/huggingface"  # its agent user may read it (scripts/server-agent-setup.sh)
 backend = "cuda"
 port = 8765
 token_env = "DW_TOKEN_LEM"
@@ -82,6 +88,7 @@ name = "mini-ai"
 host = "mini-ai"
 dir = "~/diffusers-workflow"
 home = "/Users/don"
+hf_cache = "/Volumes/NVME/cache/HF_HOME"
 backend = "mps"
 port = 8765
 token_env = "DW_TOKEN_MINI_AI"
