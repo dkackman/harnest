@@ -30828,16 +30828,14 @@ source: tester, spec for #1974 from #1967's plan v1 (claude-opus-5-5 via anthrop
 
 CPU only. Workspace `regression-complete`. Uses C-F1401's storm cut: its **A0** arguments and the kept
 `asset:qa-beddrop/{left,mid,right}.mp4` (build them per C-F1401's setup if missing), with `score_gain` 0.
-1. An inline one-step workflow: `find_loop_bed` on `asset:qa-beddrop/left.mp4` with `start_seconds` 1.0,
-   `end_seconds` 4.0, `min_seconds` 3.0, `max_seconds` 3.0, `max_bin_dbfs` 0, `max_mean_dbfs` 0, `max_spike_db` 96,
-   `target_bed_dbfs` −60. **G** = its first candidate's `gain`.
+1. An inline one-step workflow: `slice_audio` on `asset:qa-beddrop/left.mp4` from 1.0 s for 3.0 s, result `audio/wav`; `assess_output(..., probe="analyze_shots")` on it gives R (`rms_dbfs`). **G** = 10^((−60 − R)/20) (`find_loop_bed`'s own formula, `loop_bed.py:699-700`; its tonal gate rejects this window, so it is not called). Use G unrounded.
 2. Two films over A0 + `score_gain` 0 + `bed_start_seconds` 1.0 + `bed_seconds` 3.0:
    - Old: `bed_gain` G.
    - New: `bed_gain` 1.0, `bed_dbfs` −60.
 3. `assess_output` on each film, plain and with `probe="analyze_shots"`.
 expected:
 - Each shot's `noise_floor_dbfs` agrees between Old and New within 1 dB; integrated loudness within 0.2 LU.
-- Neither film has a `shot_bed_drop` finding.
+- Old and New give the same findings (by `code` and `at.shot`); at −60 the bed sits under mid's own floor, so a `shot_bed_drop` on mid in both is expected (plan v2).
 - Old runs as it did before #1974: `bed_gain` is still a linear multiplier.
 cleanup: `delete_output(job_id=…)` for each job.
 metrics: none.
