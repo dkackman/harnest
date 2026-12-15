@@ -2,7 +2,6 @@
 applications, regression commits) to GitHub, never by force and never by changing the
 running checkout's files (R18: the loop runs from its own checkout since 2026-12-14)."""
 
-import contextlib
 import os
 import subprocess
 import tempfile
@@ -52,7 +51,7 @@ class PushMain(unittest.TestCase):
         self.commit(self.loop, "suite.md", text, "regression: tester added case")
 
     def push(self, **kw):
-        return sync.push_main(str(self.loop), self.said.append, contextlib.nullcontext(), **kw)
+        return sync.push_main(str(self.loop), self.said.append, **kw)
 
     def remote_main(self):
         return g(self.origin, "rev-parse", "refs/heads/main")
@@ -132,6 +131,37 @@ class PushMain(unittest.TestCase):
         self.land()
         self.assertEqual("error", self.push())
         self.assertTrue(self.warned("fetch"), self.said)
+
+    def test_another_fetch_in_the_checkout_cannot_change_what_is_merged(self):
+        # FETCH_HEAD is shared: a fetch of another branch must not become what is pushed to main
+        self.commit(self.don, "code.py", "y = 2\n", "code change")
+        g(self.don, "push", "-q", "origin", "main")
+        g(self.don, "checkout", "-q", "-b", "other")
+        self.commit(self.don, "code.py", "z = 3\n", "other branch")
+        g(self.don, "push", "-q", "origin", "other")
+        self.land()
+        real = sync.git
+
+        def git(*a, **k):
+            r = real(*a, **k)
+            if a[2:3] == ("fetch",):
+                real("-C", str(self.loop), "fetch", "-q", "origin", "other")
+            return r
+
+        from unittest import mock
+
+        with mock.patch.object(sync, "git", git):
+            self.assertEqual("merged", self.push())
+        self.assertNotIn("z = 3", g(self.origin, "show", "refs/heads/main:code.py"))
+
+
+class SayOnChange(unittest.TestCase):
+    def test_a_repeated_line_is_said_once_until_it_changes(self):
+        said = []
+        say = sync.SayOnChange(said.append)
+        for line in ("[audit] WARNING: a", "[audit] WARNING: a", "[audit] WARNING: b", "[audit] WARNING: a"):
+            say(line)
+        self.assertEqual(["[audit] WARNING: a", "[audit] WARNING: b", "[audit] WARNING: a"], said)
 
 
 if __name__ == "__main__":

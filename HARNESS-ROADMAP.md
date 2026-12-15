@@ -1972,7 +1972,7 @@ Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consu
   - **Stopgap:** fetch the loop checkout's `main` into a working clone, merge, push. The loop's
     checkout then fast-forwards.
   - **Fixed the same night** (`harness/sync.py`, `LOOP_PUSH_MAIN`, on from `scripts/loop.zsh`).
-    Once a poll, under the suite lock, the loop pushes its checkout's `main`. A refused push is
+    Once a poll the loop pushes its checkout's `main`: exact shas, no lock, and only from `AGENT_ROOT/harnest`. A refused push is
     retried after a fetch. When Don has pushed code since, the two are merged in a temporary
     worktree and the merge is pushed, so the running checkout's files never change and Don's
     `git pull --ff-only` there always fast-forwards. Never a force push.

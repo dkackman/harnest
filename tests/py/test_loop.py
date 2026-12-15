@@ -554,11 +554,22 @@ class PushMainTest(unittest.TestCase):
             lp.housekeeping()
         return lp, calls
 
-    def test_on_it_pushes_from_the_loops_checkout_under_the_suite_lock(self):
+    def test_on_it_pushes_from_the_loops_checkout(self):
         lp, calls = self.run_hk(LOOP_PUSH_MAIN=1)
         self.assertEqual(1, len(calls))
         self.assertEqual(str(loop.REPO), str(calls[0][0]))
-        self.assertIsInstance(calls[0][2], loop.SuiteLock)
+
+    def test_a_push_that_raises_does_not_fail_housekeeping(self):
+        lp = mk(LOOP_PUSH_MAIN=1)
+        lp.item_pass = lambda *a, **k: (0, "")
+        with (
+            mock.patch.object(loop.board, "query", return_value=""),
+            mock.patch.object(loop.deploy, "deployed_head", return_value="develop @ def5678"),
+            mock.patch.object(loop.sync, "push_main", side_effect=OSError("disk full")),
+        ):
+            res = lp.housekeeping()
+        self.assertIn("lem", res["servers"])
+        self.assertIn("sync raised", Path(lp.srv["lem"].log.path).read_text())
 
     def test_off_by_default(self):
         lp, calls = self.run_hk()

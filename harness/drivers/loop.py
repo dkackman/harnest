@@ -477,6 +477,7 @@ class Loop:
         self.verify_secs = knob("DEPLOY_VERIFY_SECS", 90)
         # R18: push this checkout's main to GitHub once a poll (scripts/loop.zsh turns it on)
         self.push_main = knob("LOOP_PUSH_MAIN", 0) == 1
+        self.sync_say = None
         self.task_gap = knob("TESTER_TASK_GAP_SECS", 5400)
         self.task_dry_rounds = knob("TESTER_TASK_DRY_ROUNDS", 2)
         self.task_dry_max = max(1, knob("TESTER_TASK_DRY_MAX", 4))
@@ -940,8 +941,14 @@ class Loop:
                     r["preflight"] = str(e) or "failed"
             res["servers"][srv.name] = r
         if self.push_main:
-            # what landed here (suite landings, curator, the nightly regression) goes to GitHub
-            sync.push_main(REPO, lead.log.say, SuiteLock(str(self.logs)), timeout=self.git_timeout)
+            # what landed here (suite landings, curator, the nightly regression) goes to GitHub;
+            # a failure is said once (not once a poll) and never costs this poll's board read
+            if self.sync_say is None:
+                self.sync_say = sync.SayOnChange(lead.log.say)
+            try:
+                sync.push_main(REPO, self.sync_say, timeout=self.git_timeout)
+            except Exception as e:  # noqa: BLE001 - the loop runs unattended
+                self.sync_say(f"[audit] WARNING: sync raised {e!r}; main not pushed this poll")
         return res
 
     def close_reason_of(self, n, env):

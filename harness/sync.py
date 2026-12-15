@@ -25,6 +25,22 @@ from .gitops import git
 REMOTE = "origin"
 BRANCH = "main"
 TRIES = 2
+# Where GitHub's main is fetched to: a ref only this code writes (FETCH_HEAD is shared with
+# every other fetch in the checkout, and its first line may be another branch).
+SYNC_REF = "refs/harnest-sync/main"
+
+
+class SayOnChange:
+    """A say that drops a line equal to the last one it said: an unreachable GitHub or a merge
+    that will not go clean is said once, not once a poll."""
+
+    def __init__(self, say):
+        self.say, self.last = say, None
+
+    def __call__(self, line):
+        if line != self.last:
+            self.last = line
+            self.say(line)
 
 
 def _sha(repo, ref):
@@ -62,37 +78,33 @@ def _merge_and_push(repo, local, remote, timeout, say):
         git("-C", repo, "worktree", "prune")
 
 
-def push_main(repo, say, lock, timeout=None):
-    """Under <lock> (the suite lock: nothing lands meanwhile), puts <repo>'s `main` on GitHub.
-    Returns "current" (nothing to push), "pushed", "merged", "conflict" or "error"."""
+def push_main(repo, say, timeout=None):
+    """Puts <repo>'s `main` on GitHub. No lock: it pushes exact shas and never moves the local
+    `main`, so a landing meanwhile only waits for the next poll. Returns "current" (nothing to
+    push), "pushed", "merged", "conflict" or "error"."""
     repo = str(repo)
-    with lock:
-        for _ in range(TRIES):
-            f = git("-C", repo, "fetch", "-q", REMOTE, BRANCH, timeout=timeout)
-            if f.returncode != 0:
-                say(f"[audit] WARNING: sync: fetch {REMOTE} {BRANCH} failed: {f.stderr.strip()[:200]}; not pushed")
-                return "error"
-            local, remote = _sha(repo, f"refs/heads/{BRANCH}"), _sha(repo, "FETCH_HEAD")
-            if not local or not remote:
-                say(f"[audit] WARNING: sync: cannot read {BRANCH} here or on {REMOTE}; not pushed")
-                return "error"
-            if local == remote or _ancestor(repo, local, remote):
-                return "current"
-            if _ancestor(repo, remote, local):
-                p = git("-C", repo, "push", "-q", REMOTE, f"{local}:refs/heads/{BRANCH}", timeout=timeout)
-                if p.returncode == 0:
-                    say(f"[loop] sync: pushed {BRANCH} {remote[:9]}..{local[:9]} to {REMOTE}")
-                    return "pushed"
-                continue  # refused: GitHub moved meanwhile, fetch again
-            r = _merge_and_push(repo, local, remote, timeout, say)
-            if r == "merged":
-                say(
-                    f"[loop] sync: merged the loop's {BRANCH} ({local[:9]}) with {REMOTE}'s ({remote[:9]}) and pushed it"
-                )
-                return "merged"
-            if r == "conflict":
-                return "conflict"
-        say(
-            f"[audit] WARNING: sync: {REMOTE} refused the push of {BRANCH} {TRIES} times; not pushed, tried again later"
-        )
-        return "error"
+    for _ in range(TRIES):
+        f = git("-C", repo, "fetch", "-q", REMOTE, f"+refs/heads/{BRANCH}:{SYNC_REF}", timeout=timeout)
+        if f.returncode != 0:
+            say(f"[audit] WARNING: sync: fetch {REMOTE} {BRANCH} failed: {f.stderr.strip()[:200]}; not pushed")
+            return "error"
+        local, remote = _sha(repo, f"refs/heads/{BRANCH}"), _sha(repo, SYNC_REF)
+        if not local or not remote:
+            say(f"[audit] WARNING: sync: cannot read {BRANCH} here or on {REMOTE}; not pushed")
+            return "error"
+        if local == remote or _ancestor(repo, local, remote):
+            return "current"
+        if _ancestor(repo, remote, local):
+            p = git("-C", repo, "push", "-q", REMOTE, f"{local}:refs/heads/{BRANCH}", timeout=timeout)
+            if p.returncode == 0:
+                say(f"[loop] sync: pushed {BRANCH} {remote[:9]}..{local[:9]} to {REMOTE}")
+                return "pushed"
+            continue  # refused: GitHub moved meanwhile, fetch again
+        r = _merge_and_push(repo, local, remote, timeout, say)
+        if r == "merged":
+            say(f"[loop] sync: merged the loop's {BRANCH} ({local[:9]}) with {REMOTE}'s ({remote[:9]}) and pushed it")
+            return "merged"
+        if r == "conflict":
+            return "conflict"
+    say(f"[audit] WARNING: sync: {REMOTE} refused the push of {BRANCH} {TRIES} times; not pushed, tried again later")
+    return "error"
