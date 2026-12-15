@@ -43,6 +43,26 @@ class Pick(unittest.TestCase):
         self.assertEqual(ts.known_good([h(0, None, None), h(1, "verified", "bbbbbbb")], regressed=False), [1])
 
 
+class CandidatesOutput(unittest.TestCase):
+    def test_candidates_output_unchanged(self):
+        rows = [{"number": 7, "title": "T" * 100, "labels": [{"name": "backend:shared"}]}]
+        hs = [h(0, "verified", "aaaaaaa")]
+        with (
+            mock.patch.object(ts, "refresh"),
+            mock.patch.object(ts, "run", return_value=json.dumps(rows)),
+            mock.patch.object(ts, "fetch_issue", return_value={}),
+            mock.patch.object(ts.tc, "handoffs", return_value=hs),
+            mock.patch.object(ts, "regressed", return_value=False),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            ts.candidates("2026-12-01")
+        self.assertEqual(
+            "issue\thandoff\texpected\tbackend\tverified_on\tdenied\ttitle\n"
+            f"7\t0\tverify\tbackend:shared\tlem\t-\t{'T' * 90}\n",
+            out.getvalue(),
+        )
+
+
 class ExpandSha(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

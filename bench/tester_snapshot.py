@@ -20,6 +20,7 @@ eventual_fix.md. Read-only on GitHub (`gh issue view|list`, `gh api` GET).
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import pathlib
@@ -33,6 +34,8 @@ sys.path.insert(0, str(HERE.parent / "lib"))
 import bench_deny  # noqa: E402
 
 from harness import tester_cases as tc  # noqa: E402
+from harness import tester_intake as ti  # noqa: E402
+from harness.tester_intake import Candidate  # noqa: E402
 
 SRC = os.environ.get("SOURCE_DIR", os.path.expanduser("~/src/dkackman/dw-agent-mini-ai"))
 REPO = os.environ.get("TICKET_REPO", "dkackman/diffusers-workflow")
@@ -109,7 +112,8 @@ def regressed(n: int) -> bool:
     return any(int(x) != n for x in out.split())
 
 
-def candidates(since: str):
+def candidate_rows(since: str):
+    """Yield a Candidate for each known-bad or known-good hand-off closed since <since>."""
     refresh(SRC)
     rows = json.loads(
         run(
@@ -130,7 +134,6 @@ def candidates(since: str):
             "number,title,labels",
         )
     )
-    print("issue\thandoff\texpected\tbackend\tverified_on\tdenied\ttitle")
     for r in rows:
         names = {lab["name"] for lab in r["labels"]}
         backend = next((x for x in names if x.startswith("backend:")), "")
@@ -146,7 +149,13 @@ def candidates(since: str):
         for k, expected in picks:
             where = "mini-ai" if "mini-ai" in hs[k].verdict_comment[:200] else "lem"
             hit = denied(hs[k])
-            print(f"{n}\t{k}\t{expected}\t{backend or '-'}\t{where}\t{hit[0] if hit else '-'}\t{r['title'][:90]}")
+            yield Candidate(n, k, expected, where, hit[0] if hit else None, r["title"][:90], backend)
+
+
+def candidates(since: str):
+    print("issue\thandoff\texpected\tbackend\tverified_on\tdenied\ttitle")
+    for c in candidate_rows(since):
+        print(f"{c.issue}\t{c.handoff}\t{c.expected}\t{c.backend or '-'}\t{c.where}\t{c.denied or '-'}\t{c.title}")
 
 
 DENY = HERE / "tester-deny.tsv"
@@ -208,6 +217,37 @@ def freeze(entries: pathlib.Path, out: pathlib.Path, force: bool, deny=DENY):
         print(f"{name}: {expected} at {deploy_sha[:10]}")
 
 
+ENTRIES = HERE / "tester-entries.tsv"
+LEDGER = HERE / "results" / "intake-proposals.jsonl"
+
+
+def propose(bad: bool, good: bool, today: str | None = None, ledger=LEDGER, entries=ENTRIES):
+    """File an intake proposal per kind asked for. Never writes the entries file."""
+    today = today or datetime.date.today().isoformat()
+    for kind, on in (("bad", bad), ("good", good)):
+        if not on:
+            continue
+        since = ti.last_scan(ledger, kind) or ti.FIRST_SCAN
+        if kind == "good" and (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(since)).days < (
+            ti.good_every_days()
+        ):
+            print(f"good: last scan {since}, not due")
+            continue
+        want = "bounce" if kind == "bad" else "verify"
+        fresh = ti.pick_new(
+            [c for c in candidate_rows(since) if c.expected == want], entries, ledger, ti.proposal_issues()
+        )
+        if kind == "good":
+            counts = {"bounce": 0, "verify": 0}
+            for line in entries.read_text().splitlines():
+                f = line.split("\t")
+                if len(f) > 2 and f[2] in counts:
+                    counts[f[2]] += 1
+            fresh = ti.sample_good(fresh, counts["bounce"], counts["verify"], ti.good_max(), today[:7])
+        n = ti.file_intake(fresh, kind, today, ledger)
+        print(f"{kind}: " + (f"filed #{n} with {len(fresh)} case(s)" if n else "nothing new"))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python3 bench/tester_snapshot.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -215,9 +255,14 @@ def main(argv=None):
     c.add_argument("--since", default="2026-09-01")
     f = sub.add_parser("freeze")
     f.add_argument("--force", action="store_true")
+    p = sub.add_parser("propose")
+    p.add_argument("--bad", action="store_true")
+    p.add_argument("--good", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "candidates":
         candidates(a.since)
+    elif a.cmd == "propose":
+        propose(a.bad, a.good)
     else:
         freeze(HERE / "tester-entries.tsv", HERE / "tester-cases", a.force)
 
