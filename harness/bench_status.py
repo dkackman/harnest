@@ -23,6 +23,8 @@ import pathlib
 import subprocess
 import sys
 
+from harness.tester_cases import active_case_names, case_set_id, row_case_set
+
 # role -> the session kind its bench replays, the prompt parts role_prompt
 # assembles for that kind (tests/py/test_bench_status.py holds the two in
 # step), and the bench's append-only results file.
@@ -96,9 +98,13 @@ def status(root, role, model_now):
     s["last"] = {k: last.get(k) for k in ("at", "label", "prompt", "model")}
     s["model_changed"] = last.get("model") != model_now
     s["prompt_commits"] = counts[str(last.get("prompt", "")).split("+", 1)[0]]
+    if role == "tester":
+        # The cases the bench ran must be the cases that are active now (harnest#438).
+        now = case_set_id(active_case_names(pathlib.Path(root) / "bench" / "tester-cases"))
+        s["case_set_changed"] = row_case_set(rows, last) != now
     if s["prompt_commits"] is None:
         state = "unknown"
-    elif s["prompt_commits"] or s["model_changed"]:
+    elif s["prompt_commits"] or s["model_changed"] or s.get("case_set_changed"):
         state = "stale"
     else:
         state = "current"
@@ -120,7 +126,8 @@ def _line(s):
         n = s["prompt_commits"]
         prompt = f"Prompt: {n} commit{'' if n == 1 else 's'} to {_files_phrase(role)} since."
     model = f"Model: {last['model']} then, {s['model_now']} now." if s["model_changed"] else "Model: unchanged."
-    return f"{head}\n  {prompt} {model}"
+    cases = " The case set changed." if s.get("case_set_changed") else ""
+    return f"{head}\n  {prompt} {model}{cases}"
 
 
 def render(statuses):

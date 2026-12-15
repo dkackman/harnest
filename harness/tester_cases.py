@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import hashlib
+import pathlib
 import re
+from collections.abc import Iterable
 
 SHA_RE = re.compile(r"develop @ `?([0-9a-f]{7,40})")
 OWNER = "dkackman"
@@ -26,6 +29,26 @@ OWNER = "dkackman"
 _NOT_HANDOFF = ("<!--", "Architecture review", "triage:", "unstrand:")
 _BOUNCE = re.compile(r"bounc|fail|partial", re.I)
 _VERIFIED = re.compile(r"verified|fixed|\bpass", re.I)
+
+
+def case_set_id(names: Iterable[str]) -> str:
+    """Which set of bench cases: the first 12 hex digits of the sha256 of the sorted names, one per line."""
+    return hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()[:12]
+
+
+def active_case_names(cases_dir) -> list[str]:
+    """Directories directly under `cases_dir` that hold a meta.json (so not `retired/`), sorted."""
+    d = pathlib.Path(cases_dir)
+    if not d.is_dir():
+        return []
+    return sorted(c.name for c in d.iterdir() if (c / "meta.json").exists())
+
+
+def row_case_set(rows: list[dict], row: dict) -> str:
+    """A row's case-set id: its own, or for rows from before the field the cases its label ran."""
+    if row.get("case_set"):
+        return row["case_set"]
+    return case_set_id({r["case"] for r in rows if r.get("label") == row.get("label") and r.get("case")})
 
 
 def _first_line(body: str) -> str:

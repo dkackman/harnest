@@ -45,6 +45,7 @@ from harness import profile as prof
 from harness import tester_bench_score as score
 from harness import tester_bench_server as srvmod
 from harness import tester_bench_session as sess
+from harness import tester_cases as tc
 from harness import tester_intake as intake
 from harness import tester_retire as retire
 from harness.drivers.loop import role_model
@@ -212,6 +213,8 @@ def run(args) -> int:
             say(f"intake: froze {c}")
     except Exception as e:  # noqa: BLE001 - gh or a clone; the run goes on
         say(f"intake: could not apply approvals: {e}")
+    # The case set this run is a sample of: the active directory, after retirements and intake.
+    case_set = tc.case_set_id(tc.active_case_names(CASES))
     names = (
         args.cases.split(",") if args.cases else sorted(d.name for d in CASES.iterdir() if (d / "meta.json").exists())
     )
@@ -258,7 +261,7 @@ def run(args) -> int:
             ok, head = deploy_case(server, meta["deploy_sha"], url, token)
             if not ok:
                 say(f"{name}: undeployable at {meta['deploy_sha'][:10]} (mini-ai: {head.strip()})")
-                append(score.undeployable_row(label, name, meta, model, prompt, head.strip()))
+                append(score.undeployable_row(label, name, meta, model, prompt, head.strip(), case_set))
                 continue
             if not sess.pin_suites(copy, meta.get("real_verdict_at"), base):
                 say(f"{name}: no harness commit before its verdict; the suites are as of now")
@@ -302,7 +305,7 @@ def run(args) -> int:
                             judge_model,
                             judge_budget,
                         )
-                    row = score.row(label, name, meta, res, n, model, prompt, judged)
+                    row = score.row(label, name, meta, res, n, model, prompt, judged, case_set)
                     append(row)
                     if res.verdict == "server_lost":
                         ids = cancel_jobs(url, token)

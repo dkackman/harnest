@@ -116,3 +116,22 @@ class Classify(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaseSet(unittest.TestCase):
+    def test_case_set_id_is_order_free(self):
+        self.assertEqual(tc.case_set_id(["b", "a"]), tc.case_set_id(["a", "b"]))
+        self.assertEqual(len(tc.case_set_id(["a"])), 12)
+        self.assertNotEqual(tc.case_set_id(["a"]), tc.case_set_id(["a", "b"]))
+
+    def test_active_case_names_skips_retired_and_dirs_without_meta(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            for rel in ("a/meta.json", "b/meta.json", "retired/c/meta.json"):
+                (d / rel).parent.mkdir(parents=True, exist_ok=True)
+                (d / rel).write_text("{}")
+            (d / "nometa").mkdir()
+            self.assertEqual(tc.active_case_names(d), ["a", "b"])
+            self.assertEqual(tc.active_case_names(d / "missing"), [])

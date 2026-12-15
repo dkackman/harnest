@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from harness import bench_status as bs
+from harness.tester_cases import case_set_id
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -146,6 +147,40 @@ class BenchStatus(unittest.TestCase):
         self.assertIn("1 commit to agents/implementer/{core,fix}.md since", text)
         self.assertIn("Model: unchanged.", text)
         self.assertIn("- tester: no bench yet (harnest#432).", text)
+
+    def _tester_bench(self, active, ran):
+        """Tester rows of one label covering `ran`, with `active` cases on disk; prompt files committed."""
+        for f in bs.prompt_files("tester"):
+            self.repo.write(f, "v1\n")
+        for c in active:
+            self.repo.write(f"bench/tester-cases/{c}/meta.json", "{}")
+        self.repo.write("bench/tester-cases/retired/old/meta.json", "{}")
+        base = self.repo.commit("tester prompt")
+        self.repo.rows("tester", [dict(row(base, model="claude-opus-5-5", label="L"), case=c) for c in ran])
+
+    def test_rows_without_case_set_use_their_labels_cases(self):
+        self._tester_bench(["a", "b"], ["a", "b"])
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertFalse(s["case_set_changed"])
+        self.assertEqual(s["state"], "current")
+
+    def test_a_new_case_makes_the_tester_stale(self):
+        self._tester_bench(["a", "b", "c"], ["a", "b"])
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertTrue(s["case_set_changed"])
+        self.assertEqual(s["state"], "stale")
+        self.assertIn("case set changed", bs.render([s]))
+
+    def test_a_row_case_set_wins_over_its_cases(self):
+        self._tester_bench(["a", "b"], ["a"])
+        rows = bs.read_rows(self.repo.root / bs.BENCHES["tester"]["results"])
+        self.repo.rows("tester", [dict(r, case_set=case_set_id(["a", "b"])) for r in rows])
+        self.assertFalse(bs.status(self.repo.root, "tester", "claude-opus-5-5")["case_set_changed"])
+
+    def test_implementer_status_has_no_case_set(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base)])
+        self.assertNotIn("case_set_changed", bs.status(self.repo.root, "implementer", "claude-sonnet-5-5"))
 
     def test_render_all_current_is_one_line(self):
         base = git(self.repo.root, "rev-parse", "--short", "HEAD")
