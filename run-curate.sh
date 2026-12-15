@@ -45,7 +45,7 @@ FALLBACK_MODEL="${FALLBACK_MODEL:-}"
 BUDGET_smoke="${CURATE_BUDGET_SMOKE:-65 16}"
 BUDGET_complete="${CURATE_BUDGET_COMPLETE:-60 20}"
 BUDGET_model_specific="${CURATE_BUDGET_MODEL_SPECIFIC:-60 12}"
-BUDGET_security="${CURATE_BUDGET_SECURITY:-15 6}"
+BUDGET_security="${CURATE_BUDGET_SECURITY:-70 22}"
 
 command -v claude >/dev/null || { echo "claude CLI not on PATH" >&2; exit 1; }
 command -v gh >/dev/null     || { echo "gh CLI not on PATH" >&2; exit 1; }

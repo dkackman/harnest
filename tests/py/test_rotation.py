@@ -47,7 +47,7 @@ class Rotation(unittest.TestCase):
 
     def test_budget_minutes_from_the_knob_else_run_curate_defaults(self):
         self.assertEqual(60.0, rotation.budget_minutes("complete", {}))
-        self.assertEqual(15.0, rotation.budget_minutes("security", {}))
+        self.assertEqual(70.0, rotation.budget_minutes("security", {}))
         self.assertEqual(30.0, rotation.budget_minutes("model-specific", {"CURATE_BUDGET_MODEL_SPECIFIC": "30 9"}))
         self.assertIsNone(rotation.budget_minutes("nightly-x", {}))
         self.assertIsNone(rotation.budget_minutes("complete", {"CURATE_BUDGET_COMPLETE": "lots"}))
