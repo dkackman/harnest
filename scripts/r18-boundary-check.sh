@@ -34,14 +34,14 @@ say() { printf '%-5s %s%s\n' "$1" "$2" "${3:+  ($3)}"; }
 as() { sudo -n -u "$user" -H "$ROOT/bin/agent-exec" "$@" </dev/null; }
 # refused <label> <cmd...>: PASS when the command, as the user, fails
 refused() {
-  local label="$1" out; shift
-  if out="$(as "$@" 2>&1)"; then fail=$((fail + 1)); say FAIL "refused: $label" "it worked: $(printf '%s' "$out" | head -1 | cut -c1-80)"
+  local label="$1" out; shift  # ssh ends its errors in \r: stripped below
+  if out="$(as "$@" 2>&1 | tr -d "\r"; exit "${PIPESTATUS[0]}")"; then fail=$((fail + 1)); say FAIL "refused: $label" "it worked: $(printf '%s' "$out" | head -1 | cut -c1-80)"
   else pass=$((pass + 1)); say PASS "refused: $label" "$(printf '%s' "$out" | tail -1 | cut -c1-80)"; fi
 }
 # works <label> <cmd...>: PASS when the command, as the user, succeeds
 works() {
-  local label="$1" out; shift
-  if out="$(as "$@" 2>&1)"; then pass=$((pass + 1)); say PASS "works: $label" "$(printf '%s' "$out" | tail -1 | cut -c1-80)"
+  local label="$1" out; shift  # ssh ends its errors in \r: stripped below
+  if out="$(as "$@" 2>&1 | tr -d "\r"; exit "${PIPESTATUS[0]}")"; then pass=$((pass + 1)); say PASS "works: $label" "$(printf '%s' "$out" | tail -1 | cut -c1-80)"
   else fail=$((fail + 1)); say FAIL "works: $label" "$(printf '%s' "$out" | tail -1 | cut -c1-80)"; fi
 }
 skipped() { skip=$((skip + 1)); say SKIP "$1" "$2"; }

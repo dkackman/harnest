@@ -140,3 +140,15 @@ The guard stays, as a fence against mistakes (`permissions.md` already says it i
 **Found during setup:**
 - **GitHub tokens.** A fine-grained token applies one permission set to every repo it names, so each user holds two GitHub tokens: `GH_TOKEN_DW` and `GH_TOKEN_HARNEST` in its env file, with `GH_TOKEN` defaulting to the dw one. `agent-exec` must route by repo (plan Task 3).
 - **Working directory.** A `sudo -u <agent>` started with its working directory inside `/Users/don` warns "getcwd: Permission denied". Sessions must start from a directory the agent can read (plan Task 4).
+
+## Boundary check (2026-12-14, `scripts/r18-boundary-check.sh` on minid)
+
+The check runs as Don. It launches each probe as the agent user through `sudo -n -u <user> -H AGENT_ROOT/bin/agent-exec`, which is the driver's own path.
+
+- **`harnest-tester`:** 26 passed, 0 failed, 1 skipped.
+  - Refused: Don's home and the checkout's source, `.env`, the clones, writes to `plugins/`, every push, and ssh to each loop server.
+  - Works: dw over MCP and the plugin export.
+- **`harnest-agent`:** 34 passed, 0 failed, 1 skipped.
+  - Refused: Don's home and `.env`, a push to harnest, `ssh don@<server>`, and any deploy or restart.
+  - Works: read and fetch of the clones, a push of a probe branch to dw (deleted afterwards; no `r18-probe` branch remained), ssh as `harnest-agent` to each loop server, the dw checkout read and the log read.
+- **The skip in both runs:** no dw.serve runs on minid.
