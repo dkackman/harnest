@@ -31045,7 +31045,6 @@ cleanup: `delete_workspace(name="cf1650-req", acknowledged_cost=true)`.
 metrics: none.
 
 ### C-F1651 — `gain_audio` `regions` mutes two stretches in one pass, `ramp_ms` fades their edges, the log names both, and a one-entry `regions` matches the single-region form
-pending: #1972
 source: tester, spec for #1972 from #1966's plan v1 (claude-opus-5-5 via anthropic)
 
 #1966 stage 1 gives `gain_audio` a `regions` list (`{start_seconds, duration_seconds}` entries, applied together) and a
@@ -31085,7 +31084,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1652 — `gain_audio` `regions` that overlap, touch, nest or arrive unsorted are merged and logged as one; a ramp over half a region is clamped and logged, and one of exactly half is not
-pending: #1972
 source: tester, spec for #1972 from #1966's plan v1 (claude-opus-5-5 via anthropic)
 
 The plan: regions that overlap or touch are merged, and `ramp_ms` is clamped to half the region with a log line saying
@@ -31119,7 +31117,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1653 — `gain_audio` refuses an empty, mixed, malformed or oversized `regions` and a negative `ramp_ms`, naming the argument; 32 entries and `ramp_ms` 0 are accepted, and `get_task` documents both
-pending: #1972
 source: tester, spec for #1972 from #1966's plan v1 (claude-opus-5-5 via anthropic)
 
 Free to cheap: validate calls, plus seconds of CPU for an arm validate lets through. Workspace `regression-complete`.
