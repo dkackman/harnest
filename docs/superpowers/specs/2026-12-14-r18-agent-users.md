@@ -151,11 +151,13 @@ Both users had every forbidden action refused:
 - `ssh don@<server>`;
 - signalling Don's loop driver or a dw.serve.
 
+Both users can run gh on both repos and `claude -p`.
+
 Results:
 - **`harnest-tester`:** 26 passed, 0 failed, 1 skipped.
   - Also refused: listing the dw clones and the logs, and ssh to every loop server.
   - Works: the plugin exports hold no `.git`, and it can write its bible.
 - **`harnest-agent`:** 34 passed, 0 failed, 1 skipped.
-  - Also refused on each loop server: writing the dw checkout, deploying, Don's dw-serve unit and signalling dw-serve.
-  - Works: reading the logs and a dw clone; on each server, reading the dw source and the GPU; pushing a probe branch to dw and deleting it (no `r18-probe` branch remained); gh on both repos; `claude -p`.
+  - Also refused on each loop server: writing the dw checkout and deploying. On lem: Don's dw-serve unit and signalling dw-serve.
+  - Works: reading the logs and a dw clone; reading the dw source on each server; the GPU on lem; pushing a probe branch to dw and deleting it (no `r18-probe` branch remained).
 - **The skip in both runs:** no dw.serve runs on minid.
