@@ -29,6 +29,8 @@ eq  "agent-exec: sources a 0600 env file" "bar" "$(run sh -c 'echo $FOO')"
 eq  "agent-exec: PATH starts with the router, then the agent's own bin" \
     "$A/route:$T/home/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$(run sh -c 'echo $PATH')"
 eq  "agent-exec: execs the command's own status" 3 "$(run sh -c 'exit 3'; echo $?)"
+eq  "agent-exec: umask 002, so don (in the session's group) can rework what the session made" \
+    0002 "$(umask 022; run sh -c umask)"
 
 cat > "$envf" <<'EOF'
 export GH_TOKEN_DW=tok-dw

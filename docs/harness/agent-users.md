@@ -364,8 +364,11 @@ each regression lane gets its own suite tree.
    cd /Users/Shared/harnest/harnest && scripts/loop.zsh stop
    pkill -f dashboard/serve.py
    git pull --ff-only
-   AGENT_USERS=consumer scripts/loop.zsh start
+   cd /tmp && /Users/Shared/harnest/harnest/scripts/agent-root-setup.sh
+   cd /Users/Shared/harnest/harnest && AGENT_USERS=consumer scripts/loop.zsh start
    ```
+
+   The setup run installs the pulled `agent-exec` (its umask) into `AGENT_ROOT/bin`.
 
 2. While a tester session runs, check that it runs as the tester. Check again after every restart, since one without the setting runs as `don`:
 
@@ -382,8 +385,12 @@ each regression lane gets its own suite tree.
    ```
 
    It should say `"status":"connected"`.
-4. After a `scripts/loop.zsh stop`, `pgrep -U harnest-tester claude` prints nothing.
-5. Roll back: `scripts/loop.zsh stop`, `pkill -f dashboard/serve.py`, `scripts/loop.zsh start`.
+4. When a tester session adds a case, check that it reached `main`: `scripts/loop.zsh log` shows no
+   `[audit] WARNING` for that session's suite tree, and `git log -1 -- regression-suite-*.md` names it.
+   The tree is the tester's to write but its files are Don's, in sticky directories. An edit that
+   replaces a file instead of rewriting it is refused there, and would show here.
+5. After a `scripts/loop.zsh stop`, `pgrep -U harnest-tester claude` prints nothing.
+6. Roll back: `scripts/loop.zsh stop`, `pkill -f dashboard/serve.py`, `scripts/loop.zsh start`.
 
 After three days, compare bounce and session-failure rates with the three days before
 (`logs/spend.tsv` and the dw board). `AGENT_USERS=all` is not ready yet: it waits on a design for
@@ -391,7 +398,10 @@ how the code agents commit without being able to write Don's git metadata.
 
 Don's git never trusts a suite tree's own `.git`, which the tester can write. `harness/suite_tree.py`
 takes each tree's gitdir from harnest's metadata and runs every git call there pinned to it, with
-fsmonitor and hooks off (`gitops.pinned`).
+fsmonitor and hooks off and without descending into nested repos (`gitops.pinned`). A tree that holds
+a `.git` below its top is not landed: it is kept for Don, with an `[audit] WARNING`. Sessions run with
+umask 002 (`agent-exec`), so Don, in the session user's group, can renumber, commit and remove
+what the tester made.
 
 ## Undo
 

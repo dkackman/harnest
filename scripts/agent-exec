@@ -23,4 +23,9 @@ set -a
 set +a
 PATH="$here/route:$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH
+# What the session makes is its group's to write: in a suite tree that group is the
+# session user's own (setgid dirs), shared only with don, whose driver renumbers,
+# commits and removes it after the session (harness/suite_tree.py). Don's own umask
+# stays 022: nothing of his is agent-writable.
+umask 002
 exec "$@"

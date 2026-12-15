@@ -5,6 +5,7 @@ import os
 import pathlib
 import pwd
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -643,3 +644,65 @@ class ShareTree(unittest.TestCase):
             subprocess.run(["git", "init", "-q", d], check=True)
             agent_user.share_tree(d, "someone", gid_of=lambda u: os.getgid())
             self.assertEqual(0, stat.S_IMODE(os.lstat(f"{d}/.git/config").st_mode) & 0o020)
+
+
+@unittest.skipUnless(_account("harnest-tester"), "needs the harnest-tester account (R18 setup)")
+class LandAsTester(unittest.TestCase):
+    """The whole suite-tree cycle with the tester as a real second user: make, share_tree,
+    the tester edits the suite file, adds a contract case in a new directory, then land (with a
+    collision, so the case is renumbered), remove, and make again on the same slot."""
+
+    def as_tester(self, d, script):
+        # through this checkout's agent-exec (its umask), copied where the tester can run it
+        b = f"{d}/bin"
+        os.makedirs(f"{b}/route")
+        for f in ("agent-exec", "gh-route"):
+            shutil.copy(REPO / "scripts" / f, b)
+        os.symlink("../gh-route", f"{b}/route/gh")
+        os.chmod(b, 0o755)
+        return subprocess.run(
+            ["sudo", "-n", "-u", "harnest-tester", "-H", f"{b}/agent-exec", "/bin/bash", "-c", script],
+            capture_output=True,
+            text=True,
+            cwd="/tmp",
+        )
+
+    def test_a_tree_the_tester_wrote_lands_and_is_removed(self):
+        import threading
+
+        from harness import suite_tree
+
+        with tempfile.TemporaryDirectory(dir="/tmp") as d:
+            d = os.path.realpath(d)
+            os.chmod(d, 0o755)
+            h = f"{d}/h"
+            run = lambda *a: subprocess.run(a, check=True, capture_output=True, text=True).stdout.strip()
+            run("git", "init", "-q", "-b", "main", h)
+            open(f"{h}/regression-suite-complete.md", "w").write("### C-F001 — one\ncleanup: none.\n")
+            run("git", "-C", h, "add", "-A")
+            run("git", "-C", h, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a")
+            base_dir = f"{d}/wt"
+            os.makedirs(base_dir)
+            os.chmod(base_dir, 0o755)
+            tree = suite_tree.make(h, "s1", base_dir=base_dir)
+            agent_user.share_tree(tree.path, "harnest-tester")
+            p = self.as_tester(
+                d,
+                f"cd {tree.path} && printf '\\n### C-F002 — two\\ncleanup: none.\\n' >> regression-suite-complete.md"
+                """ && mkdir -p contract/cases && echo '{"case": "C-F002"}' > contract/cases/C-F002.json""",
+            )
+            self.assertEqual(0, p.returncode, p.stderr)
+            # main moves on with its own C-F002 first: the tester's is renumbered
+            with open(f"{h}/regression-suite-complete.md", "a") as f:
+                f.write("\n### C-F002 — main's\ncleanup: none.\n")
+            run("git", "-C", h, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "main's")
+            said = []
+            got = suite_tree.land(h, tree, "tester: add", "T", "t@t", said.append, threading.Lock())
+            self.assertEqual("landed", got, said)
+            main = run("git", "-C", h, "show", "main:regression-suite-complete.md")
+            self.assertIn("### C-F003 — two", main)
+            self.assertEqual('{"case": "C-F003"}', run("git", "-C", h, "show", "main:contract/cases/C-F003.json"))
+            suite_tree.remove(h, tree.path)
+            self.assertFalse(os.path.exists(tree.path), "remove() left the tester's files")
+            again = suite_tree.make(h, "s1", base_dir=base_dir, say=said.append)
+            self.assertEqual(run("git", "-C", h, "rev-parse", "main"), again.base)
