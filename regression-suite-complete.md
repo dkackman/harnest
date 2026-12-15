@@ -30700,10 +30700,12 @@ Keep the fixture across passes; C-F1645 to C-F1637 use it too.
 - `bed`: task `loop_audio`, arguments `{"audio": <src>, "duration_seconds": 20.0, "rms_dbfs": <rms>}`, result
   `audio/wav`;
 - `level`: task `find_loop_bed` on `previous_result:bed`, with `min_seconds` 2.0, `max_seconds` 2.0, `max_bin_dbfs`
-  0, `max_mean_dbfs` 0, `max_spike_db` 96, `target_bed_dbfs` −60. The bed's measured level M is the first
-  candidate's `mean_dbfs` if it reports one, else −60 − 20·log10(its `gain`);
+  0, `max_mean_dbfs` 0, `max_spike_db` 96, `target_bed_dbfs` −60. Its reading F is the first candidate's `mean_dbfs`
+  if it reports one, else −60 − 20·log10(its `gain`) (C-F1643's M is F);
 - `stats`: `assess_output(name="output:<job>/<bed wav>", probe="analyze_shots")` after the run, giving `rms_dbfs` and
   `peak_dbfs`.
+In this case the bed's measured level M is `stats`' `rms_dbfs` (a tone bed gives `level` no candidate); F is read only
+as arm 2's cross-check.
 Each arm: `validate_workflow`, then `run_workflow(..., acknowledged_cost=<bound>, wait_seconds=55)`, then `get_job`.
 1. L(`asset:qa-1974/studio-tone.wav`, −60).
 2. L(`asset:uploads/qa-cast/room-bed.wav` (about −50), −35): the quiet source raised.
@@ -30711,7 +30713,8 @@ Each arm: `validate_workflow`, then `run_workflow(..., acknowledged_cost=<bound>
 4. L(fixture, −40).
 expected:
 1. |M + 60| ≤ 0.5. No `bed_level_capped` and no `bed_silent` warning in `job.warnings`.
-2. |M + 35| ≤ 0.5.
+2. |M + 35| ≤ 0.5. Cross-check: |F + 35| ≤ 0.5. If `level` returns `candidates: []` on this source, record that and
+   drop the cross-check (not a finding).
 3. Both runs succeed with no warning. Their `rms_dbfs` and `peak_dbfs` agree to 0.01 dB, and match the fixture's own
    level (within 0.5 dB): unset is today's behaviour, no levelling.
 4. |M + 40| ≤ 0.5, and its `rms_dbfs` is 20 ± 0.5 dB above arm 1's.
