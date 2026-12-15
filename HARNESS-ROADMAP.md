@@ -1965,8 +1965,18 @@ Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consu
   apply them with the add-only check in driver code, not in a hook. It takes the tester out of
   the suite tree entirely. The cost is a tester-prompt change for every edit kind, plus a
   drafts-to-landing step.
+- Found 2026-12-14, after the move: the loop's suite landings never reach GitHub. The loop
+  fast-forwards its own checkout's `main` (`/Users/Shared/harnest/harnest`) and never pushes it.
+  Before the move it ran from Don's clone, which he pushed. Meanwhile Don's pulls into that
+  checkout make merge commits, so the two copies diverge.
+  - **Stopgap:** fetch the loop checkout's `main` into a working clone, merge, push. The loop's
+    checkout then fast-forwards.
+  - **Fix:** after a landing, the driver pushes `main`, as Don, under the `suite` lock. A rejected
+    push is retried after a fetch and fast-forward, and never forced. Pulls into the loop checkout
+    are fast-forward only (`git pull --ff-only`), and a refused one is an `[audit] WARNING`.
 - Next:
-  - check that the first suite case the tester adds lands on `main`;
+  - make the loop push its own suite landings (above);
+  - check that the first suite case the tester adds lands on `main` (done 2026-12-14: the cases for dw#1967, #1968 and #1970);
   - around 2026-12-17, compare bounce and session-failure rates with the 3 days before;
   - give regression lanes their own suite trees;
   - make the commit design for `all`.
