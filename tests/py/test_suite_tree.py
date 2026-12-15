@@ -654,7 +654,8 @@ class PinnedGit(_Repo):
         result = self.land(tree)
         self.assertFalse(os.path.exists(self.marker), "Don's git ran a nested repo's fsmonitor")
         self.assertEqual("error", result)
-        self.assertTrue(self.warned("nested"), self.said)
+        # a kept tree says how to read it without running its .git (harnest#445)
+        self.assertTrue(self.warned("nested", "--git-dir", "never a plain git"), self.said)
         self.assertNotIn("### C-F003", self.main_suite())
 
     def test_make_runs_no_git_in_a_stale_tree_holding_a_nested_repo(self):

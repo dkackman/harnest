@@ -1691,7 +1691,7 @@ class Loop:
             )
         except Exception as e:  # noqa: BLE001 - nothing is dropped: the tree stays for make() to strand
             srv.log.say(
-                f"[audit] WARNING: could not land {rec.label}'s suite tree {rec.tree.path}: {e!r}; it is left in place"
+                f"[audit] WARNING: could not land {rec.label}'s suite tree {rec.tree.path}: {e!r}; it is left in place ({suite_tree.KEPT})"
             )
             result = "error"
         if result in ("conflict", "stranded", "error"):

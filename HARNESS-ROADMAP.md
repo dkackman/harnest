@@ -27,7 +27,7 @@ rather than in a separate log.
 | R15 | Escalation lanes: ask Don only what Don decides | done; superseded by R19 for plan approval. Ask blocks, kinds, `parked` and the curator changes stay; the batch lane was retired 2026-12-04 (never used as built; the delegate rules on those plans), and silence-as-consent is moot | R9, R11 |
 | R16 | Hardening round 2: the 2026-10-23 review (guard, drivers, fleet, regression cost, prompts) | done: tasks 1–34 of `docs/superpowers/plans/2026-10-23-harness-hardening.md` landed 2026-10-25; task 35 (measure) done 2026-12-05: smoke $0.170 → about $0.09 a case, 11.6 → 8 turns, and no case yet slow enough for a tier move | R12, R8 |
 | R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; plan 1 (parallel, server-free code sessions) merged 2026-12-05, commits `5548ff5..2fd3377`, awaiting switch-on; plan 2 (the remaining passes ported, `run-loop.sh` and `lib/run-item.sh` deleted) after a week at the raised code slots; deploy enforcement is R18's. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Plan 1 is running at `LOOP_CODE_SLOTS=4` (`logs/loop/state.json`, 2026-12-13), and `logs/spend.tsv` shows 269 sessions that day against about 60 a day before: re-measure cost per close with `scripts/gpu-busy.py --repo dkackman/diffusers-workflow` against the baseline before plan 2. **First measure (2026-12-14),** from `logs/spend.tsv` and dw closes, since `gpu-busy.py` pairs headers with usage lines and misreads concurrent sessions: 18.9 h at 4 code slots (12-13 11:40 to 12-14 06:35) cost $271 without the tester bench run in the same hours, for 44 closes (39 verified), $4.85 per close and $5.47 per verified close, against $4.87 and $5.81 for phase 1 (11-22 to 11-29) and $6.36 and $8.03 for 12-05 to 12-13 before the raise; about 56 closes a day against the baseline's 16. 38 code sessions landed; an item waited 10 min for a slot on average, 85 min at most. One night: keep 4 slots, re-measure after a week, then decide plan 2. Phase 1b and 2 below | R8, R13, R16 |
-| R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | in progress: plan Tasks 1–8 built and checked (2026-12-14), off (`AGENT_USERS=0`) until Task 9's rollout; approved 2026-12-13 | R17 |
+| R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | in progress: Tasks 1–8 built and checked (2026-12-14). The `consumer` stage has been live since 2026-12-14 20:01: tester sessions run as `harnest-tester` (checked on dw#1965) and regression still runs as Don. Next: compare bounce and failure rates around 12-17, then regression lanes and `all`. Approved 2026-12-13 | R17 |
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). **Done 2026-12-13:** the further week (12-05 to 12-11, 7 active days) added 11 rulings (5 at the default, 6 amended) and 20 pass-throughs on 9 issues, with no `overrule:` and none reopened; 65 rulings over 16 days, 0 overrides | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
 | R21 | Model-upgrade decay check: re-run the replay benches on every model or prompt change, and remove one component at a time to see which still carry weight | proposed (2026-12-13). The implementer bench last ran 2026-10-25 (Sonnet 5.5), before Fable 5.2, and 17 commits have touched its prompt since; the tester has no bench until harnest#432. Triggers in order: 1 built 2026-12-13 (harnest#434, the digest says when a bench is stale); 2 built 2026-12-13 (`scripts/bench-if-stale.sh`, weekly launchd, Saturday 03:00). The tester replay bench it needs for trigger 3 built 2026-12-13 (`harness/drivers/tester_bench.py`, harnest#432); its 25 cases were frozen 2026-12-13. Baseline `claude-opus-5-5@d81e2aa` finished 2026-12-14 (`bench/results/tester.jsonl`): known-bad bounced 79% (n=34) with the same defect named in 81%, known-good verified 90% (n=30), 11 replays unscored, $68.19 ($1.26 per correct verdict). The judge now counts any defect the real bounce named, not only its headline one, and keeps its reason (`JUDGE = 2`). Trigger 5 (harnest#438): the retire rule is built (proposals bound to a ledger, applied only once the issue is closed as completed); known-bad intake, the monthly known-good sample and case-set ids are open. Next: trigger 3 (the bench as a loop item), trigger 4, then Fable 5.2 against both benches | R1, harnest#432, harnest#434, harnest#438 |
@@ -1923,8 +1923,8 @@ has a steady supply of verifies.
 
 ## R18 — Agent sessions as a separate OS user (`harnest-agent`)
 
-Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14); `AGENT_USERS=0` until Task 9's
-rollout (`consumer` first). Approved (Don, 2026-12-13); proposed 2026-11-19.
+Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consumer` stage has been live since
+2026-12-14 20:01 (plan Task 9, still open). Approved (Don, 2026-12-13); proposed 2026-11-19.
 
 **Progress (2026-12-14).** Spec `docs/superpowers/specs/2026-12-14-r18-agent-users.md`, plan
 `docs/superpowers/plans/2026-12-14-r18-agent-users.md`, runbook `docs/harness/agent-users.md`.
@@ -1940,7 +1940,36 @@ rollout (`consumer` first). Approved (Don, 2026-12-13); proposed 2026-11-19.
   there ran the agent's config. Both were reproduced and are now tests.
 - Blocking `AGENT_USERS=all`: how the code agents commit without any git metadata Don owns being
   writable by them.
-- Before `consumer` goes live: pin the driver's git in suite trees to the expected gitdir.
+- Before `consumer` went live, Don's git in a suite tree was hardened:
+  - it is pinned to the gitdir harnest's metadata names, with fsmonitor and hooks off;
+  - it never descends into a nested repo, and a tree holding one is not landed;
+  - renumbering reads the commit and replaces files rather than writing into them;
+  - a session's leftover process group is killed before landing;
+  - sessions run with umask 002, so Don can rework what the tester made.
+
+  Four automated security reviews raised findings during the work. Each became a test that failed
+  before its fix, and a real two-user landing test covers the whole cycle.
+- `consumer` has been live since 2026-12-14 20:01. Tester sessions run as `harnest-tester`: the
+  session ran as that user and MCP connected, checked on dw#1965. Regression still runs as Don, at
+  `AGENT_USERS=0` for the nightly run and for one started from the dashboard, until its lanes get
+  their own suite trees (Don's call, 2026-12-14). The `[clones]` paths move under `AGENT_ROOT`
+  only at `all`.
+- harnest#445 (2026-12-14): the sticky bit on suite-tree directories refused Claude Code's
+  save, which renames a temp file over the target, so every tester spec session failed to save
+  its case. The sticky bit came off (Don's call). The pin now keeps a planted `.git` out of
+  Don's git, and the real two-user test saves the way Edit does. The remaining exposure is a
+  plain `git` run by hand in a tree kept for Don, so every keep warning names `--git-dir`.
+- Later hardening, logged for when it is wanted (harnest#445 option 2): the tester drafts, the
+  driver lands. The tester would write new cases, `pending:` removals, the perf and results lines
+  and `contract/cases/*.json` to its handoff area, never into the tree. The driver, as Don, would
+  apply them with the add-only check in driver code, not in a hook. It takes the tester out of
+  the suite tree entirely. The cost is a tester-prompt change for every edit kind, plus a
+  drafts-to-landing step.
+- Next:
+  - check that the first suite case the tester adds lands on `main`;
+  - around 2026-12-17, compare bounce and session-failure rates with the 3 days before;
+  - give regression lanes their own suite trees;
+  - make the commit design for `all`.
 
 **Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no
 read access to source for the tester.**
