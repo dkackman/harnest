@@ -177,6 +177,22 @@ class BenchStatus(unittest.TestCase):
         self.repo.rows("tester", [dict(r, case_set=case_set_id(["a", "b"])) for r in rows])
         self.assertFalse(bs.status(self.repo.root, "tester", "claude-opus-5-5")["case_set_changed"])
 
+    def _stamped(self, ran_set):
+        self._tester_bench(["a", "b"], ["a"])
+        rows = bs.read_rows(self.repo.root / bs.BENCHES["tester"]["results"])
+        self.repo.rows("tester", [dict(r, case_set=case_set_id(ran_set)) for r in rows])
+        return bs.status(self.repo.root, "tester", "claude-opus-5-5")
+
+    def test_a_subset_run_newest_row_is_stale(self):
+        s = self._stamped(["a"])
+        self.assertTrue(s["case_set_changed"])
+        self.assertEqual(s["state"], "stale")
+        self.assertIn("The case set changed.", bs.render([s]))
+
+    def test_a_full_set_run_newest_row_is_current(self):
+        s = self._stamped(["a", "b"])
+        self.assertEqual(s["state"], "current")
+
     def test_implementer_status_has_no_case_set(self):
         base = git(self.repo.root, "rev-parse", "--short", "HEAD")
         self.repo.rows("implementer", [row(base)])

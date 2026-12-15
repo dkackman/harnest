@@ -213,11 +213,7 @@ def run(args) -> int:
             say(f"intake: froze {c}")
     except Exception as e:  # noqa: BLE001 - gh or a clone; the run goes on
         say(f"intake: could not apply approvals: {e}")
-    # The case set this run is a sample of: the active directory, after retirements and intake.
-    case_set = tc.case_set_id(tc.active_case_names(CASES))
-    names = (
-        args.cases.split(",") if args.cases else sorted(d.name for d in CASES.iterdir() if (d / "meta.json").exists())
-    )
+    names = args.cases.split(",") if args.cases else tc.active_case_names(CASES)
     # A case whose real verify names a workload this server cannot run
     # (bench/tester-deny.tsv) is said, and still run: the guard refuses the
     # workload itself, and a case that only validates one still scores
@@ -235,6 +231,9 @@ def run(args) -> int:
         if not (hit and args.skip_denied):
             keep.append(name)
     names = keep
+    # A row's case set is what this run covers (after --cases, retirements, intake and --skip-denied):
+    # only a run over the whole active set makes the bench current for it.
+    case_set = tc.case_set_id(names)
 
     try:
         srvmod.hold(LOGS, server, say)

@@ -114,10 +114,6 @@ class Classify(unittest.TestCase):
         self.assertEqual(tc.classify(self.board(labels=["owner:don", "status:needs-approval"])), "other")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CaseSet(unittest.TestCase):
     def test_case_set_id_is_order_free(self):
         self.assertEqual(tc.case_set_id(["b", "a"]), tc.case_set_id(["a", "b"]))
@@ -135,3 +131,7 @@ class CaseSet(unittest.TestCase):
             (d / "nometa").mkdir()
             self.assertEqual(tc.active_case_names(d), ["a", "b"])
             self.assertEqual(tc.active_case_names(d / "missing"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

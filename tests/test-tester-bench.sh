@@ -291,6 +291,8 @@ eq  "  and it still runs (the guard stops the workload itself)" "1304-h1a 1304-h
 rm -f "$results"
 drive -- --runs 1 --cases 1304-h1c,1304-h1a --label D2 --skip-denied
 eq  "denied case: --skip-denied skips it" "1304-h1a" "$(jq -r .case "$results" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+want_set="$(cd "$HARNEST" && python3 -c 'from harness.tester_cases import case_set_id; print(case_set_id(["1304-h1a"]))')"
+eq  "case set: a subset run's rows carry the id of the cases it ran" "$want_set" "$(jq -r .case_set "$results" | sort -u)"
 rm -rf "$T/h/bench/tester-cases/1304-h1c"
 
 # --- the server stops answering mid-session: the session goes, jobs are cancelled, the run stops, develop comes back
