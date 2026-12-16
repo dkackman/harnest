@@ -1039,9 +1039,11 @@ GH_RELOCATE_ENV = r"(?<![\w.-])(?:export\s+|declare\s+-x\s+|typeset\s+-x\s+)?(?:
 
 
 def gh_config_line_rule(texts):
-    """No shell line names gh's config or data dir or GH_CONFIG_DIR, and no gh line
-    moves HOME or the XDG dirs: a config written there can alias a label edit, or an
-    extension, out of the guard's sight (harnest#453)."""
+    """No command names gh's config or data dir or assigns GH_CONFIG_DIR, and no gh
+    command moves HOME or the XDG dirs: a config written there can alias a label edit,
+    or an extension, out of the guard's sight (harnest#453). texts are the line's
+    commands, each without a message's inline text (deploy_text_words), so a -m or
+    --body may name them; a heredoc body the guard reads as commands is checked as one."""
     for t in texts:
         if re.search(GH_CONFIG_PATH, t):
             deny(
@@ -1050,7 +1052,9 @@ def gh_config_line_rule(texts):
             )
         if re.search(GH_CONFIG_ENV, t):
             deny("GH_CONFIG_DIR points gh at another config, whose aliases the guard never sees (harnest#453).")
-        if re.search(r"(?<![\w.-])gh(?![\w.-])", t) and re.search(GH_RELOCATE_ENV, t):
+    runs_gh = any(re.search(r"(?<![\w.-])gh(?![\w.-])", t) for t in texts)
+    for t in texts:
+        if runs_gh and re.search(GH_RELOCATE_ENV, t):
             deny(
                 "no HOME, XDG_CONFIG_HOME or XDG_DATA_HOME change on a gh line: it moves gh's config and "
                 "extensions out of the guard's sight (harnest#453)."
@@ -4174,7 +4178,7 @@ def main():
             "the release marker key, its ledger and lib/release_mac.py are run-release.sh's, which Don runs; "
             "no agent reads, signs or changes them (harnest#140)."
         )
-    gh_config_line_rule((cmd, bare))
+    gh_config_line_rule([" ".join(deploy_text_words(seg)) for seg in segs])
     if marker_through_punctuation(cmd):
         deny(
             "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; no agent writes one."

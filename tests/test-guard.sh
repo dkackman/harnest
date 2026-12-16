@@ -116,6 +116,12 @@ for r in implementer lead consumer curator reviewer; do
   row 2 $r "" $none 'HOME=/tmp/h gh issue view 5'
   row 2 $r "" $none 'export XDG_DATA_HOME=/tmp/d && gh issue view 5'
   row 0 $r "" $none 'grep -n GH_CONFIG_DIR harness/tester_bench_session.py'
+  # a message's inline text may name them: it runs nothing
+  row 0 $r "" $none 'gh issue comment 5 --body "ran env -u CODEX_HOME HOME=/tmp/h dw setup --yes"'
+  row 0 $r "" $none 'git commit -m "guard: refuse ~/.config/gh writes and GH_CONFIG_DIR=x"'
+  row 0 $r "" $none 'gh issue create --title "x" --body "set GH_CONFIG_DIR=/x and ~/.local/share/gh"'
+  row 2 $r "" $none 'gh issue comment 5 --body x; HOME=/tmp gh issue view 5'
+  row 2 $r "" $none 'cat ~/.config/"gh"/hosts.yml'
   row 2 $r "" $none 'gh issue create --title x --label status:verified'
   row 2 $r "" $none 'gh issue create --title x --label status:fixed-pending-verify'
   # the marker key, its ledger and the signer are run-release.sh's (harnest#140)
