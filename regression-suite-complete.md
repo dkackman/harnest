@@ -31096,7 +31096,6 @@ cleanup: `delete_output(job_id=...)` for every job the case ran.
 metrics: none.
 
 ### C-F1654 — `templates/mute-region` is a listed, unpriced utility template with the planned variables, validates clean on a clip, and refuses an empty `regions` and a missing `clip`; the minimax-h3 skill names it
-pending: #1973
 source: tester, spec for #1973 from #1966's plan v1 (claude-opus-5-5 via anthropic)
 
 Free: catalog reads, validate calls and the skill loader. Workspace `regression-complete`. Clip: the shared
@@ -31330,7 +31329,6 @@ It is a **finding** if a value differs from the above (−50, 1.0, 10-12 s, abou
 #1976 changed the number; then the ruled number is the expected one.
 cleanup: none.
 ### C-F1662 — `loop_audio` `length_of` sizes a bed to a video's or an audio file's audio length, at the bed's own rate, longer or shorter than the source, and logs the length and where it came from
-pending: #1973
 source: tester, spec for #1973 from #1966's plan v2 (claude-opus-5-5 via anthropic)
 
 #1966 plan v2 gives `loop_audio` an optional `length_of`: an audio or video reference whose audio length sizes the bed,
@@ -31369,7 +31367,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1663 — `loop_audio` refuses `length_of` beside `duration_seconds` or `target_frames` naming both, still needs one length, and refuses a `length_of` with no audio track naming `length_of`
-pending: #1973
 source: tester, spec for #1973 from #1966's plan v2 (claude-opus-5-5 via anthropic)
 
 Free to cheap: validate calls, plus seconds of CPU for an arm validate lets through. Workspace `regression-complete`.
