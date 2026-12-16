@@ -31433,7 +31433,6 @@ cleanup: `delete_output(job_id=...)` for every job the case ran.
 metrics: none.
 
 ### C-F1665 — `dw setup` registers dw in Cursor and Gemini CLI, a re-run changes nothing, and `--status --json` reports each client
-pending: #1985
 source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 No MCP surface. Per #1984's ruling on Q2 this runs from a shell on the test host, never over MCP, and reconfigures
@@ -31463,7 +31462,6 @@ cleanup: `rm -rf $H`.
 metrics: none.
 
 ### C-F1666 — a hand-written `dw` entry in Cursor is reported and left as it is, through setup, status and `--uninstall`
-pending: #1985
 source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 SETUP as in C-F1665, with a fresh `$H`.
@@ -31482,7 +31480,6 @@ cleanup: `rm -rf $H`.
 metrics: none.
 
 ### C-F1667 — a Cursor or Gemini file that isn't plain JSON is refused untouched, with the entry printed to add by hand
-pending: #1985
 source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 SETUP as in C-F1665, with a fresh `$H` for each arm. Hash the file before and after each SETUP.
@@ -31502,7 +31499,6 @@ cleanup: `rm -rf $H` for each arm.
 metrics: none.
 
 ### C-F1668 — `--clients` selects the new clients: `none`, one named client, `recorded`, and an unknown name
-pending: #1985
 source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 SETUP as in C-F1665. Each arm starts from a fresh `$H` holding `$H/.cursor/mcp.json` = `{"mcpServers": {}}` and an
@@ -31528,7 +31524,6 @@ cleanup: `rm -rf $H` for each arm.
 metrics: none.
 
 ### C-F1669 — `--uninstall` removes exactly setup's Cursor and Gemini entries, keeps other servers, and leaves a hand-edited entry alone
-pending: #1985
 source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 SETUP as in C-F1665. Uninstall means
@@ -31550,7 +31545,6 @@ cleanup: `rm -rf $H` for each arm.
 metrics: none.
 
 ### C-F1670 — with no client installed, setup creates nothing and names only an absent client it was asked for
-pending: #1985
 source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 SETUP as in C-F1665, on a fresh `$H` with no `.cursor`, `.gemini` or `.codex`. List `$H` recursively before and after
