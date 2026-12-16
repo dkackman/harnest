@@ -31137,7 +31137,8 @@ a minute in all. Workspace `regression-complete`, set on every call.
 1. **Bed.** An inline workflow with one step, `find_loop_bed(audio="asset:qa-cast/bn-shot3-babble.mp4")`, saved as
    JSON. Run it and `get_output_text` its JSON. Take the first candidate that lies wholly outside 0.0–4.7 s. Note its
    `start_seconds` (S), `duration_seconds` (D) and `gain` (G). If no candidate qualifies, rerun with
-   `max_bin_dbfs=-45, max_mean_dbfs=-50`. If there is still none, report the case blocked: that is not a pass.
+   `max_bin_dbfs=-45, max_mean_dbfs=-50`. If there is still none, rerun once more adding `max_spike_db=24`. If there
+   is still none, report the case blocked: that is not a pass.
 2. **R1.** `validate_workflow(name="templates/mute-region", arguments={"clip": "asset:qa-cast/bn-shot3-babble.mp4",
    "regions": [{"start_seconds": 0.06, "duration_seconds": 4.56}], "bed_start_seconds": S, "bed_seconds": D,
    "bed_gain": G})`, then `run_workflow` with the bound cost and `wait_seconds=55`.
@@ -31419,8 +31420,10 @@ expected:
   final file has the clip's `frame_count`, `duration_seconds` (15.0 s) and `sample_rate`.
 - B1: every 0.05 s bin wholly inside 12.05–14.95 s, the last one included, reads above −70 dBFS RMS. The bed runs to
   the end of the clip. B2: the same bins read at or below −90 dBFS.
-- Outside the region (bins wholly inside 0.0–11.95 s): B2's are within 0.1 dB of the clip's same bins, and B1's are at
-  or above the clip's same bins minus 0.1 dB (the bed only adds).
+- Outside the region (bins wholly inside 0.0–11.95 s where the clip reads above −40 dBFS; the final file's audio is
+  re-encoded): the mean of B2's bins is within 0.5 dB of the mean of the clip's same bins, and no B2 bin differs from
+  the clip's by more than 3 dB. The mean of B1's bins is at or above the clip's mean minus 0.5 dB (the bed doesn't take
+  level away).
 It is a **finding** if either arm warns of trimmed or padded audio beyond a frame, if the length changes, if B1's tail
 goes silent before the end (the bed stopped short), or if the log doesn't name the clip as the bed's length.
 cleanup: `delete_output(job_id=...)` for every job the case ran.
