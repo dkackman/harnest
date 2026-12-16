@@ -31129,7 +31129,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1655 — `templates/mute-region` on breaking-news shot 3 replaces the babble with room tone, keeps the line and the length, and clears `unscripted_speech`; at `bed_gain` 0 the stretch is silent
-pending: #1973
 source: tester, spec for #1973 from #1966's plan v1 (claude-opus-5-5 via anthropic)
 
 This is #1966's acceptance. Shot 3 (`asset:qa-cast/bn-shot3-babble.mp4`, see Fixtures) has H3 babble at about
@@ -31398,7 +31397,6 @@ cleanup: `delete_output(job_id=...)` for every job the case ran.
 metrics: none.
 
 ### C-F1664 — `templates/mute-region` sizes its bed to the clip with `length_of`: no trim or pad warning on shot 3, and the bed reaches the end of a longer clip
-pending: #1973
 source: tester, spec for #1973 from #1966's plan v2 (claude-opus-5-5 via anthropic)
 
 Plan v2's reason for `length_of`: a bed guessed at a fixed length either leaves the shot's tail without room tone or makes
