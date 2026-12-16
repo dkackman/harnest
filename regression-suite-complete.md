@@ -31449,9 +31449,9 @@ expected:
 - 1: exit 0. Exactly one line reports dw registered in Cursor and one reports it registered in Gemini CLI. The pointer line
   naming `get_guide("agent-rules")` is printed once.
 - 1: `$H/.cursor/mcp.json` parses. `mcpServers.other` is unchanged, `other` still comes before `dw`, and `mcpServers.dw`
-  is `{"command": <path>, "args": []}`. `<path>` is absolute, exists, is executable, and ends in `dw-mcp`.
+  is `{"type": "stdio", "command": <path>, "args": []}` (Cursor's docs require `type` for a stdio server). `<path>` is absolute, exists, is executable, and ends in `dw-mcp`.
 - 1: a `.dw-backup` copy of the Cursor file sits beside it and hashes the same as the file before step 1.
-- 1: `$H/.gemini/settings.json` is created and parses, with `mcpServers.dw` the same entry as Cursor's (same `command`).
+- 1: `$H/.gemini/settings.json` is created and parses, with `mcpServers.dw` exactly `{"command": <path>, "args": []}` (no `type`), the same `command` as Cursor's.
 - 2: exit 0. Each client reports "already registered", and no "registered dw in" line is printed. Both files hash the same
   as before the re-run, and neither file gains a second `dw` entry.
 - 3: the JSON parses and has a `clients` object. `cursor` and `gemini` read `registered`, and `codex` reads
