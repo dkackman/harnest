@@ -31145,7 +31145,7 @@ a minute in all. Workspace `regression-complete`, set on every call.
 4. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on R1's and R2's final files
    and on the source asset.
 5. `templates/check-script` (`validate_workflow`, then `run_workflow` with `wait_seconds=55`, then `get_output_text` on
-   its JSON) with `lines: ["Thank you, Dana."]`, on each of three inputs: R1's final file (as `output:<name>`), R2's
+   its JSON) with `lines: [{"text": "Thank you, Dana.", "shot": "shot@shot-3"}]`, on each of three inputs: R1's final file (as `output:<name>`), R2's
    final file, and the source asset.
 6. `get_output_audio` on R1's final file, listening across 0–7.3 s.
 expected:
@@ -31174,7 +31174,7 @@ source: tester, spec for #1975 from #1966's plan v1 (claude-opus-5-5 via anthrop
 checked file's seconds. A new stretch starts at a matched word or at a gap over 0.75 s. Each stretch is padded 0.1 s on
 both sides but never into a matched word. `seconds`/`end` stay as they were. CPU, about a minute. Workspace
 `regression-complete`.
-1. `templates/check-script` on `asset:qa-cast/bn-shot3-babble.mp4` with `lines: ["Thank you, Dana."]` (validate, then
+1. `templates/check-script` on `asset:qa-cast/bn-shot3-babble.mp4` with `lines: [{"text": "Thank you, Dana.", "shot": "shot@shot-3"}]` (validate, then
    run with `wait_seconds=55`, then `get_output_text` its JSON).
 2. Run `templates/mute-region` on the same clip with `regions` set to step 1's `at.regions`, **copied verbatim**, and
    `bed_gain` 0.
