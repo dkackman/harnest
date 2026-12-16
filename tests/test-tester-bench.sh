@@ -291,6 +291,8 @@ eq  "  and it still runs (the guard stops the workload itself)" "1304-h1a 1304-h
 rm -f "$results"
 drive -- --runs 1 --cases 1304-h1c,1304-h1a --label D2 --skip-denied
 eq  "denied case: --skip-denied skips it" "1304-h1a" "$(jq -r .case "$results" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+want_set="$(cd "$HARNEST" && python3 -c 'from harness.tester_cases import case_set_id; print(case_set_id(["1304-h1a"]))')"
+eq  "case set: a subset run's rows carry the id of the cases it ran" "$want_set" "$(jq -r .case_set "$results" | sort -u)"
 rm -rf "$T/h/bench/tester-cases/1304-h1c"
 
 # --- the server stops answering mid-session: the session goes, jobs are cancelled, the run stops, develop comes back
@@ -322,6 +324,7 @@ FAKE_CLAUDE_DO="$handback" drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 1 --cases
 eq  "retire: a case on an open proposal is not proposed again" 1 "$(jq '[.["o/harness"][] | select(.body | contains("1304-h1a"))] | length' "$T/hboard.json")"
 has "  while a new one gets its own" "<!-- bench-retire: 1304-h1b -->" "$(jq -r '.["o/harness"][1].body' "$T/hboard.json")"
 gh issue edit 1 --repo o/harness --body '<!-- bench-retire: 1304-h1a 1304-h1b -->' >/dev/null
+gh issue edit 1 --repo o/harness --add-label bench-approved >/dev/null
 gh issue close 1 --repo o/harness --reason completed >/dev/null
 drive TESTER_BENCH_RETIRE_AFTER=1 -- --runs 1 --label R3
 has "retire: approved, the next run retires it" "retired 1304-h1a" "$(cat "$T/drive.out")"
@@ -330,6 +333,37 @@ eq  "  recording the issue" 1 "$(jq -r .retired.issue "$T/h/bench/tester-cases/r
 eq  "  and it no longer runs" "1304-h1b" "$(jq -r 'select(.label == "R3") | .case' "$results" | sort -u | tr '\n' ' ' | sed 's/ $//')"
 ok  "  a case written into the body after filing is not retired" test -f "$T/h/bench/tester-cases/1304-h1b/meta.json"
 mv "$T/h/bench/tester-cases/retired/1304-h1a" "$T/h/bench/tester-cases/1304-h1a"; rmdir "$T/h/bench/tester-cases/retired"
+
+# --- intake (harnest#438): an approved proposal of new cases is frozen, and appended, at the start of the next run
+: > "$T/ssh.log"; rm -f "$results"
+python3 - "$HARNEST" "$T/hboard.json" "$T/h" "${case_sha:0:8}" <<'EOF'
+import json, pathlib, sys
+root, board, h, short = sys.argv[1:]
+i = json.loads((pathlib.Path(root) / "tests/fixtures/tester-cases/1304.json").read_text())
+i["number"] = 1702
+i["state"] = "CLOSED"
+text = json.dumps(i).replace("aa9e8169", short)
+b = json.loads(pathlib.Path(board).read_text())
+b["dkackman/diffusers-workflow"] = [json.loads(text)]
+b["o/harness"] = [{"number": 1, "title": "tester bench: add 1702-h1", "state": "CLOSED", "stateReason": "COMPLETED",
+                   "labels": [{"name": "harness"}, {"name": "bench-approved"}], "body": "", "comments": []}]
+pathlib.Path(board).write_text(json.dumps(b))
+res = pathlib.Path(h) / "bench" / "results"
+res.mkdir(parents=True, exist_ok=True)
+(res / "intake-proposals.jsonl").write_text(json.dumps({"issue": 1, "lines": ["1702\t1\tbounce\tfrom the board"], "kind": "bad"}) + "\n")
+EOF
+cp "$T/h/bench/tester-entries.tsv" "$T/entries.keep"
+drive TESTER_BENCH_RETIRE_AFTER=99 -- --runs 1 --cases 1304-h1a --label I1
+eq  "intake: the run exits cleanly" 0 "$rc"
+has "  froze the approved case" "intake: froze 1702-h1" "$(cat "$T/drive.out")"
+ok  "  into bench/tester-cases/" test -f "$T/h/bench/tester-cases/1702-h1/meta.json"
+has "  and into the entries file" "1702	1	bounce	from the board" "$(cat "$T/h/bench/tester-entries.tsv")"
+eq  "  logging it applied" true "$(jq -r .ok "$T/h/bench/results/intake-applied.jsonl")"
+drive TESTER_BENCH_RETIRE_AFTER=99 -- --runs 1 --cases 1304-h1a --label I2
+eq  "intake: once applied, not again" "" "$(grep 'intake: froze' "$T/drive.out")"
+eq  "  nor appended twice" 1 "$(grep -c '^1702	' "$T/h/bench/tester-entries.tsv")"
+rm -rf "$T/h/bench/tester-cases/1702-h1" "$T/h/bench/results/intake-"*.jsonl; cp "$T/entries.keep" "$T/h/bench/tester-entries.tsv"
+echo '{"o/harness": []}' > "$T/hboard.json"
 
 # --- a gh that fails never fails the run
 : > "$T/ssh.log"; rm -f "$results"

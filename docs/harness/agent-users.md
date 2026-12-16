@@ -243,7 +243,20 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    ```
 
    The second setup run gives the moved `logs/` its group. Without `node_modules` every UI case
-   is skipped. `install-schedules.sh --load` rewrites the launchd jobs to the new checkout and reloads them (without `--load`, launchd keeps running the old ones from `~/testing/harnest`), and
+   is skipped.
+
+   The tester runs that runner as `harnest-tester`, under `agent-exec`'s fixed PATH, so it
+   needs a `node` outside your home (an nvm node under `~` is unreachable) and its own
+   Chromium in its own Playwright cache (#448):
+
+   ```sh
+   brew install node    # /opt/homebrew/bin/node, already on agent-exec's PATH
+   sudo -u harnest-tester -H /Users/Shared/harnest/bin/agent-exec /bin/sh -c \
+     'cd /Users/Shared/harnest/harnest/tools/ui-check && node node_modules/playwright-core/cli.js install chromium-headless-shell'
+   ```
+
+   Repeat the Chromium install whenever `playwright-core` is upgraded: the runner wants the
+   build that version names. `install-schedules.sh --load` rewrites the launchd jobs to the new checkout and reloads them (without `--load`, launchd keeps running the old ones from `~/testing/harnest`), and
    `loop.zsh` starts the dashboard from there.
 4. Check: `lsof -a -d cwd -p "$(pgrep -f harness.drivers.loop | head -1)"` shows
    `/Users/Shared/harnest/harnest`, and `scripts/loop.zsh log` shows the plugin tree refreshed.

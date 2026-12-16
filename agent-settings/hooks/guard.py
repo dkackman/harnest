@@ -66,6 +66,14 @@ every role:
     status:needs-approval only right after its own ruling (delegate_ruling)
   - no adding or removing `release` or `release-blocker`: a freeze, and
     what moves during one, are Don's (roadmap R14)
+  - no adding `bench-approved`: it approves a change to the tester bench's
+    case set, a human decision (harnest#438)
+  - no `gh label create/edit/delete/clone`: a label can be made or renamed
+    into bench-approved, release, arch-approved or status:plan-approved, so
+    label writes are Don's (`gh label list` stays allowed)
+  - no `gh alias set/import/delete`: an alias can wrap `issue edit
+    --add-label bench-approved` (or status:plan-approved) and the guard never
+    sees the expansion (`gh alias list` stays allowed)
   - removing `status:plan-approved` only in the plain form, `gh issue edit
     <n> [--repo R] --remove-label status:plan-approved` and nothing else:
     implementer.json allowlists that withdrawal past the classifier, and
@@ -940,6 +948,49 @@ def plain_withdrawal(words):
 
 def is_gh_issue(words, sub):
     return len(words) >= 3 and os.path.basename(words[0]) == "gh" and words[1] == "issue" and words[2] == sub
+
+
+GH_LABEL_WRITES = ("create", "edit", "delete", "clone")
+
+
+def gh_label_write(words):
+    """The write subcommand of a `gh label ...` command ('' when it is not
+    one), reading past gh's global flags (`gh -R x label edit`)."""
+    if not words or os.path.basename(words[0]) != "gh":
+        return ""
+    rest, i = [], 1
+    while i < len(words):
+        w = words[i]
+        if w in ("-R", "--repo"):
+            i += 2
+            continue
+        if not w.startswith("-"):
+            rest.append(w)
+        i += 1
+    if len(rest) >= 2 and rest[0] == "label" and rest[1] in GH_LABEL_WRITES:
+        return rest[1]
+    return ""
+
+
+GH_ALIAS_WRITES = ("set", "import", "delete")
+
+
+def gh_alias_write(words):
+    """The write subcommand of a `gh alias ...` command ('' when it is not one)."""
+    if not words or os.path.basename(words[0]) != "gh":
+        return ""
+    rest, i = [], 1
+    while i < len(words):
+        w = words[i]
+        if w in ("-R", "--repo"):
+            i += 2
+            continue
+        if not w.startswith("-"):
+            rest.append(w)
+        i += 1
+    if len(rest) >= 2 and rest[0] == "alias" and rest[1] in GH_ALIAS_WRITES:
+        return rest[1]
+    return ""
 
 
 def owner_rule(words):
@@ -4181,6 +4232,21 @@ def main():
             deny(
                 "release and release-blocker are Don's to add: a freeze, and what may move during "
                 "one, are his calls (R14)."
+            )
+        label_sub = gh_label_write(words)
+        if label_sub:
+            deny(
+                "gh label %s changes the repository's labels, which carry approvals only Don may give "
+                "(bench-approved, release, arch-approved, status:plan-approved): ask Don to make label changes."
+                % label_sub
+            )
+        alias_sub = gh_alias_write(words)
+        if alias_sub:
+            deny("gh alias %s can hide a gh command from the guard: agents run gh commands directly." % alias_sub)
+        if "bench-approved" in added:
+            deny(
+                "bench-approved is Don's to add: it approves a change to the tester bench's case set, "
+                "a human decision (harnest#438)."
             )
         if is_gh_issue(words, "edit"):
             removed_all = flag_values(words, "--remove-label")

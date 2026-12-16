@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from harness import bench_status as bs
+from harness.tester_cases import case_set_id
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -146,6 +147,71 @@ class BenchStatus(unittest.TestCase):
         self.assertIn("1 commit to agents/implementer/{core,fix}.md since", text)
         self.assertIn("Model: unchanged.", text)
         self.assertIn("- tester: no bench yet (harnest#432).", text)
+
+    def _tester_bench(self, active, ran):
+        """Tester rows of one label covering `ran`, with `active` cases on disk; prompt files committed."""
+        for f in bs.prompt_files("tester"):
+            self.repo.write(f, "v1\n")
+        for c in active:
+            self.repo.write(f"bench/tester-cases/{c}/meta.json", "{}")
+        self.repo.write("bench/tester-cases/retired/old/meta.json", "{}")
+        base = self.repo.commit("tester prompt")
+        self.repo.rows("tester", [dict(row(base, model="claude-opus-5-5", label="L"), case=c) for c in ran])
+
+    def test_rows_without_case_set_use_their_labels_cases(self):
+        self._tester_bench(["a", "b"], ["a", "b"])
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertFalse(s["case_set_changed"])
+        self.assertEqual(s["state"], "current")
+
+    def test_a_new_case_makes_the_tester_stale(self):
+        self._tester_bench(["a", "b", "c"], ["a", "b"])
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertTrue(s["case_set_changed"])
+        self.assertEqual(s["state"], "stale")
+        self.assertIn("case set changed", bs.render([s]))
+
+    def _stamp(self, rows, ids):
+        return [dict(r, case_set=case_set_id(ids)) for r in rows]
+
+    def _ran(self, active, ran):
+        self._tester_bench(active, ran)
+        return bs.read_rows(self.repo.root / bs.BENCHES["tester"]["results"])
+
+    def test_a_stamped_id_counts_only_if_its_rows_cover_it(self):
+        rows = self._ran(["a", "b"], ["a"])
+        self.repo.rows("tester", self._stamp(rows, ["a", "b"]))  # stamped full, ran only a
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertTrue(s["case_set_changed"])
+        self.assertEqual(s["state"], "stale")
+
+    def test_a_subset_run_stamped_with_its_own_cases_is_stale(self):
+        rows = self._ran(["a", "b"], ["a"])
+        self.repo.rows("tester", self._stamp(rows, ["a"]))
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertTrue(s["case_set_changed"])
+        self.assertIn("The case set changed.", bs.render([s]))
+
+    def test_a_full_stamped_run_is_current(self):
+        rows = self._ran(["a", "b"], ["a", "b"])
+        self.repo.rows("tester", self._stamp(rows, ["a", "b"]))
+        self.assertEqual(bs.status(self.repo.root, "tester", "claude-opus-5-5")["state"], "current")
+
+    def test_a_later_partial_run_at_the_same_prompt_and_model_does_not_hide_a_full_one(self):
+        self._tester_bench(["a", "b"], ["a", "b"])
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        kw = dict(model="claude-opus-5-5")
+        full = [dict(row(base, label="full", at="2026-12-01T00:00:00Z", **kw), case=c) for c in "ab"]
+        part = [dict(row(base, label="part", at="2026-12-02T00:00:00Z", **kw), case="a")]
+        self.repo.rows("tester", self._stamp(full, ["a", "b"]) + self._stamp(part, ["a", "b"]))
+        s = bs.status(self.repo.root, "tester", "claude-opus-5-5")
+        self.assertEqual(s["last"]["label"], "full")
+        self.assertEqual(s["state"], "current")
+
+    def test_implementer_status_has_no_case_set(self):
+        base = git(self.repo.root, "rev-parse", "--short", "HEAD")
+        self.repo.rows("implementer", [row(base)])
+        self.assertNotIn("case_set_changed", bs.status(self.repo.root, "implementer", "claude-sonnet-5-5"))
 
     def test_render_all_current_is_one_line(self):
         base = git(self.repo.root, "rev-parse", "--short", "HEAD")

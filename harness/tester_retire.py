@@ -10,7 +10,8 @@ deleted:
   undeployable, handed back or incomplete (a `server_lost` replay is the
   server's fault, not the case's, and is left out), and `file_proposal` puts
   them on one harness issue for Don (owner:don + status:needs-approval);
-- Don closes that issue as completed to approve, or as not planned to deny;
+- Don adds the `bench-approved` label and closes that issue as completed to approve
+  (harness.bench_approval), or closes it as not planned to deny;
 - at the start of the next bench run `apply_approved` moves each approved case
   to bench/tester-cases/retired/<case>/, its meta recording the issue and why.
 
@@ -19,8 +20,9 @@ What a proposal names is read from the driver's own ledger
 from the issue body: an issue the bench did not file, or a body edited after
 filing, retires nothing. Only a case that `proposals` still returns is moved,
 and only a name in the bench's own `<issue>-h<n>` form, directly under the
-cases folder. GitHub tells only the close and its reason; agents share Don's
-gh login, so who closed it is not known here.
+cases folder. A close alone approves nothing: agents share Don's gh
+login, so the guard refuses them the `bench-approved` label and the label is
+the proof the approval is Don's.
 
 A case already on an open proposal, or on a denied one, is not proposed again:
 reopen the denied issue to reconsider.
@@ -35,6 +37,8 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+
+from harness.bench_approval import approved
 
 UNRUNNABLE = {"undeployable", "handed_back", "incomplete"}
 NOT_THE_CASE = {"server_lost"}
@@ -74,7 +78,7 @@ def _gh(*args, input=None):
 def _proposal_issues():
     out = _gh(
         "issue", "list", "--repo", _repo(), "--state", "all", "--label", "harness", "--limit", "200",
-        "--json", "number,title,body,state,stateReason",
+        "--json", "number,title,body,state,stateReason,labels",
     )  # fmt: skip
     return [i for i in json.loads(out or "[]") if i.get("title", "").startswith(TITLE)]
 
@@ -116,7 +120,7 @@ The tester replay bench proposes retiring {len(cases)} case(s) (harnest#438). Ea
 |---|---|
 {rows}
 
-**Close this issue as completed to approve.** The bench driver then moves each case to `bench/tester-cases/retired/<case>/` at the start of its next run, recording this issue in the case's meta. Nothing is deleted.
+**To approve, add the `bench-approved` label, then close as completed.** The bench driver then moves each case to `bench/tester-cases/retired/<case>/` at the start of its next run, recording this issue in the case's meta. Nothing is deleted.
 **Close it as not planned to deny.** These cases won't be proposed again; reopen the issue to reconsider.
 """
     out = _gh(
@@ -143,7 +147,7 @@ def apply_approved(cases_dir, ledger, eligible) -> list[str]:
     for i in _proposal_issues():
         if i.get("number") not in filed:
             continue
-        if i.get("state") != "CLOSED" or i.get("stateReason") != "COMPLETED":
+        if not approved(i):
             continue
         for case in filed[i["number"]]:
             if not CASE.fullmatch(case) or case not in eligible:

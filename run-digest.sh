@@ -105,7 +105,7 @@ harness_section() {
   rows="$(gh issue list --repo "$HARNESS_REPO" --state open --label harness --label status:needs-approval --limit 50 \
       --json number,title,createdAt --jq '.[] | "- #\(.number) (\(.createdAt[0:10])): \(.title)"' 2>/dev/null || true)"
   [ -n "$rows" ] || return 0
-  printf '\n## Harness proposals on %s\n\nApply or close each; nothing in the loop acts on them.\n\n%s\n' "$HARNESS_REPO" "$rows"
+  printf '\n## Harness proposals on %s\n\nApply or close each; nothing in the loop acts on them.\nA proposal titled \"tester bench: ...\" is approved by adding the bench-approved label first, then closing as completed; a plain close approves nothing.\n\n%s\n' "$HARNESS_REPO" "$rows"
 }
 
 # commands <n>: two tab-separated gh commands, from the issue's labels:

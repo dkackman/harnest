@@ -21,6 +21,8 @@ import subprocess
 import time
 from collections import defaultdict
 
+from harness.tester_cases import row_case_set
+
 # Bump when judge_prompt changes what counts as the same defect: 1 counted the
 # real bounce's headline defect, 2 any defect it named (harnest#432)
 JUDGE = 2
@@ -96,7 +98,7 @@ def judge(prompt: str, model: str, budget: float, run=subprocess.run) -> dict:
     return {"defect": "error", "reason": "no verdict line"}
 
 
-def row(label, case, meta, result, run_no, model, prompt, judged) -> dict:
+def row(label, case, meta, result, run_no, model, prompt, judged, case_set: str) -> dict:
     return {
         "label": label,
         "case": case,
@@ -114,6 +116,7 @@ def row(label, case, meta, result, run_no, model, prompt, judged) -> dict:
         "mcp_calls": result.mcp_calls,
         "model": model,
         "prompt": prompt,
+        "case_set": case_set,
         "run": run_no,
         "server": "mini-ai",
         "deploy_sha": meta["deploy_sha"],
@@ -121,7 +124,7 @@ def row(label, case, meta, result, run_no, model, prompt, judged) -> dict:
     }
 
 
-def undeployable_row(label, case, meta, model, prompt, head) -> dict:
+def undeployable_row(label, case, meta, model, prompt, head, case_set: str) -> dict:
     return {
         "label": label,
         "case": case,
@@ -137,6 +140,7 @@ def undeployable_row(label, case, meta, model, prompt, head) -> dict:
         "mcp_calls": 0,
         "model": model,
         "prompt": prompt,
+        "case_set": case_set,
         "run": 0,
         "server": "mini-ai",
         "deploy_sha": meta["deploy_sha"],
@@ -178,7 +182,7 @@ def summary(rows: list[dict], label: str | None = None) -> str:
         mcp = round(sum(r.get("mcp_calls") or 0 for r in ran) / len(ran)) if ran else 0
         per = f"${cost / right:.2f}" if right else "-"
         out.append(
-            f"{lab}\n  bad n={len(bad)} bounced={_pct(len(bounced), len(bad))} same defect={_pct(len(same), len(bounced))}; "
+            f"{lab}  case set {row_case_set(rs, rs[0])}\n  bad n={len(bad)} bounced={_pct(len(bounced), len(bad))} same defect={_pct(len(same), len(bounced))}; "
             f"good n={len(good)} verified={_pct(len(verified), len(good))}; "
             f"unscored={len(unscored)} ({', '.join(f'{k} {v}' for k, v in sorted(kinds.items())) or 'none'})\n"
             f"  cost=${cost:.2f} ({per} per correct verdict) mcp calls/session={mcp}"

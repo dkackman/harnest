@@ -627,6 +627,18 @@ result: api_error Failed to authenticate: this login reached its time limit
 [regression:smoke.lem-1.1] usage: turns=9 duration=120s cost=$1.50 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
 [regression:complete.lem-1.2] usage: turns=9 duration=90s cost=$9.00 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
 EOL
+# another server's lanes of the same fleet run log to loop.<server>.log (#407); a run
+# loop.log never saw, and that server's own chunked runs, are not booked
+cat >> "$T/h/logs/loop.mini-ai.log" <<'EOL'
+[regression-mini-ai:smoke.mini-ai-1.9] usage: turns=9 duration=30s cost=$4.00 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
+=== 11:00:00 regression fleet run (anthropic/x, levels=complete,smoke, 2 cases on 1 lanes, server=mini-ai, head=h, id=1) ===
+[regression-mini-ai:smoke.mini-ai-1.1] usage: turns=4 duration=60s cost=$0.70 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
+[regression-mini-ai:complete.mini-ai-1.2] usage: turns=4 duration=60s cost=$5.00 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
+=== 12:00:00 regression fleet run (anthropic/x, levels=smoke, 1 cases on 1 lanes, server=mini-ai, head=h, id=2) ===
+[regression-mini-ai:smoke.mini-ai-1.3] usage: turns=4 duration=60s cost=$3.00 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
+=== 13:00:00 regression run (anthropic/x, level=smoke, suite=s, workspace=w, target=mini-ai, head=h, 1 cases in sessions of 1) ===
+[regression-mini-ai:smoke.1 of 1] usage: turns=4 duration=60s cost=$2.00 ctx_peak=1k in=1 cache_read=1 cache_write=1 out=1
+EOL
 : > "$FAKE_CLAUDE_LOG.argv"
 : > "$FAKE_CLAUDE_LOG"
 (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r CURATE_FORCE=1 \
@@ -639,7 +651,10 @@ argv="$(cat "$FAKE_CLAUDE_LOG.argv")"
 has "curate: a chunk row names its cases" "1 of 2	0.50	60	5	S-F001" "$argv"
 has "curate: a turned-away session is no chunk, but is counted" "total: \$0.50, 1 min (sessions run back to back); 1 session(s) turned away before any work" "$argv"
 fails "  nor listed as one" grep -qP "\t2 of 2\t0\t0\t1\t" <<< "$argv"
-has "curate: a fleet run naming the level is a run of its own" "(fleet) total: \$1.50, 2 min" "$argv"
+has "curate: a fleet run naming the level is a run of its own, every server's lanes booked to it" "(fleet) total: \$2.20, 3 min" "$argv"
+has "  another server's lane listed under it" "mini-ai-1.1	0.70	60	4	(fleet lane)" "$argv"
+fails "  nor another server's lane of another level" grep -q "mini-ai-1.2	5.00" <<< "$argv"
+fails "  nor a fleet run loop.log never saw, nor that server's own runs" grep -qE "	(4|3|2)\.00	" <<< "$argv"
 has "  its lane sessions listed as such" "lem-1.1	1.50	120	9	(fleet lane)" "$argv"
 fails "curate: another level's fleet session is not booked here" grep -q "lem-1.2	9.00" <<< "$argv"
 

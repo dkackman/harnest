@@ -112,7 +112,7 @@ class Github(unittest.TestCase):
         names = {lab["name"] for lab in i["labels"]}
         self.assertTrue({"harness", "owner:don", "status:needs-approval"} <= names)
         self.assertIn("<!-- bench-retire: 11-h0 -->", i["body"])
-        self.assertIn("as completed to approve", i["body"])
+        self.assertIn("add the `bench-approved` label, then close as completed", i["body"])
 
     def test_a_case_already_proposed_or_denied_is_not_proposed_again(self):
         self.file([("11-h0", "x")], "L")
@@ -121,8 +121,15 @@ class Github(unittest.TestCase):
         self.assertIsNone(self.file([("11-h0", "x")], "L3"))
         self.assertEqual(1, len(self.issues()))
 
+    def test_closed_completed_without_the_label_moves_nothing(self):
+        self.file([("11-h0", "every run handed back")], "L")
+        self.gh("issue", "close", "1", "--repo", "o/harness", "--reason", "completed")
+        self.assertEqual([], self.apply())
+        self.assertTrue((self.cases / "11-h0" / "meta.json").exists())
+
     def test_apply_moves_the_cases_of_an_approved_issue(self):
         self.file([("11-h0", "every run handed back")], "L")
+        self.gh("issue", "edit", "1", "--repo", "o/harness", "--add-label", "bench-approved")
         self.gh("issue", "close", "1", "--repo", "o/harness", "--reason", "completed")
         done = self.apply()
         self.assertEqual(["11-h0"], done)
@@ -154,12 +161,14 @@ class Github(unittest.TestCase):
             "issue", "edit", "1", "--repo", "o/harness",
             "--body", "<!-- bench-retire: 11-h0 12-h1a -->",
         )  # fmt: skip
+        self.gh("issue", "edit", "1", "--repo", "o/harness", "--add-label", "bench-approved")
         self.gh("issue", "close", "1", "--repo", "o/harness", "--reason", "completed")
         self.assertEqual(["11-h0"], self.apply())
         self.assertTrue((self.cases / "12-h1a" / "meta.json").exists())
 
     def test_a_case_no_longer_unrunnable_is_not_retired(self):
         self.file([("11-h0", "x")], "L")
+        self.gh("issue", "edit", "1", "--repo", "o/harness", "--add-label", "bench-approved")
         self.gh("issue", "close", "1", "--repo", "o/harness", "--reason", "completed")
         self.assertEqual([], self.apply(eligible=()))
         self.assertTrue((self.cases / "11-h0" / "meta.json").exists())
@@ -172,6 +181,7 @@ class Github(unittest.TestCase):
         with self.ledger.open("w") as f:
             f.write(json.dumps({"issue": 1, "cases": bad}) + "\n")
         self.gh("issue", "create", "--repo", "o/harness", "--title", "tester bench: retire", "--body", "b")
+        self.gh("issue", "edit", "1", "--repo", "o/harness", "--add-label", "bench-approved")
         self.gh("issue", "close", "1", "--repo", "o/harness", "--reason", "completed")
         self.assertEqual([], tr.apply_approved(self.cases, self.ledger, set(bad)))
         self.assertTrue((outside / "x" / "meta.json").exists())
@@ -180,6 +190,7 @@ class Github(unittest.TestCase):
     def test_an_existing_retired_copy_is_not_nested_into(self):
         (self.cases / "retired" / "11-h0").mkdir(parents=True)
         self.file([("11-h0", "x")], "L")
+        self.gh("issue", "edit", "1", "--repo", "o/harness", "--add-label", "bench-approved")
         self.gh("issue", "close", "1", "--repo", "o/harness", "--reason", "completed")
         self.assertEqual([], self.apply())
         self.assertFalse((self.cases / "retired" / "11-h0" / "11-h0").exists())

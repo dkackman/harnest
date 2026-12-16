@@ -25,7 +25,7 @@ from pathlib import Path
 from . import suite
 
 # run-curate.sh's defaults, "minutes dollars" (docs/harness/knobs.md: CURATE_BUDGET_<LEVEL>)
-BUDGET_DEFAULTS = {"smoke": "65 16", "complete": "60 20", "model-specific": "60 12", "security": "15 6"}
+BUDGET_DEFAULTS = {"smoke": "65 16", "complete": "60 20", "model-specific": "60 12", "security": "70 22"}
 NOT_RUN = ("not run", "unreported")
 
 
