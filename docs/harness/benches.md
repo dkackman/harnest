@@ -55,14 +55,43 @@ Every replay also starts as a first session, with the copy's progress ledger cle
 **Retiring a case** (harnest#438). After a run, the driver files one harness issue for you
 (`owner:don` + `status:needs-approval`, titled `tester bench: retire …`) listing the cases that
 were unrunnable (every replay undeployable, handed back or incomplete) in each of their last
-`TESTER_BENCH_RETIRE_AFTER` bench runs. Close it as completed to approve: the next run moves those
+`TESTER_BENCH_RETIRE_AFTER` bench runs. To approve, add the `bench-approved` label, then close it as completed: the next run moves those
 cases to `bench/tester-cases/retired/`, recording the issue in their meta; commit the move with
 the results. Close it as not planned to deny, and they won't be proposed again. Nothing is
 deleted, and a `server_lost` replay doesn't count against a case. The cases an approval covers
 come from the driver's own record of what it filed (`bench/results/retire-proposals.jsonl`), not
 from the issue body, so a look-alike issue or an edited body retires nothing, and a case is moved
-only while it still qualifies. The close itself is the approval, and agents share your `gh` login:
-the guard does not stop a tester closing one of these issues as completed, so read the run's
-`retired …` lines. Rows go to
+only while it still qualifies. A close alone approves nothing: agents share your `gh` login, but the guard refuses every
+agent the `bench-approved` label, so only you can approve. Rows go to
 `bench/results/tester.jsonl`; `--summary` gives the bounce rate on known-bad cases, the verify rate
 on known-good ones, and cost per correct verdict.
+
+## Adding tester bench cases
+
+**Intake** (harnest#438). Once a week `scripts/bench-if-stale.sh` runs
+`python3 bench/tester_snapshot.py propose --bad --good` before it looks at the implementer bench,
+so intake runs whether or not that bench is stale, and a failure is logged and never stops the
+implementer run. It needs `SOURCE_DIR`, the mini-ai dw clone (default in the script). Each
+proposal is one harness issue (`owner:don` + `status:needs-approval`) per kind (bad or good),
+holding many hand-offs, not one issue per hand-off. A known-bad one (`--bad`) is a bounce whose eventual fix the bounced deploy lacked. A known-good
+one (`--good`) is a single verify nothing later regressed, sampled at most `TESTER_BENCH_GOOD_MAX`
+per proposal and `TESTER_BENCH_GOOD_EVERY_DAYS` apart. What was filed is recorded in
+`bench/results/intake-proposals.jsonl`; a hand-off that has been proposed is never proposed
+again, so reopen its issue to reconsider it. The ledgers (`bench/results/intake-*.jsonl`) are the
+state of the checkout the weekly job (`scripts/bench-if-stale.sh`, run by launchd) uses, so run the
+tester bench from that checkout: an approval for an issue missing from this checkout's ledger is
+skipped, with an `intake: approved #N is not in this checkout's ledger` line.
+
+**Approval.** Add the `bench-approved` label, then close the issue as completed. Only you can add
+it: the guard refuses agents adding the label (removing it is allowed), every `gh label` write
+and `gh alias set/import/delete`. A close without the label, whatever its reason, approves
+nothing and counts as a denial: those hand-offs are not re-proposed (reopen the issue to
+reconsider). A freeze that fails with a bad hand-off is logged and not retried; any other error
+is retried the next run.
+
+**Apply.** The next bench run freezes the approved cases at its start, from the ledger and not
+the issue body, and records them in `bench/results/intake-applied.jsonl`. Commit the new cases with the results.
+
+**Case-set id.** Each row in `bench/results/tester.jsonl` records the set of cases its run
+covered. A changed set makes the tester bench stale, and only a run over the full set makes it
+current again.

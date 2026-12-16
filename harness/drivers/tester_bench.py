@@ -45,6 +45,8 @@ from harness import profile as prof
 from harness import tester_bench_score as score
 from harness import tester_bench_server as srvmod
 from harness import tester_bench_session as sess
+from harness import tester_cases as tc
+from harness import tester_intake as intake
 from harness import tester_retire as retire
 from harness.drivers.loop import role_model
 
@@ -56,6 +58,9 @@ LOGS = REPO / "logs"
 CASES = REPO / "bench" / "tester-cases"
 RESULTS = REPO / "bench" / "results" / "tester.jsonl"
 RETIRE_LEDGER = REPO / "bench" / "results" / "retire-proposals.jsonl"
+INTAKE_LEDGER = REPO / "bench" / "results" / "intake-proposals.jsonl"
+INTAKE_APPLIED = REPO / "bench" / "results" / "intake-applied.jsonl"
+ENTRIES = REPO / "bench" / "tester-entries.tsv"
 TARGET = "mini-ai"
 
 
@@ -202,9 +207,13 @@ def run(args) -> int:
             say(f"retired {c} (approved): moved to bench/tester-cases/retired/")
     except Exception as e:  # noqa: BLE001 - gh or the board; the run goes on
         say(f"retire: could not apply approvals: {e}")
-    names = (
-        args.cases.split(",") if args.cases else sorted(d.name for d in CASES.iterdir() if (d / "meta.json").exists())
-    )
+    # Intake Don approved (harnest#438): freeze it before the case list is read. Never fatal.
+    try:
+        for c in intake.apply_approved_intake(ENTRIES, CASES, INTAKE_LEDGER, INTAKE_APPLIED):
+            say(f"intake: froze {c}")
+    except Exception as e:  # noqa: BLE001 - gh or a clone; the run goes on
+        say(f"intake: could not apply approvals: {e}")
+    names = args.cases.split(",") if args.cases else tc.active_case_names(CASES)
     # A case whose real verify names a workload this server cannot run
     # (bench/tester-deny.tsv) is said, and still run: the guard refuses the
     # workload itself, and a case that only validates one still scores
@@ -222,6 +231,9 @@ def run(args) -> int:
         if not (hit and args.skip_denied):
             keep.append(name)
     names = keep
+    # A row's case set is what this run covers (after --cases, retirements, intake and --skip-denied):
+    # only a run over the whole active set makes the bench current for it.
+    case_set = tc.case_set_id(names)
 
     try:
         srvmod.hold(LOGS, server, say)
@@ -248,7 +260,7 @@ def run(args) -> int:
             ok, head = deploy_case(server, meta["deploy_sha"], url, token)
             if not ok:
                 say(f"{name}: undeployable at {meta['deploy_sha'][:10]} (mini-ai: {head.strip()})")
-                append(score.undeployable_row(label, name, meta, model, prompt, head.strip()))
+                append(score.undeployable_row(label, name, meta, model, prompt, head.strip(), case_set))
                 continue
             if not sess.pin_suites(copy, meta.get("real_verdict_at"), base):
                 say(f"{name}: no harness commit before its verdict; the suites are as of now")
@@ -292,7 +304,7 @@ def run(args) -> int:
                             judge_model,
                             judge_budget,
                         )
-                    row = score.row(label, name, meta, res, n, model, prompt, judged)
+                    row = score.row(label, name, meta, res, n, model, prompt, judged, case_set)
                     append(row)
                     if res.verdict == "server_lost":
                         ids = cancel_jobs(url, token)

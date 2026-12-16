@@ -23,6 +23,8 @@ import pathlib
 import subprocess
 import sys
 
+from harness.tester_cases import active_case_names, case_set_id, row_case_set
+
 # role -> the session kind its bench replays, the prompt parts role_prompt
 # assembles for that kind (tests/py/test_bench_status.py holds the two in
 # step), and the bench's append-only results file.
@@ -74,6 +76,21 @@ def _prompt_commits(root, sha, files):
     return int(out.stdout.strip()) if out.returncode == 0 else None
 
 
+def covered_case_set(rows, row):
+    """The case-set id a tester row really covers (harnest#438).
+
+    A stamped `case_set` counts only if the `case` values of the rows of its label that carry
+    the same stamp hash to it: a run that stopped early stamps the full id on fewer cases, and
+    reads as the id of the cases actually present. Unstamped rows read as their label's cases."""
+    stamp = row.get("case_set")
+    if not stamp:
+        return row_case_set(rows, row)
+    ran = {
+        r["case"] for r in rows if r.get("label") == row.get("label") and r.get("case_set") == stamp and r.get("case")
+    }
+    return stamp if not ran or case_set_id(ran) == stamp else case_set_id(ran)
+
+
 def status(root, role, model_now):
     b = BENCHES[role]
     rows = read_rows(pathlib.Path(root) / b["results"])
@@ -86,19 +103,28 @@ def status(root, role, model_now):
         if sha not in counts:
             counts[sha] = _prompt_commits(root, sha, prompt_files(role)) if sha else None
 
+    # The cases the tester bench ran must be the cases that are active now (harnest#438).
+    now = None
+    if role == "tester":
+        now = case_set_id(active_case_names(pathlib.Path(root) / "bench" / "tester-cases"))
+
     def key(r):
         n = counts[str(r.get("prompt", "")).split("+", 1)[0]]
-        # known before unknown, current model first, fewest commits since.
-        return (n is None, r.get("model") != model_now, n or 0)
+        # known before unknown, current model first, fewest commits since; for the tester, last,
+        # a run of the current case set before one that is not (a later partial run hides no full one).
+        k = (n is None, r.get("model") != model_now, n or 0)
+        return k + (covered_case_set(rows, r) != now,) if role == "tester" else k
 
     # min keeps the first of equal keys: newest first, so a tie goes to the newest row.
     last = min(sorted(rows, key=lambda r: r["at"], reverse=True), key=key)
     s["last"] = {k: last.get(k) for k in ("at", "label", "prompt", "model")}
     s["model_changed"] = last.get("model") != model_now
     s["prompt_commits"] = counts[str(last.get("prompt", "")).split("+", 1)[0]]
+    if role == "tester":
+        s["case_set_changed"] = covered_case_set(rows, last) != now
     if s["prompt_commits"] is None:
         state = "unknown"
-    elif s["prompt_commits"] or s["model_changed"]:
+    elif s["prompt_commits"] or s["model_changed"] or s.get("case_set_changed"):
         state = "stale"
     else:
         state = "current"
@@ -120,7 +146,8 @@ def _line(s):
         n = s["prompt_commits"]
         prompt = f"Prompt: {n} commit{'' if n == 1 else 's'} to {_files_phrase(role)} since."
     model = f"Model: {last['model']} then, {s['model_now']} now." if s["model_changed"] else "Model: unchanged."
-    return f"{head}\n  {prompt} {model}"
+    cases = " The case set changed." if s.get("case_set_changed") else ""
+    return f"{head}\n  {prompt} {model}{cases}"
 
 
 def render(statuses):

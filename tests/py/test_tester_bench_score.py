@@ -6,6 +6,7 @@ import unittest
 
 from harness import tester_bench_score as sc
 from harness.tester_bench_session import SessionResult
+from harness.tester_cases import case_set_id
 
 
 class Correct(unittest.TestCase):
@@ -101,12 +102,25 @@ class Rows(unittest.TestCase):
             "claude-opus-5-5",
             "abc1234",
             {"defect": "same", "reason": "both name the threshold"},
+            "abc",
         )
+        self.assertEqual(row["case_set"], "abc")
         self.assertEqual(row["defect_reason"], "both name the threshold")
         self.assertEqual(row["judge"], sc.JUDGE)
         for k in ("label", "at", "prompt", "model"):
             self.assertTrue(row[k], k)
         self.assertEqual((row["correct"], row["defect"], row["run"], row["server"]), (True, "same", 2, "mini-ai"))
+
+    def test_undeployable_row_carries_case_set(self):
+        meta = {"issue": 1, "handoff": 1, "expected": "bounce", "deploy_sha": "a" * 40}
+        row = sc.undeployable_row("L", "c", meta, "m", "p", "h", "xyz")
+        self.assertEqual(row["case_set"], "xyz")
+
+    def test_summary_names_the_case_set_per_label(self):
+        rows = [dict(r("a", "bounce", "bounced", "same"), case_set="abc"), r("b", "verify", "verified")]
+        self.assertIn("case set abc", sc.summary(rows[:1]).split("\n")[0])
+        legacy = sc.summary(rows[1:])
+        self.assertIn("case set " + case_set_id(["b"]), legacy)
 
     def test_summary_counts(self):
         rows = [
