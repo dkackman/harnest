@@ -31168,7 +31168,6 @@ cleanup: `delete_output(job_id=...)` for every job the case ran.
 metrics: none.
 
 ### C-F1656 — `check_script`'s `unscripted_speech` on shot 3 gives one padded `at.regions` stretch that stops short of the line and a `says` naming `mute-region`; pasting the regions in clears the finding
-pending: #1975
 source: tester, spec for #1975 from #1966's plan v1 (claude-opus-5-5 via anthropic)
 
 #1966 stage 3 groups the finding's unmatched words into `at.regions`, `{start_seconds, duration_seconds}` entries in the
@@ -31196,7 +31195,6 @@ cleanup: `delete_output(job_id=...)` for every job the case ran.
 metrics: none.
 
 ### C-F1657 — `at.regions` splits babble on both sides of a scripted line, and at a gap over 0.75 s; muting them keeps the line
-pending: #1975
 source: tester, spec for #1975 from #1966's plan v1 (claude-opus-5-5 via anthropic)
 
 The plan's two-sided case, plus the gap rule it states. Both fixtures are built per run from shot 3. CPU, a few
@@ -31233,7 +31231,6 @@ cleanup: `delete_output(job_id=...)` for every job the case ran.
 metrics: none.
 
 ### C-F1658 — the minimax-h3 and long-form skills and the tasks guide name the babble repair: `unscripted_speech` → listen → `mute-region` with `at.regions`
-pending: #1975
 source: tester, spec for #1975 from #1966's plan v1 (claude-opus-5-5 via anthropic)
 
 Free: skill text and guide reads. Stage 3 brings the remaining text. There is no MCP call for skill text, so the
