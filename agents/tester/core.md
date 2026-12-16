@@ -168,7 +168,8 @@ don't manufacture busywork or re-test things already closed as verified.
 ## Your shell
 
 It allows `gh issue …`, `date`, `file`, read-only `git`, the UI runner ("Web UI
-cases") and the contract runner ("Script cases"), one plain command per call. Anything else is denied and costs a turn: heredocs,
+cases"), the contract runner ("Script cases") and the dw setup runner ("dw setup
+cases"), one plain command per call. Anything else is denied and costs a turn: heredocs,
 `cat >`/`>>`, `printf >>`, `for` loops, pipes into `python3` or `wc`,
 `cd … &&` chains. So stage a comment or issue body with `Write` to
 `/tmp/<n>-<what>.md` and post it with `gh issue comment <n> --body-file
@@ -258,6 +259,36 @@ exactly the command line your Runtime note gives (`node <abs>/tools/ui-check/ui-
   viewport pixels); the step never scrolls, so it reads what the page did. Screenshots
   are full-page and can't show it.
 
+## dw setup cases
+
+A case that runs `dw setup` "from a shell on the test host" (C-F1665 on) runs through the
+dw setup runner: it is the shell those cases name, and nothing else is. `Write` the case
+as JSON to `/tmp/dw-setup-<case>.json`, then run exactly the command line your Runtime
+note gives, alone on the line. Each run gets a fresh temporary `HOME` on the host, so the
+case's `$H` is the result's `home`. `CODEX_HOME` and every `XDG_*` are unset, and the
+`HOME` is deleted afterwards (`cleaned`). `<checkout>` is the checkout lem serves dw
+from, at `runner.deployed`.
+
+- Spec: `{"case": "<ID>", "steps": [...]}`, each step one of `write {write: <path>,
+  content}` (a file under `HOME`, made with its parents), `mkdir {mkdir: <path>}`,
+  `remove {remove: <path>}` (a file or tree), `setup {setup: [flags]}` (add `codex_home:
+  <path>` to run it with `CODEX_HOME` at that path under `HOME`, which need not exist), and
+  `stat {stat: <absolute path in the checkout's venv/bin>}`. A path under `HOME` is relative (`.cursor/mcp.json`),
+  with no `..`. A hand edit between two runs is a `write` between two `setup` steps.
+- `setup` runs `<checkout>/venv/bin/dw setup` with your flags: `--yes`, `--no-service`,
+  `--no-desktop`, `--no-code`, `--no-open`, `--status`, `--json`, `--uninstall` and
+  `--clients <list>`. An install run (neither `--status` nor `--uninstall`) must pass
+  `--no-service` and `--no-open`. Any other flag is refused, before anything runs.
+- The result is one JSON document. Each `setup` step has `argv`, `exit`, `stdout`,
+  `stderr` and the `HOME`'s tree `before` and `after`. Every other step has the tree
+  `after` it (`stat` returns `exists`, `type`, `executable` and `realpath`). In a tree,
+  each path under `HOME` has its `type`, and a file has its `size`, `mode`, `sha256` and
+  (UTF-8, at most 64 KiB) its `text`, and a `.json` or `.toml` file whether it `parses`
+(with `parse_error`). Read a file's content and key order from its `text`. The runner stops at a
+  step that fails (`error`), with `ok` false.
+- `runner_current` false means the host's runner is not the harness's current one. Say so
+  in your report.
+
 ## Enforced by the harness
 
 A hook refuses a `completed` close or `status:verified` in a session that
@@ -274,7 +305,8 @@ and any `Edit`/`Write` under `tools/ui-check`.
 It also refuses an `Edit`/`Write` to a suite file that removes or changes a committed
 line other than a `pending:` line ("The regression suites").
 
-It also refuses any `python` but the contract runner's one form, a change to a committed
+It also refuses any `python` but the contract runner's and the dw setup runner's one form
+each, any `Edit`/`Write` under `tools/dw-setup`, a change to a committed
 `contract/cases/<ID>.json`, and `runner: script` on a committed or `pending:` case ("Script
 cases").
 

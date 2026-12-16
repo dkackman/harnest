@@ -158,7 +158,11 @@ consumer (tester, regression):
     --cases-dir /tmp/dw-contract <ID>...`, alone on the line, by the tester (HARNEST_ROLE),
     /tmp/dw-contract a directory in /tmp and each <ID>.json in it a regular file (no symlink,
     at most 256 KB); any other python word outside a gh/git command is refused. The runner
-    takes the token from the session's MCP config, never the command line
+    takes the token from the session's MCP config, never the command line.
+    The tester's one other python line is the dw setup runner (harnest#458):
+    `python3 <HARNEST_ROOT>/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json`,
+    alone on the line, the spec a regular file in /tmp (no symlink, at most
+    256 KB), and no consumer Edit/Write lands under tools/dw-setup
   - contract cases (R6): an Edit/Write under contract/ of the harness root or the session's
     worktree is the tester's only (HARNEST_ROLE), only to `contract/cases/<ID>.json`, and
     only to a file the add-only baseline (below) does not hold: a committed case is never
@@ -3613,11 +3617,16 @@ def consumer_node_rule(cmd, segs):
 
 
 def ui_check_write_rule(file_path, cwd):
-    """The consumer writes nothing under tools/ui-check: the runner, its package and node_modules."""
+    """The consumer writes nothing under tools/ui-check (the runner, its package and
+    node_modules) or tools/dw-setup (the dw setup runner, harnest#458)."""
     full = os.path.join(cwd, file_path)
     for p in (os.path.normpath(full), os.path.realpath(full)):
         if re.search(r"/tools/ui-check(/|$)", p):
             deny("tools/ui-check is the harness's UI runner; a consumer writes only its /tmp/dw-ui-*.json spec.")
+        if re.search(r"/tools/dw-setup(/|$)", p):
+            deny(
+                "tools/dw-setup is the harness's dw setup runner; a consumer writes only its /tmp/dw-setup-*.json spec."
+            )
 
 
 CONTRACT_RUN = os.path.join("contract", "run.py")
@@ -3636,6 +3645,41 @@ def harness_main_root():
     return os.path.realpath(
         os.environ.get("HARNEST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
     )
+
+
+DW_SETUP = os.path.join("tools", "dw-setup", "dw-setup.py")
+DW_SETUP_SPEC = re.compile(r"/tmp/dw-setup-[A-Za-z0-9_-]+\.json")
+DW_SETUP_MSG = (
+    " The dw setup runner (harnest#458), alone on the line: python3 %s /tmp/dw-setup-<case>.json "
+    "(a regular file you wrote there)."
+)
+
+
+def dw_setup_runners():
+    """The dw setup runner's absolute path under HARNEST_ROOT, as given and resolved."""
+    root = os.environ.get("HARNEST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+    return {os.path.join(root, DW_SETUP), os.path.join(os.path.realpath(root), DW_SETUP)}
+
+
+def dw_setup_line(cmd, msg):
+    """True when the line is exactly `python3 <HARNEST_ROOT>/tools/dw-setup/dw-setup.py
+    /tmp/dw-setup-<case>.json`, the spec a regular file (no symlink) of at most 256 KB in
+    /tmp; a refusal when it names the runner in any other form; False otherwise."""
+    if DW_SETUP not in cmd and "dw-setup-" not in cmd:
+        return False
+    m = re.fullmatch(r"python3 (\S+) (\S+)", cmd.strip())
+    if not m or m.group(1) not in dw_setup_runners() or not DW_SETUP_SPEC.fullmatch(m.group(2)):
+        deny(msg)
+    spec = m.group(2)
+    try:
+        st = os.lstat(spec)
+    except OSError:
+        deny("no spec file at %s: Write it first." % spec + msg)
+    if not stat.S_ISREG(st.st_mode) or st.st_size > CASE_MAX:
+        deny("the spec %s is a symlink, not a regular file, or over 256 KB." % spec + msg)
+    if os.path.realpath(spec) != os.path.join(os.path.realpath("/tmp"), os.path.basename(spec)):
+        deny("the spec %s resolves outside /tmp." % spec + msg)
+    return True
 
 
 def contract_runners():
@@ -3661,9 +3705,11 @@ def consumer_python_rule(cmd, segs):
     if not hit:
         return
     runners = contract_runners()
-    msg = CONTRACT_RUN_MSG % sorted(runners)[0]
+    msg = CONTRACT_RUN_MSG % sorted(runners)[0] + DW_SETUP_MSG % sorted(dw_setup_runners())[0]
     if os.environ.get("HARNEST_ROLE") != "tester":
-        deny("only the tester runs python, and only the contract runner on a case it drafted. " + msg)
+        deny("only the tester runs python, and only its contract or dw setup runner. " + msg)
+    if dw_setup_line(cmd, msg):
+        return
     m = re.fullmatch(r"python3 (\S+) --cases-dir %s((?: %s)+)" % (re.escape(CONTRACT_DRAFTS), CASE_ID), cmd.strip())
     if not m or m.group(1) not in runners:
         deny(msg)

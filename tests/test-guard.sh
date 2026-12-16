@@ -1657,6 +1657,30 @@ crow 2 tester 'x=python3; $x -c 1'
 crow 2 tester 'bash -c "python3 -c 1"'
 crow 0 tester 'gh issue comment 5 --body "ran python3 contract/run.py on the draft"'
 rm -f "/tmp/dw-contract/$cid.json" "/tmp/dw-contract/GT-L$$.json"
+# --- the dw setup runner (harnest#458): the tester's one other python line
+dsr="$HARNEST/tools/dw-setup/dw-setup.py"
+dspec="/tmp/dw-setup-gt$$.json"
+printf '{"case": "C-F1", "steps": []}\n' > "$dspec"
+ln -sf "$dspec" "/tmp/dw-setup-gtl$$.json"
+crow 0 tester "python3 $dsr $dspec"
+crow 2 regression "python3 $dsr $dspec"
+crow 2 "" "python3 $dsr $dspec"
+crow 2 tester "python3 -I $dsr $dspec"
+crow 2 tester "python3 tools/dw-setup/dw-setup.py $dspec"
+crow 2 tester "python3 /tmp/tools/dw-setup/dw-setup.py $dspec"
+crow 2 tester "python3 $dsr /tmp/dw-setup-missing-$$.json"
+crow 2 tester "python3 $dsr /tmp/dw-setup-gtl$$.json"
+crow 2 tester "python3 $dsr /tmp/other-$$.json"
+crow 2 tester "python3 $dsr /tmp/dw-setup-../x.json"
+crow 2 tester "python3 $dsr $dspec $dspec"
+crow 2 tester "python3 $dsr $dspec > /tmp/out.json"
+crow 2 tester "python3 $dsr $dspec; python3 -c 1"
+crow 2 tester "CODEX_HOME=/x python3 $dsr $dspec"
+crow 2 tester "python3 $HARNEST/tools/dw-setup/remote.py --checkout /x"
+uirow 2 Write "$dsr"
+uirow 2 Edit "$HARNEST/tools/dw-setup/remote.py"
+uirow 0 Write "/tmp/dw-setup-gt2-$$.json"
+rm -f "$dspec" "/tmp/dw-setup-gtl$$.json"
 row 0 implementer "" $none 'python3 -m pytest -q'
 # the implementer and lead never touch the harness's contract/ (contract/README.md, "Keeping the asymmetry")
 for r in implementer lead; do

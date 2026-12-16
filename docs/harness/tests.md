@@ -4,6 +4,15 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
 
 `tests/run.sh [name]` runs every `tests/test-*.sh` (plain bash on `tests/lib.sh`, no bats).
 Twenty files:
+- `test-dw-setup.sh`: `tools/dw-setup` (harnest#458) offline: `remote.py` on a fake checkout with a
+  stub `dw`, reached through `dw-setup.py` and a stub `ssh`. It covers seed, remove and stat
+  steps, trees with hashes before and after each run, the throwaway `HOME` (deleted, and with no
+  `CODEX_HOME`, `XDG_*` or `DW_*`), every refusal before ssh (`..`, absolute paths, flags off the
+  list, an install run without `--no-service`/`--no-open`), a seed through a symlink, an
+  out-of-date host runner, and a host that answers with no JSON.
+- `test-server-tester-setup.sh`: `scripts/server-tester-setup.sh`, the commands it prints for lem
+  and mini-ai: the runner key and alias, the root-owned runner and `authorized_keys` with the
+  forced command, and the checks.
 - `test-server-agent-setup.sh`: R18's `scripts/server-agent-setup.sh`, the commands it prints for lem
   (Linux) and mini-ai (macOS) from the profile and a fake `sudo` holding a key: the account, the
   home's traverse ACL for the agent alone, log access, `safe.directory` and the checks by absolute

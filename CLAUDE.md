@@ -35,7 +35,8 @@ Read the matching file before changing that area.
 
 - **Keep the asymmetry.** Any change that gives the tester code or box access, or lets the
   implementer self-verify, defeats the purpose of the setup. The tester talks to `dw` only
-  over MCP and never reads source.
+  over MCP and never reads source. The one exception is `tools/dw-setup` (harnest#458), a
+  fixed runner that runs only `dw setup` on the host, under a throwaway `HOME`.
 - **`lib/classify.jq` is the state machine.** Change who acts on what there, not in a driver.
   Add a board to `tests/classify-cases.json` when you add or change a state.
 - **Keep the `owner:*` / `status:*` label prefixes.** The status board and `classify.jq`

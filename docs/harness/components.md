@@ -414,6 +414,19 @@ wall seconds), `standing_task_interval_secs` (mean gap between `tester:task` hea
 rollover rule (a time earlier than the previous header's means the next day) anchored on the
 log's mtime. Pre-scheduler numbers: `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`.
 
+`tools/dw-setup/` (harnest#458) is the tester's one shell on a dw host, for cases that run
+`dw setup` (C-F1665 on). `remote.py` is installed root-owned on the host as the forced command of
+`harnest-tester`'s runner key there. It reads a case spec on stdin (seed files under a
+throwaway `HOME`, `dw setup` flags from a fixed list, and a `stat` inside the checkout), runs
+`<checkout>/venv/bin/dw setup` with `CODEX_HOME` and `XDG_*` unset, and prints each step's exit
+status, output and the `HOME`'s tree before and after it, with hashes. It hides the GPU
+(`CUDA_VISIBLE_DEVICES` empty), since importing dw would otherwise open a CUDA context beside the
+server's. On minid, `dw-setup.py`
+checks the spec with the same `validate()`, sends it to `dw-setup-<server>`, and reports
+whether the host's runner is the checked-in one (`runner_current`). The spec format is in
+`remote.py`'s header and `agents/tester/core.md` ("dw setup cases"). Install and update are
+in `docs/harness/agent-users.md`, step 13 (`scripts/server-tester-setup.sh`).
+
 `tools/ui-check/ui-check.mjs` (Task 8b, R17) is the tester's one way into dw's web UI, for
 the suite's **Web UI, black-box** cases (C-F1028 on). It is a fixed headless-Chromium runner
 on `playwright-core` (pinned in `tools/ui-check/package.json`; `node_modules` is gitignored, so

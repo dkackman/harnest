@@ -23,7 +23,7 @@ rollout (step 12, plan Task 9). Every step can be undone; see "Undo" at the end.
 | Also in | `harnest-agents` | `harnest-agents` |
 | GitHub | two fine-grained PATs: dw (contents, issues, PRs read/write) and harnest (issues read/write, contents read) | two fine-grained PATs: dw and harnest (issues read/write, contents read) |
 | Claude | its own `claude setup-token` token | its own `claude setup-token` token |
-| ssh | its own key, to its own account on lem and mini-ai (step 10) | none |
+| ssh | its own key, to its own account on lem and mini-ai (step 10) | one key, to lem, that runs only the dw setup runner (step 13) |
 
 `don` joins all three groups, so the driver can hand files to either user.
 
@@ -269,7 +269,7 @@ checkout pulls `main` like any other clone.
 
 Code sessions reach a dw server as `harnest-agent`, never as you. There it can read dw's checkout,
 its venv, its log and the HF cache, and it cannot write the checkout, restart `dw-serve` or signal
-your processes, so `deploy.sh` fails as that user under any name. Consumer roles get no ssh. lem
+your processes, so `deploy.sh` fails as that user under any name. Consumer roles get no ssh, bar the tester's dw setup runner key (step 13). lem
 and mini-ai have it (2026-12-14). For a new host, in order:
 
 1. **The profile.** The server's table in `targets/dw/profile.toml` needs `host`, `dir` and
@@ -346,7 +346,8 @@ apply. It prints `PASS`, `FAIL` or `SKIP` per probe (`SKIP`: nothing to aim at, 
 
 - **Refused, for both users:** your home, the loop's `.env`, writes to the loop's checkout and to
   `AGENT_ROOT`'s closed trees, ssh as `don`, and signalling your processes.
-- **Refused for the tester:** the clones, the logs, and ssh to any server.
+- **Refused for the tester:** the clones, the logs, and ssh to any server (its runner key, step 13,
+  runs only the dw setup runner).
 - **Refused for the agent, per server:** writing the checkout or its `.git` (what `deploy.sh`
   needs), signalling `dw-serve`, and Don's `dw-serve` unit.
 - **Must work:** `gh` on both repos, `claude -p` (it prints each user's claude version beside
@@ -422,6 +423,45 @@ The pin, not the directories, keeps a planted `.git` out. The tester can replace
 for you, read the files, or run git with `--git-dir` pointed at harnest's
 `.git/worktrees/<id>`. **Never run a plain `git` there**: it would run whatever config the session
 planted. Every keep warning says so.
+
+## 13. The tester's dw setup runner (harnest#458)
+
+Some cases run `dw setup` "from a shell on the test host" (C-F1665 to C-F1670, for dw#1985, and
+dw#1986's after them). The tester has no shell there, so it gets one ssh key whose only use is
+a fixed runner. `tools/dw-setup/remote.py` is installed root-owned on the host, and the key's
+`authorized_keys` line forces it as the command. The runner reads one case spec on stdin,
+runs `<checkout>/venv/bin/dw setup` under a throwaway `HOME` with `CODEX_HOME` and `XDG_*`
+unset, prints a JSON result, and deletes the `HOME`. A spec is data only: seed files under that
+`HOME`, `dw setup` flags from a fixed list (an install run must pass `--no-service` and
+`--no-open`), and a `stat` inside the checkout. It runs as a `harnest-tester` account on the
+host that is not yours, so it cannot write the checkout or touch the running `dw-serve`. On
+minid the tester runs it as `python3 $HARNEST_ROOT/tools/dw-setup/dw-setup.py
+/tmp/dw-setup-<case>.json`, which `guard.py` allows to the tester only.
+
+1. Merge and pull first: the check in block 3 runs `AGENT_ROOT`'s copy, and block 1 copies that
+   copy to the host.
+2. **Print the commands**, on minid:
+
+   ```sh
+   cd /tmp && ~/testing/harnest/scripts/server-tester-setup.sh lem
+   ```
+
+   It applies nothing. The first time, it stops after block 1 because the runner key does not
+   exist yet: run block 1, then run the script again.
+3. **Block 1, on minid.** The runner key (`~/.ssh/dw_setup`, not `id_ed25519`, so a plain `ssh
+   lem` as the tester still offers no key), the alias `dw-setup-lem`, lem's host key, and the
+   copy of `remote.py` to lem's `/tmp`.
+4. **Block 2, on lem**, as you, with `sudo`: the account, traverse on your home, the runner at
+   `/usr/local/libexec/harnest/dw-setup-remote.py`, and the root-owned `authorized_keys` with the
+   forced command. Its `sha256sum` must print the hash the script names.
+5. **Block 3, back on minid.** Expected: a status run with `"exit": 0`, the deployed commit,
+   `"runner_current": true`, `"cleaned": true` and `dw-mcp` executable; an `{"error": ...}` line
+   for an ssh that names a command; and a Permission denied for a plain ssh.
+
+When `tools/dw-setup/remote.py` changes, rerun block 1's `scp` and block 2's `install` lines.
+Until you do, the runner reports `"runner_current": false` and the tester says so on the issue.
+To undo it on lem: `sudo setfacl -x u:harnest-tester /home/don; sudo userdel -r harnest-tester;
+sudo rm -r /usr/local/libexec/harnest`.
 
 ## Undo
 

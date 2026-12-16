@@ -400,6 +400,11 @@ CONSUMER_PERMISSION_FLAGS=(
     # client over the session's own token, read from its MCP config file.
     # guard.py holds the line to exactly this form, by the tester only
     "Bash(python3 $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract *)"
+    # the dw setup runner (harnest#458): a case spec of seed files and dw
+    # setup flags, sent over the tester's one ssh key to the host, whose
+    # forced command runs it under a throwaway HOME. guard.py holds the line
+    # to exactly this form, by the tester only
+    "Bash(python3 $HARNEST_ROOT/tools/dw-setup/dw-setup.py /tmp/dw-setup-*.json)"
   --disallowedTools
     "mcp__dw__delete_model" "mcp__dw__update_diffusers" "${RELEASE_KEY_RULES[@]}"
     "${CONSUMER_PLUGIN_CACHE_RULES[@]}"
@@ -681,6 +686,10 @@ runtime_note() {
   [ "$role" != tester ] || printf '%s\n' \
     "The contract runner (\"Script cases\" in your role prompt) is, exactly:" \
     "python3 $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract <ID>"
+  # and its dw setup runner, for cases run from a shell on the host (harnest#458)
+  [ "$role" != tester ] || printf '%s\n' \
+    "The dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:" \
+    "python3 $HARNEST_ROOT/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json"
 }
 
 # resolved_model <log-name> <fallback>

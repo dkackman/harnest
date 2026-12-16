@@ -9,7 +9,7 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
 - Tester and regression agent: `--permission-mode dontAsk` + an explicit `--allowedTools` list
   (`CONSUMER_PERMISSION_FLAGS` in `providers.sh`): `mcp__dw__*`, the dw skills, `gh issue`, file
   tools for the suite files and `qa-bible.md`, and a few read-only shell helpers. No `ssh`, `curl`,
-  `python`, or `git` writes (the drivers commit suite edits themselves), and no other `gh`
+  `python` (bar the tester's contract and dw setup runners, below), or `git` writes (the drivers commit suite edits themselves), and no other `gh`
   subcommand — a bare `gh *` let a consumer read the source through `gh api .../contents` or
   `gh repo clone`. `--disallowedTools` denies `delete_model` and `update_diffusers` outright
   (server-wide, used by no case); the other destructive dw tools are exercised by suite cases
@@ -87,6 +87,13 @@ something reads are data for a fixed runner, which executes no code from them:
   $HARNEST_ROOT/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)`, Task 8b; components.md,
   `ui-check`). The guard refuses every other `node`, `npx` or `npm` and any write under
   `tools/ui-check`.
+- a `/tmp/dw-setup-<case>.json` spec for the dw setup runner (harnest#458; `Bash(python3
+  $HARNEST_ROOT/tools/dw-setup/dw-setup.py /tmp/dw-setup-*.json)`). It sends the spec over the
+  tester's one ssh key to a dw host, where the key's forced command, a root-owned copy of
+  `tools/dw-setup/remote.py`, runs `dw setup` under a throwaway `HOME`. A spec is data only:
+  seed files under that `HOME`, `dw setup` flags from a fixed list, and a `stat` inside the
+  checkout. The guard allows that one line to the tester only, with the spec a regular file in
+  `/tmp`, and refuses any write under `tools/dw-setup` (agent-users.md, step 13).
 - a draft script case, `/tmp/dw-contract/<ID>.json`, for the contract runner (R6; `Bash(python3
   $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract *)`), which the tester runs once
   before it copies the case to `contract/cases/<ID>.json` beside the prose case. The runner is
@@ -211,7 +218,8 @@ push past it still can, by:
   push gate falls back to `HARNEST_BASE_COMMIT`.
 Hard enforcement is R18's: sessions run as separate OS users (`AGENT_USERS`,
 [agent-users.md](agent-users.md)). Its first phase is built and off by default. The tester cannot
-read the dw source or ssh anywhere; a code session reaches a server as `harnest-agent`, which
+read the dw source or ssh anywhere, bar its one runner key, which runs only the dw setup runner
+(agent-users.md, step 13); a code session reaches a server as `harnest-agent`, which
 cannot write the checkout, restart `dw-serve` or signal Don's processes; and no agent can read
 Don's home or the loop's `.env`. Agents still hold a credential that can push `develop`;
 removing it is R18's phase 2 (`HARNESS-ROADMAP.md`). A tester's suite tree is its to write, so Don's
