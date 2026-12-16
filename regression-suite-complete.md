@@ -30850,7 +30850,6 @@ cleanup: `delete_output(job_id=…)` for each job.
 metrics: none.
 
 ### C-F1640 — the `shot_dead_air` and `shot_bed_drop` advice names the generated-bed recipe
-pending: #1976
 source: tester, spec for #1976 from #1967's plan v1 (claude-opus-5-5 via anthropic)
 
 Free. Workspace `regression-complete`.
@@ -31310,7 +31309,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1661 — the long-form skill and the tasks guide carry the no-room-tone recipe at −50, its before-normalize meaning and the −45 remedy
-pending: #1976
 source: tester, spec for #1976 from #1967's plan v2 (claude-opus-5-5 via anthropic)
 
 Free. Plan v2's recipe values replace C-F1641's −60. Read the long-form skill's `references/audio.md` from the plugin
