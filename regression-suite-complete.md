@@ -31117,7 +31117,8 @@ expected:
   no pipeline step. The definition has a `gain_audio` step that reads `regions` and `ramp_ms`, and a final `pair_audio`
   with `fit: "video"`. The description says the bed runs under the whole shot, and what `bed_gain` 0 does (the bed
   steps are skipped, or they mix in silence).
-- Step 3: clean, with no errors. The plan's estimate is unpriced, with a reason.
+- Step 3: clean, with no errors. The plan's estimate is unpriced, with a reason, or, once the template has run history,
+  `basis: observed` with minutes (a task-only workflow is quoted from its history, #1686).
 - Step 4 is refused naming `regions`. Step 5 is refused naming `clip`.
 - Step 6: `watching-a-run.md` has a section on off-mouth babble (the plan's title is "Babble off-mouth: mute it")
   beside the room-tone section, and it names `templates/mute-region` as the repair. Any variable or default it states
