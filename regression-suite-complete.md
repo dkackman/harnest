@@ -31138,7 +31138,8 @@ a minute in all. Workspace `regression-complete`, set on every call.
    JSON. Run it and `get_output_text` its JSON. Take the first candidate that lies wholly outside 0.0–4.7 s. Note its
    `start_seconds` (S), `duration_seconds` (D) and `gain` (G). If no candidate qualifies, rerun with
    `max_bin_dbfs=-45, max_mean_dbfs=-50`. If there is still none, rerun once more adding `max_spike_db=24`. If there
-   is still none, report the case blocked: that is not a pass.
+   is still none, use the fixed bed S = 4.75, D = 0.35, G = 1 (the source's quiet stretch at 4.7–5.65 s, about −93 dBFS;
+   harnest#457), and say in the run's record that `find_loop_bed` found none.
 2. **R1.** `validate_workflow(name="templates/mute-region", arguments={"clip": "asset:qa-cast/bn-shot3-babble.mp4",
    "regions": [{"start_seconds": 0.06, "duration_seconds": 4.56}], "bed_start_seconds": S, "bed_seconds": D,
    "bed_gain": G})`, then `run_workflow` with the bound cost and `wait_seconds=55`.
