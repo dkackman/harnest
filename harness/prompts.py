@@ -96,6 +96,9 @@ def runtime_note(role, provider, model, secondary=False):
         lines += [
             'The contract runner ("Script cases" in your role prompt) is, exactly:',
             f"python3 {REPO}/contract/run.py --cases-dir /tmp/dw-contract <ID>",
+            # and its dw setup runner, for cases run from a shell on the host (harnest#458)
+            'The dw setup runner ("dw setup cases" in your role prompt) is, exactly:',
+            f"python3 {REPO}/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
         ]
     return "\n".join(lines)
 

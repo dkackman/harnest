@@ -134,6 +134,7 @@ def consumer_permission_flags(mcp_name="dw", deny=("delete_model", "update_diffu
         "Bash(./scripts/perf-check.sh *)",
         f"Bash(node {REPO}/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)",
         f"Bash(python3 {REPO}/contract/run.py --cases-dir /tmp/dw-contract *)",
+        f"Bash(python3 {REPO}/tools/dw-setup/dw-setup.py /tmp/dw-setup-*.json)",  # harnest#458
         "--disallowedTools",
         *[f"mcp__{mcp_name}__{t}" for t in deny],
         *RELEASE_KEY_RULES,
