@@ -42,6 +42,14 @@ src="$ROOT/tools/dw-setup/remote.py"  # the copy the tester's dw-setup.py checks
 [ -f "$src" ] || src="$here/tools/dw-setup/remote.py"
 sum="$(shasum -a 256 "$src" | cut -d' ' -f1)"
 key="$(cd /tmp && sudo -n -u "$USER_NAME" -H cat "/Users/$USER_NAME/.ssh/dw_setup.pub" 2>/dev/null || true)"
+# the key goes into a root-pasted authorized_keys line: one plain ed25519 key, no options
+if [ -n "$key" ]; then
+  if [ "$(printf '%s\n' "$key" | wc -l | tr -d ' ')" != 1 ] \
+    || ! printf '%s\n' "$key" | grep -qxE 'ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [A-Za-z0-9@._-]+)?'; then
+    echo "server-tester-setup: $USER_NAME's dw_setup.pub is not one plain ssh-ed25519 key: refusing" >&2
+    exit 1
+  fi
+fi
 alias_="dw-setup-$host"
 hname="$(ssh -G "$shost" 2>/dev/null | awk '/^hostname /{print $2}')"
 [ -n "$hname" ] || hname="$shost"

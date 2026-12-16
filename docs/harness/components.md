@@ -417,7 +417,7 @@ log's mtime. Pre-scheduler numbers: `docs/superpowers/specs/2026-11-18-loop-sche
 `tools/dw-setup/` (harnest#458) is the tester's one shell on a dw host, for cases that run
 `dw setup` (C-F1665 on). `remote.py` is installed root-owned on the host as the forced command of
 `harnest-tester`'s runner key there. It reads a case spec on stdin (seed files under a
-throwaway `HOME`, `dw setup` flags from a fixed list, and a `stat` inside the checkout), runs
+throwaway `HOME`'s client dirs, `dw setup` flags from a fixed list, and a `stat` inside the checkout), runs
 `<checkout>/venv/bin/dw setup` with `CODEX_HOME` and `XDG_*` unset, and prints each step's exit
 status, output and the `HOME`'s tree before and after it, with hashes. It hides the GPU
 (`CUDA_VISIBLE_DEVICES` empty), since importing dw would otherwise open a CUDA context beside the

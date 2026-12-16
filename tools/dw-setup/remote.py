@@ -9,8 +9,9 @@ Installed root-owned on the host and run only as the forced command of the
 
 It reads one case spec (JSON) on stdin, makes a fresh temporary HOME, runs the
 steps in it, prints one JSON result on stdout, and deletes the HOME. The spec
-is data only: it cannot name a command, a path outside that HOME (bar a `stat`
-inside the checkout), or a `dw setup` flag outside SETUP_FLAGS. `dw setup` runs
+is data only: it cannot name a command, a seed outside .cursor, .gemini, .codex
+or a plain dir of that HOME (no dotfile something reads at start-up), a `stat`
+outside <checkout>/venv/bin, or a `dw setup` flag outside SETUP_FLAGS. `dw setup` runs
 with HOME set to the temporary dir, CODEX_HOME and every XDG_* unset, no GPU
 (CUDA_VISIBLE_DEVICES empty), and a short fixed PATH. The account is not Don's,
 so it cannot write the checkout or touch the running dw-serve, and an install
@@ -63,6 +64,11 @@ CLIENTS_RE = re.compile(r"[a-z][a-z,]{0,63}")
 # `dw setup`'s flags a case may pass (dw/setup_cli.py); --clients takes a value
 SETUP_FLAGS = ("--yes", "--no-service", "--no-desktop", "--no-code", "--no-open", "--status", "--uninstall", "--json")
 OPS = ("write", "mkdir", "remove", "setup", "stat")
+# where a seed may go: the clients' config dirs, or a plain (non-dot) dir such as a
+# CODEX_HOME. Never a dotfile or dot dir anything else reads at start-up (.local's
+# site-packages, .config, .gitconfig, a shell rc): those would run code in dw setup.
+SEED_DIRS = (".cursor", ".gemini", ".codex")
+PLAIN_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 
 
 class SpecError(Exception):
@@ -78,6 +84,17 @@ def rel_path(p):
     parts = p.split("/")
     if any(part in ("", ".", "..") or len(part) > 100 for part in parts):
         raise SpecError("a path under HOME has no empty, . or .. part: %r" % p)
+    return parts
+
+
+def seed_path(p):
+    """A path a write, mkdir or remove may name: under .cursor, .gemini or .codex, or
+    under a first part with no leading dot (a dir for CODEX_HOME)."""
+    parts = rel_path(p)
+    if parts[0] not in SEED_DIRS and not (PLAIN_RE.fullmatch(parts[0]) and len(parts) >= 1):
+        raise SpecError(
+            "a seed goes under %s or a plain (non-dot) dir, never another dotfile: %r" % (", ".join(SEED_DIRS), p)
+        )
     return parts
 
 
@@ -133,7 +150,7 @@ def validate(spec):
         if set(step) - allowed:
             raise SpecError("step %d (%s) has unknown key(s): %s" % (n, op, ", ".join(sorted(set(step) - allowed))))
         if op in ("write", "mkdir", "remove"):
-            rel_path(step[op])
+            seed_path(step[op])
         if op == "write":
             c = step.get("content")
             if not isinstance(c, str) or len(c.encode("utf-8")) > CONTENT_MAX:
@@ -232,7 +249,18 @@ def cut(data):
 
 def setup_env(home, codex_home=None):
     # no GPU: setup needs none, and importing dw would otherwise open a CUDA context beside the server's
-    env = {"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "TMPDIR": home, "CUDA_VISIBLE_DEVICES": ""}
+    env = {
+        "HOME": home,
+        "PATH": "/usr/bin:/bin",
+        "LANG": "C.UTF-8",
+        "TMPDIR": home,
+        "CUDA_VISIBLE_DEVICES": "",
+        # nothing under HOME is read as code or config at start-up
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+    }
     for k in ("USER", "LOGNAME"):
         if os.environ.get(k):
             env[k] = os.environ[k]
@@ -246,7 +274,7 @@ def setup_env(home, codex_home=None):
 def run_setup(dw, home, args, codex_home=None):
     proc = subprocess.Popen(
         [dw, "setup"] + args,
-        cwd=home,
+        cwd="/",  # not the seeded tree: nothing is imported from the working dir
         env=setup_env(home, codex_home),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -336,18 +364,18 @@ def run(spec, checkout):
             rec = {"step": n, "op": op}
             try:
                 if op == "write":
-                    path = under_home(home, rel_path(step["write"]), True)
+                    path = under_home(home, seed_path(step["write"]), True)
                     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
                     with os.fdopen(fd, "w", encoding="utf-8") as f:
                         f.write(step["content"])
                     rec["path"] = step["write"]
                 elif op == "mkdir":
-                    path = under_home(home, rel_path(step["mkdir"]), True)
+                    path = under_home(home, seed_path(step["mkdir"]), True)
                     if not os.path.isdir(path) or os.path.islink(path):
                         os.mkdir(path, 0o755)
                     rec["path"] = step["mkdir"]
                 elif op == "remove":
-                    path = under_home(home, rel_path(step["remove"]), False)
+                    path = under_home(home, seed_path(step["remove"]), False)
                     if os.path.isdir(path) and not os.path.islink(path):
                         remove_tree(path)
                     elif os.path.lexists(path):

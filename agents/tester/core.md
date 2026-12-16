@@ -274,7 +274,8 @@ from, at `runner.deployed`.
   `remove {remove: <path>}` (a file or tree), `setup {setup: [flags]}` (add `codex_home:
   <path>` to run it with `CODEX_HOME` at that path under `HOME`, which need not exist), and
   `stat {stat: <absolute path in the checkout's venv/bin>}`. A path under `HOME` is relative (`.cursor/mcp.json`),
-  with no `..`. A hand edit between two runs is a `write` between two `setup` steps.
+  with no `..`, under `.cursor`, `.gemini`, `.codex` or a plain (non-dot) dir such as a
+  `CODEX_HOME`; no other dotfile. A hand edit between two runs is a `write` between two `setup` steps.
 - `setup` runs `<checkout>/venv/bin/dw setup` with your flags: `--yes`, `--no-service`,
   `--no-desktop`, `--no-code`, `--no-open`, `--status`, `--json`, `--uninstall` and
   `--clients <list>`. An install run (neither `--status` nor `--uninstall`) must pass

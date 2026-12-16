@@ -432,7 +432,7 @@ a fixed runner. `tools/dw-setup/remote.py` is installed root-owned on the host, 
 `authorized_keys` line forces it as the command. The runner reads one case spec on stdin,
 runs `<checkout>/venv/bin/dw setup` under a throwaway `HOME` with `CODEX_HOME` and `XDG_*`
 unset, prints a JSON result, and deletes the `HOME`. A spec is data only: seed files under that
-`HOME`, `dw setup` flags from a fixed list (an install run must pass `--no-service` and
+`HOME`'s client dirs (never a dotfile that runs code), `dw setup` flags from a fixed list (an install run must pass `--no-service` and
 `--no-open`), and a `stat` inside the checkout. It runs as a `harnest-tester` account on the
 host that is not yours, so it cannot write the checkout or touch the running `dw-serve`. On
 minid the tester runs it as `python3 $HARNEST_ROOT/tools/dw-setup/dw-setup.py

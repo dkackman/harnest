@@ -14,6 +14,7 @@ cat > "$co/venv/bin/dw" <<'EOF'
 #!/bin/bash
 echo "args: $*"
 echo "home: $HOME"
+echo "isolation: ${PYTHONNOUSERSITE-} ${GIT_CONFIG_GLOBAL-} cwd=$PWD"
 echo "codex: ${CODEX_HOME-unset} xdg: ${XDG_CONFIG_HOME-unset} dwroot: ${DW_INSTALL_ROOT-unset} cuda: [${CUDA_VISIBLE_DEVICES-unset}]"
 case " $* " in *" cursor "*|*"--clients=cursor"*)
   mkdir -p "$HOME/.cursor"; printf '{"mcpServers": {"dw": {"command": "/x/dw-mcp"}}}' > "$HOME/.cursor/mcp.json" ;;
@@ -59,7 +60,8 @@ eq  "setup's write is in the tree after it, hashed" \
   "$(q 'd["steps"][2]["after"][".cursor/mcp.json"]["sha256"]')"
 eq  "HOME is the temporary dir, not the caller's" "home: $(q 'd["home"]')" "$(q 'd["steps"][2]["stdout"].splitlines()[1]')"
 eq  "CODEX_HOME, XDG_* and DW_* are not passed through, and no GPU" "codex: unset xdg: unset dwroot: unset cuda: []" \
-  "$(q 'd["steps"][2]["stdout"].splitlines()[2]')"
+  "$(q 'd["steps"][2]["stdout"].splitlines()[3]')"
+eq  "no user site-packages or git config, and not run from the HOME" "isolation: 1 /dev/null cwd=/" "$(q 'd["steps"][2]["stdout"].splitlines()[2]')"
 eq  "a remove takes the file out" "False" "$(q '".cursor/mcp.json" in d["steps"][3]["after"]')"
 eq  "the same HOME through the case" "True" "$(q 'd["steps"][4]["after"][".cursor"]["type"] == "dir"')"
 eq  "a non-zero exit and stderr are returned" "3 status err" "$(q 'str(d["steps"][5]["exit"]) + " " + d["steps"][5]["stderr"].strip()')"
@@ -67,7 +69,7 @@ eq  "stat: executable, in the checkout" "True True" "$(q 'str(d["steps"][6]["sta
 eq  "a .json file that parses says so" "True" "$(q 'd["steps"][2]["before"][".cursor/mcp.json"]["parses"]')"
 eq  "a .toml file that parses says so" "True" "$(q 'd["steps"][9]["before"]["alt/config.toml"]["parses"]')"
 eq  "one that does not, with why" "False TOMLDecodeError" "$(q 'str(d["steps"][9]["before"]["bad.toml"]["parses"]) + " " + d["steps"][9]["before"]["bad.toml"]["parse_error"].split(":")[0]')"
-eq  "codex_home sets CODEX_HOME under the HOME" "codex: $(q 'd["home"]')/alt" "$(q 'd["steps"][9]["stdout"].splitlines()[2].split(" xdg")[0]')"
+eq  "codex_home sets CODEX_HOME under the HOME" "codex: $(q 'd["home"]')/alt" "$(q 'd["steps"][9]["stdout"].splitlines()[3].split(" xdg")[0]')"
 eq  "and the step says where" "$(q 'd["home"]')/alt" "$(q 'd["steps"][9]["codex_home"]')"
 eq  "the HOME is deleted afterwards" "True" "$(q 'd["cleaned"]')"
 [ ! -e "$(q 'd["home"]')" ]
@@ -94,6 +96,10 @@ refuse "a --clients value with a path" '{"setup":["--status","--clients","../x"]
 refuse "two ops in a step" '{"mkdir":"a","remove":"b"}' "exactly one of"
 refuse "an unknown key" '{"setup":["--status"],"shell":"id"}' "unknown key"
 refuse "a stat with .." '{"stat":"/home/x/../../etc/passwd"}' "no .."
+refuse "a .pth in the user site-packages" '{"write":".local/lib/python3.14/site-packages/x.pth","content":"import os"}' "never another dotfile"
+refuse "a .gitconfig" '{"write":".gitconfig","content":"x"}' "never another dotfile"
+refuse "a shell rc" '{"write":".bashrc","content":"x"}' "never another dotfile"
+refuse "a mkdir of .config" '{"mkdir":".config/dw"}' "never another dotfile"
 refuse "a codex_home outside HOME" '{"setup":["--status"],"codex_home":"../x"}' "no empty, . or .. part"
 refuse "codex_home on a write" '{"write":"a","content":"b","codex_home":"c"}' "unknown key"
 f="$(spec u '{"case":"C-F1","steps":[{"setup":["--uninstall","--yes"]}]}')"
