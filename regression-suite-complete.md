@@ -31432,4 +31432,226 @@ goes silent before the end (the bed stopped short), or if the log doesn't name t
 cleanup: `delete_output(job_id=...)` for every job the case ran.
 metrics: none.
 
+### C-F1665 — `dw setup` registers dw in Cursor and Gemini CLI, a re-run changes nothing, and `--status --json` reports each client
+pending: #1985
+source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+No MCP surface. Per #1984's ruling on Q2 this runs from a shell on the test host, never over MCP, and reconfigures
+nothing on the server. **SETUP** below means: `H=$(mktemp -d)`, then
+`env -u CODEX_HOME HOME=$H <checkout>/venv/bin/dw setup --yes --no-service --no-desktop --no-code --no-open [extra args]`,
+where `<checkout>` is the checkout lem serves dw from. Record each command's stdout, stderr and exit status. Hash files
+with `shasum -a 256`. C-F1666 to C-F1674 use the same SETUP, each with a fresh `$H`. Free: no GPU, no download.
+1. Make `$H/.cursor/mcp.json` = `{"mcpServers": {"other": {"command": "/bin/echo", "args": ["x"]}}}` and an empty dir
+   `$H/.gemini/` (no `settings.json`). Hash the Cursor file. Run SETUP.
+2. Hash `$H/.cursor/mcp.json` and `$H/.gemini/settings.json`. Run SETUP again and hash both again.
+3. `env -u CODEX_HOME HOME=$H <checkout>/venv/bin/dw setup --status --json`, and the same without `--json`.
+expected:
+- 1: exit 0. Exactly one line reports dw registered in Cursor and one reports it registered in Gemini CLI. The pointer line
+  naming `get_guide("agent-rules")` is printed once.
+- 1: `$H/.cursor/mcp.json` parses. `mcpServers.other` is unchanged, `other` still comes before `dw`, and `mcpServers.dw`
+  is `{"command": <path>, "args": []}`. `<path>` is absolute, exists, is executable, and ends in `dw-mcp`.
+- 1: a `.dw-backup` copy of the Cursor file sits beside it and hashes the same as the file before step 1.
+- 1: `$H/.gemini/settings.json` is created and parses, with `mcpServers.dw` the same entry as Cursor's (same `command`).
+- 2: exit 0. Each client reports "already registered", and no "registered dw in" line is printed. Both files hash the same
+  as before the re-run, and neither file gains a second `dw` entry.
+- 3: the JSON parses and has a `clients` object. `cursor` and `gemini` read `registered`, and `codex` reads
+  `not installed`. The object's other top-level keys are still present (the change is additive). The human form shows
+  the same three states.
+It is a **finding** if `other` changes or moves, if a re-run rewrites either file, or if `command` is relative or
+missing.
+cleanup: `rm -rf $H`.
+metrics: none.
+
+### C-F1666 — a hand-written `dw` entry in Cursor is reported and left as it is, through setup, status and `--uninstall`
+pending: #1985
+source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+SETUP as in C-F1665, with a fresh `$H`.
+1. Make `$H/.cursor/mcp.json` = `{"mcpServers": {"dw": {"command": "/opt/hand/dw-mcp", "args": ["--mine"]}}}`. Hash it.
+   Run SETUP.
+2. `--status --json` (as C-F1665 step 3).
+3. Run SETUP with `--uninstall` in place of the install flags (`... dw setup --uninstall --yes`). Hash the file again.
+expected:
+- 1: the Cursor step reports the existing `dw` entry as not setup's, "left as it is". The file hashes the same as before,
+  and no `.dw-backup` copy is written for it. Whether setup exits 0 is not asserted, but a non-zero exit must name this
+  step.
+- 2: `clients.cursor` reads `foreign`.
+- 3: the file still hashes the same as before step 1, and `command` is still `/opt/hand/dw-mcp`.
+It is a **finding** if setup or uninstall rewrites, replaces or removes the hand-written entry.
+cleanup: `rm -rf $H`.
+metrics: none.
+
+### C-F1667 — a Cursor or Gemini file that isn't plain JSON is refused untouched, with the entry printed to add by hand
+pending: #1985
+source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+SETUP as in C-F1665, with a fresh `$H` for each arm. Hash the file before and after each SETUP.
+1. **Comment, Cursor.** `$H/.cursor/mcp.json` = `// mine\n{"mcpServers": {"other": {"command": "/bin/echo"}}}`. Run
+   SETUP with `--clients cursor`, then `--status --json`.
+2. **Comment, Gemini.** `$H/.gemini/settings.json` = `{\n  // theme\n  "theme": "dark"\n}`. Run SETUP with
+   `--clients gemini`.
+3. **Malformed, no comment.** `$H/.cursor/mcp.json` = `{"mcpServers": {` (truncated). Run SETUP with `--clients cursor`.
+expected:
+- Each arm: the file hashes the same as before, and no `.dw-backup` copy and no temp file is left beside it.
+- Each arm: the output says it cannot parse the file and names its path. It prints a snippet that holds `mcpServers`,
+  `dw` and the same absolute `dw-mcp` `command` C-F1665 writes, so a person can paste it.
+- Each arm: setup exits non-zero.
+- 1: `clients.cursor` reads `unparseable`.
+It is a **finding** if any arm changes the file, drops the comment, or exits 0 as though the client were registered.
+cleanup: `rm -rf $H` for each arm.
+metrics: none.
+
+### C-F1668 — `--clients` selects the new clients: `none`, one named client, `recorded`, and an unknown name
+pending: #1985
+source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+SETUP as in C-F1665. Each arm starts from a fresh `$H` holding `$H/.cursor/mcp.json` = `{"mcpServers": {}}` and an
+empty `$H/.gemini/`. Hash the Cursor file, and note whether `$H/.gemini/settings.json` exists, before and after.
+1. SETUP `--clients none`.
+2. SETUP `--clients gemini`.
+3. SETUP `--clients cursor`, then SETUP `--clients recorded`. After the first command, hash the Cursor file and delete
+   `$H/.cursor/mcp.json`'s `dw` entry by hand (rewrite it as `{"mcpServers": {}}`) before running the second.
+4. SETUP `--clients recorded` on a fresh `$H` where setup has never run.
+5. SETUP `--clients cursor,bogus`.
+expected:
+- 1: exit 0. Neither file is touched (Cursor's hash unchanged, no Gemini `settings.json`), and no pointer line is
+  printed.
+- 2: exit 0. Gemini's `settings.json` is created with `mcpServers.dw`. Cursor's file is unchanged, and the pointer is
+  printed once.
+- 3: the second command restores the Cursor entry, because Cursor is recorded. It does not create Gemini's
+  `settings.json`, because Gemini was never registered even though `$H/.gemini/` exists.
+- 4: exit 0, and nothing is registered in either client: `recorded` with an empty manifest is the same as `none`.
+- 5: refused before any file is touched, naming `bogus` and the accepted names. Exit non-zero, and the Cursor file is
+  unchanged. A refusal that registers `cursor` first is a **finding**.
+It is a **finding** if `recorded` adds a client setup never registered. That is the self-update guarantee (#1984 Q1).
+cleanup: `rm -rf $H` for each arm.
+metrics: none.
+
+### C-F1669 — `--uninstall` removes exactly setup's Cursor and Gemini entries, keeps other servers, and leaves a hand-edited entry alone
+pending: #1985
+source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+SETUP as in C-F1665. Uninstall means
+`env -u CODEX_HOME HOME=$H <checkout>/venv/bin/dw setup --uninstall --yes`.
+1. **Clean.** Do C-F1665 step 1 (Cursor with `other`, an empty `$H/.gemini/`). Then run uninstall and `--status --json`.
+2. **Hand-edited.** On a fresh `$H`, do C-F1665 step 1. Then change Cursor's `mcpServers.dw.args` to `["--edited"]` by
+   hand, and hash the file. Run uninstall.
+expected:
+- 1: exit 0. `$H/.cursor/mcp.json` parses, `mcpServers.other` is as it was before setup, and there is no `mcpServers.dw`.
+  Gemini's `settings.json` either is gone (setup created it) or parses with no `mcpServers.dw`. Either is acceptable,
+  but a `dw` entry left behind is not.
+- 1: `--status --json` reads `not registered` for `cursor` and `gemini`. A second uninstall is a no-op with exit 0, and
+  the manifest no longer lists either client.
+- 2: the Cursor step reports the entry as changed since setup and left as it is. The Cursor file hashes the same as after
+  the hand edit. Gemini's entry is still removed.
+It is a **finding** if uninstall removes `other`, removes the hand-edited entry, or leaves setup's own unedited entry
+behind.
+cleanup: `rm -rf $H` for each arm.
+metrics: none.
+
+### C-F1670 — with no client installed, setup creates nothing and names only an absent client it was asked for
+pending: #1985
+source: tester, spec for #1985 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+SETUP as in C-F1665, on a fresh `$H` with no `.cursor`, `.gemini` or `.codex`. List `$H` recursively before and after
+each command.
+1. SETUP (default `--clients`, which is `detected`).
+2. SETUP `--clients cursor,gemini`.
+3. `--status --json`.
+expected:
+- 1: exit 0. There is no Cursor, Gemini or Codex line and no pointer line. Neither `$H/.cursor` nor `$H/.gemini` is
+  created.
+- 2: exit 0. One `not installed; skipped` line each for Cursor and Gemini, and no pointer line. Neither directory is
+  created.
+- 3: `clients.cursor`, `clients.gemini` and `clients.codex` all read `not installed`.
+It is a **finding** if either directory, or any file under it, appears.
+cleanup: `rm -rf $H`.
+metrics: none.
+
+### C-F1671 — Codex: setup appends one `[mcp_servers.dw]` block and nothing else, a re-run changes nothing, and `--uninstall` restores the original bytes
+pending: #1986
+source: tester, spec for #1986 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+SETUP as in C-F1665 (with `CODEX_HOME` unset), on a fresh `$H`. Check TOML parsing with
+`<checkout>/venv/bin/python -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb')))" <file>`.
+1. Make `$H/.codex/config.toml` =
+   `# my codex config\nmodel = "o4"\n\n[mcp_servers.other]\ncommand = "/bin/echo"\nargs = ["x"]  # trailing\n`.
+   Record its byte length N and its hash. Run SETUP.
+2. Hash the file. Run SETUP again and hash it again.
+3. `--status --json`.
+4. Run `dw setup --uninstall --yes` (as in C-F1669) and hash the file.
+expected:
+- 1: exit 0, one line reports dw registered in Codex, and the pointer line is printed. The first N bytes of the file are
+  byte-identical to the original (`cmp -n N`), comments and order included. Everything after them is one block holding
+  `[mcp_servers.dw]`, `command = '<path>'` (a literal string, with the same absolute `dw-mcp` path as C-F1665) and
+  `args = []`. The file parses, and `mcp_servers` has both `other` and `dw`.
+- 1: a `.dw-backup` copy hashes the same as the original.
+- 2: "already registered", and the hash is unchanged. There is exactly one `[mcp_servers.dw]` in the file.
+- 3: `clients.codex` reads `registered`.
+- 4: exit 0, and the file hashes the same as the original from step 1, byte for byte.
+It is a **finding** if any byte before the appended block changes, if a re-run appends a second block, or if uninstall
+leaves anything behind (a blank line or the `# added by dw setup` comment).
+cleanup: `rm -rf $H`.
+metrics: none.
+
+### C-F1672 — Codex: `CODEX_HOME` picks the config that is written, and the default `~/.codex` is left alone
+pending: #1986
+source: tester, spec for #1986 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+The same SETUP as C-F1665, except that `CODEX_HOME` is **set**: `env CODEX_HOME=$C HOME=$H ... dw setup ...`.
+1. On a fresh `$H`, `C=$(mktemp -d)`: make `$C/config.toml` = `# alt\n` and `$H/.codex/config.toml` = `# default\n`.
+   Hash both. Run SETUP with `CODEX_HOME=$C`, then `--status --json` with the same environment.
+2. Run uninstall with `CODEX_HOME=$C`.
+3. On a fresh `$H` with `$H/.codex/` present, set `CODEX_HOME` to `$H/nope` (which doesn't exist). Run SETUP.
+expected:
+- 1: `$C/config.toml` gains the `[mcp_servers.dw]` block (its first 6 bytes are unchanged). `$H/.codex/config.toml`
+  hashes the same as before. `clients.codex` reads `registered`.
+- 2: `$C/config.toml` is back to its original hash, and `$H/.codex/config.toml` is still unchanged.
+- 3: Codex reads as not installed (`$CODEX_HOME` decides, not `~/.codex`). `$H/nope` is not created, and
+  `$H/.codex/` gains no file.
+It is a **finding** if the file under `~/.codex` is written while `CODEX_HOME` is set.
+cleanup: `rm -rf $H $C`.
+metrics: none.
+
+### C-F1673 — Codex: a hand-written `dw`, an inline-table `mcp_servers`, an unparseable file and an edited block are all left untouched
+pending: #1986
+source: tester, spec for #1986 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+SETUP as in C-F1665, with a fresh `$H` for each arm. Hash `$H/.codex/config.toml` before and after each command.
+1. **Hand-written.** `[mcp_servers.dw]\ncommand = "/opt/hand/dw-mcp"\n`. Run SETUP, then `--status --json`, then
+   uninstall.
+2. **Inline table.** `mcp_servers = { other = { command = "/bin/echo" } }\n`. Run SETUP.
+3. **Unparseable.** `[mcp_servers.other\ncommand = \n`. Run SETUP, then `--status --json`.
+4. **Edited block.** Start from an empty `$H/.codex/config.toml` and run SETUP. In the appended block, change
+   `args = []` to `args = ["--edited"]` by hand and hash the file. Run uninstall.
+expected:
+- 1: reported as not setup's and left as it is, with the hash unchanged through setup and uninstall. `clients.codex`
+  reads `foreign`.
+- 2: refused, and the hash is unchanged. Setup prints the block to add by hand and exits non-zero. Appending a
+  `[mcp_servers.dw]` that makes the file invalid is a **finding**.
+- 3: refused as unparseable, naming the path. The snippet is printed, the hash is unchanged, setup exits non-zero, and
+  `clients.codex` reads `unparseable`.
+- 4: uninstall reports the block as changed since setup and left as it is. The hash equals the hand-edited one.
+- Every arm: no `.dw-backup` copy and no temp file is left behind by a refused write.
+cleanup: `rm -rf $H` for each arm.
+metrics: none.
+
+### C-F1674 — Codex: with no config dir nothing is created; with the dir but no file, uninstall leaves no file content behind
+pending: #1986
+source: tester, spec for #1986 from #1984's plan v1 (claude-opus-5-5 via anthropic)
+
+SETUP as in C-F1665 (`CODEX_HOME` unset).
+1. On a fresh `$H` with no `$H/.codex`, run SETUP, then SETUP `--clients codex`.
+2. On a fresh `$H` with an empty `$H/.codex/` dir, run SETUP. Parse `$H/.codex/config.toml` as in C-F1671. Then
+   uninstall.
+expected:
+- 1: `$H/.codex` doesn't exist after either command. The first prints no Codex line. The second prints
+  `not installed; skipped` for Codex and exits 0.
+- 2: `config.toml` is created holding only the dw block, and it parses with `mcp_servers.dw.command` the absolute
+  `dw-mcp` path. After uninstall, `config.toml` is either absent or zero bytes, matching the "no file" setup started
+  from.
+It is a **finding** if setup creates `$H/.codex` in arm 1.
+cleanup: `rm -rf $H` for each arm.
+metrics: none.
+
 ## Performance
