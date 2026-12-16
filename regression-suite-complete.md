@@ -31563,7 +31563,6 @@ cleanup: `rm -rf $H`.
 metrics: none.
 
 ### C-F1671 — Codex: setup appends one `[mcp_servers.dw]` block and nothing else, a re-run changes nothing, and `--uninstall` restores the original bytes
-pending: #1986
 source: tester, spec for #1986 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 SETUP as in C-F1665 (with `CODEX_HOME` unset), on a fresh `$H`. Check TOML parsing with
@@ -31589,7 +31588,6 @@ cleanup: `rm -rf $H`.
 metrics: none.
 
 ### C-F1672 — Codex: `CODEX_HOME` picks the config that is written, and the default `~/.codex` is left alone
-pending: #1986
 source: tester, spec for #1986 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 The same SETUP as C-F1665, except that `CODEX_HOME` is **set**: `env CODEX_HOME=$C HOME=$H ... dw setup ...`.
@@ -31608,7 +31606,6 @@ cleanup: `rm -rf $H $C`.
 metrics: none.
 
 ### C-F1673 — Codex: a hand-written `dw`, an inline-table `mcp_servers`, an unparseable file and an edited block are all left untouched
-pending: #1986
 source: tester, spec for #1986 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 SETUP as in C-F1665, with a fresh `$H` for each arm. Hash `$H/.codex/config.toml` before and after each command.
@@ -31631,7 +31628,6 @@ cleanup: `rm -rf $H` for each arm.
 metrics: none.
 
 ### C-F1674 — Codex: with no config dir nothing is created; with the dir but no file, uninstall leaves no file content behind
-pending: #1986
 source: tester, spec for #1986 from #1984's plan v1 (claude-opus-5-5 via anthropic)
 
 SETUP as in C-F1665 (`CODEX_HOME` unset).
