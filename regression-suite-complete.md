@@ -31208,19 +31208,25 @@ end `L1`, in seconds.
 - `line` = `trim_video(start_frame=floor(L0*24) - 2, num_frames=ceil(L1*24) - floor(L0*24) + 4)`
 - `post` = `trim_video(start_frame=24, num_frames=72)` (babble again, 1.0–4.0 s of the source)
 - `two_sided` = `concat_videos([pre, line, post], crossfade_ms=0)`
-Then `templates/check-script` on `two_sided` with `lines: ["Thank you, Dana."]`. Run `templates/mute-region` on it with
+Then `templates/check-script` on `two_sided` with `lines: [{"text": "Thank you, Dana.", "shot": "whole"}]` and
+`shots: [{"name": "whole", "start_frame": 0, "num_frames": F, "start_sample": 0, "num_samples": S}]`, where F is
+`two_sided`'s frame count (`ceil(L1*24) + 74`) and S its audio sample count (F × rate / 24, rounded down; ≈226 / 301333
+at 32 kHz), both derived per run. Run `templates/mute-region` on it with
 the finding's `at.regions` copied verbatim and `bed_gain` 0, and run `templates/check-script` on that result.
-**Arm B: one gap.** Mute 2.0–3.5 s of the source's babble with `gain_audio(audio=<the clip>, gain_db=-120,
-regions=[{"start_seconds": 2.0, "duration_seconds": 1.5}])` and `pair_audio(video=<the clip>, audio=<that>,
-fit="video")`, saved as `video/mp4`. Then `templates/check-script` on it with the same `lines`.
+**Arm B: one gap.** From Arm A's pre-mute check, take G so that at least one `unmatched` word after the line ends at or
+before G, and at least one starts at or after G + 1.5. Mute G to G + 1.5 s of `two_sided`'s audio with
+`gain_audio(..., gain_db=-120, regions=[{"start_seconds": G, "duration_seconds": 1.5}])` + `pair_audio(video=two_sided,
+audio=<that>, fit="video")`, saved as `video/mp4`. Then run `templates/check-script` on it with Arm A's `lines` and
+`shots`. If Arm A's words leave no such G, or Arm B's check returns no `unmatched` words on both sides of the gap,
+report Arm B **blocked** (not a finding) and file a suite request.
 expected:
 - Arm A: the `unscripted_speech` finding's `at.regions` has exactly two entries in time order. The first ends at or
   before `two_sided`'s line start (`pre`'s length + 2 frames). The second starts at or after the line's end. Neither
   covers a matched word.
 - Arm A after the mute: no `unscripted_speech`, and "Thank you, Dana." is still matched (no `line_missing` or
   `line_mismatch`).
-- Arm B: `at.regions` has two entries, one ending at or before ≈2.1 s and one starting at or after ≈3.4 s (the 1.5 s
-  silence is over 0.75 s, and the 0.1 s pads don't bridge it).
+- Arm B: `at.regions` has three entries in time order. The second ends at or before G + 0.1, and the third starts at or
+  after G + 1.4 (the 1.5 s silence is over 0.75 s, and the 0.1 s pads don't bridge it). None covers a matched word.
 It is a **finding** if a region spans the line, the line is lost or mismatched after the mute, either arm yields one
 region, or Arm B's gap isn't split.
 cleanup: `delete_output(job_id=...)` for every job the case ran.
