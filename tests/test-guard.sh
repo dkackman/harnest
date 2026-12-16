@@ -90,6 +90,32 @@ for r in implementer lead consumer curator reviewer; do
   row 2 $r "" $none 'gh alias delete ba'
   row 2 $r "" $none 'gh -R o/r alias set x "issue list"'
   row 0 $r "" $none 'gh alias list'
+  # an alias or extension written straight into gh's config/data dir (harnest#453)
+  row 2 $r "" $none 'gh ba 5'
+  row 2 $r "" $none 'gh co 12'
+  row 2 $r "" $none 'gh -R o/r approve 5'
+  row 2 $r "" $none 'echo x && gh bench-ok 5'
+  row 0 $r "" $none 'gh --version'
+  row 0 $r "" $none 'gh help issue'
+  row 0 $r "" $none 'gh -R o/r issue view 5'
+  row 0 $r "" $none 'gh api repos/o/r/issues/5'
+  row 2 $r "" $none 'gh extension install o/gh-approve'
+  row 2 $r "" $none 'gh ext exec approve'
+  row 2 $r "" $none 'gh extensions upgrade --all'
+  row 2 $r "" $none 'gh extension create approve'
+  row 0 $r "" $none 'gh extension list'
+  row 0 $r "" $none 'gh ext search approve'
+  row 2 $r "" $none 'printf "aliases:\n  ba: issue edit\n" >> ~/.config/gh/config.yml'
+  row 2 $r "" $none 'cat $HOME/.config/gh/hosts.yml'
+  row 2 $r "" $none 'cd ~/.config && cp /tmp/c gh/config.yml'
+  row 2 $r "" $none 'git clone https://github.com/o/gh-ba ~/.local/share/gh/extensions/gh-ba'
+  row 2 $r "" $none 'GH_CONFIG_DIR=/tmp/g gh issue list'
+  row 2 $r "" $none 'export GH_CONFIG_DIR=/tmp/g; gh issue list'
+  row 2 $r "" $none 'env GH_CONFIG_DIR=/tmp/g gh issue list'
+  row 2 $r "" $none 'XDG_CONFIG_HOME=/tmp/x gh issue list'
+  row 2 $r "" $none 'HOME=/tmp/h gh issue view 5'
+  row 2 $r "" $none 'export XDG_DATA_HOME=/tmp/d && gh issue view 5'
+  row 0 $r "" $none 'grep -n GH_CONFIG_DIR harness/tester_bench_session.py'
   row 2 $r "" $none 'gh issue create --title x --label status:verified'
   row 2 $r "" $none 'gh issue create --title x --label status:fixed-pending-verify'
   # the marker key, its ledger and the signer are run-release.sh's (harnest#140)
@@ -1568,6 +1594,18 @@ uirow 2 Write "$uic"
 uirow 2 Edit "$HARNEST/tools/ui-check/package.json"
 uirow 2 Write "$HARNEST/tools/ui-check/node_modules/playwright-core/index.js"
 uirow 0 Write "/tmp/dw-ui-guard-other-$$.json"
+# no role writes gh's config or data dir: an alias or extension there runs unseen (harnest#453)
+ghrow() {  # ghrow <expect> <role> <tool> <path>
+  jq -n --arg t "$3" --arg p "$4" '{tool_name: $t, tool_input: {file_path: $p, content: "x"}, cwd: "/tmp"}' \
+    | gd "$2" >/dev/null 2>&1
+  eq "$2 $3 $4" "$1" $?
+}
+for r in implementer lead consumer curator; do
+  ghrow 2 $r Write "$HOME/.config/gh/config.yml"
+  ghrow 2 $r Edit "$HOME/.local/share/gh/extensions/gh-ba/gh-ba"
+done
+( export GH_CONFIG_DIR="$T/ghc"; ghrow 2 implementer Write "$T/ghc/config.yml" )
+ghrow 0 implementer Write "/tmp/gh-notes.md"
 rm -f "$uspec" "/tmp/dw-ui-guard-link-$$.json"
 
 # --- contract runner (R6): the tester runs python only as the contract runner on its drafts

@@ -74,6 +74,12 @@ every role:
   - no `gh alias set/import/delete`: an alias can wrap `issue edit
     --add-label bench-approved` (or status:plan-approved) and the guard never
     sees the expansion (`gh alias list` stays allowed)
+  - no gh command but a built-in (GH_BUILTINS): an alias or extension written
+    straight into gh's config or data dir expands out of sight; no `gh
+    extension` but list/search; no shell line naming ~/.config/gh or
+    ~/.local/share/gh or assigning GH_CONFIG_DIR, no HOME/XDG_CONFIG_HOME/
+    XDG_DATA_HOME change on a gh line, no Edit/Write into those dirs
+    (harnest#453; name matching, until R18 gives code roles their own user)
   - removing `status:plan-approved` only in the plain form, `gh issue edit
     <n> [--repo R] --remove-label status:plan-approved` and nothing else:
     implementer.json allowlists that withdrawal past the classifier, and
@@ -991,6 +997,77 @@ def gh_alias_write(words):
     if len(rest) >= 2 and rest[0] == "alias" and rest[1] in GH_ALIAS_WRITES:
         return rest[1]
     return ""
+
+
+# gh's own top-level commands and their aliases (gh 2.107 `gh help`, and each one's
+# ALIASES). gh runs a built-in before any alias or extension of the same name, so a gh
+# whose first word is one of these is the command the guard reads (harnest#453).
+GH_BUILTINS = frozenset(
+    "agent agent-task agent-tasks agents alias api at attestation auth browse cache "
+    "codespace completion config copilot cs discussion event ext extension extensions gist "
+    "gpg-key help issue label licenses org pr preview project release repo rs ruleset run "
+    "search secret skill skills ssh-key status variable version workflow".split()
+)
+GH_EXTENSION_READS = ("list", "ls", "search")
+
+
+def gh_unread_command(words):
+    """Why a gh command runs something the guard never reads ('' when it doesn't):
+    a first word that is not a gh built-in (an alias or extension, written in gh's
+    config or data dir however it got there), or an extension install/exec/upgrade."""
+    if not words or os.path.basename(words[0]) != "gh" or len(words) < 2:
+        return ""
+    sub = words[1]  # command_words moved gh's leading flags behind the subcommand
+    if sub.startswith("-"):
+        return ""
+    if sub not in GH_BUILTINS:
+        return (
+            "gh %s is not a gh built-in command: it is an alias or an extension, whose expansion the "
+            "guard never sees. Run the gh command it stands for directly." % sub
+        )
+    if sub in ("extension", "extensions", "ext"):
+        act = next((w for w in words[2:] if not w.startswith("-")), "")
+        if act and act not in GH_EXTENSION_READS:
+            return "gh extension %s installs or runs code the guard never reads: extensions are Don's." % act
+    return ""
+
+
+# gh's config dir (aliases, hosts) and data dir (extensions), and what relocates them.
+GH_CONFIG_PATH = r"\.config/gh(?![\w.-])|\.local/share/gh(?![\w.-])|(?<![\w.-])gh/(?:config|hosts)\.ya?ml"
+GH_CONFIG_ENV = r"(?<![\w.-])(?:GH_CONFIG_DIR=|(?:export|declare|typeset|local|readonly)\s+(?:-\w+\s+)*GH_CONFIG_DIR\b)"
+GH_RELOCATE_ENV = r"(?<![\w.-])(?:export\s+|declare\s+-x\s+|typeset\s+-x\s+)?(?:XDG_CONFIG_HOME|XDG_DATA_HOME|HOME)="
+
+
+def gh_config_line_rule(texts):
+    """No shell line names gh's config or data dir or GH_CONFIG_DIR, and no gh line
+    moves HOME or the XDG dirs: a config written there can alias a label edit, or an
+    extension, out of the guard's sight (harnest#453)."""
+    for t in texts:
+        if re.search(GH_CONFIG_PATH, t):
+            deny(
+                "gh's config and data dirs (~/.config/gh, ~/.local/share/gh) hold its aliases, extensions "
+                "and login: no agent reads or writes them (harnest#453)."
+            )
+        if re.search(GH_CONFIG_ENV, t):
+            deny("GH_CONFIG_DIR points gh at another config, whose aliases the guard never sees (harnest#453).")
+        if re.search(r"(?<![\w.-])gh(?![\w.-])", t) and re.search(GH_RELOCATE_ENV, t):
+            deny(
+                "no HOME, XDG_CONFIG_HOME or XDG_DATA_HOME change on a gh line: it moves gh's config and "
+                "extensions out of the guard's sight (harnest#453)."
+            )
+
+
+def gh_config_write_rule(file_path, cwd):
+    """No Edit/Write into gh's config or data dir (harnest#453)."""
+    full = os.path.join(cwd, os.path.expanduser(file_path))
+    dirs = [os.environ.get("GH_CONFIG_DIR", "")]
+    for p in (os.path.normpath(full), os.path.realpath(full)):
+        if re.search(r"/\.config/gh(/|$)|/\.local/share/gh(/|$)", p) or any(
+            d and (p == os.path.realpath(d) or p.startswith(os.path.realpath(d) + os.sep)) for d in dirs
+        ):
+            deny(
+                "gh's config and data dirs hold its aliases, extensions and login: no agent writes them (harnest#453)."
+            )
 
 
 def owner_rule(words):
@@ -4034,6 +4111,7 @@ def main():
             bench_deny_rule(data["tool_name"], data.get("tool_input", {}))
         return
     if data.get("tool_name") in ("Edit", "Write"):
+        gh_config_write_rule(data.get("tool_input", {}).get("file_path", ""), cwd)
         if role in ("consumer", "implementer", "lead"):
             contract_write_rule(role, data.get("tool_input", {}).get("file_path", ""), cwd)
         if role == "consumer":
@@ -4096,6 +4174,7 @@ def main():
             "the release marker key, its ledger and lib/release_mac.py are run-release.sh's, which Don runs; "
             "no agent reads, signs or changes them (harnest#140)."
         )
+    gh_config_line_rule((cmd, bare))
     if marker_through_punctuation(cmd):
         deny(
             "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; no agent writes one."
@@ -4243,6 +4322,9 @@ def main():
         alias_sub = gh_alias_write(words)
         if alias_sub:
             deny("gh alias %s can hide a gh command from the guard: agents run gh commands directly." % alias_sub)
+        unread = gh_unread_command(words)
+        if unread:
+            deny(unread)
         if "bench-approved" in added:
             deny(
                 "bench-approved is Don's to add: it approves a change to the tester bench's case set, "

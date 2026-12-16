@@ -157,6 +157,16 @@ then is refused with "push again in a few minutes"; that is not counted as a ref
 Every role: no `-c alias.*` or `--config-env alias.*` on any git command line, and no shell alias
 (`!…`) whose text runs `git … push`.
 
+Every role, for gh (harnest#453): no `gh alias set/import/delete` and no `gh label` write, and no gh
+command whose first word is not a gh built-in (`GH_BUILTINS` in `guard.py`). gh runs a built-in
+before an alias or extension of the same name, so an alias or extension written straight into gh's
+config or data dir can only run under a new name, and that name is refused. `gh extension` is
+allowed only as `list` or `search`. No shell line names `~/.config/gh` or `~/.local/share/gh` or
+assigns `GH_CONFIG_DIR`, no gh line changes `HOME`, `XDG_CONFIG_HOME` or `XDG_DATA_HOME`, and no
+Edit/Write goes into those dirs. The path and variable rules match names only. A role that runs
+as Don can still write files he owns, such as the bench ledgers, until R18 moves code roles to
+`harnest-agent`.
+
 What the implementer's push refuses outright, before the gate (a push reached through an alias
 included):
 - a push to `develop` (or a bare/`HEAD` one that follows the current branch) with anything else on
