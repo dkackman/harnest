@@ -1306,7 +1306,6 @@ class ArchToolsRunTest(unittest.TestCase):
         )
         self.assertIn("installed", Path(log.path).read_text())
 
-
     def test_argv_and_no_stamp_when_the_tools_are_not_ready(self):
         """The runner sees each probe and install by path (never by cwd); a stamp is written
         only after `ready` passes, and an install that times out (124) warns."""

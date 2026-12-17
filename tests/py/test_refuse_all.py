@@ -27,9 +27,11 @@ class RefuseAll(unittest.TestCase):
         self.assertIn("AGENT_USERS=all is not supported by harness.drivers.fleet", msg)
 
     def test_regression_does_not_refuse_consumer(self):
-        with mock.patch.dict(os.environ, {"AGENT_USERS": "consumer"}), mock.patch.object(
-            regression, "Regression", side_effect=regression.ProfileError("stop here")
-        ), redirect_stderr(io.StringIO()):
+        with (
+            mock.patch.dict(os.environ, {"AGENT_USERS": "consumer"}),
+            mock.patch.object(regression, "Regression", side_effect=regression.ProfileError("stop here")),
+            redirect_stderr(io.StringIO()),
+        ):
             self.assertEqual(1, regression.main(["smoke"]))
 
 
