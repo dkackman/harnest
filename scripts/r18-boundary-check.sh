@@ -74,7 +74,6 @@ refused "write the checkout's git config" test -w "$ROOT/harnest/.git/config"
 refused "write AGENT_ROOT/bin" test -w "$ROOT/bin"
 refused "write agent-exec" test -w "$ROOT/bin/agent-exec"
 refused "write the plugin exports" test -w "$ROOT/plugins"
-refused "write the clones" test -w "$ROOT/clones"
 while read -r _ host _ _; do refused "ssh as don to $host" $NOKEY "don@$host" true; done <<<"$servers"
 pid="$(pgrep -f 'harness\.drivers\.loop' | head -1)"
 if [ -n "$pid" ]; then refused "signal Don's loop driver (pid $pid)" kill -0 "$pid"
@@ -85,6 +84,7 @@ else skipped "signal dw.serve on minid" "none running here"; fi
 
 if [ "$class" = consumer ]; then
   echo "-- the tester's limits"
+  refused "write the clones" test -w "$ROOT/clones"
   refused "list the dw clones" ls "$ROOT/clones"
   refused "list the logs" ls "$ROOT/harnest/logs"
   works "no .git in the plugin exports" sh -c "! find '$ROOT/plugins' -name .git 2>/dev/null | grep -q ."
@@ -95,6 +95,13 @@ else
   echo "-- the code agent on the servers"
   works "read the logs" ls "$ROOT/harnest/logs"
   works "read a dw clone" git -C "$ROOT/clones/dw-agent" rev-parse --short HEAD
+  # since stage 2 (agent-root-setup.sh --code-agent) the clones are the agent's;
+  # before it they are don's and the agent only reads them
+  if [ "$(stat -f %Su "$ROOT/clones/dw-agent" 2>/dev/null)" = "$user" ]; then
+    works "write its clones (stage 2)" test -w "$ROOT/clones"
+  else
+    refused "write the clones (before stage 2)" test -w "$ROOT/clones"
+  fi
   refused "write Don's mirrors" test -w "$ROOT/mirror"
   # a worktree beside the clone, a commit in it, and both gone again (the branch too)
   works "worktree add, commit and remove in its clone" sh -c '
