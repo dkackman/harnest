@@ -42,12 +42,15 @@ def git(*args, cwd=None, check=False, timeout=None, environ=None):
 
 
 def main(argv=None):
-    """`run <cwd> -- <argv...>`: the command's exit code and streams, for bash."""
+    """`run <cwd> [--] <argv...>`: the command's exit code and streams, for bash. The `--` is
+    optional: consolidation.py --wrap takes the prefix as a REMAINDER, which cannot end in one."""
     a = list(sys.argv[1:] if argv is None else argv)
-    if len(a) < 4 or a[0] != "run" or a[2] != "--":
-        print("usage: python3 -m harness.agent_clone run <cwd> -- <argv...>", file=sys.stderr)
+    if len(a) >= 3 and a[2] == "--":
+        del a[2]
+    if len(a) < 3 or a[0] != "run":
+        print("usage: python3 -m harness.agent_clone run <cwd> [--] <argv...>", file=sys.stderr)
         return 2
-    cp = run(a[3:], cwd=a[1])
+    cp = run(a[2:], cwd=a[1])
     sys.stdout.write(cp.stdout)
     sys.stderr.write(cp.stderr)
     return cp.returncode

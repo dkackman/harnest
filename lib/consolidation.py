@@ -212,7 +212,7 @@ def run(a):
     return 0
 
 
-if __name__ == "__main__":
+def build_parser():
     p = argparse.ArgumentParser()
     p.add_argument("cmd", choices=["run"])
     p.add_argument("--tree", required=True)
@@ -221,7 +221,12 @@ if __name__ == "__main__":
     p.add_argument("--repo", required=True)
     p.add_argument("--every-days", type=float, default=7)
     p.add_argument("--max", type=int, default=3)
+    # last on the command line: REMAINDER takes everything after it, so no trailing `--`
     p.add_argument(
         "--wrap", nargs=argparse.REMAINDER, default=[], help="a command prefix for the report and the rev-parse"
     )
-    sys.exit(run(p.parse_args()))
+    return p
+
+
+if __name__ == "__main__":
+    sys.exit(run(build_parser().parse_args()))

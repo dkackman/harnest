@@ -1932,8 +1932,9 @@ freeze_hold_line() {
 }
 
 # dw_frozen [checkout]
-# (default: the loop's mirror, HARNEST_DW_MIRROR, else SOURCE_DIR.) Succeeds while dw's stabilization freeze is on: docs/stabilization/FREEZE on
-# the checkout's origin/develop (fetched). lib/freeze.py is the one check;
+# Succeeds while dw's stabilization freeze is on: docs/stabilization/FREEZE on
+# the checkout's origin/develop (fetched). The checkout defaults to the loop's
+# mirror (HARNEST_DW_MIRROR), else SOURCE_DIR. lib/freeze.py is the one check;
 # guard.py imports it, so the driver and the hook can't disagree.
 dw_frozen() {
   python3 "$HARNEST_LIB/freeze.py" active "${1:-${HARNEST_DW_MIRROR:-$SOURCE_DIR}}" 2>/dev/null

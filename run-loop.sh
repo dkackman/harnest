@@ -1271,7 +1271,7 @@ consolidation_pass() {
   [ -x "$py" ] || py=python3
   local -a wrap=()
   # at all the report and its rev-parse run as the agent, in the agent's tree
-  [ "${AGENT_USERS:-0}" != all ] || wrap=(--wrap python3 -m harness.agent_clone run "$PLUGIN_TREE" --)
+  [ "${AGENT_USERS:-0}" != all ] || wrap=(--wrap python3 -m harness.agent_clone run "$PLUGIN_TREE")
   PYTHONPATH="$HARNEST_ROOT" python3 "$HARNEST_LIB/consolidation.py" run --tree "$PLUGIN_TREE" --python "$py" \
     --state "$LOGS/consolidation.json" --repo "$TICKET_REPO" ${wrap[@]+"${wrap[@]}"} 2>&1 | sed 's/^/[curator:consolidation] /' | tee -a "$LOOP_LOG" || true
 }

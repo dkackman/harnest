@@ -61,5 +61,28 @@ class Wrap(unittest.TestCase):
         self.assertEqual(calls[0], ["py", consolidation.REPORT, "HEAD=HEAD"])
 
 
+class RealParser(unittest.TestCase):
+    """The exact argv run-loop.sh's consolidation_pass passes at AGENT_USERS=all, through argparse."""
+
+    def test_the_wrap_run_loop_passes_survives_argparse_and_reaches_the_clone_runner(self):
+        from harness import agent_clone
+
+        p = consolidation.build_parser()
+        a = p.parse_args(
+            "run --tree /t --python py --state /s --repo o/r --wrap python3 -m harness.agent_clone run /t".split()
+        )
+        self.assertEqual(a.wrap, ["python3", "-m", "harness.agent_clone", "run", "/t"])
+        # the report's argv is appended: agent_clone.main takes it with or without `--`
+        ran = []
+        for extra in ([], ["--"]):
+            with mock.patch.object(agent_clone, "run") as r:
+                r.return_value = subprocess.CompletedProcess([], 0, "", "")
+                agent_clone.main(["run", "/t", *extra, "py", "scripts/x.py", "HEAD=HEAD"])
+                ran.append(r.call_args)
+        for c in ran:
+            self.assertEqual(c.args[0], ["py", "scripts/x.py", "HEAD=HEAD"])
+            self.assertEqual(c.kwargs["cwd"], "/t")
+
+
 if __name__ == "__main__":
     unittest.main()
