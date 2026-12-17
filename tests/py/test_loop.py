@@ -1307,6 +1307,51 @@ class ArchToolsRunTest(unittest.TestCase):
         self.assertIn("installed", Path(log.path).read_text())
 
 
+    def test_argv_and_no_stamp_when_the_tools_are_not_ready(self):
+        """The runner sees each probe and install by path (never by cwd); a stamp is written
+        only after `ready` passes, and an install that times out (124) warns."""
+        t = Path(tempfile.mkdtemp())
+        g("init", "-q", "--bare", "-b", "develop", str(t / "origin.git"))
+        co = str(t / "co")
+        g("clone", "-q", str(t / "origin.git"), co)
+        Path(co, "pyproject.toml").write_text("p\n")
+        Path(co, "ui").mkdir()
+        Path(co, "ui", "package-lock.json").write_text("{}\n")
+        g("-C", co, "add", "-A")
+        g("-C", co, "commit", "-qm", "seed")
+        g("-C", co, "push", "-q", "origin", "HEAD:develop")
+        g("-C", co, "fetch", "-q", "origin", "develop")
+        (t / "r").mkdir()
+        # `ready` never passes; the other probes do
+        (t / "r" / "ratchet.py").write_text("import sys\nsys.exit(1 if sys.argv[1] == 'ready' else 0)\n")
+        ran = []
+
+        def run(argv, cwd=None, timeout=None, environ=None, check=False):
+            ran.append(list(map(str, argv)))
+            if "pip" in argv:
+                return subprocess.CompletedProcess(argv, 124, "", "timed out")
+            if argv[0] == "npm":
+                return subprocess.CompletedProcess(argv, 1, "", "boom")
+            return subprocess.run(list(map(str, argv)), capture_output=True, text=True)
+
+        log = Log(str(t / "loop.log"))
+        with mock.patch.object(loop.arch_tools, "ARCH_RATCHET", t / "r" / "ratchet.py"):
+            loop.arch_tools.ensure_arch_tools(co, log, run=run)
+        ratchet = str(t / "r" / "ratchet.py")
+        self.assertIn(["python3", ratchet, "ready", co], ran)
+        self.assertIn(["python3", ratchet, "active", co], ran)
+        self.assertIn(["python3", ratchet, "active-ui", co], ran)
+        self.assertIn(["python3", "-m", "pip", "install", "-q", "-e", f"{co}[dev]"], ran)
+        self.assertIn(["npm", "ci", "--prefix", os.path.join(co, "ui")], ran)
+        self.assertFalse(any(a[:2] == ["sh", "-c"] for a in ran), ran)  # no stamp written
+        gitdir = g("-C", co, "rev-parse", "--absolute-git-dir")
+        self.assertFalse(Path(gitdir, "harnest-arch-deps").exists())
+        self.assertFalse(Path(gitdir, "harnest-ui-deps").exists())
+        text = Path(log.path).read_text()
+        self.assertIn("timed out after", text)
+        self.assertIn("still not ready", text)
+
+
 class SameRoundTest(unittest.TestCase):
     """One dispatch round never starts two items the busy set keeps apart."""
 

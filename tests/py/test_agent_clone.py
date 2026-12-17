@@ -41,6 +41,13 @@ class Run(unittest.TestCase):
         )
         self.assertEqual(got[0][1]["cwd"], "/c")
 
+    def test_no_cwd_runs_in_root_not_the_drivers(self):
+        for mode in ("0", "all"):
+            got = []
+            with mock.patch.object(subprocess, "run", stub_run(got)):
+                agent_clone.run(["git", "status"], environ={"AGENT_USERS": mode})
+            self.assertEqual(got[0][1]["cwd"], "/", mode)
+
     def test_at_all_passes_no_don_env(self):
         got = []
         env = {"GH_TOKEN": "t", "GIT_DIR": "/d", "PYTHONPATH": "/p"}

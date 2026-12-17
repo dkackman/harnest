@@ -102,7 +102,7 @@ Twenty files:
   card's code-pool, landings and utilization rows, rendered by `tests/fixtures/render-loop.js`
   from `tests/fixtures/loop-state/*.json`), `test_dashboard_control` (the dashboard's
   controls: who may ask (loopback only, unlock cookie and key, token, JSON, same origin), what may be asked, and the
-  argv each ask becomes, plus the handler end to end with the runner stubbed), and the code passes (`test_passes_code`), whose
+  argv each ask becomes, plus the handler end to end with the runner stubbed), `test_refuse_all` (the regression and fleet drivers refuse `AGENT_USERS=all`), and the code passes (`test_passes_code`), whose
   prompts, flags and session environment are diffed against `lib/run-item.sh`'s).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh`; a design beside a verify; one gpu

@@ -185,6 +185,15 @@ has "  and warns" "newline" "$(cat "$T/out7b")"
 rmdir "$R2/clones/$evil"
 rm -rf "$aside"/x*
 
+# names are printed with %q: a control character cannot forge a line of the setup's output
+esc="$(printf 'q\033[1mbold')"
+mkdir "$R2/clones/$esc"
+setup2 --code-agent > "$T/out7c" 2>&1
+eq "escape-named entry: exits 0" 0 $?
+eq "  the raw escape byte never reaches the output" "" "$(grep -c "$(printf '\033')" "$T/out7c" | grep -v '^0$')"
+has "  the name is printed quoted" "moving" "$(cat "$T/out7c")"
+rm -rf "$aside"/q*
+
 # a plain run after --code-agent would chgrp/chmod the agent's clones as don: refused first
 before="$(st "$R2/clones") $(ls "$R2/clones" | tr '\n' ' ')"
 setup2 > "$T/out8" 2>&1

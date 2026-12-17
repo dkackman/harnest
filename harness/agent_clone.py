@@ -27,7 +27,8 @@ def run(argv, cwd=None, timeout=None, environ=None, check=False):
     u = user(environ)
     return gitops.run_bounded(
         agent_user.wrap(argv, ROLE, {}, environ=environ),
-        cwd,
+        # never the driver's own cwd: from a checkout the agent cannot read, sudo fails in getcwd
+        cwd or "/",
         timeout,
         None,
         on_timeout=(lambda pgid: agent_user.kill_group(pgid, signal.SIGKILL, u)) if u else None,

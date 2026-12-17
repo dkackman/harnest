@@ -406,6 +406,9 @@ def set_base_commit(c):
     if c.env.get("HARNEST_BASE_COMMIT"):
         c.base_commit = c.env["HARNEST_BASE_COMMIT"]
         return
+    if agent_user.mode() == "all":
+        # SOURCE_DIR is the agent's clone: no fetch, pip or python of ours there (R18 stage 2)
+        raise RuntimeError("AGENT_USERS=all: the loop must set HARNEST_BASE_COMMIT (the base comes from the mirror)")
     subprocess.run(["git", "-C", c.source_dir, "fetch", "-q", "origin", "develop"], capture_output=True)
     c.base_commit = _git_out("-C", c.source_dir, "rev-parse", "-q", "--verify", "origin/develop")
     if not c.base_commit:
@@ -437,7 +440,9 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
     # that writes those, and this runs beside other code items (R17 1b)
     # bounded, never prompting (gitops.git with a timeout: BatchMode ssh, GIT_TERMINAL_PROMPT=0)
     ref = None
-    if agent_user.mode() == "all" and os.environ.get("HARNEST_DW_MIRROR"):
+    if agent_user.mode() == "all":
+        if not os.environ.get("HARNEST_DW_MIRROR"):
+            raise RuntimeError("AGENT_USERS=all: the loop must set HARNEST_DW_MIRROR (decisions read the mirror)")
         source_dir = os.environ["HARNEST_DW_MIRROR"]
         # the mirror's FETCH_HEAD is shared by every fetch the driver makes there, and another
         # one can rewrite it between this fetch and the read: a private ref per issue instead

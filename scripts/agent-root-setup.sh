@@ -142,13 +142,13 @@ if [ "$CODE_AGENT" = 1 ]; then
     case "$e" in
     *$'\n'*) say "WARNING: not moving $(printf %q "$e"): its name has a newline"; continue ;;
     esac
-    [ "$(dirname "$e")" = "$ROOT/clones" ] || { say "WARNING: not moving $e: not directly in $ROOT/clones"; continue; }
+    [ "$(dirname "$e")" = "$ROOT/clones" ] || { say "WARNING: not moving $(printf %q "$e"): not directly in $ROOT/clones"; continue; }
     [ "$(stat -f %Su "$e")" != "$CODE_USER" ] || continue
     dir "$aside" harnest-code 0750
     to="$aside/$(basename "$e")"
     i=2
     while [ -e "$to" ] || [ -L "$to" ]; do to="$aside/$(basename "$e")-$i"; i=$((i + 1)); done
-    say "moving $e to $to"
+    say "moving $(printf %q "$e") to $(printf %q "$to")"
     mv -n -- "$e" "$to"
   done
   printf '%s\n' "$sfx_list" | tail -n +2 | sort -u | while IFS= read -r sfx; do

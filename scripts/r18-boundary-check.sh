@@ -106,7 +106,17 @@ else
     exit $rc' sh "$ROOT" "$$"
   # Don trusts no agent-owned repo: a safe.directory naming the clones (or *) would
   # make his next git command there run what the agent put in its config
-  trusted="$(git config --global --get-all safe.directory 2>/dev/null | grep -xF -e '*' -e "$ROOT/clones" -e "$ROOT/clones/*" -e "$ROOT/*")"
+  # every scope (system, global, local), and prefix matches: a per-clone entry, a wider glob
+  trusted=""
+  while IFS= read -r e; do
+    case "$e" in
+      '*') trusted="$e"; break ;;
+      "$ROOT/clones"*) trusted="$e"; break ;;
+      */\*) case "$ROOT/clones/" in "${e%\*}"*) trusted="$e"; break ;; esac ;;
+    esac
+  done <<EOF
+$(git config --get-all safe.directory 2>/dev/null)
+EOF
   if [ -z "$trusted" ]; then pass=$((pass + 1)); say PASS "Don's safe.directory trusts no agent clone"
   else fail=$((fail + 1)); say FAIL "Don's safe.directory trusts no agent clone" "names $(printf '%s' "$trusted" | head -1)"; fi
   while read -r name host dir backend; do

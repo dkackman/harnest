@@ -249,6 +249,13 @@ class Fix(InProcess):
         self.assertFalse(c.base_commit)
         self.assertIn("could not read origin/develop", self.loop_log())
 
+    def test_base_commit_raises_at_all_without_one(self):
+        c = self.ctx(HARNEST_BASE_COMMIT="")
+        with mock.patch.dict(os.environ, {"AGENT_USERS": "all"}), mock.patch.object(code, "ensure_arch_tools") as eat:
+            with self.assertRaisesRegex(RuntimeError, "HARNEST_BASE_COMMIT"):
+                code.set_base_commit(c)
+        eat.assert_not_called()
+
 
 class Item(InProcess):
     def test_a_stranded_issue_gets_triage_only(self):
@@ -403,6 +410,15 @@ class MirrorReads(World):
         with mock.patch.dict(os.environ, env):
             code.arch_review_after(6, self.base, str(self.src), repo=R, say=said.append)
         return said
+
+    def test_arch_review_raises_at_all_without_a_mirror(self):
+        env = {k: v for k, v in self.env.items() if v is not None}
+        env.update(AGENT_USERS="all")
+        env.pop("HARNEST_DW_MIRROR", None)
+        with mock.patch.dict(os.environ, env), mock.patch.dict(os.environ):
+            os.environ.pop("HARNEST_DW_MIRROR", None)
+            with self.assertRaisesRegex(RuntimeError, "HARNEST_DW_MIRROR"):
+                code.arch_review_after(6, self.base, str(self.src), repo=R, say=print)
 
     def test_arch_review_reads_mirror_when_set(self):
         said = self.review("all")
