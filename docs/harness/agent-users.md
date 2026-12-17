@@ -362,14 +362,13 @@ server, or a claude update. The tester's run on 2026-12-14 was 26 passed, 0 fail
 ## 12. Rollout: consumer first
 
 `AGENT_USERS` reaches the loop only through the environment `scripts/loop.zsh` starts it
-in. From this checkout, `start` and `restart` refuse to run with it unset (harnest#460): on
-2026-12-16 a restart without it ran every tester session as `don` for most of a day, and
-nothing said so. So each start names it, `consumer` or, for the rollback, `0`. A refused
-`restart` stops nothing. A working clone still treats unset as `0`. The started line,
+in. On 2026-12-16 a restart without it ran every tester session as `don` for most of a day, and
+nothing said so (harnest#460). So from this checkout an unset or empty value means `consumer`
+(harnest#453, 2026-12-17); the rollback is `AGENT_USERS=0`, said outright. A working clone still
+treats unset as `0`. The started line,
 `scripts/loop.zsh status` and the dashboard's Now header show the driver's value (`agent_users`
 in `state.json`). The dashboard's Controls panel starts the loop with the dashboard's own
-environment, so the dashboard is restarted with the setting too; without it a Controls start
-is refused the same way.
+environment, so it gets the same default.
 
 At `consumer`, the loop's tester sessions run as `harnest-tester`. Regression still runs as `don`: the
 nightly run and a Controls regression run both start with `AGENT_USERS=0`. Its sessions write the

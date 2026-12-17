@@ -35,10 +35,10 @@ jq . logs/loop/state.json                             # slots, deploy state, boa
 `logs/loop.stdout`; refuses while a driver or a bash loop runs, and brings the dashboard up if
 none is running), `stop` (graceful: the stop flags, then waits), `stop --now` (`kill -TERM`),
 `restart`, `status`, `log` and `dashboard`. Knobs pass through: `DRAIN=1 scripts/loop.zsh start`.
-Sessions run as separate macOS users with `AGENT_USERS=consumer scripts/loop.zsh start` (R18). The
-setting lasts only until the next start, so from the loop's checkout `start` and `restart` refuse to
-run with it unset (harnest#460); `AGENT_USERS=0` says the rollback outright. `status` shows the
-running driver's value. The Controls panel's start uses the dashboard's own environment.
+From the loop's checkout, sessions of the consumer roles run as a separate macOS user by default:
+an unset `AGENT_USERS` means `consumer` there (R18; harnest#460, #453), and `AGENT_USERS=0` says
+the rollback outright. A working clone keeps `0`. `status` shows the running driver's value. The
+Controls panel's start goes through the same script, so it gets the same default.
 The rollout and rollback commands are in [agent-users.md](agent-users.md), step 12.
 The dashboard's Controls panel (the Controls button in the header of both pages) runs the same `start`/`stop`, and starts or stops a regression
 fleet run, for a browser on this Mac only ([watching.md](watching.md)).

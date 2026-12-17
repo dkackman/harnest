@@ -111,9 +111,9 @@ Twenty files:
   exit, `SOURCE_DIR` never worked in) and a review or design on mini-ai's slot while lem holds its
   lock. At most
   `scenario_jobs` worlds run at once.
-- `test-loop-zsh.sh`: `scripts/loop.zsh`'s `AGENT_USERS` rule (harnest#460) with a stub driver:
-  from a fake `AGENT_ROOT` checkout an unset value refuses `start`, and `restart` before it stops
-  anything; `consumer` and `0` start and are named in the started line and `status`; a working
+- `test-loop-zsh.sh`: `scripts/loop.zsh`'s `AGENT_USERS` rule (harnest#460, #453) with a stub driver:
+  from a fake `AGENT_ROOT` checkout an unset or empty value starts and restarts at `consumer`;
+  `consumer` and `0` start and are named in the started line and `status`; a working
   clone still starts at `0`.
 - `test-ratchet.sh`: the architecture ratchet (`lib/arch_ratchet.py`, the guard's
   `arch_gate`) on fixture repos with a stand-in `arch_metrics.py`.

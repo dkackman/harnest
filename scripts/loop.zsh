@@ -20,10 +20,10 @@
 #   scripts/loop.zsh start --servers lem             # lem only
 #   scripts/loop.zsh restart --stop-now              # restart without waiting out the sessions
 #
-# From AGENT_ROOT's checkout (the live loop) start and restart refuse an unset
-# AGENT_USERS (harnest#460): a missing value would quietly run every session
-# as don. Say it outright, AGENT_USERS=consumer or AGENT_USERS=0 for the
-# rollback. A working clone keeps the knob's default, 0.
+# From AGENT_ROOT's checkout (the live loop) an unset AGENT_USERS means
+# consumer (harnest#460, #453): a restart that forgot it once ran every session
+# as don for most of a day. AGENT_USERS=0 is the rollback, said outright. A
+# working clone keeps the knob's default, 0.
 #
 # The driver's own output goes to logs/loop.stdout; logs/loop.log is the
 # stream to read. Run it from anywhere: it cds to the checkout.
@@ -69,19 +69,17 @@ die() { print -u2 -r -- "loop.zsh: $*"; exit 1 }
 # AGENT_ROOT's checkout: the live loop, which pushes main and must say who its sessions run as
 live_checkout() { [[ "$repo" == "${AGENT_ROOT:-/Users/Shared/harnest}/harnest" ]] }
 
-# harnest#460: before anything is stopped or started, so a restart that would
-# refuse leaves the running driver alone
-need_agent_users() {
+# harnest#460: the live checkout's default is consumer, never the knob's 0, so a
+# start or restart that leaves it out (or a dashboard Controls start) still
+# runs the tester as harnest-tester. Before anything is stopped or started.
+default_agent_users() {
   live_checkout || return 0
   [[ -n "${AGENT_USERS:-}" ]] && return 0
-  die "AGENT_USERS is not set. This is the live checkout ($repo): say who its sessions run as,
-  AGENT_USERS=consumer scripts/loop.zsh ${cmd:-start} ...   (the R18 setting, docs/harness/agent-users.md)
-  AGENT_USERS=0 scripts/loop.zsh ${cmd:-start} ...          (on purpose: every session as ${USER:-you})
-A dashboard Controls start uses the dashboard's environment: start the dashboard with it set."
+  export AGENT_USERS=consumer
 }
 
 start() {
-  need_agent_users
+  default_agent_users
   local pid; pid="$(driver_pid)"
   [[ -z "$pid" ]] || die "the driver is already running (pid $pid); use restart, or stop first"
   [[ -z "$(bash_loops)" ]] || die "a bash run-loop.sh is running; stop it first:
@@ -204,7 +202,7 @@ case "$cmd" in
   start) start "$@" ;;
   stop) stop "$@" ;;
   restart)
-    need_agent_users
+    default_agent_users
     if [[ "${1:-}" == --stop-now ]]; then shift; stop --now; else stop; fi
     start "$@" ;;
   status) status ;;

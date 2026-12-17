@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/loop.zsh's AGENT_USERS rule (harnest#460), offline: a copy of the
+# scripts/loop.zsh's AGENT_USERS rule (harnest#460, #453), offline: a copy of the
 # launcher in a fake AGENT_ROOT checkout and in a working clone, and a stub
 # python3 that stands in for the driver (it records its environment and
 # sleeps) and for the dashboard (it exits). Nothing real is started or stopped.
@@ -29,14 +29,15 @@ trap 'stop_stubs; rm -rf "$T"' EXIT
 run() { (cd "$base" && env -u AGENT_USERS AGENT_ROOT="$base/root" DASHBOARD_PORT=1 "$@") 2>&1; }
 
 out="$(run "$live/scripts/loop.zsh" start)"; rc=$?
-eq  "live checkout: start with AGENT_USERS unset is refused" 1 $rc
-has "  and says so" "AGENT_USERS is not set" "$out"
-has "  names the R18 setting" "AGENT_USERS=consumer scripts/loop.zsh start" "$out"
-has "  and the deliberate rollback" "AGENT_USERS=0 scripts/loop.zsh start" "$out"
-eq  "  no driver was started" "" "$(cat "$T/driver-env")"
+eq  "live checkout: start with AGENT_USERS unset starts" 0 $rc
+has "  at consumer, the live default" "AGENT_USERS=consumer" "$(printf '%s\n' "$out" | grep '^started:')"
+has "  the driver gets it, and pushes main" "AGENT_USERS=consumer LOOP_PUSH_MAIN=1" "$(cat "$T/driver-env")"
+stop_stubs
 
 out="$(run AGENT_USERS= "$live/scripts/loop.zsh" start)"; rc=$?
-eq  "live checkout: an empty AGENT_USERS is refused too" 1 $rc
+eq  "live checkout: an empty AGENT_USERS starts at consumer too" 0 $rc
+has "  the driver gets consumer" "AGENT_USERS=consumer" "$(cat "$T/driver-env")"
+stop_stubs
 
 out="$(run AGENT_USERS=consumer "$live/scripts/loop.zsh" start)"; rc=$?
 eq  "live checkout: AGENT_USERS=consumer starts" 0 $rc
@@ -48,10 +49,9 @@ printf '{"status":"running","agent_users":"consumer","servers":{}}\n' > "$live/l
 has "status: shows the driver's AGENT_USERS" "AGENT_USERS=consumer" "$(run "$live/scripts/loop.zsh" status)"
 
 out="$(run "$live/scripts/loop.zsh" restart)"; rc=$?
-eq  "live checkout: restart with AGENT_USERS unset is refused" 1 $rc
-eq  "  before stopping anything" "" "$(printf '%s\n' "$out" | grep -E 'stop|TERM')"
-ok  "  the running driver is left alone" kill -0 "$pid"
-has "  the hint names restart" "AGENT_USERS=consumer scripts/loop.zsh restart" "$out"
+eq  "live checkout: restart with AGENT_USERS unset restarts" 0 $rc
+ok  "  the old driver is gone" bash -c "! kill -0 $pid 2>/dev/null"
+has "  the new one runs at consumer" "AGENT_USERS=consumer" "$(printf '%s\n' "$out" | grep '^started:')"
 stop_stubs
 
 out="$(run AGENT_USERS=0 "$live/scripts/loop.zsh" start)"; rc=$?
