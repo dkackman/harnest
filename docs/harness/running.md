@@ -38,7 +38,10 @@ none is running), `stop` (graceful: the stop flags, then waits), `stop --now` (`
 From the loop's checkout, sessions of the consumer roles run as a separate macOS user by default:
 an unset `AGENT_USERS` means `consumer` there (R18; harnest#460, #453), and `AGENT_USERS=0` says
 the rollback outright. A working clone keeps `0`. `status` shows the running driver's value. The
-Controls panel's start goes through the same script, so it gets the same default.
+Controls panel's start goes through the same script, so it gets the same default. The live
+checkout remembers the last start's `AGENT_USERS` and role models in `logs/loop.settings` and
+reuses whichever a start leaves unset; set one empty to drop it, or `scripts/loop.zsh forget`
+([agent-users.md](agent-users.md), step 12).
 The rollout and rollback commands are in [agent-users.md](agent-users.md), step 12.
 The dashboard's Controls panel (the Controls button in the header of both pages) runs the same `start`/`stop`, and starts or stops a regression
 fleet run, for a browser on this Mac only ([watching.md](watching.md)).

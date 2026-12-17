@@ -9,6 +9,7 @@
 #   scripts/loop.zsh status                pid, state, running sessions, today's spend
 #   scripts/loop.zsh log                   follow logs/loop.log
 #   scripts/loop.zsh dashboard             start the dashboard if it is not running, and print its address
+#   scripts/loop.zsh forget                drop the remembered settings (below)
 #
 # start and restart also bring the dashboard up (dashboard/serve.py, port
 # DASHBOARD_PORT or 8780) when none is running; stop leaves it alone, since
@@ -24,6 +25,10 @@
 # consumer (harnest#460, #453): a restart that forgot it once ran every session
 # as don for most of a day. AGENT_USERS=0 is the rollback, said outright. A
 # working clone keeps the knob's default, 0.
+#
+# From AGENT_ROOT's checkout, start and restart remember the settings they ran with
+# (AGENT_USERS and the role models, in logs/loop.settings) and reuse them when the
+# environment leaves them unset; set one to change it, set it empty to drop it.
 #
 # The driver's own output goes to logs/loop.stdout; logs/loop.log is the
 # stream to read. Run it from anywhere: it cds to the checkout.
@@ -78,7 +83,64 @@ default_agent_users() {
   export AGENT_USERS=consumer
 }
 
+# harnest#432, #453: the live checkout remembers the settings of its last start in
+# logs/loop.settings (git-ignored), so a bare restart, or one from the dashboard's
+# controls, keeps who the sessions run as and which models they use. A variable set
+# when starting wins; set empty, it is dropped; `scripts/loop.zsh forget` drops them
+# all. Only the names below are kept, and only values that are a plain word, since
+# the agents can't write logs/ but a value is still never run as shell.
+settings_file="$logs/loop.settings"
+remembered=(AGENT_USERS PROVIDER EFFORT FALLBACK_MODEL LEAD_WORKER_MODEL)
+for r in IMPLEMENTER TESTER TRIAGE LEAD REVIEWER CURATOR DELEGATE REGRESSION IMPLEMENTER_ESCALATE; do
+  remembered+=("${r}_MODEL" "${r}_PROVIDER" "${r}_EFFORT")
+done
+unset r
+plain_word() { [[ "$1" =~ '^[A-Za-z0-9._:/@+-]+$' ]] }
+
+# Before anything is stopped or started: each remembered setting this environment
+# leaves unset (an empty one is set, and stays empty).
+recall_settings() {
+  live_checkout || return 0
+  [[ -r "$settings_file" ]] || return 0
+  local line k v
+  local -a took
+  while IFS= read -r line; do
+    [[ "$line" == [A-Z]*=* ]] || continue
+    k="${line%%=*}"; v="${line#*=}"
+    (( ${remembered[(Ie)$k]} )) || continue
+    plain_word "$v" || continue
+    [[ -z "${(P)k+set}" ]] || continue
+    export "$k=$v"
+    took+=("$k=$v")
+  done < "$settings_file"
+  if (( ${#took} )); then say "settings: from logs/loop.settings: ${took[*]}"; fi
+  return 0
+}
+
+# After the driver stayed up: what it was started with.
+remember_settings() {
+  live_checkout || return 0
+  local k v tmp="$settings_file.$$"
+  local -a kept
+  for k in $remembered; do
+    v="${(P)k:-}"
+    if [[ -n "$v" ]] && plain_word "$v"; then kept+=("$k=$v"); fi
+  done
+  {
+    print -r -- "# scripts/loop.zsh: the settings of the last start ($(date '+%F %T')). A variable set when starting wins, an empty one drops it, 'scripts/loop.zsh forget' drops them all."
+    print -rl -- $kept
+  } > "$tmp"
+  mv -f "$tmp" "$settings_file"
+  say "remembered for the next start: ${kept[*]:-nothing}"
+}
+
+forget_settings() {
+  rm -f "$settings_file"
+  say "forgot the remembered settings; the next start uses its own environment and the defaults"
+}
+
 start() {
+  recall_settings
   default_agent_users
   local pid; pid="$(driver_pid)"
   [[ -z "$pid" ]] || die "the driver is already running (pid $pid); use restart, or stop first"
@@ -106,6 +168,7 @@ $(bash_loops)"
     exit 1
   fi
   say "started: pid $pid${*:+ ($*)}, AGENT_USERS=${AGENT_USERS:-0}"
+  remember_settings
   dashboard
   say "  follow it:  scripts/loop.zsh log     state:  scripts/loop.zsh status"
 }
@@ -189,6 +252,9 @@ status() {
   local dpid; dpid="$(dash_pid)"
   if [[ -n "$dpid" ]]; then say "dashboard: running (pid $dpid), http://127.0.0.1:${DASHBOARD_PORT:-8780}"; unlock_line
   else say "dashboard: not running (scripts/loop.zsh dashboard starts it)"; fi
+  if live_checkout && [[ -r "$settings_file" ]]; then
+    say "remembered for the next start: $(grep -v '^#' "$settings_file" | tr '\n' ' ')"
+  fi
   local flag
   for flag in "$logs"/stop-after-cycle*(N); do say "stop asked for: ${flag:t}"; done
   if [[ -r "$logs/spend.tsv" ]]; then
@@ -202,11 +268,13 @@ case "$cmd" in
   start) start "$@" ;;
   stop) stop "$@" ;;
   restart)
+    recall_settings
     default_agent_users
     if [[ "${1:-}" == --stop-now ]]; then shift; stop --now; else stop; fi
     start "$@" ;;
   status) status ;;
   dashboard) dashboard ;;
+  forget) forget_settings ;;
   log|logs) exec tail -n 40 -f "$logs/loop.log" ;;
-  *) print -u2 -r -- "usage: scripts/loop.zsh start [driver args] | stop [--now] | restart [--stop-now] [driver args] | status | log | dashboard"; exit 2 ;;
+  *) print -u2 -r -- "usage: scripts/loop.zsh start [driver args] | stop [--now] | restart [--stop-now] [driver args] | status | log | dashboard | forget"; exit 2 ;;
 esac

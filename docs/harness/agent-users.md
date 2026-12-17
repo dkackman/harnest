@@ -385,6 +385,13 @@ treats unset as `0`. The started line,
 in `state.json`). The dashboard's Controls panel starts the loop with the dashboard's own
 environment, so it gets the same default.
 
+Since 2026-12-17 the live checkout also remembers what a start ran with: `AGENT_USERS` and the
+role models (`TESTER_MODEL`, `LEAD_MODEL` and the rest) go to `logs/loop.settings`, and a later
+start or restart, a Controls one included, reuses each one its environment leaves unset. The
+started line says which it reused, and `status` shows what is remembered. Set a value to change
+it, set it empty (`TESTER_MODEL= scripts/loop.zsh restart`) to drop it, and
+`scripts/loop.zsh forget` drops them all, back to `consumer` and the defaults.
+
 At `consumer`, the loop's tester sessions run as `harnest-tester`. Regression still runs as `don`: the
 nightly run and a Controls regression run both start with `AGENT_USERS=0`. Its sessions write the
 loop's own checkout, and `run-regression.sh` refuses any other value. Moving regression over waits until
@@ -404,7 +411,7 @@ each regression lane gets its own suite tree.
    The setup run installs the pulled `agent-exec` (its umask) into `AGENT_ROOT/bin`. Once stage 2
    is on (step 14), add `--code-agent` to it.
 
-2. While a tester session runs, check that it runs as the tester. Check again after every restart, since one without the setting runs as `don`:
+2. While a tester session runs, check that it runs as the tester. Check again after every restart:
 
    ```sh
    pgrep -U harnest-tester -fl claude
@@ -518,8 +525,8 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    cd /tmp && /Users/Shared/harnest/harnest/scripts/r18-boundary-check.sh harnest-agent
    ```
 
-4. Start the loop, saying `all` outright. The live checkout's default is `consumer`, so every start
-   and restart needs it:
+4. Start the loop, saying `all` outright. It is remembered from then on (step 12), so a later
+   bare restart stays at `all`:
 
    ```sh
    cd /Users/Shared/harnest/harnest && AGENT_USERS=all scripts/loop.zsh start
@@ -541,7 +548,7 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    `cd /Users/Shared/harnest/harnest && AGENT_USERS=consumer scripts/loop.zsh restart`.
    The dashboard started at `all` would keep `all` for its Controls, so it has to go too. The
    agent's clones and your mirrors stay where they are, so going forward again is step 4 alone.
-   A restart without the setting gives `consumer`, not `all`.
+   `consumer` is remembered in place of `all` from then on.
 
 What stays as you, at any setting: the nightly regression (it runs on the `~/src` clones at
 `AGENT_USERS=0`), and the launchd jobs (retro, curate, digest). Release, `run-bench.sh` and the

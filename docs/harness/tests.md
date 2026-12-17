@@ -124,7 +124,10 @@ Twenty files:
 - `test-loop-zsh.sh`: `scripts/loop.zsh`'s `AGENT_USERS` rule (harnest#460, #453) with a stub driver:
   from a fake `AGENT_ROOT` checkout an unset or empty value starts and restarts at `consumer`;
   `consumer` and `0` start and are named in the started line and `status`; a working
-  clone still starts at `0`.
+  clone still starts at `0`. The remembered settings (`logs/loop.settings`): a start's
+  `AGENT_USERS` and models come back on a bare start or restart, a set value wins and an
+  empty one drops it, a tampered file's non-word values and unknown names are never used,
+  `forget` clears them, and a working clone keeps none.
 - `test-ratchet.sh`: the architecture ratchet (`lib/arch_ratchet.py`, the guard's
   `arch_gate`) on fixture repos with a stand-in `arch_metrics.py`.
 - `test-regression-py.sh`: the Python regression driver against `run-regression.sh`, same
