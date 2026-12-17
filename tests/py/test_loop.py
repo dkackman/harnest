@@ -2033,6 +2033,22 @@ class GithubReadTest(unittest.TestCase):
         self.assertTrue(flag.exists())
         self.assertFalse(lp.need_snapshot)
 
+    def test_run_returns_only_once_the_fetch_thread_has_ended(self):
+        # a daemon thread in flight while the interpreter finalizes can crash Python 3.13
+        lp = self.mk_on()
+        lp.hk_ready = True
+        lp.start_hk = lambda: None
+        lp.heartbeat_tick = lambda: None
+        lp.attn.fetch = lambda: (time.sleep(1.0), ([], []))[1]
+
+        def one_wake():
+            lp.start_attn()
+            return 0
+
+        lp.loop = one_wake
+        self.assertEqual(lp.run(), 0)
+        self.assertFalse(lp.attn_thread.is_alive())
+
     def test_not_started_runs_no_fetch(self):
         lp = mk()  # unit tests never start(): no gh, no files
         self.assertFalse(lp.attn_due(time.monotonic()))

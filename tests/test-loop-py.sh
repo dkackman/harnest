@@ -210,6 +210,10 @@ s_board() {
       "$(bsh lib/board.sh status lem 2>/dev/null)" "$(jq -r '.status[]' "$gdw")"
   bsh env HARNEST_GITHUB_DW="$gdw.bad" FAKE_GH_FAIL=1 lib/board.sh lem >/dev/null 2>&1
   fails "board.sh rows + HARNEST_GITHUB_DW: a failed read writes nothing" test -e "$gdw.bad"
+  # an empty board is a read too: the file says so, or the card would keep the last issues
+  board "[]"
+  bsh env HARNEST_GITHUB_DW="$gdw" lib/board.sh lem >/dev/null 2>&1
+  eq  "board.sh rows + HARNEST_GITHUB_DW: an empty board writes an empty read" "0 0" "$(jq -r '"\(.status | length) \(.issues | length)"' "$gdw")"
   fails "board.sh: a bad query is refused" bsh lib/board.sh bogus lem
 }
 scenario board s_board

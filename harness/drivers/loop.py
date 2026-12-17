@@ -118,6 +118,8 @@ DELEGATE_KINDS = frozenset({"delegate:rule", "delegate:suite"})
 # How long the driver waits at exit for the heartbeat thread's last tick: a
 # tick health-checks each server (curl -m 5, at most 30 s each), two servers.
 HB_JOIN_SECS = 70
+# run() waits this long for a Needs-you fetch in flight (harness/attention.py, three gh calls)
+ATTN_JOIN_SECS = 30
 # The queues a run may dispatch with no server lock (--only, run-features.sh).
 LOCKLESS_KINDS = frozenset({"lead:design", "lead:decompose"})
 # The sessions that hold gpu:S.
@@ -2531,6 +2533,9 @@ class Loop:
             # (SIGSEGV in _PyThreadState_Attach, test-loop-py.sh's exit 139).
             # Bounded by the slowest tick (a health check's timeout).
             hb.join(timeout=HB_JOIN_SECS)
+            # the Needs-you fetch's thread too, for the same reason (a gh call in flight)
+            if self.attn_thread is not None:
+                self.attn_thread.join(timeout=ATTN_JOIN_SECS)
         return rc
 
     def wait_deploys(self):
