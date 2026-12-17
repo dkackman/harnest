@@ -1924,7 +1924,9 @@ has a steady supply of verifies.
 ## R18 — Agent sessions as a separate OS user (`harnest-agent`)
 
 Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consumer` stage has been live since
-2026-12-14 20:01 (plan Task 9, still open). Approved (Don, 2026-12-13); proposed 2026-11-19.
+2026-12-14 20:01 (plan Task 9, still open), and is the live checkout's default since 2026-12-17
+(`375ff17`). Stage 2 (`all` for the loop, split clones) approved 2026-12-17 and being built.
+Approved (Don, 2026-12-13); proposed 2026-11-19.
 
 **Progress (2026-12-14).** Spec `docs/superpowers/specs/2026-12-14-r18-agent-users.md`, plan
 `docs/superpowers/plans/2026-12-14-r18-agent-users.md`, runbook `docs/harness/agent-users.md`.
@@ -1939,7 +1941,7 @@ Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consu
   group-writable tree let it swap a directory in as `.git`. Either way, Don's next git command
   there ran the agent's config. Both were reproduced and are now tests.
 - Blocking `AGENT_USERS=all`: how the code agents commit without any git metadata Don owns being
-  writable by them.
+  writable by them. Designed 2026-12-17: split clones (below).
 - Before `consumer` went live, Don's git in a suite tree was hardened:
   - it is pinned to the gitdir harnest's metadata names, with fsmonitor and hooks off;
   - it never descends into a nested repo, and a tree holding one is not landed;
@@ -1980,7 +1982,32 @@ Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consu
   - check that the first suite case the tester adds lands on `main` (done 2026-12-14: the cases for dw#1967, #1968 and #1970);
   - around 2026-12-17, compare bounce and session-failure rates with the 3 days before;
   - give regression lanes their own suite trees;
-  - make the commit design for `all`.
+  - ~~make the commit design for `all`~~ Done 2026-12-17: `docs/superpowers/specs/2026-12-17-r18-split-clones-design.md`.
+
+**Consumer comparison (2026-12-17).** Tester bounce rate 28% (17 of 60 hand-offs, the 3 days
+before 12-14 20:01) against 31% (11 of 35, since): within noise. No session exited non-zero in
+either window. Some sessions after the 12-16 07:06 restart ran as `don` (harnest#460). Passed:
+`consumer` became the live checkout's default (`scripts/loop.zsh`, harnest#453).
+
+**Stage 2: `all` for the loop (approved, Don 2026-12-17, loop only).** Each server gets an agent
+clone owned by `harnest-agent` (worktrees, venv; every git/pip/npm there runs as the agent) and a
+Don-only bare mirror fetched from GitHub that every driver decision reads (deploy gating, landing,
+code-tree base, arch-review trigger, freeze, plugin export). Don's `~/src` clones stay for what
+runs at `0`: the nightly regression, release, benches, replays. Release, `run-bench.sh` and the
+replays refuse at `all`; `loop.zsh` records the mode in `AGENT_ROOT/agent-users`. Closes #453's
+file-write half; the label half stays with the guard, since the agents' PATs act as Don.
+Rollback: `AGENT_USERS=consumer`.
+
+**Later stages, in order:**
+1. A week at `all`, then compare landing and bounce rates with the week before; close #453.
+2. The scheduled jobs: retro, curate (code) and digest (consumer) run from launchd as Don at any
+   setting. Move them to their users, with the suite-tree landing for curate and retro, reading
+   the mode from `AGENT_ROOT/agent-users`.
+3. Regression lanes get their own suite trees, then regression runs as `harnest-tester`.
+4. Port the hand-run tools (release, `run-bench.sh`, delegate replay, the launchd bench) to the
+   split clones, so they stop refusing at `all`.
+5. Retire the `~/src/dkackman` clones once nothing at `0` needs them.
+6. Optional hardening: the tester drafts and the driver lands (harnest#445 option 2).
 
 **Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no
 read access to source for the tester.**

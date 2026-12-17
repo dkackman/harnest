@@ -1,6 +1,6 @@
 # R18 stage 2: split dw clones, so `AGENT_USERS=all` can run
 
-Status: draft for Don's approval (2026-12-17). Unblocks harnest#453 option 3 and the R18 plan's
+Status: approved by Don (2026-12-17), loop only. Unblocks harnest#453 option 3 and the R18 plan's
 Task 9 step 2. Background: `docs/superpowers/specs/2026-12-14-r18-agent-users.md`, runbook
 `docs/harness/agent-users.md`.
 
@@ -186,7 +186,7 @@ and the plan works from it. In brief:
 - the bash item-mode functions above, plus `tester_bench*.py`, `bench/*snapshot.py` and
   `delegate_replay.py` (the Don-run tools that stay on the original clones).
 
-## Open: the scheduled jobs
+## The scheduled jobs (deferred)
 
 `AGENT_USERS` reaches only what `scripts/loop.zsh` starts. The launchd jobs (`run-retro.sh`,
 weekly; `run-curate.sh`, weekly; `run-digest.sh`, daily; `bench-if-stale.sh`) never see it, so
@@ -194,9 +194,10 @@ their sessions run as Don at any setting. That includes the digest, a consumer r
 same reason, "the hand-run tools refuse at `all`" needs the mode written down where they can
 read it: `AGENT_ROOT/agent-users`, which `loop.zsh` writes and the tools and launchd jobs read.
 
-Don's call: are retro, curate and digest in this stage? Curate and retro write harnest files from
-the loop's checkout, which `harnest-agent` can't write. They would need the suite-tree landing the
-loop uses, which adds about half a day.
+Don's call (2026-12-17): **loop only for now.** Retro, curate, digest and the launchd bench keep
+running as Don at any setting; moving them (with the suite-tree landing for curate and retro, and
+the recorded mode file) is a later stage. This stage still writes `AGENT_ROOT/agent-users` from
+`loop.zsh`, so the hand-run tools can refuse at `all`.
 
 ## Left to the builder
 
