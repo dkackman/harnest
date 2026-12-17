@@ -530,8 +530,9 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
      prints `AGENT_USERS=all`. Check again after every restart.
 
    Then comment the result on harnest#453.
-6. Roll back: `AGENT_USERS=consumer scripts/loop.zsh restart`. The agent's clones and your mirrors stay
-   where they are, so going forward again is step 4 alone. A restart without the setting gives
+6. Roll back: `pkill -f dashboard/serve.py`, then `AGENT_USERS=consumer scripts/loop.zsh restart`.
+   The dashboard started at `all` would keep `all` for its Controls, so it has to go too. The
+   agent's clones and your mirrors stay where they are, so going forward again is step 4 alone. A restart without the setting gives
    `consumer`, not `all`.
 
 What stays as you, at any setting: the nightly regression (it runs on the `~/src` clones at
