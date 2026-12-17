@@ -55,16 +55,16 @@ def refused_pushes(stream_paths):
     return n
 
 
-def landed(source_dir, base, branch_or_issue, branch="develop", fetch=False):
+def landed(source_dir, base, branch_or_issue, branch="develop", fetch=False, timeout=FETCH_TIMEOUT):
     """Subjects of the commits on origin/<branch> since <base> that name `#<issue>`
     (branch_or_issue is `#12`, `12` or a branch ending in the number). A git failure: [].
     With <fetch>, `git fetch origin <branch>` first (bounded; a failed one reads the last
-    fetched ref): Don's mirror at AGENT_USERS=all, which a session's push never updates."""
+    fetched ref; <timeout> seconds): Don's mirror at AGENT_USERS=all, which a session's push never updates."""
     m = re.search(r"(\d+)\s*$", str(branch_or_issue))
     if not m or not base:
         return []
     if fetch:
-        git("-C", str(source_dir), "fetch", "-q", "origin", branch, timeout=FETCH_TIMEOUT)
+        git("-C", str(source_dir), "fetch", "-q", "origin", branch, timeout=timeout)
     r = git("-C", str(source_dir), "log", "--format=%s", f"{base}..refs/remotes/origin/{branch}")
     if r.returncode != 0:
         return []

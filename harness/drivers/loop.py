@@ -754,6 +754,13 @@ class Loop:
         if not self.lockless and not os.path.isdir(self.code_src):
             err(f"SOURCE_DIR not found: {self.code_src}")
             return 1
+        if agent_trees() and os.environ.get("SOURCE_DIR"):
+            # _tree honors the knob for the clone but the mirror's path never follows it: the two
+            # would silently diverge
+            err(
+                "SOURCE_DIR is set, which AGENT_USERS=all does not support (the mirror's path comes from [clones]); unset it"
+            )
+            return 1
         # R18 stage 2: what code items are decided from (their base, what they landed)
         self.code_mirror = self._mirror("SOURCE_DIR", self.profile.get("clones.source"), self.profile.servers[0])
         if agent_trees() and not os.path.isdir(self.code_mirror):
@@ -1349,7 +1356,14 @@ class Loop:
             # the session pushed from the agent's clone: Don's mirror learns it by a fetch, under
             # the git lock like every fetch the driver makes there
             with self.git_mx:
-                commits = landing.landed(self.code_mirror, rec.code_tree.base, f"#{issue}", self.branch(), fetch=True)
+                commits = landing.landed(
+                    self.code_mirror,
+                    rec.code_tree.base,
+                    f"#{issue}",
+                    self.branch(),
+                    fetch=True,
+                    timeout=self.git_timeout,
+                )
         elif issue is not None:  # reads refs only: no git_mx, so this never waits on housekeeping's fetch
             commits = landing.landed(self.code_src, rec.code_tree.base, f"#{issue}", self.branch())
         if commits or refused:  # a triage, skip, park or "held by another loop" pushed nothing: no landing

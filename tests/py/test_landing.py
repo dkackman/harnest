@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from harness import landing
 
@@ -101,6 +102,19 @@ class LandedTest(unittest.TestCase):
         g("-C", seed, "push", "-q", "origin", "HEAD:develop")
         self.assertEqual(landing.landed(mirror, base, "#12"), [])  # the last fetched develop
         self.assertEqual(landing.landed(mirror, base, "#12", fetch=True), ["fix #12"])
+
+    def test_landed_fetch_timeout_is_a_parameter(self):
+        seen = []
+
+        def fake(*a, **k):
+            seen.append(k.get("timeout"))
+            return subprocess.CompletedProcess(a, 1, "", "")
+
+        with mock.patch.object(landing, "git", fake):
+            landing.landed("/x", "abc", "#1", fetch=True)
+            landing.landed("/x", "abc", "#1", fetch=True, timeout=33)
+        self.assertEqual(seen[0], 120)
+        self.assertEqual(seen[2], 33)
 
 
 if __name__ == "__main__":

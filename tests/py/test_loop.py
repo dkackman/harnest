@@ -1267,9 +1267,12 @@ class ArchToolsRunTest(unittest.TestCase):
         (t / "r").mkdir()
         (t / "r" / "ratchet.py").write_text(STUB_RATCHET_ONCE)
         ran = []
+        unbounded = []
 
         def run(argv, cwd=None, timeout=None, environ=None, check=False):
             ran.append(list(map(str, argv)))
+            if timeout is None:
+                unbounded.append(list(map(str, argv)))
             if "pip" in argv or argv[0] == "npm":
                 return subprocess.CompletedProcess(argv, 0, "installed\n", "")
             return subprocess.run(list(map(str, argv)), capture_output=True, text=True)
@@ -1286,6 +1289,7 @@ class ArchToolsRunTest(unittest.TestCase):
             mock.patch.object(loop.arch_tools, "subprocess", no_sub),
         ):
             loop.arch_tools.ensure_arch_tools(co, log, run=run)
+        self.assertEqual(unbounded, [])  # every agent command is bounded
         cmds = [" ".join(a).replace(co, "<co>") for a in ran]
         self.assertIn("python3 -m pip install -q -e <co>[dev]", cmds)
         self.assertIn("npm ci --prefix <co>/ui", cmds)
@@ -2081,6 +2085,31 @@ class AllModeTreesTest(SplitWorld):
         ):
             self.assertEqual(self.lp.refresh_tree(self.srv, self.srv.export, "tester-gpu"), "e1")
         self.assertEqual(calls[0][0], self.mirror)
+
+    def test_landing_fetch_is_bounded_by_the_drivers_git_timeout(self):
+        seen = []
+        self.lp.git_timeout = 77
+        rec = mock.Mock(code_tree=mock.Mock(base=self.base), cost_from=None, server="lem", label="x")
+        rec.item = Item("implementer:fix", 5, "lem")
+        with mock.patch.dict(os.environ, AGENT_USERS="all", AGENT_ROOT=str(self.root)):
+            with mock.patch.object(loop.landing, "landed", lambda *a, **k: seen.append(k) or []):
+                try:
+                    self.lp.record_landing(rec, self.srv)
+                except Exception:
+                    pass  # only the call's arguments matter here
+        self.assertEqual([k.get("timeout") for k in seen], [77])
+
+    def test_all_mode_refuses_a_source_dir_knob(self):
+        lp = mk()
+        errs = []
+        with (
+            mock.patch.dict(os.environ, AGENT_USERS="all", SOURCE_DIR=tempfile.mkdtemp()),
+            mock.patch.object(loop.shutil, "which", lambda t: "/bin/" + t),
+            mock.patch.object(loop.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0)),
+            mock.patch.object(loop, "err", errs.append),
+        ):
+            self.assertEqual(lp.start(), 1)
+        self.assertTrue(any("SOURCE_DIR" in e and "AGENT_USERS=all" in e for e in errs), errs)
 
     def test_all_mode_mirror_paths(self):
         lp, s = self.lp, self.lp.servers_cfg[0]

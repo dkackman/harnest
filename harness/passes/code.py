@@ -436,17 +436,31 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
     # refs/remotes the code trees share with SOURCE_DIR: the driver serializes every fetch
     # that writes those, and this runs beside other code items (R17 1b)
     # bounded, never prompting (gitops.git with a timeout: BatchMode ssh, GIT_TERMINAL_PROMPT=0)
+    ref = None
     if agent_user.mode() == "all" and os.environ.get("HARNEST_DW_MIRROR"):
         source_dir = os.environ["HARNEST_DW_MIRROR"]
-    f = git("-C", source_dir, "fetch", "-q", "--no-auto-gc", "--refmap=", "origin", "develop", timeout=120)
+        # the mirror's FETCH_HEAD is shared by every fetch the driver makes there, and another
+        # one can rewrite it between this fetch and the read: a private ref per issue instead
+        ref = f"refs/harnest/arch-{n}"
+        spec = ["--refmap=", "origin", f"+refs/heads/develop:{ref}"]
+    else:
+        spec = ["--refmap=", "origin", "develop"]
+    f = git("-C", source_dir, "fetch", "-q", "--no-auto-gc", *spec, timeout=120)
     if f.returncode != 0:  # FETCH_HEAD would be an earlier fetch's: no guess
         say(
             f"[reviewer:#{n}] WARNING: could not fetch origin/develop in {source_dir} "
             f"({f.stderr.strip()[-200:]}); no architecture review check for this hand-off"
         )
         return
-    head = _git_out("-C", source_dir, "rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}")
-    if not head or head == base:
+    head = _git_out("-C", source_dir, "rev-parse", "-q", "--verify", f"{ref or 'FETCH_HEAD'}^{{commit}}")
+    if ref:
+        git("-C", source_dir, "update-ref", "-d", ref, timeout=60)
+    if not head:
+        say(
+            f"[reviewer:#{n}] WARNING: origin/develop read empty after a good fetch in {source_dir}; no architecture review check for this hand-off"
+        )
+        return
+    if head == base:
         return
     files = _git_out("-C", source_dir, "diff", "--name-only", base, head, "--", "dw", "dw_mcp")
     if not files:

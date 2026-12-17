@@ -116,14 +116,14 @@ def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, inst
     def git_out(*args):
         if run is None:
             return _git_out(*args)
-        p = run(["git", *args])
+        p = run(["git", *args], timeout=ratchet_timeout)
         return p.stdout.strip() if p.returncode == 0 else ""
 
     def stamp(path, value):
         if run is None:
             Path(path).write_text(value + "\n")
         else:
-            run(["sh", "-c", r'printf %s\\n "$1" > "$2"', "sh", value, path])
+            run(["sh", "-c", r'printf %s\\n "$1" > "$2"', "sh", value, path], timeout=ratchet_timeout)
 
     gitdir = git_out("-C", co, "rev-parse", "--absolute-git-dir")
 

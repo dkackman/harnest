@@ -409,6 +409,30 @@ class MirrorReads(World):
         self.assertIn("arch-review", self.labels(6))
         self.assertIn("architecture review before the tester", said[0])
 
+    def test_the_mirror_fetch_goes_to_a_private_ref_and_is_cleaned_up(self):
+        seen = []
+        real = code.git
+
+        def spy(*a, **k):
+            seen.append(list(a))
+            return real(*a, **k)
+
+        with mock.patch.object(code, "git", spy):
+            self.review("all")
+        fetch = next(a for a in seen if "fetch" in a)
+        self.assertIn("+refs/heads/develop:refs/harnest/arch-6", fetch)
+        self.assertIn("arch-review", self.labels(6))
+        left = subprocess.run(
+            ["git", "-C", self.mirror, "for-each-ref", "refs/harnest"], capture_output=True, text=True
+        ).stdout
+        self.assertEqual(left, "")
+
+    def test_an_empty_head_after_a_good_fetch_warns(self):
+        with mock.patch.object(code, "_git_out", lambda *a: ""):
+            said = self.review("all")
+        self.assertTrue(any("WARNING" in s and "empty" in s for s in said), said)
+        self.assertNotIn("arch-review", self.labels(6))
+
     def test_below_all_the_review_reads_the_code_tree(self):
         said = self.review("consumer")
         self.assertNotIn("arch-review", self.labels(6))
