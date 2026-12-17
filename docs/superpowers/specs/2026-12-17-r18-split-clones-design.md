@@ -1,6 +1,6 @@
 # R18 stage 2: split dw clones, so `AGENT_USERS=all` can run
 
-Status: approved by Don (2026-12-17), loop only. Unblocks harnest#453 option 3 and the R18 plan's
+Status: approved by Don (2026-12-17), loop only. Built on branch `r18-split-clones`; pending merge and rollout (`docs/harness/agent-users.md` step 14). Unblocks harnest#453 option 3 and the R18 plan's
 Task 9 step 2. Background: `docs/superpowers/specs/2026-12-14-r18-agent-users.md`, runbook
 `docs/harness/agent-users.md`.
 

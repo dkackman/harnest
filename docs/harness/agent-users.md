@@ -2,7 +2,7 @@
 
 Everything Don runs by hand for R18, in order, in his own Terminal (not a Claude session): the
 Mac's users and groups (steps 1 to 8), `AGENT_ROOT` and the loop's move there (9), an account on
-each dw server (10, also the procedure for a new server), the boundary check (11) and the rollout (12). The
+each dw server (10, also the procedure for a new server), the boundary check (11), the rollout (12) and, for the code roles, stage 2 (14). The
 background is in `docs/superpowers/specs/2026-12-14-r18-agent-users.md`.
 
 Paste only the command lines. Interactive zsh does not treat `#` as a comment, so nothing in a
@@ -424,8 +424,7 @@ each regression lane gets its own suite tree.
 6. Roll back: `scripts/loop.zsh stop`, `pkill -f dashboard/serve.py`, `AGENT_USERS=0 scripts/loop.zsh start`.
 
 After three days, compare bounce and session-failure rates with the three days before
-(`logs/spend.tsv` and the dw board). `AGENT_USERS=all` is not ready yet: it waits on a design for
-how the code agents commit without being able to write Don's git metadata.
+(`logs/spend.tsv` and the dw board). `AGENT_USERS=all` is step 14: it needs the split clones.
 
 Don's git never trusts a suite tree's own `.git`, which the tester can write. `harness/suite_tree.py`
 takes each tree's gitdir from harnest's metadata and runs every git call there pinned to it, with
@@ -478,6 +477,67 @@ When `tools/dw-setup/remote.py` changes, rerun block 1's `scp` and block 2's `in
 Until you do, the runner reports `"runner_current": false` and the tester says so on the issue.
 To undo it on lem: `sudo setfacl -x u:harnest-tester /home/don; sudo userdel -r harnest-tester;
 sudo rm -r /usr/local/libexec/harnest`.
+
+## 14. Stage 2: code roles as `harnest-agent` (loop only)
+
+`AGENT_USERS=all` runs the code roles (implementer, lead, reviewer, delegate, curator) as
+`harnest-agent`, in clones that user owns. Your own processes never run git, pip or npm in those
+clones: every such command goes through `harness/agent_clone.py` as the agent. Every driver
+decision (deploy gating, landing, the code tree's base, the architecture-review trigger, the
+freeze, the plugin export) reads your bare mirror in `AGENT_ROOT/mirror`, fetched from GitHub.
+Design: `docs/superpowers/specs/2026-12-17-r18-split-clones-design.md`. Setup details are in step 9
+(`--code-agent`) and the probes in step 11; this step is the order to run them.
+
+Do it with the loop between runs. Never while the tester bench holds mini-ai.
+
+1. Stop the loop and the dashboard, then pull the merged `main` into the loop's checkout:
+
+   ```sh
+   cd /Users/Shared/harnest/harnest && scripts/loop.zsh stop
+   pkill -f dashboard/serve.py
+   git pull --ff-only
+   ```
+
+2. Run the setup with the flag:
+
+   ```sh
+   cd /tmp && /Users/Shared/harnest/harnest/scripts/agent-root-setup.sh --code-agent
+   ```
+
+   It makes your bare mirrors, moves any clone `harnest-agent` does not own aside to
+   `AGENT_ROOT/clones.don-<date>/`, then, as the agent, clones each dw repo and makes its venv and
+   `node_modules`. From now on a plain rerun is refused (step 9, item 2): always pass `--code-agent`.
+3. Both boundary checks must pass:
+
+   ```sh
+   cd /tmp && /Users/Shared/harnest/harnest/scripts/r18-boundary-check.sh harnest-tester
+   cd /tmp && /Users/Shared/harnest/harnest/scripts/r18-boundary-check.sh harnest-agent
+   ```
+
+4. Start the loop, saying `all` outright. The live checkout's default is `consumer`, so every start
+   and restart needs it:
+
+   ```sh
+   cd /Users/Shared/harnest/harnest && AGENT_USERS=all scripts/loop.zsh start
+   ```
+
+5. On the first code item, check:
+   - `pgrep -U harnest-agent -fl claude` shows the session.
+   - `scripts/loop.zsh log` has a `[loop] end implementer` line with a landing.
+   - The item's code tree is gone afterwards.
+   - There is no `[audit] WARNING`.
+   - The driver runs with the setting: `ps eww -p "$(pgrep -f harness.drivers.loop | head -1)" | tr ' ' '\n' | grep AGENT_USERS`
+     prints `AGENT_USERS=all`. Check again after every restart.
+
+   Then comment the result on harnest#453.
+6. Roll back: `AGENT_USERS=consumer scripts/loop.zsh restart`. The agent's clones and your mirrors stay
+   where they are, so going forward again is step 4 alone. A restart without the setting gives
+   `consumer`, not `all`.
+
+What stays as you, at any setting: the nightly regression (it runs on the `~/src` clones at
+`AGENT_USERS=0`), and the launchd jobs (retro, curate, digest). Release, `run-bench.sh` and the
+replays use your clones and refuse `AGENT_USERS=all` in their own environment; start them with it
+unset or `0`.
 
 ## Undo
 
