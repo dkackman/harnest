@@ -31656,4 +31656,47 @@ It is a **finding** if setup creates `$H/.codex` in arm 1.
 cleanup: `rm -rf $H` for each arm.
 metrics: none.
 
+### C-F1675 — a `per_step` quote does not count a set video reference: its `video_reference_exponent` factor alone prices it
+source: tester, verified in #2000 (claude-fable-5-2 via anthropic)
+
+Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. Model: MiniMax H3 Ref2VA, inline. C-F1626
+checks the same counting rule for voice and unset entries; this is the video arm it has no step for. Before #2000 a
+video reference with a source was counted at `per_reference_s` per step and then multiplied by the video factor too.
+
+Definitions:
+- W(X) = `{"id": "CF1675", "cost": [{"device": "cuda", "name": "RTX 3090", "vram_gb": 24, "minutes": 7.88,
+  "video_reference_exponent": 2, "per_step": {"setup_s": 150, "seconds_at": -67.2, "per_frame_s": 0.42,
+  "per_reference_s": 40, "measured_at": {"width": 1344, "height": 768}, "frames_field": "num_frames",
+  "references_field": "references", "fit": "t"}}], "cost_drivers": ["num_frames", "num_inference_steps", "width",
+  "height"], "variables": {"prompt": "<Subject 1> is the person in <Picture 1>. They wave.", "num_frames": 124,
+  "width": 960, "height": 544, "num_inference_steps": 30}, "steps": [{"name": "r2v", "pipeline": {"configuration":
+  {"component_type": "ModularPipeline"}, "from_pretrained_arguments": {"model_name": "MiniMaxAI/MiniMax-H3",
+  "workflow": "ref2va"}, "arguments": {"prompt": "variable:prompt", "references": X, "num_frames":
+  "variable:num_frames", "width": "variable:width", "height": "variable:height", "num_inference_steps":
+  "variable:num_inference_steps", "output": ["videos", "audio", "sampling_rate"]}}, "result": {"content_type":
+  "video/mp4", "fps": 24}}]}`
+- IMG = `{"reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference", "from_file": A}` for an
+  image asset A the workspace reaches (`list_assets`; on 2026-12-17 `asset:places/bn-lawn.png`).
+- VID = the same with `MiniMaxH3VideoReference` and a video asset V (`asset:qa-cast/ep480-shot1-rakehead.mp4`, 97
+  frames).
+- Every call is `validate_workflow(workflow=W(X), workspace="regression-complete")`. Read `plan.estimate.minutes` (M)
+  and `scaled`.
+
+Steps:
+1. X = `[IMG]`.
+2. X = `[IMG, VID]`.
+3. X = `[VID, IMG]`: the same two in the other order.
+expected:
+- Every answer: `valid: true`, `basis: "derived"`.
+- Step 1: `scaled` says `references 1` and names no video reference.
+- Step 2: `scaled` says `references 1`, not 2, and carries a `video reference <n> of 124 frames (x<f>, ...)` clause
+  with f > 1.
+- Step 2: (M2 × 60 − 150) equals f × (M1 × 60 − 150) within 5%: the video multiplies the one-reference step time and
+  adds no reference of its own. (On 2026-12-17: 8.8 min, and 22.5 min at f = 3.18.)
+- Step 3: M and the `references` count equal step 2's.
+It is a **finding** if step 2 or 3 says `references 2`, or if the video clause is gone from `scaled` (the factor
+stopped applying).
+cleanup: none (nothing saved or run).
+metrics: none.
+
 ## Performance
