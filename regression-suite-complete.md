@@ -31615,6 +31615,14 @@ SETUP as in C-F1665, with a fresh `$H` for each arm. Hash `$H/.codex/config.toml
 3. **Unparseable.** `[mcp_servers.other\ncommand = \n`. Run SETUP, then `--status --json`.
 4. **Edited block.** Start from an empty `$H/.codex/config.toml` and run SETUP. In the appended block, change
    `args = []` to `args = ["--edited"]` by hand and hash the file. Run uninstall.
+5. **Key appended under the block.** `[mcp_servers.other]\ncommand = "x"\n`. Run SETUP, append
+   `startup_timeout_sec = 30\n` directly under the block's `args = []`, and hash the file. Run `--status --json`,
+   then uninstall.
+6. **Sub-table appended.** `model = "o4"\n`. Run SETUP, append `\n[mcp_servers.dw.env]\nTOKEN = "secret"\n`, and
+   hash the file. Run `--status --json`, then uninstall.
+7. **Edits outside the block (control).** As arm 5, but instead add `startup_timeout_sec = 30` to the `other` table
+   above the block and append `\n[mcp_servers.zzz]\ncommand = "z"\n` below it, leaving the block untouched. Run
+   `--status --json`, then uninstall.
 expected:
 - 1: reported as not setup's and left as it is, with the hash unchanged through setup and uninstall. `clients.codex`
   reads `foreign`.
@@ -31623,6 +31631,10 @@ expected:
 - 3: refused as unparseable, naming the path. The snippet is printed, the hash is unchanged, setup exits non-zero, and
   `clients.codex` reads `unparseable`.
 - 4: uninstall reports the block as changed since setup and left as it is. The hash equals the hand-edited one.
+- 5 and 6: `clients.codex` reads `foreign`. Uninstall exits 0, says the dw entry was changed since setup and left as
+  it is, and the hash equals the hand-edited one. It is a **finding** if uninstall writes the file at all.
+- 7: `clients.codex` reads `registered`. Uninstall removes the block. The file parses, has no `mcp_servers.dw`, and
+  still has `startup_timeout_sec = 30` under `other` and the `zzz` table.
 - Every arm: no `.dw-backup` copy and no temp file is left behind by a refused write.
 cleanup: `rm -rf $H` for each arm.
 metrics: none.
