@@ -49,6 +49,9 @@ mkdir -p "\$3/bin" && : > "\$3/bin/python" && chmod +x "\$3/bin/python"
 printf '#!/bin/bash\\necho "pip \\$*" >> "$T/pip.log"\\n' > "\$3/bin/pip" && chmod +x "\$3/bin/pip"
 EOS
 chmod +x "$T/py/bin/python3"
+# the mini-ai clone's base is a versioned Homebrew keg: python3.14, no python3
+mkdir -p "$T/py314/bin" && cp "$T/py/bin/python3" "$T/py314/bin/python3.14"
+printf 'home = %s\nversion = 3.14.7\n' "$T/py314/bin" > "$T/home/src/dkackman/dw-agent-mini-ai/venv/pyvenv.cfg"
 
 mkdir -p "$T/sbin"
 cat > "$T/sbin/npm" <<EOS

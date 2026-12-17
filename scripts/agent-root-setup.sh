@@ -174,9 +174,15 @@ if [ "$CODE_AGENT" = 1 ]; then
       [ -f "$cfg" ] || die "no $cfg to take the venv's base python from"
       pyhome="$(sed -n 's/^home *= *//p' "$cfg" | head -1)"
       case "$pyhome" in "$HOME"/*) die "the base python $pyhome is under $HOME, which $CODE_USER cannot reach: recreate $mine/venv from a python outside it" ;; esac
-      [ -x "$pyhome/python3" ] || die "no $pyhome/python3 (home in $cfg)"
-      say "venv for $name"
-      agent_do sh -c 'cd "$1" && "$2" -m venv venv' sh "$dest" "$pyhome/python3"
+      # a versioned Homebrew keg (python@3.14) has python3.14 but no python3
+      py="$pyhome/python3"
+      if [ ! -x "$py" ]; then
+        ver="$(sed -n 's/^version *= *\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' "$cfg" | head -1)"
+        [ -n "$ver" ] && py="$pyhome/python$ver"
+      fi
+      [ -x "$py" ] || die "no $pyhome/python3, nor a python<version> from $cfg"
+      say "venv for $name from $py"
+      agent_do sh -c 'cd "$1" && "$2" -m venv venv' sh "$dest" "$py"
     fi
     if [ ! -e "$dest/venv/.harnest-editable" ]; then
       say "pip install -e $name"
