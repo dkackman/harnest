@@ -370,6 +370,56 @@ class ArchReview(World):
         self.assertTrue(any("could not fetch origin/develop" in s for s in said), said)
 
 
+class MirrorReads(World):
+    """R18 stage 2: at AGENT_USERS=all the code tree and SOURCE_DIR are the agent's; what
+    the pass decides from git (the architecture review's range, the freeze) comes from
+    Don's mirror, HARNEST_DW_MIRROR."""
+
+    def setUp(self):
+        super().setUp()
+        self.mirror = str(self.t / "mirror.git")
+        run = lambda *a: subprocess.run(a, check=True, capture_output=True, env=self.genv)  # noqa: E731
+        run("git", "init", "-q", "--bare", self.mirror)
+        run("git", "-C", self.mirror, "remote", "add", "origin", str(self.t / "origin.git"))
+        run("git", "-C", self.mirror, "fetch", "-q", "origin", "develop")
+        self.base = subprocess.run(
+            ["git", "-C", str(self.src), "rev-parse", "HEAD"], capture_output=True, text=True
+        ).stdout.strip()
+        seed = self.t / "seed"
+        (seed / "dw" / "core.py").write_text("y\n")
+        (seed / "docs" / "stabilization").mkdir(parents=True)
+        (seed / "docs" / "stabilization" / "FREEZE").write_text("on\n")
+        run("git", "-C", str(seed), "add", "-A")
+        run("git", "-C", str(seed), "commit", "-qm", "fix")
+        run("git", "-C", str(seed), "push", "-q", "origin", "HEAD:develop")
+        # the agent pointed its clone somewhere else: nothing read there is believed
+        run("git", "-C", str(self.src), "remote", "set-url", "origin", str(self.t / "gone"))
+        self.write_board([issue(6, ["owner:tester", "status:fixed-pending-verify"])])
+
+    def review(self, mode):
+        said = []
+        env = {k: v for k, v in self.env.items() if v is not None}
+        env.update(AGENT_USERS=mode, HARNEST_DW_MIRROR=self.mirror)
+        with mock.patch.dict(os.environ, env):
+            code.arch_review_after(6, self.base, str(self.src), repo=R, say=said.append)
+        return said
+
+    def test_arch_review_reads_mirror_when_set(self):
+        said = self.review("all")
+        self.assertIn("arch-review", self.labels(6))
+        self.assertIn("architecture review before the tester", said[0])
+
+    def test_below_all_the_review_reads_the_code_tree(self):
+        said = self.review("consumer")
+        self.assertNotIn("arch-review", self.labels(6))
+        self.assertTrue(any("could not fetch origin/develop in " + str(self.src) in s for s in said), said)
+
+    def test_the_freeze_is_read_from_the_mirror(self):
+        e = self.proc_env(HARNEST_DW_FROZEN=None, HARNEST_DW_MIRROR=self.mirror)
+        self.assertEqual(code.Ctx(e, repo=self.h).frozen, "1")
+        self.assertEqual(code.Ctx(self.proc_env(HARNEST_DW_FROZEN=None), repo=self.h).frozen, "0")
+
+
 class Main(World):
     def run_py(self, *args, **extra):
         return subprocess.run(
