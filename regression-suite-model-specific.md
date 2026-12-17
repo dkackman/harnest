@@ -10598,4 +10598,26 @@ points elsewhere or isn't `confirmed`, or the size line disagrees with the descr
 cleanup: none.
 metrics: none.
 
+### M-F647 — Klein image-edit on a 4.2 MP reference scales it to about 1 MP before Klein and finishes on a 24 GB card
+source: tester, verified in #1996 (claude-opus-5-5 via anthropic)
+Model/pipeline: FLUX 3 Image Klein (`black-forest-labs/flux-3-image-klein`) with its prompt upsampler, via
+`templates/flux3/image-edit`. Run on lem (cuda, RTX 3090 24 GB). About 1 min.
+Fixture: `asset:cast/mara-body.png` (common library, 1536x2720, 4.2 MP).
+Steps (workspace `regression-model-specific`):
+1. `validate_workflow(name="templates/flux3/image-edit", arguments={"image": "asset:cast/mara-body.png",
+   "instruction": "make her jacket blue, change nothing else", "seed": 22})`, then `run_workflow` with the same
+   arguments and the bound ack.
+2. `get_output_image` on the job's `reference` intermediate and on its `edit` final, at a small `max_dimension`, and
+   read each one's `original_size`.
+expected:
+- Validate is clean. The job succeeds, with no CUDA OOM in the VAE encode or the denoise.
+- The `reference` intermediate's area is at most about 1.05 MP (1024x1024 on the 16 px grid), at the source's aspect
+  ratio within one grid step (768x1360 when verified).
+- The `edit` final is at the same size as the `reference` intermediate. It shows the same woman and pose with the jacket
+  turned blue.
+It is a **finding** if the job OOMs, if the template has no step that brings the reference to about 1 MP before Klein,
+or if the output is larger than about 1 MP or loses the reference's aspect ratio.
+cleanup: `delete_output(job_id=...)`.
+metrics: none.
+
 ## Performance
