@@ -239,7 +239,7 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh
    cd /Users/Shared/harnest/harnest/tools/ui-check && npm install --no-audit --no-fund
    cd /Users/Shared/harnest/harnest && scripts/install-schedules.sh --load
-   scripts/loop.zsh start
+   AGENT_USERS=0 scripts/loop.zsh start
    ```
 
    The second setup run gives the moved `logs/` its group. Without `node_modules` every UI case
@@ -362,9 +362,14 @@ server, or a claude update. The tester's run on 2026-12-14 was 26 passed, 0 fail
 ## 12. Rollout: consumer first
 
 `AGENT_USERS` reaches the loop only through the environment `scripts/loop.zsh` starts it
-in. A later restart without it puts every session back to `don`, so that is also the rollback.
-The dashboard's Controls panel starts the loop with the dashboard's own environment, so the
-dashboard is restarted with the setting too.
+in. From this checkout, `start` and `restart` refuse to run with it unset (harnest#460): on
+2026-12-16 a restart without it ran every tester session as `don` for most of a day, and
+nothing said so. So each start names it, `consumer` or, for the rollback, `0`. A refused
+`restart` stops nothing. A working clone still treats unset as `0`. The started line,
+`scripts/loop.zsh status` and the dashboard's Now header show the driver's value (`agent_users`
+in `state.json`). The dashboard's Controls panel starts the loop with the dashboard's own
+environment, so the dashboard is restarted with the setting too; without it a Controls start
+is refused the same way.
 
 At `consumer`, the loop's tester sessions run as `harnest-tester`. Regression still runs as `don`: the
 nightly run and a Controls regression run both start with `AGENT_USERS=0`. Its sessions write the
@@ -405,7 +410,7 @@ each regression lane gets its own suite tree.
    so that works on Don's files. They were sticky until harnest#445, which made every spec session
    fail with `EACCES ... rename`.
 5. After a `scripts/loop.zsh stop`, `pgrep -U harnest-tester claude` prints nothing.
-6. Roll back: `scripts/loop.zsh stop`, `pkill -f dashboard/serve.py`, `scripts/loop.zsh start`.
+6. Roll back: `scripts/loop.zsh stop`, `pkill -f dashboard/serve.py`, `AGENT_USERS=0 scripts/loop.zsh start`.
 
 After three days, compare bounce and session-failure rates with the three days before
 (`logs/spend.tsv` and the dw board). `AGENT_USERS=all` is not ready yet: it waits on a design for

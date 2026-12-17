@@ -20,6 +20,11 @@
 #   scripts/loop.zsh start --servers lem             # lem only
 #   scripts/loop.zsh restart --stop-now              # restart without waiting out the sessions
 #
+# From AGENT_ROOT's checkout (the live loop) start and restart refuse an unset
+# AGENT_USERS (harnest#460): a missing value would quietly run every session
+# as don. Say it outright, AGENT_USERS=consumer or AGENT_USERS=0 for the
+# rollback. A working clone keeps the knob's default, 0.
+#
 # The driver's own output goes to logs/loop.stdout; logs/loop.log is the
 # stream to read. Run it from anywhere: it cds to the checkout.
 emulate -L zsh
@@ -61,7 +66,22 @@ dash_pid() { pgrep -f 'dashboard/serve\.py' | head -n 1 || true }
 say() { print -r -- "$@" }
 die() { print -u2 -r -- "loop.zsh: $*"; exit 1 }
 
+# AGENT_ROOT's checkout: the live loop, which pushes main and must say who its sessions run as
+live_checkout() { [[ "$repo" == "${AGENT_ROOT:-/Users/Shared/harnest}/harnest" ]] }
+
+# harnest#460: before anything is stopped or started, so a restart that would
+# refuse leaves the running driver alone
+need_agent_users() {
+  live_checkout || return 0
+  [[ -n "${AGENT_USERS:-}" ]] && return 0
+  die "AGENT_USERS is not set. This is the live checkout ($repo): say who its sessions run as,
+  AGENT_USERS=consumer scripts/loop.zsh ${cmd:-start} ...   (the R18 setting, docs/harness/agent-users.md)
+  AGENT_USERS=0 scripts/loop.zsh ${cmd:-start} ...          (on purpose: every session as ${USER:-you})
+A dashboard Controls start uses the dashboard's environment: start the dashboard with it set."
+}
+
 start() {
+  need_agent_users
   local pid; pid="$(driver_pid)"
   [[ -z "$pid" ]] || die "the driver is already running (pid $pid); use restart, or stop first"
   [[ -z "$(bash_loops)" ]] || die "a bash run-loop.sh is running; stop it first:
@@ -74,7 +94,7 @@ $(bash_loops)"
   # checkout only: started from a working clone (the rollback path) it would publish that
   # clone's unpushed main. LOOP_PUSH_MAIN=0 or 1 says so outright.
   local push=0
-  [[ "$repo" == "${AGENT_ROOT:-/Users/Shared/harnest}/harnest" ]] && push=1
+  live_checkout && push=1
   LOOP_PUSH_MAIN="${LOOP_PUSH_MAIN:-$push}" nohup python3 -m harness.drivers.loop "$@" >> "$out" 2>&1 &!
   local i
   for i in {1..20}; do
@@ -87,7 +107,7 @@ $(bash_loops)"
     tail -n 15 "$out" >&2
     exit 1
   fi
-  say "started: pid $pid${*:+ ($*)}"
+  say "started: pid $pid${*:+ ($*)}, AGENT_USERS=${AGENT_USERS:-0}"
   dashboard
   say "  follow it:  scripts/loop.zsh log     state:  scripts/loop.zsh status"
 }
@@ -163,7 +183,7 @@ status() {
     [[ -z "$(bash_loops)" ]] || { say "but a bash run-loop.sh is:"; bash_loops }
   else
     say "driver: pid $pid, up $(ps -o etime= -p "$pid" | tr -d ' ')"
-    jq -r '"state:  \(.status)   sessions this run: \(.totals.sessions // 0)   cost: $\(.totals.cost // 0)   closed: \(.totals.closed // 0)",
+    jq -r '"state:  \(.status)   AGENT_USERS=\(.agent_users // "?")   sessions this run: \(.totals.sessions // 0)   cost: $\(.totals.cost // 0)   closed: \(.totals.closed // 0)",
            (.servers | to_entries[] | "  \(.key): deployed \(.value.deployed // "?")   deploy \(.value.deploy.state // "?")")' \
       "$logs/loop/state.json" 2>/dev/null || say "state:  logs/loop/state.json not readable yet"
     say "  $(running_line)"
@@ -184,6 +204,7 @@ case "$cmd" in
   start) start "$@" ;;
   stop) stop "$@" ;;
   restart)
+    need_agent_users
     if [[ "${1:-}" == --stop-now ]]; then shift; stop --now; else stop; fi
     start "$@" ;;
   status) status ;;

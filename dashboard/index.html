@@ -784,7 +784,7 @@ function renderLoop(st0) {
   ].join("");
   // Now: what runs, where, and what waits for it; then what just landed or is held
   el.innerHTML = `<h2><span class="dot ${cls}"></span>Now <span class="badge ${cls}">loop ${esc(label)}</span>
-      <span class="meta mono end">pid ${+lp.pid} · up ${ago(st0.now - lp.started)} · heartbeat ${lp.age == null ? "never" : ago(lp.age) + " ago"}</span></h2>
+      <span class="meta mono end">pid ${+lp.pid} · AGENT_USERS=${esc(lp.agent_users ?? "?")} · up ${ago(st0.now - lp.started)} · heartbeat ${lp.age == null ? "never" : ago(lp.age) + " ago"}</span></h2>
     ${banner}
     ${lp.board_readable === false ? '<p class="banner">The ticket board could not be read; queues and the chart show the last good read.</p>' : ""}
     <div class="lgroups">

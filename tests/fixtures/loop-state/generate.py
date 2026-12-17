@@ -141,6 +141,8 @@ def finish(st, clock, name):
 def main():
     # the state file records the writer's pid; the tests substitute their own
     os.environ.setdefault("TZ", "UTC")
+    # the live setting (harnest#460 records it), pinned so the shell running this cannot churn the files
+    os.environ["AGENT_USERS"] = "consumer"
     for name in (
         "idle",
         "running",

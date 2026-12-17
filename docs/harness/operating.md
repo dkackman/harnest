@@ -34,6 +34,8 @@ loop moved there, and the agent users: [agent-users.md](agent-users.md).
 
 ```sh
 # The loop: one Python driver runs lem and mini-ai (not ./run-loop.sh, which is the rollback)
+# From the loop's checkout, start and restart refuse an unset AGENT_USERS (harnest#460): export it
+# in the shell (AGENT_USERS=consumer) or put it before each one; AGENT_USERS=0 is the rollback
 scripts/loop.zsh start                    # detached; also brings up the dashboard
 scripts/loop.zsh start --servers lem      # one server only
 DRAIN=1 scripts/loop.zsh start            # exit once only deferred issues are left

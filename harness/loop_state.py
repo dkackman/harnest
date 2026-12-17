@@ -413,6 +413,8 @@ class LoopState:
 
             return {
                 "pid": os.getpid(),
+                # R18: who this driver's sessions run as; scripts/loop.zsh status and the page show it (harnest#460)
+                "agent_users": os.environ.get("AGENT_USERS") or "0",
                 "started": self._started,
                 "heartbeat": self.clock(),
                 "poll_secs": self.poll_secs,

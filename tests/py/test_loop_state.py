@@ -5,6 +5,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 from harness import loop_state as ls
 from harness.scheduler import Item
@@ -394,6 +395,16 @@ class LoopStateTests(unittest.TestCase):
         self.assertEqual(d["pid"], os.getpid())
         self.assertEqual(d["heartbeat"], 1000.0)
         self.assertEqual(d["started"], 1000.0)
+
+    def test_agent_users_is_recorded(self):
+        """harnest#460: scripts/loop.zsh status and the page say who the sessions run as."""
+        with mock.patch.dict(os.environ, {"AGENT_USERS": "consumer"}):
+            self.st.status("running")
+            self.assertEqual(self.read()["agent_users"], "consumer")
+        with mock.patch.dict(os.environ):
+            os.environ.pop("AGENT_USERS", None)
+            self.st.status("running")
+            self.assertEqual(self.read()["agent_users"], "0")
 
     def test_code_waits_and_landings_outlive_the_driver(self):
         """logs/loop/code-pool.jsonl beside state.json: the spec's week-long measures (refused
