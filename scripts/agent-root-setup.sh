@@ -4,7 +4,7 @@
 # and groups, adds what is missing, and leaves every existing clone alone.
 #
 # Run it as don (not root), from a terminal, with the loop stopped:
-#   scripts/agent-root-setup.sh
+#   scripts/agent-root-setup.sh [--code-agent]
 # don is in harnest-agents, harnest-code and harnest-consumer, so chgrp needs
 # no root; the agents' git config is written through `sudo -n -u <agent>`
 # (the sudoers rule in docs/harness/agent-users.md).
@@ -23,6 +23,16 @@
 #     .harnest-worktrees/         harnest-agents 2750 (the suite trees; the loop shares
 #                                 each one's working files with its session's user)
 #
+# --code-agent (R18 stage 2, AGENT_USERS=all): the code agent works its own clones.
+#     mirror/                     don 0700: a bare mirror of each dw clone's origin
+#                                 (git init --bare + remote add origin, so branches land in
+#                                 refs/remotes/origin/*), which the loop reads as don
+#     clones/                     harnest-code 2770: the agent's clones, venvs and worktrees;
+#                                 anything in it the agent does not own (don's old clones)
+#                                 moves to clones.don-<date>/
+# Every agent step runs as `sudo -n -u <agent> -H AGENT_ROOT/bin/agent-exec` and is skipped
+# when done. The venv uses the base python of don's clone's venv (its pyvenv.cfg `home`).
+#
 # Nothing here makes git metadata don owns writable by an agent group: an
 # agent that can write a worktree's gitdir points its commondir at a repo
 # of its own, and don's next git command there runs that repo's config.
@@ -39,6 +49,13 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="${AGENT_ROOT:-/Users/Shared/harnest}"
 CODE_USER="${AGENT_USER_CODE:-harnest-agent}"
 CONSUMER_USER="${AGENT_USER_CONSUMER:-harnest-tester}"
+CODE_AGENT=0
+for a in "$@"; do
+  case "$a" in
+    --code-agent) CODE_AGENT=1 ;;
+    *) echo "usage: scripts/agent-root-setup.sh [--code-agent]" >&2; exit 2 ;;
+  esac
+done
 cd /  # an agent's sudo can't getcwd under /Users/don
 
 say() { echo "agent-root-setup: $*"; }
@@ -68,7 +85,7 @@ install -m 0755 -g harnest-agents "$here/scripts/agent-exec" "$ROOT/bin/agent-ex
 install -m 0755 -g harnest-agents "$here/scripts/gh-route" "$ROOT/bin/route/gh"
 dir "$ROOT/handoff" harnest-agents 0750
 dir "$ROOT/plugins" harnest-agents 2750
-dir "$ROOT/clones" harnest-code 2750
+if [ "$CODE_AGENT" = 1 ]; then dir "$ROOT/clones" harnest-code 2770; else dir "$ROOT/clones" harnest-code 2750; fi
 dir "$ROOT/.harnest-worktrees" harnest-agents 2750
 say "layout under $ROOT"
 
@@ -90,17 +107,73 @@ for s in p.servers:
         print(s.clone_suffix)
 ')"
 source_path="$(printf '%s\n' "$sfx_list" | head -1)"
-printf '%s\n' "$sfx_list" | tail -n +2 | sort -u | while IFS= read -r sfx; do
-  mine="${source_path/#\~/$HOME}$sfx"
-  name="$(basename "$mine")"
-  dest="$ROOT/clones/$name"
-  if [ ! -d "$dest/.git" ]; then
+# agent_do <cmd...>: as the code agent, the way the driver starts a session
+agent_do() { sudo -n -u "$CODE_USER" -H "$ROOT/bin/agent-exec" "$@"; }
+
+if [ "$CODE_AGENT" = 1 ]; then
+  # don's bare mirrors: the loop reads them as don, so the agent cannot reach them
+  dir "$ROOT/mirror" "$(id -gn)" 0700
+  # whatever in clones/ the agent does not own (don's old clones) moves aside, never
+  # over an entry already there
+  aside="$ROOT/clones.don-$(date +%Y%m%d)"
+  find "$ROOT/clones" -mindepth 1 -maxdepth 1 | while IFS= read -r e; do
+    [ "$(stat -f %Su "$e")" != "$CODE_USER" ] || continue
+    dir "$aside" harnest-code 0750
+    to="$aside/$(basename "$e")"
+    i=2
+    while [ -e "$to" ] || [ -L "$to" ]; do to="$aside/$(basename "$e")-$i"; i=$((i + 1)); done
+    say "moving $e to $to"
+    mv "$e" "$to"
+  done
+  printf '%s\n' "$sfx_list" | tail -n +2 | sort -u | while IFS= read -r sfx; do
+    mine="${source_path/#\~/$HOME}$sfx"
+    name="$(basename "$mine")"
+    dest="$ROOT/clones/$name"
     url="$(git -C "$mine" remote get-url origin 2>/dev/null)" || die "no clone at $mine to take the origin from"
-    say "cloning $name from $url"
-    git clone -q "$url" "$dest"
-  fi
-  group_tree "$dest" harnest-code g+rX,g-w,o-rwx
-done
+    m="$ROOT/mirror/$name.git"
+    if [ ! -d "$m" ]; then
+      say "mirror $name from $url"
+      git init -q --bare "$m"
+      git -C "$m" remote add origin "$url"
+    fi
+    git -C "$m" fetch -q origin
+    if [ ! -d "$dest/.git" ]; then
+      say "cloning $name as $CODE_USER from $url"
+      agent_do git clone -q "$url" "$dest"
+    fi
+    # the agent's venv: the same base python as don's clone's, which must be
+    # somewhere the agent can reach
+    if [ ! -x "$dest/venv/bin/python" ]; then
+      cfg="$mine/venv/pyvenv.cfg"
+      [ -f "$cfg" ] || die "no $cfg to take the venv's base python from"
+      pyhome="$(sed -n 's/^home *= *//p' "$cfg" | head -1)"
+      case "$pyhome" in "$HOME"/*) die "the base python $pyhome is under $HOME, which $CODE_USER cannot reach: recreate $mine/venv from a python outside it" ;; esac
+      [ -x "$pyhome/python3" ] || die "no $pyhome/python3 (home in $cfg)"
+      say "venv for $name"
+      agent_do sh -c 'cd "$1" && "$2" -m venv venv' sh "$dest" "$pyhome/python3"
+    fi
+    if [ ! -e "$dest/venv/.harnest-editable" ]; then
+      say "pip install -e $name"
+      agent_do sh -c 'cd "$1" && venv/bin/pip install -q -e ".[dev]" && touch venv/.harnest-editable' sh "$dest"
+    fi
+    if [ -f "$dest/ui/package-lock.json" ] && [ ! -d "$dest/ui/node_modules" ]; then
+      say "npm ci $name/ui"
+      agent_do npm ci --prefix "$dest/ui"
+    fi
+  done
+else
+  printf '%s\n' "$sfx_list" | tail -n +2 | sort -u | while IFS= read -r sfx; do
+    mine="${source_path/#\~/$HOME}$sfx"
+    name="$(basename "$mine")"
+    dest="$ROOT/clones/$name"
+    if [ ! -d "$dest/.git" ]; then
+      url="$(git -C "$mine" remote get-url origin 2>/dev/null)" || die "no clone at $mine to take the origin from"
+      say "cloning $name from $url"
+      git clone -q "$url" "$dest"
+    fi
+    group_tree "$dest" harnest-code g+rX,g-w,o-rwx
+  done
+fi
 
 # The loop's harnest checkout: cloned from this one's origin, read by both
 # classes; its logs readable by the code roles only (curator, retro)
@@ -142,4 +215,8 @@ sudo -n -u "$CODE_USER" -H git config --global --add "$key" ""
 sudo -n -u "$CODE_USER" -H git config --global --add "$key" "!$ROOT/bin/route/gh auth git-credential"
 sudo -n -u "$CODE_USER" -H git config --global credential.https://github.com.useHttpPath true
 say "git config for $CODE_USER and $CONSUMER_USER"
+if [ "$CODE_AGENT" = 1 ]; then
+  say "mirrors in $ROOT/mirror, agent clones in $ROOT/clones"
+  say "check the boundary: cd /tmp && $here/scripts/r18-boundary-check.sh $CODE_USER"
+fi
 say "done; next: docs/harness/agent-users.md, section 9, step 3"
