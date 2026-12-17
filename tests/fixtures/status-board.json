@@ -1,0 +1,8 @@
+[
+  {"number": 1234, "title": "parked, unclaimed", "labels": [{"name": "parked"}, {"name": "owner:don"}], "parent": {"number": 11}},
+  {"number": 12, "title": "child of a lem claim", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}], "parent": {"number": 10}},
+  {"number": 11, "title": "parked on mini-ai", "labels": [{"name": "owner:implementer"}, {"name": "target:mini-ai"}, {"name": "parked"}], "parent": null},
+  {"number": 10, "title": "a feature both claim", "labels": [{"name": "feature"}, {"name": "owner:lead"}, {"name": "status:plan-approved"}, {"name": "target:mini-ai"}, {"name": "target:lem"}], "parent": null},
+  {"number": 9, "title": "no labels at all", "labels": [], "parent": null},
+  {"number": 8, "title": "a back\\slash and a\ttab", "labels": [{"name": "owner:don"}, {"name": "status:needs-approval"}], "parent": {"number": 99}}
+]

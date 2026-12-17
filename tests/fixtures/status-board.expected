@@ -1,0 +1,6 @@
+  #1234 open                     owner:don          [mini-ai] (parked) parked, unclaimed
+  #12   status:fixed-pending-verify owner:tester       [lem] child of a lem claim
+  #11   open                     owner:implementer  [mini-ai] (parked) parked on mini-ai
+  #10   status:plan-approved     owner:lead         [lem] a feature both claim
+  #9    open                     unowned            no labels at all
+  #8    status:needs-approval    owner:don          a back\\slash and a\ttab

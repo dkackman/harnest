@@ -194,7 +194,22 @@ s_board() {
   eq  "board.sh status: unreadable is exit 1" 1 "$rc"
   hk="$(bsh lib/board.sh hk lem lead 2>/dev/null)"
   has "board.sh hk: the freeze" "$(printf 'frozen\t0')" "$hk"
-  has "board.sh hk: the status board" "$(printf 'status\t  #3 ')" "$hk"
+  # the driver's board comes from the rows read (HARNEST_GITHUB_DW), not housekeeping
+  fails "board.sh hk lead: no status lines" grep -q '^status' <<< "$hk"
+  # rows with HARNEST_GITHUB_DW: the same read, for the dashboard's Board and Needs you
+  gdw="$T/h/logs/loop/github-dw.json"; mkdir -p "$T/h/logs/loop"
+  before="$(date +%s)"
+  bsh env HARNEST_GITHUB_DW="$gdw" lib/board.sh lem >/dev/null 2>&1; rc=$?
+  eq  "board.sh rows + HARNEST_GITHUB_DW: still reads" 0 "$rc"
+  eq  "board.sh rows + HARNEST_GITHUB_DW: the file is 0600" 600 "$(stat -f %Lp "$gdw" 2>/dev/null || stat -c %a "$gdw")"
+  eq  "board.sh rows + HARNEST_GITHUB_DW: at is this read's" 1 "$(jq --argjson b "$before" '.at >= $b | if . then 1 else 0 end' "$gdw")"
+  eq  "board.sh rows + HARNEST_GITHUB_DW: one entry per open issue" "1 2 3 4" "$(jq -r '[.issues[].number] | sort | map(tostring) | join(" ")' "$gdw")"
+  eq  "board.sh rows + HARNEST_GITHUB_DW: each entry's fields" "blockedBy labels number parent title updatedAt url" \
+      "$(jq -r '.issues[0] | keys | join(" ")' "$gdw")"
+  eq  "board.sh rows + HARNEST_GITHUB_DW: the status lines are status_board's" \
+      "$(bsh lib/board.sh status lem 2>/dev/null)" "$(jq -r '.status[]' "$gdw")"
+  bsh env HARNEST_GITHUB_DW="$gdw.bad" FAKE_GH_FAIL=1 lib/board.sh lem >/dev/null 2>&1
+  fails "board.sh rows + HARNEST_GITHUB_DW: a failed read writes nothing" test -e "$gdw.bad"
   fails "board.sh: a bad query is refused" bsh lib/board.sh bogus lem
 }
 scenario board s_board
@@ -369,6 +384,20 @@ s_trees() {
   ok  "  (the verify started while the spec ran)" lt "$(starts verify)" "$(ends spec)"
 }
 scenario trees s_trees
+
+# --- the dashboard's Board and "Needs you" come from one read: the lead's board read
+# writes logs/loop/github.json and state.json's board, with the same epoch
+s_github() {
+  board "[$(issue 60 owner:don status:needs-approval), $(issue 61 owner:don parked)]" "[$(issue 70 owner:don)]"
+  run -- --once
+  eq  "github: exits cleanly" 0 $?
+  g="$T/h/logs/loop/github.json"
+  eq  "github: state.json's board is the read's" "60 61" "$(state '[.board.rows[][0]] | sort | map(tostring) | join(" ")')"
+  eq  "github: github.json's dw items are the owner:don issues" "dw#60 dw#61" "$(jq -r '[.items[] | select(.repo == "dw") | "dw#\(.number)"] | sort | join(" ")' "$g")"
+  eq  "github: one read for both cards" "$(state .board.fetched)" "$(jq -r .fetched "$g")"
+  eq  "github: github.json is 0600" 600 "$(stat -f %Lp "$g" 2>/dev/null || stat -c %a "$g")"
+}
+scenario github s_github
 
 # --- D. a GitHub outage starts nothing; a lock left by a dead driver is taken over
 s_outage() {

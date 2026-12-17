@@ -462,6 +462,122 @@ class LoopCard(unittest.TestCase):
                 self.assertEqual(want, set(srv), f"{f.name} {name}")
 
 
+class LoopGithub(unittest.TestCase):
+    """ "Needs you" from the loop's own GitHub read (logs/loop/github.json, the read its
+    Board shows) while the loop is live and the file fresh; the dashboard's own fetch
+    otherwise."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.path = self.dir / "state.json"
+        self.gh_calls, self.pokes = [], []
+        saved = (serve.LOOP_STATE, serve.processes, serve._gh, serve.ATTENTION.poke)
+        serve.LOOP_STATE = self.path
+        serve.processes = lambda: ([], 0)
+        serve._gh = lambda args: self.gh_calls.append(args) or []
+        serve.ATTENTION.poke = lambda key, force=False: self.pokes.append(force)
+
+        def restore():
+            serve.LOOP_STATE, serve.processes, serve._gh, serve.ATTENTION.poke = saved
+
+        self.addCleanup(restore)
+
+    def live(self, status="running", heartbeat_age=0):
+        d = json.loads((FIXTURES / "running.json").read_text())
+        d["pid"], d["status"], d["heartbeat"] = os.getpid(), status, serve.time.time() - heartbeat_age
+        self.path.write_text(json.dumps(d))
+
+    def github(self, age):
+        at = int(serve.time.time() - age)
+        item = {"repo": "dw", "number": 5, "title": "t", "url": "u", "updated": "", "tags": [], "waiting": []}
+        (self.dir / "github.json").write_text(
+            json.dumps({"fetched": at, "other_fetched": at, "items": [item], "errors": []})
+        )
+        return at
+
+    def test_a_live_loop_with_a_fresh_file_is_the_source(self):
+        self.live()
+        at = self.github(30)
+        a = serve.state()["attention"]
+        self.assertEqual(a["source"], "loop")
+        self.assertEqual(a["fetched"], at)
+        self.assertEqual([i["number"] for i in a["items"]], [5])
+        self.assertFalse(a["busy"])
+        self.assertIsNone(a["held_until"])
+        self.assertEqual((self.gh_calls, self.pokes), ([], []))
+
+    def test_a_stale_file_falls_back(self):
+        self.live()
+        self.github(serve.ATTN_MAX_SECS + 5)
+        a = serve.state()["attention"]
+        self.assertEqual(a["source"], "dashboard")
+        self.assertEqual(self.pokes, [False])
+
+    def test_no_file_falls_back(self):
+        self.live()
+        self.assertEqual(serve.state()["attention"]["source"], "dashboard")
+
+    def test_a_loop_that_isnt_live_falls_back(self):
+        for status, age in (("running", 9000), ("stopped", 0)):
+            self.pokes.clear()
+            self.live(status, age)
+            self.github(5)
+            a = serve.state()["attention"]
+            self.assertEqual(a["source"], "dashboard", status)
+            self.assertEqual(self.pokes, [False])
+
+    def test_refresh_asks_the_live_loop(self):
+        self.live()
+        self.github(60)
+        a = serve.api_attention()
+        self.assertTrue((self.dir / "refresh-github").exists())
+        self.assertTrue(a["refresh_asked"])
+        self.assertEqual(a["source"], "loop")
+        self.assertEqual(self.pokes, [])
+
+    def test_refresh_right_after_a_read_asks_nothing(self):
+        self.live()
+        self.github(2)
+        a = serve.api_attention()
+        self.assertFalse((self.dir / "refresh-github").exists())
+        self.assertFalse(a["refresh_asked"])
+
+    def test_refresh_with_the_loop_down_is_a_forced_own_fetch(self):
+        self.live("stopped")
+        a = serve.api_attention()
+        self.assertFalse((self.dir / "refresh-github").exists())
+        self.assertEqual(self.pokes, [True])
+        self.assertEqual(a["source"], "dashboard")
+
+    def test_the_fallback_fetch_uses_the_shared_item_code(self):
+        def gh(args):
+            self.gh_calls.append(args)
+            if args[0] == "api":
+                return []
+            return [
+                {
+                    "number": 3,
+                    "title": "x",
+                    "labels": [{"name": "owner:don"}, {"name": "parked"}],
+                    "url": "u",
+                    "updatedAt": "",
+                    "blockedBy": {"nodes": []},
+                }
+            ]
+
+        serve._gh = gh
+        att = serve.Attention()
+        att._fetch()
+        snap = att.snapshot()
+        self.assertEqual(
+            [(i["repo"], i["number"], i["tags"]) for i in snap["items"]],
+            [("dw", 3, ["parked"]), ("harnest", 3, ["parked"])],
+        )
+        self.assertEqual(snap["source"], "dashboard")
+
+
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class LoopCardRender(unittest.TestCase):
     """The loop card as the page draws it: tests/fixtures/render-loop.js runs the page's own

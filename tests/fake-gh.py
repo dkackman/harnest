@@ -85,6 +85,8 @@ def project(issue):
     view.setdefault("body", "")
     view.setdefault("title", "t%d" % issue["number"])
     view.setdefault("author", {"login": "dkackman"})
+    view.setdefault("url", "https://github.com/%s/issues/%d" % (repo, issue["number"]))
+    view.setdefault("updatedAt", "2026-01-01T00:00:00Z")
     view["stateReason"] = issue.get("stateReason", "")
     return {f: view.get(f) for f in fields if f}
 

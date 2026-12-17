@@ -33,13 +33,22 @@ raw events.
     for it. A GPU lane shows its deploy only when that is news (deploying, failed, behind
     develop). Below them, recent landings and held issues;
   - what needs you, each linked to GitHub: `owner:don` issues on both repos, `harness`
-    proposals awaiting approval, and draft security advisories. It re-checks once the loops
-    have been quiet 20 s after a session starts or ends (at most once a minute, at least every
-    5 min), backs off 15 min if GitHub answers with a rate limit, and a new item shows in
-    Events. Grouped by repo, urgent labels first; parked issues and those waiting on an
-    open blocker are hidden behind a "show" link;
+    proposals awaiting approval, and draft security advisories. While the loop driver is
+    live this is the loop's own read: its dw half comes from the per-poll board read that the
+    Board card shows (every `LOOP_POLL_SECS`, never backed off), and the rest (harnest and
+    the advisories) from a fetch the driver makes beside it, at most once a poll. The driver
+    writes both to `logs/loop/github.json`, and the when-line says `same read as the board`
+    when the two share one read. With the loop down, stalled, or its file older than 5 min,
+    the dashboard asks GitHub itself, the same items through `harness/attention.py`: once the
+    loops have been quiet 20 s after a session starts or ends (at most once a minute, at
+    least every 5 min). A rate-limit answer holds a fetch for 15 min and keeps the last list,
+    and a new item shows in Events. The refresh link asks a live loop for a read
+    (`logs/loop/refresh-github`, taken on the driver's next wake, so within a minute), and
+    with the loop down fetches now. Grouped by repo, urgent labels first; parked issues and
+    those waiting on an open blocker are hidden behind a "show" link;
   - beside it, the **Board**: this run's open, closed, spend, cost per close and sessions,
-    and a burn-up of the ticket board after each cycle;
+    and a burn-up of the ticket board after each cycle. Its header says how old its read is
+    (`board.fetched` in `state.json`);
   - a release's gate log, while one is running;
   - **Sessions**, one tab per log (this Mac, then each target a driver holds): recent
     sessions with their cost; a GPU target's tab adds its current or last session's turns,

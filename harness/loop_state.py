@@ -124,6 +124,7 @@ class LoopState:
         }
         self._sessions = []  # (item, server, session dict)
         self._rows = []
+        self._fetched = None  # the board read's epoch
         self._readable = True
         self._history = []
         self._baseline = None
@@ -297,13 +298,16 @@ class LoopState:
             self._totals["closed"] = n
 
     # -- board ------------------------------------------------------------
-    def board(self, rows, readable):
-        """rows: [number, status, owner, title]. An unreadable board keeps the
-        last rows and adds no history (an empty read is not "all closed")."""
+    def board(self, rows, readable, fetched=None):
+        """rows: [number, status, owner, title], read from GitHub at epoch
+        <fetched> (board.fetched). An unreadable board keeps the last rows and
+        adds no history (an empty read is not "all closed")."""
         with self._lock:
             self._readable = bool(readable)
             if not readable:
                 return
+            if fetched is not None:
+                self._fetched = fetched
             rows = [list(r) for r in rows]
             if self._baseline is None:
                 self._baseline = {r[0] for r in rows}
@@ -441,7 +445,11 @@ class LoopState:
                     "series": [list(p) for p in self._pools["free"]],
                     "series_24h": self._pools_24h["free"].points(),
                 },
-                "board": {"rows": copy.deepcopy(self._rows), "history": copy.deepcopy(self._history)},
+                "board": {
+                    "rows": copy.deepcopy(self._rows),
+                    "history": copy.deepcopy(self._history),
+                    "fetched": self._fetched,
+                },
                 "totals": dict(self._totals),
                 "gpu": gpu,
                 "suite": {"problems": copy.deepcopy(self._suite)},

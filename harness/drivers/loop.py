@@ -55,6 +55,7 @@ from .. import (
     agent_clone,
     agent_user,
     arch_tools,
+    attention,
     board,
     code_tree,
     deploy,
@@ -559,6 +560,23 @@ class Loop:
         self.readable = True
         self.board_rows = None
         self.seen = set()
+        # One GitHub read for the dashboard's Board and "Needs you" (logs/loop/github.json): the
+        # lead's snapshot writes HARNEST_GITHUB_DW, and the rest (harnest, advisories) is fetched
+        # in a thread. start() turns it on for a locked run; unit tests and a lockless run never.
+        self.github_on = False
+        self.github_issues = None  # the lead's last read's open issues
+        self.github_fetched = None  # and its epoch (state.json's board.fetched)
+        self.attn = attention.Fetcher(
+            lambda: attention.fetch_other(
+                attention.gh_json,
+                os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow",
+                os.environ.get("HARNESS_REPO") or "dkackman/harnest",
+            )
+        )
+        self.attn_busy = False
+        self.attn_last = 0.0
+        self.attn_asked = False  # the dashboard's refresh link: the other fetch is due now
+        self.attn_thread = None
         self.idle_secs = self.poll
         self.prev_rows = None
         self.curator = []
@@ -647,6 +665,8 @@ class Loop:
             "HARNEST_BASE_COMMIT",
             "HARNEST_CODE_TREE",
             "HARNEST_LEAD_TREE",
+            # the lead's board read's alone (snapshot), never a session's or another read's
+            "HARNEST_GITHUB_DW",
             # run-loop.sh's own (it exports 0 for the old classify rows); the driver's
             # items are routed server-free, so its children classify the same way
             "HARNEST_SERVER_FREE",
@@ -852,6 +872,7 @@ class Loop:
             lead_cap=self.lead_slots,
             delegate_cap=self.delegate_slots,
         )
+        self.github_on = not self.lockless
         names = " ".join(s.name for s in self.active())
         self.say(
             f"[loop] {ts()} the R17 loop driver (pid {os.getpid()}) drives: {names}; "
@@ -932,13 +953,32 @@ class Loop:
         srv.log.say(f"[loop] {srv.name}: no longer driven ({why}); its lock is released")
 
     # -- the board ---------------------------------------------------------------
+    def github_active(self):
+        return self.github_on and not self.lockless
+
+    def github_path(self, name):
+        """logs/loop/<name>: github-dw.json (the lead's read), github.json (the
+        dashboard's Needs you) and refresh-github (the dashboard's refresh link)."""
+        return self.logs / "loop" / name
+
     def snapshot(self):
         rows = {}
+        lead = None
+        start = time.time()
         for srv in self.active():
             if srv.stopping:
                 continue
-            rows[srv.name] = board.snapshot(srv.name, self.board_env(srv))
+            env = self.board_env(srv)
+            if lead is None:
+                lead = srv
+                if self.github_active():
+                    with contextlib.suppress(OSError):
+                        self.github_path("github-dw.json").parent.mkdir(parents=True, exist_ok=True)
+                    env["HARNEST_GITHUB_DW"] = str(self.github_path("github-dw.json"))
+            rows[srv.name] = board.snapshot(srv.name, env)
         self.rows = rows
+        if lead is not None:
+            self.apply_github_dw(rows.get(lead.name), start)
         was = self.readable
         # no server left to read for (a drain with every one stopping) is no failed read
         self.readable = all(r is not None for r in rows.values()) if rows else was
@@ -965,38 +1005,36 @@ class Loop:
         """Once a poll, in a thread: park_external_issues, unpark_pass and
         consolidation_pass on the first server (they are shared); per server
         dw_frozen, release_freeze, pending_closures and the deployed head; on
-        the first, curator_requests and the status board for state.json; then,
+        the first, curator_requests and the close reasons of the issues that left
+        the board (the board itself is the snapshot's, apply_github_dw); then,
         with LOOP_PUSH_MAIN=1, this checkout's main to GitHub (harness/sync.py)."""
         srvs = [s for s in self.active() if not s.stopping]
         if not srvs:
-            return {"servers": {}, "curator": None, "status": None}
+            return {"servers": {}, "curator": None}
         lead = srvs[0]
         rc, out = self.item_pass(lead, "housekeeping")
         if rc != 0:
             lead.log.say(f"[loop] WARNING: housekeeping exited {rc}: {' | '.join(out.strip().splitlines()[-3:])}")
-        res = {"servers": {}, "curator": None, "status": None}
+        res = {"servers": {}, "curator": None}
         held_on = self.held_servers()
         for srv in srvs:
             gen = srv.deploy_gen
             r = {"frozen": None, "freeze": None, "closures": None, "gen": gen}
             text = board.query("hk", srv.name, self.board_env(srv), *(["lead"] if srv is lead else []))
             if text is not None:
-                status, unreadable = [], False
                 for line in text.splitlines():
                     k, _, v = line.partition("\t")
                     if k in ("frozen", "freeze", "closures") or (k in ("curator", "delegate-suite") and srv is lead):
                         r[k] = v.strip()
-                    elif k == "status":
-                        status.append(v)
-                    elif k == "status-unreadable":
-                        unreadable = True
                 if srv is lead:
                     res["curator"] = r.pop("curator", None)
                     res["delegate_suite"] = r.pop("delegate-suite", None)
-                    res["status"] = None if unreadable else "\n".join(status)
-                    if res["status"] is not None:
-                        open_now = {row[0] for row in board.status_rows(res["status"])}
-                        res["closed_reasons"] = self.read_close_reasons(set(self.seen), open_now, self.board_env(srv))
+            if srv is lead:
+                # the issues seen open that left the latest snapshot's board (apply_github_dw)
+                rows_now = self.board_rows
+                if rows_now is not None:
+                    open_now = {row[0] for row in rows_now}
+                    res["closed_reasons"] = self.read_close_reasons(set(self.seen), open_now, self.board_env(srv))
             r["deployed"] = None if srv.deploying else deploy.deployed_head(srv.server)
             if srv.name in held_on:
                 r["develop"] = self.read_develop(srv)
@@ -1113,17 +1151,99 @@ class Loop:
             self.curator = board.numbers(res["curator"])
         if res.get("delegate_suite") is not None:
             self.delegate_suite = board.numbers(res["delegate_suite"])
-        if res["status"] is not None:
-            rows = board.status_rows(res["status"])
-            if rows != self.board_rows:
-                self.print_board(rows)
-            self.board_rows = rows
-            for r in rows:
-                self.seen.add(r[0])
-            self.state.board(rows, True)
-            self.close_reasons.update(res.get("closed_reasons") or {})
-            left = self.seen - {r[0] for r in rows}
-            self.state.closed(sum(1 for n in left if self.close_reasons.get(n) == "COMPLETED"))
+        if res.get("closed_reasons"):
+            self.close_reasons.update(res["closed_reasons"])
+            self.count_closed()
+
+    # -- the board as the dashboard shows it (one read with "Needs you") ----------
+    def apply_github_dw(self, lead_rows, start):
+        """After the lead's snapshot: its HARNEST_GITHUB_DW file, when this read wrote
+        it, is the Board (state.json) and the dw half of github.json. A failed read
+        makes the board unreadable; a missing or older file keeps the last board."""
+        if lead_rows is None:
+            self.state.board(self.board_rows or [], False)
+            return
+        if not self.github_active():
+            return
+        try:
+            d = json.loads(self.github_path("github-dw.json").read_text())
+            at = int(d["at"])
+            status, issues = list(d["status"]), list(d["issues"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        if at < int(start):
+            return  # an earlier read's: this one wrote nothing
+        self.apply_board(board.status_rows("\n".join(status)), at)
+        self.github_issues, self.github_fetched = issues, at
+        self.write_github()
+
+    def apply_board(self, rows, fetched):
+        """The board's rows ([number, status, owner, title]), read at <fetched>."""
+        if rows != self.board_rows:
+            self.print_board(rows)
+        self.board_rows = rows
+        self.seen.update(r[0] for r in rows)
+        self.state.board(rows, True, fetched)
+        self.count_closed()
+
+    def count_closed(self):
+        if self.board_rows is None:
+            return
+        left = self.seen - {r[0] for r in self.board_rows}
+        self.state.closed(sum(1 for n in left if self.close_reasons.get(n) == "COMPLETED"))
+
+    def attn_due(self, now):
+        """The other fetch (harnest, advisories): at most once a poll, one at a time;
+        now when the dashboard's refresh link asked."""
+        if not self.github_active() or self.attn_busy:
+            return False
+        return self.attn_asked or now - self.attn_last >= self.poll
+
+    def start_attn(self):
+        self.attn_busy = True
+        self.attn_asked = False
+        self.attn_last = time.monotonic()
+        self.attn_thread = threading.Thread(target=self._attn_thread, daemon=True)
+        self.attn_thread.start()
+
+    def _attn_thread(self):
+        try:
+            self.attn.run()
+            self.q.put(("attn",))
+        except Exception as e:  # noqa: BLE001 - the loop runs unattended
+            self.q.put(("attn-error", repr(e)))
+
+    def write_github(self):
+        """logs/loop/github.json: the dashboard's "Needs you", from the lead's last read
+        (dw owner:don) and the other fetch. Never raises."""
+        if not self.github_active() or self.github_fetched is None:
+            return
+        try:
+            o = self.attn.snapshot()
+            attention.write_json(
+                self.github_path("github.json"),
+                {
+                    "fetched": self.github_fetched,
+                    "other_fetched": o["fetched"],
+                    "items": attention.dw_items(self.github_issues) + o["items"],
+                    "errors": o["errors"],
+                },
+            )
+        except Exception as e:  # noqa: BLE001
+            with contextlib.suppress(Exception):
+                self.say(f"[loop] could not write github.json: {e!r}")
+
+    def refresh_flag(self):
+        """The dashboard's refresh link (logs/loop/refresh-github): a board read and
+        the other fetch, now."""
+        if not self.github_active():
+            return
+        f = self.github_path("refresh-github")
+        if f.exists():
+            with contextlib.suppress(OSError):
+                f.unlink()
+            self.need_snapshot = True
+            self.attn_asked = True
 
     def print_board(self, rows):
         srv = self.primary_srv()
@@ -2429,6 +2549,30 @@ class Loop:
                     + ("is still running; exiting anyway" if t.is_alive() else "finished")
                 )
 
+    def on_event(self, ev):
+        kind = ev[0]
+        if kind == "exit":
+            self.ended(ev[1])
+        elif kind == "deploy":
+            self.deployed(*ev[1:])
+        elif kind == "regression":
+            self.regression_ended(ev[1])
+        elif kind == "ratelimit":
+            ev[1].paused = True
+            self.rate_limited(outcome.rejected_until_line(ev[2]))
+        elif kind == "hk":
+            self.apply_hk(ev[1])
+        elif kind == "hk-error":
+            self.hk_busy = False
+            self.hk_ready = True
+            self.say(f"[loop] WARNING: housekeeping failed: {ev[1]}")
+        elif kind == "attn":
+            self.attn_busy = False
+            self.write_github()
+        elif kind == "attn-error":
+            self.attn_busy = False
+            self.say(f"[loop] WARNING: the Needs-you fetch failed: {ev[1]}")
+
     def loop(self):
         while True:
             self.wake_interval = self.poll
@@ -2448,22 +2592,8 @@ class Loop:
                 pass
             self.last_wake = time.monotonic()
             for ev in events:
-                kind = ev[0]
-                if kind == "exit":
-                    self.ended(ev[1])
-                elif kind == "deploy":
-                    self.deployed(*ev[1:])
-                elif kind == "regression":
-                    self.regression_ended(ev[1])
-                elif kind == "ratelimit":
-                    ev[1].paused = True
-                    self.rate_limited(outcome.rejected_until_line(ev[2]))
-                elif kind == "hk":
-                    self.apply_hk(ev[1])
-                elif kind == "hk-error":
-                    self.hk_busy = False
-                    self.hk_ready = True
-                    self.say(f"[loop] WARNING: housekeeping failed: {ev[1]}")
+                self.on_event(ev)
+            self.refresh_flag()
             if self.stop_signal:
                 return 143
             if self.paused_until and time.time() >= self.paused_until:
@@ -2480,6 +2610,8 @@ class Loop:
             if not self.lockless and self.hk_due(time.monotonic()):
                 self.start_hk()
                 hk = True
+            if self.attn_due(time.monotonic()):
+                self.start_attn()
             self.deploy_check()
             self.nightly_check()
             dispatched = self.dispatch()

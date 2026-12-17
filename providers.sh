@@ -1870,7 +1870,7 @@ issue_snapshot_read() {
   [ -n "${HARNEST_DRIVEN:-}" ] && driven="$(printf '%s\n' $HARNEST_DRIVEN | jq -R . | jq -cs .)"
   case "$qh" in ''|*[!0-9]*) ;; *) quiet=$((qh * 3600)) ;; esac
   issues="$(gh issue list --repo "$TICKET_REPO" --state open --limit 500 \
-    --json number,title,labels,author,parent,blockedBy,subIssuesSummary 2>/dev/null)" || return 1
+    --json number,title,labels,author,parent,blockedBy,subIssuesSummary,url,updatedAt 2>/dev/null)" || return 1
   # The gh reads first, on their own: a failed one fails the snapshot, so a
   # marker that keeps an issue from the delegate (overrule, don-session) is
   # never silently missing. Piped straight into jq, jq's status hid it.
@@ -1894,6 +1894,30 @@ issue_snapshot_read() {
         --argjson dg "$dg" --argjson quiet "$quiet" --argjson sf "$sf" --argjson driven "$driven" \
         '.[1] as $m | {owner: $me, target: $target, now: (now | floor), delegate: {on: $dg, quiet_secs: $quiet}, server_free: $sf, driven: $driven,
           issues: [.[0][] | . + {markers: ($m[(.number | tostring)] // [])}]}'
+}
+
+# status_board_from
+# The status board from a JSON array of open issues on stdin (gh issue list's
+# number, title, labels and parent): one line per issue, in the array's order,
+#   #NN  status-label  owner-label  title
+# The title is marked "[<loop>] " with the loop that holds the issue (its own
+# target: claim, else its parent's, lem's when both claim it, as in
+# lib/classify.jq) and "(parked) " on a parked issue; the dashboard's loop
+# chart reads both. run-loop.sh's status_board and lib/board.sh's board file
+# both print it from here.
+status_board_from() {
+  jq -r '(map({key: (.number|tostring), value: [.labels[].name | select(startswith("target:")) | ltrimstr("target:")]})
+        | from_entries) as $claims
+      | .[] | . as $i
+      | (($claims[$i.number|tostring] // []) | if length > 0 then . else ($claims[($i.parent.number // 0)|tostring] // []) end) as $t
+      | [
+      ("#" + (.number|tostring)),
+      (([.labels[].name | select(startswith("status:"))]) + ["open"])[0],
+      (([.labels[].name | select(startswith("owner:"))]) + ["unowned"])[0],
+      ((if $t == [] then "" elif ($t | index("lem")) then "[lem] " else "[" + $t[0] + "] " end)
+        + (if any(.labels[]; .name == "parked") then "(parked) " else "" end) + .title)
+    ] | @tsv' \
+  | awk -F'\t' '{printf "  %-5s %-24s %-18s %s\n", $1, $2, $3, $4}'
 }
 
 # classify_issues

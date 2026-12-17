@@ -1397,26 +1397,15 @@ stranded_here() {
   done < <(queue_issues stranded)
 }
 
-# One line per open issue: #NN  status-labels  owner-label  title. The title
-# is marked "[<loop>] " with the loop that holds the issue (its own target:
-# claim, else its parent's, lem's when both claim it, as in lib/classify.jq)
-# and "(parked) " on a parked issue; the dashboard's loop chart reads both.
+# One line per open issue: #NN  status-labels  owner-label  title, as
+# providers.sh's status_board_from formats it (the one copy of the rule; the
+# loop driver's board file, lib/board.sh rows with HARNEST_GITHUB_DW, prints
+# the same lines from its own read).
 # Prints nothing when gh fails: the board is a report, never a reason to stop.
 status_board() {
-  gh issue list --repo "$TICKET_REPO" --state open --limit 200 \
-    --json number,title,labels,parent \
-    --jq '(map({key: (.number|tostring), value: [.labels[].name | select(startswith("target:")) | ltrimstr("target:")]})
-        | from_entries) as $claims
-      | .[] | . as $i
-      | (($claims[$i.number|tostring] // []) | if length > 0 then . else ($claims[($i.parent.number // 0)|tostring] // []) end) as $t
-      | [
-      ("#" + (.number|tostring)),
-      (([.labels[].name | select(startswith("status:"))]) + ["open"])[0],
-      (([.labels[].name | select(startswith("owner:"))]) + ["unowned"])[0],
-      ((if $t == [] then "" elif ($t | index("lem")) then "[lem] " else "[" + $t[0] + "] " end)
-        + (if any(.labels[]; .name == "parked") then "(parked) " else "" end) + .title)
-    ] | @tsv' \
-  | awk -F'\t' '{printf "  %-5s %-24s %-18s %s\n", $1, $2, $3, $4}' || true
+  local issues
+  issues="$(gh issue list --repo "$TICKET_REPO" --state open --limit 200 --json number,title,labels,parent 2>/dev/null)" || return 0
+  printf '%s\n' "$issues" | status_board_from || true
 }
 
 # stranded_board

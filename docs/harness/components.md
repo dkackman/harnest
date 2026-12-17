@@ -206,7 +206,13 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
 - `harness/drivers/loop.py` (R17) — `python3 -m harness.drivers.loop [--servers lem,mini-ai]
   [--only QUEUE,...] [--once]`: the event-loop scheduler that replaces `run-loop.sh`'s
   cycle. It reads each server's board through `lib/board.sh` (classify rows plus the claim
-  holder; `hk`, `drain` and the other queries source `run-loop.sh` in item mode), makes
+  holder; `hk`, `drain` and the other queries source `run-loop.sh` in item mode). On the first
+  server's read it sets `HARNEST_GITHUB_DW`, and `board.sh` writes that read's status lines
+  (`status_board_from` in `providers.sh`, the one copy of the status rule) and open issues to
+  a file. The driver makes `state.json`'s board from it (with `board.fetched`, its epoch) and,
+  with the harnest `owner:don` and needs-approval issues and dw's draft advisories that
+  `harness/attention.py` fetches in a thread at most once a poll, writes
+  `logs/loop/github.json`, the dashboard's "Needs you". A lockless run writes neither. It makes
   work items (`harness/board.py`), and starts what `harness/scheduler.py` allows as
   `lib/run-item.sh` children (`Runner`, the phase-1b seam; `implementer:fix`, `lead:build` and
   `lead:closeout` run as `python3 -m harness.passes.code` instead), GPU sessions beside server-free
@@ -233,6 +239,9 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   lead items never share an issue (one session per issue, `busy_issues`), and design and decompose
   are both the feature issue's own queue, so no per-feature rule is needed,
   `board.py` (board rows from `lib/board.sh` to work items, claim routing),
+  `attention.py` (the dashboard's "Needs you" items, the harnest and advisory fetch with its
+  rate-limit hold, and the 0600 JSON write; `dashboard/serve.py` uses the same code when the
+  loop is down),
   `deploy_policy.py` (is a verify runnable on the deployed head; when to deploy, one deploy per burst),
   `deploy.py` (`run_deploy`, `preflight`, `/api/health`), `loop_state.py` (`logs/loop/state.json`,
   rendered to a temp name and renamed; statuses running/draining/stopping/paused-rate-limit/stopped),

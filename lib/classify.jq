@@ -1,7 +1,7 @@
 # classify.jq: the ticket protocol's state machine, in one place (roadmap R12).
 #
 # Input: {owner: "<login>", issues: [<open issue>...]}, each issue as
-# `gh issue list --json number,title,labels,author,parent,blockedBy,subIssuesSummary`
+# `gh issue list --json number,title,labels,author,parent,blockedBy,subIssuesSummary,url,updatedAt`
 # gives it, plus `markers`: the first line of each harnest marker comment
 # (`<!-- harnest:<kind> vN -->`) by the owner, for feature and idea issues.
 # issue_snapshot (providers.sh) builds it. `server_free: false` keeps the

@@ -56,7 +56,7 @@ def build(name, servers=("lem", "mini-ai"), code_cap=None, lead_cap=None, delega
         True,
     )
     clock.t = T0 + 1
-    st.board([[1449, "status:in-progress", "owner:implementer", "t2"]], True)
+    st.board([[1449, "status:in-progress", "owner:implementer", "t2"]], True, T0 - 30)  # the read 30 s earlier
     st.closed(3)
     st.status("running")
     return st, clock

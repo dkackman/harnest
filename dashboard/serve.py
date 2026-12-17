@@ -11,14 +11,21 @@ lines in logs/loop.log, logs/loop.mini-ai.log and logs/loop.minid.log, the
 regression fleet's logs/fleet/state.json (the /regression page) - and never calls
 ssh or touches a lock. Its controls (start and stop the loop and a regression
 fleet run) are dashboard/control.py's, offered only to a viewer on this
-machine whose browser opened the unlock link; everything else only reads. Its one outside call is read-only `gh` for what
-waits on Don (Attention), made once the loops settle after a session
-starts or ends, no more than once a minute, and at least every
-ATTN_MAX_SECS. The page polls /api/state and
-/api/log.
+machine whose browser opened the unlock link; everything else only reads.
+
+"Needs you" (what waits on Don) is the loop driver's: while the loop is live
+it reads it with its own per-poll board read, the one the Board card shows,
+and writes logs/loop/github.json, which this server serves as it is. Its one
+outside call is the fallback when that file is missing or older than
+ATTN_MAX_SECS, or the loop is not live: read-only `gh` for the same items
+(harness/attention.py), made once the loops settle after a session starts or
+ends, no more than once a minute, and at least every ATTN_MAX_SECS. The
+refresh link asks a live loop for a read (logs/loop/refresh-github) instead.
+The page polls /api/state and /api/log.
 """
 
 import argparse
+import contextlib
 import ipaddress
 import json
 import os
@@ -35,6 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:  # run as a script, from anywhere
     sys.path.insert(0, str(ROOT))
 from dashboard import control  # noqa: E402 - the one part that acts
+from harness import attention  # noqa: E402 - the one copy of the Needs-you items
 from harness.outcome import RESULT_RE, SKIP_RE  # noqa: E402 - the one copy of the agent's lines
 from harness.scheduler import GPU_QUEUES  # noqa: E402 - the queues that hold a server's GPU
 
@@ -111,8 +119,7 @@ ATTN_SETTLE_SECS = 20  # debounce: the loops must be quiet this long after a tra
 ATTN_MIN_SECS = 60  # never re-ask GitHub sooner than this
 ATTN_FORCE_MIN_SECS = 15  # the refresh link's floor
 ATTN_MAX_SECS = 300  # and never go longer, loops or not
-ATTN_LIMITED_SECS = 900  # after a rate-limit answer, leave GitHub alone this long
-ISSUE_FIELDS = "number,title,labels,updatedAt,url,blockedBy"
+ATTN_LIMITED_SECS = attention.ATTN_LIMITED_SECS  # after a rate-limit answer, leave GitHub alone this long
 
 
 def where(tag, queue=None):
@@ -445,13 +452,6 @@ def _gh(args):
     return json.loads(r.stdout or "[]")
 
 
-def _issues(repo, *labels):
-    args = ["issue", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", ISSUE_FIELDS]
-    for label in labels:
-        args += ["--label", label]
-    return _gh(args)
-
-
 class Attention:
     """What waits on Don, from GitHub: owner:don on both repos, harness
     proposals awaiting approval, and draft security advisories. Fetched in a
@@ -466,6 +466,7 @@ class Attention:
         self.seen, self.changed = None, 0.0  # the latest loop state, and when it last moved
         self.hold_until = 0.0
         self.busy = False
+        self.fetcher = attention.Fetcher(None)  # the rate-limit rule and the last good list
 
     def poke(self, key, force=False):
         """Called on every /api/state poll; fetches only when a rule says so.
@@ -489,61 +490,22 @@ class Attention:
         threading.Thread(target=self._fetch, daemon=True).start()
 
     def _fetch(self):
-        items, errors = [], []
+        def gh(args):
+            return _gh(args)  # late: a test swaps serve._gh
 
-        def issues(repo, name, *queries):
-            seen = set()
-            for labels in queries:
-                try:
-                    for i in _issues(repo, *labels):
-                        if i["number"] in seen:
-                            continue
-                        seen.add(i["number"])
-                        names = [lb["name"] for lb in i["labels"]]
-                        items.append(
-                            {
-                                "repo": name,
-                                "number": i["number"],
-                                "title": i["title"],
-                                "url": i["url"],
-                                "updated": i["updatedAt"],
-                                "tags": [n for n in names if not n.startswith("owner:")],
-                                # open blockers: nothing to decide until they close
-                                "waiting": [
-                                    {"number": b["number"], "url": b["url"]}
-                                    for b in (i.get("blockedBy") or {}).get("nodes") or []
-                                    if b.get("state") == "OPEN"
-                                ],
-                            }
-                        )
-                except Exception as e:  # noqa: BLE001 - shown on the card
-                    errors.append(f"{name}: {e}")
+        def fetch():
+            items, errors = attention.fetch_dw(gh, TICKET_REPO)
+            more, more_errors = attention.fetch_other(gh, TICKET_REPO, HARNESS_REPO)
+            return items + more, errors + more_errors
 
-        issues(TICKET_REPO, "dw", ["owner:don"])
-        issues(HARNESS_REPO, "harnest", ["owner:don"], ["harness", "status:needs-approval"])
-        try:
-            for a in _gh(["api", f"repos/{TICKET_REPO}/security-advisories?state=draft&per_page=100"]):
-                items.append(
-                    {
-                        "repo": "advisory",
-                        "number": a["ghsa_id"],
-                        "title": a.get("summary") or "",
-                        "url": a["html_url"],
-                        "updated": a.get("updated_at") or "",
-                        "tags": [a.get("severity") or "no severity"],
-                        "waiting": [],
-                    }
-                )
-        except Exception as e:  # noqa: BLE001
-            errors.append(f"advisories: {e}")
+        f = self.fetcher
+        f.fetch = fetch
+        f.run()
+        got = f.snapshot()
         with self.mu:
-            now = time.time()
-            if any("rate limit" in e.lower() for e in errors):
-                self.hold_until = now + ATTN_LIMITED_SECS
-                errors.append(f"GitHub rate limit: not asking again for {ATTN_LIMITED_SECS // 60} min")
-                items = items or self.items  # keep showing the last good list
-            self.items, self.errors = items, errors
-            self.fetched, self.busy = now, False
+            self.items, self.errors = got["items"], got["errors"]
+            self.hold_until = f.hold_until
+            self.fetched, self.busy = got["fetched"] or time.time(), False
 
     def snapshot(self):
         with self.mu:
@@ -553,10 +515,62 @@ class Attention:
                 "fetched": self.fetched or None,
                 "busy": self.busy,
                 "held_until": self.hold_until if self.hold_until > time.time() else None,
+                "source": "dashboard",
             }
 
 
 ATTENTION = Attention()
+
+
+def loop_github(loop, now=None):
+    """The live loop's "Needs you" (logs/loop/github.json, beside state.json), or None:
+    the loop is not live, or the file is missing, unreadable or older than ATTN_MAX_SECS
+    (a stalled driver's must not hide what waits on Don)."""
+    if not isinstance(loop, dict) or loop.get("health") != "live":
+        return None
+    d = _read_json(Path(LOOP_STATE).parent / "github.json")
+    now = time.time() if now is None else now
+    try:
+        fetched = float(d["fetched"])
+        items, errors = list(d["items"]), list(d.get("errors") or [])
+    except (TypeError, KeyError, ValueError):
+        return None
+    if now - fetched > ATTN_MAX_SECS:
+        return None
+    return {
+        "items": items,
+        "errors": errors,
+        "fetched": d["fetched"],
+        "other_fetched": d.get("other_fetched"),
+        "busy": False,
+        "held_until": None,
+        "source": "loop",
+    }
+
+
+def attention_state(loop, force=False):
+    """ "Needs you": the live loop's read, else this server's own fetch."""
+    got = loop_github(loop)
+    if got is not None:
+        return got
+    ATTENTION.poke(_loop_key(), force=force)
+    return ATTENTION.snapshot()
+
+
+def api_attention():
+    """The refresh link. A live loop is asked for a read (logs/loop/refresh-github,
+    which it takes on its next wake), unless its last is under ATTN_FORCE_MIN_SECS
+    old; with the loop down, this server fetches now (within its floor)."""
+    loop = loop_state()
+    got = loop_github(loop)
+    if got is None:
+        return attention_state(loop, force=True)
+    asked = time.time() - float(got["fetched"]) >= ATTN_FORCE_MIN_SECS
+    if asked:
+        with contextlib.suppress(OSError):
+            (Path(LOOP_STATE).parent / "refresh-github").touch()
+    return dict(got, refresh_asked=asked)
+
 
 REG_ISSUE_SECS = 120  # how often the failures panel re-asks GitHub
 REG_ISSUE_LOOKUPS = 25  # issues a failure names that aren't open regression issues, per fetch
@@ -1012,7 +1026,7 @@ def state():
     if loop and loop.get("health") in ("gone", "stopped") and any(v["looping"] for v in streams.values()):
         loop = None
     flags = sorted(p.name for p in LOGS.glob("stop-after-cycle*"))
-    ATTENTION.poke(_loop_key())
+    attn = attention_state(loop)
     # this Mac's sessions, from every server's log (a code session writes to the log of
     # the server it was started for); the delegate keeps its own card
     now = time.time()
@@ -1033,7 +1047,7 @@ def state():
         "stop_flags": flags,
         "mac_sessions": mac[:25],
         "release": release(),
-        "attention": ATTENTION.snapshot(),
+        "attention": attn,
     }
 
 
@@ -1227,8 +1241,7 @@ class Handler(BaseHTTPRequestHandler):
             elif u.path == "/api/regression":
                 self._json(regression_state())
             elif u.path == "/api/attention":
-                ATTENTION.poke(_loop_key(), force=True)
-                self._json(ATTENTION.snapshot())
+                self._json(api_attention())
             elif u.path in STATIC:
                 name, ctype = STATIC[u.path]
                 self._send(200, (PAGE.parent / name).read_bytes(), ctype)

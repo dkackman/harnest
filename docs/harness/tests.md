@@ -81,7 +81,9 @@ Twenty files:
 - `test-providers.sh`: the shared helpers. Session outcomes on canned logs, the stream
   renderer against `tests/fixtures/stream.expected`, model/effort validation, the
   no-progress ledger, `handoff_count`, `park_external_issues`, the driver lock, suite commits,
-  the board snapshot cache, and the spend record with `day_budget_reached`.
+  the board snapshot cache, the spend record with `day_budget_reached`, and `status_board_from`
+  byte for byte against what `status_board` printed (`tests/fixtures/status-board.json` and
+  `.expected`).
 - `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`). R18's suite-tree hardening:
   - `test_suite_tree.PinnedGit`: a tree's `.git` swapped for a repo whose fsmonitor leaves a marker,
     a nested repo (any case, unreadable dirs fail closed), a staged nested repo with a filter and a
@@ -98,14 +100,19 @@ Twenty files:
   rule in the loop driver; R17 1b: `code_tree.py` (`test_code_tree`), `tickets.py`, `landing.py`
   (refused-push counting, landed commits), the code pool in the scheduler and `loop_state`
   (waits, landings, held issues, the 24 h series), the loop driver's refused-push count, held
-  issue and `SOURCE_DIR` following develop (`test_loop`), `test_dashboard` (the loop
+  issue and `SOURCE_DIR` following develop (`test_loop`; `GithubReadTest`: the board and
+  `logs/loop/github.json` from the lead's snapshot, the other fetch's thread, the refresh flag,
+  nothing from a lockless run), `test_attention` (the "Needs you" items, the dw set as exactly
+  the `owner:don` issues, the rate-limit hold), `test_dashboard` (the loop
   card's code-pool, landings and utilization rows, rendered by `tests/fixtures/render-loop.js`
-  from `tests/fixtures/loop-state/*.json`), `test_dashboard_control` (the dashboard's
+  from `tests/fixtures/loop-state/*.json`; `LoopGithub`: "Needs you" from the live loop's
+  file, the fallback, the refresh link), `test_dashboard_control` (the dashboard's
   controls: who may ask (loopback only, unlock cookie and key, token, JSON, same origin), what may be asked, and the
   argv each ask becomes, plus the handler end to end with the runner stubbed), `test_refuse_all` (the regression and fleet drivers refuse `AGENT_USERS=all`), and the code passes (`test_passes_code`), whose
   prompts, flags and session environment are diffed against `lib/run-item.sh`'s).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
-  scenario in its own world in parallel: `lib/board.sh`; a design beside a verify; one gpu
+  scenario in its own world in parallel: `lib/board.sh` (and the `HARNEST_GITHUB_DW` file its
+  rows write); a design beside a verify; one gpu
   slot; deploys batched, after the running gpu session, retried then parked, the gpu slot held
   through a failed deploy until the server answers again; SIGTERM mid-deploy; a verify beside a
   spec gets a fresh plugin tree; plugin-only and

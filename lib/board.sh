@@ -22,9 +22,16 @@
 #   board.sh hk <target> [lead] the driver's once-a-poll reads in one go, a
 #                               line each, tab-separated: "frozen 0|1",
 #                               "freeze <release_freeze>", "closures <n>...";
-#                               with lead also "curator <n>..." and a
-#                               "status <line>" per status_board line (or
-#                               "status-unreadable")
+#                               with lead also "curator <n>..." and
+#                               "delegate-suite <n>...". The status board is
+#                               the rows read's (HARNEST_GITHUB_DW), not here
+#
+# With HARNEST_GITHUB_DW=<file>, the plain rows also write <file> (0600, temp
+# + mv) from the same snapshot: {"at": <epoch>, "status": [<status_board_from
+# line>...], "issues": [{number, title, labels, url, updatedAt, blockedBy,
+# parent}...]}, every open issue. The loop driver sets it for its first
+# server's read, for the dashboard's Board and "Needs you" (harness/attention.py).
+# A failed read writes nothing.
 #
 # Exit 1 when the board can't be read (rows and status), or on a bad call.
 # The plain rows need providers.sh only; the other queries source
@@ -57,7 +64,22 @@ if [ "$query" = rows ]; then
   resolve_target || exit 1
   rows="$(classify_issues)" || exit 1
   # the same snapshot (issue_snapshot caches it for this process)
-  holders="$(issue_snapshot | jq -r '
+  snap="$(issue_snapshot)" || exit 1
+  if [ -n "${HARNEST_GITHUB_DW:-}" ]; then
+    # The dashboard's Board and "Needs you" from this read (the driver asks it of
+    # the first server's rows only). Best effort: a write that fails costs no rows.
+    gdw_status="$(printf '%s\n' "$snap" | jq -c '.issues' | status_board_from)"
+    (
+      umask 077
+      { [ -z "$gdw_status" ] || printf '%s\n' "$gdw_status"; } | jq -Rn '[inputs]' > "$HARNEST_GITHUB_DW.tmp.$$" \
+        && printf '%s\n' "$snap" | jq -c --argjson at "$(date +%s)" --slurpfile status "$HARNEST_GITHUB_DW.tmp.$$" \
+          '{at: $at, status: $status[0],
+            issues: [.issues[] | {number, title, labels, url, updatedAt, blockedBy, parent}]}' > "$HARNEST_GITHUB_DW.tmp2.$$" \
+        && mv -f "$HARNEST_GITHUB_DW.tmp2.$$" "$HARNEST_GITHUB_DW"
+      rm -f "$HARNEST_GITHUB_DW.tmp.$$" "$HARNEST_GITHUB_DW.tmp2.$$"
+    ) 2>/dev/null || true
+  fi
+  holders="$(printf '%s\n' "$snap" | jq -r '
     (.issues | map({key: (.number | tostring), value: [.labels[].name | select(startswith("target:")) | ltrimstr("target:")]})
       | from_entries) as $c
     | (.issues | map({key: (.number | tostring), value: ([.labels[].name | select(startswith("backend:")) | ltrimstr("backend:")][0] // "")})
@@ -99,10 +121,6 @@ case "$query" in
     if [ -n "$lead" ]; then
       printf 'curator\t%s\n' "$(curator_requests | tr '\n' ' ')"
       printf 'delegate-suite\t%s\n' "$(delegate_suite_requests | tr '\n' ' ')"
-      out="$(status_board)"
-      if [ -n "$out" ]; then printf '%s\n' "$out" | sed 's/^/status\t/'
-      elif gh issue list --repo "$TICKET_REPO" --state open --limit 1 --json number >/dev/null 2>&1; then :
-      else echo status-unreadable; fi
     fi ;;
 esac
 exit 0

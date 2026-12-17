@@ -536,7 +536,7 @@ def hk(lp, deployed=None, gen=0, preflight=None, freeze=None):
     r = {"frozen": None, "freeze": freeze, "closures": None, "gen": gen, "deployed": deployed}
     if preflight is not None:
         r["preflight"] = preflight
-    return {"servers": {"lem": r}, "curator": None, "status": None}
+    return {"servers": {"lem": r}, "curator": None}
 
 
 class PushMainTest(unittest.TestCase):
@@ -1773,12 +1773,12 @@ class RespawnTest(unittest.TestCase):
 class ClosedTotalTest(unittest.TestCase):
     """totals.closed counts only issues closed as completed (stateReason)."""
 
-    def status(self, *ns):
-        return "\n".join(f"#{n} status:x owner:tester t{n}" for n in ns)
+    def rows(self, *ns):
+        return [[n, "status:x", "owner:tester", f"t{n}"] for n in ns]
 
     def test_only_completed_closes_count(self):
         lp = mk()
-        lp.apply_hk({"servers": {}, "curator": None, "status": self.status(1, 2, 3, 4)})
+        lp.apply_board(self.rows(1, 2, 3, 4), 100)
         reasons = {2: "COMPLETED", 3: "NOT_PLANNED", 4: "DUPLICATE"}
         asked = []
 
@@ -1789,7 +1789,8 @@ class ClosedTotalTest(unittest.TestCase):
         lp.close_reason_of = fake
         left = lp.read_close_reasons(set(lp.seen), {1})
         self.assertEqual(sorted(asked), [2, 3, 4])
-        lp.apply_hk({"servers": {}, "curator": None, "status": self.status(1), "closed_reasons": left})
+        lp.apply_board(self.rows(1), 200)
+        lp.apply_hk({"servers": {}, "curator": None, "closed_reasons": left})
         self.assertEqual(lp.state._totals["closed"], 1)
         # each left issue is asked once
         asked.clear()
@@ -1798,11 +1799,27 @@ class ClosedTotalTest(unittest.TestCase):
 
     def test_a_failed_read_is_asked_again(self):
         lp = mk()
-        lp.apply_hk({"servers": {}, "curator": None, "status": self.status(1, 2)})
+        lp.apply_board(self.rows(1, 2), 100)
         lp.close_reason_of = lambda n, env: None
         self.assertEqual(lp.read_close_reasons(set(lp.seen), {1}), {})
         lp.close_reason_of = lambda n, env: "COMPLETED"
         self.assertEqual(lp.read_close_reasons(set(lp.seen), {1}), {2: "COMPLETED"})
+
+    def test_housekeeping_reads_close_reasons_against_the_snapshot_rows(self):
+        lp = mk()
+        lp.item_pass = lambda *a, **k: (0, "")
+        lp.apply_board(self.rows(1, 2), 100)
+        lp.apply_board(self.rows(1), 200)
+        lp.close_reason_of = lambda n, env: "COMPLETED"
+        with (
+            mock.patch.object(loop.board, "query", return_value="frozen\t0\n"),
+            mock.patch.object(loop.deploy, "deployed_head", return_value="develop @ def5678"),
+        ):
+            res = lp.housekeeping()
+        self.assertEqual(res["closed_reasons"], {2: "COMPLETED"})
+        self.assertNotIn("status", res)
+        lp.apply_hk(res)
+        self.assertEqual(lp.state._totals["closed"], 1)
 
     def test_close_reason_of_reads_gh(self):
         lp = mk()
@@ -1819,6 +1836,218 @@ class ClosedTotalTest(unittest.TestCase):
             return_value=mock.MagicMock(returncode=0, stdout='{"state": "OPEN", "stateReason": ""}'),
         ):
             self.assertIsNone(lp.close_reason_of(7, {}))  # not closed (past the board's window): not counted
+
+
+class GithubReadTest(unittest.TestCase):
+    """One GitHub read for the dashboard's Board and "Needs you": the lead's per-poll
+    snapshot writes HARNEST_GITHUB_DW (lib/board.sh rows), the driver applies its status
+    lines to state.json's board and writes logs/loop/github.json with the other fetch's
+    items (harness/attention.py)."""
+
+    STATUS = [
+        "  #5    status:needs-approval    owner:don          a decision",
+        "  #6    open                     owner:implementer  a fix",
+    ]
+
+    def issues(self):
+        return [
+            {
+                "number": 5,
+                "title": "a decision",
+                "labels": [{"name": "owner:don"}, {"name": "status:needs-approval"}],
+                "url": "u5",
+                "updatedAt": "2026-12-01T00:00:00Z",
+                "blockedBy": {"nodes": []},
+                "parent": None,
+            },
+            {
+                "number": 6,
+                "title": "a fix",
+                "labels": [{"name": "owner:implementer"}],
+                "url": "u6",
+                "updatedAt": "2026-12-01T00:00:00Z",
+                "blockedBy": {"nodes": []},
+                "parent": None,
+            },
+        ]
+
+    def mk_on(self, **env):
+        lp = mk(**env)
+        lp.github_on = True  # start() sets it for a locked run
+        lp.attn.fetch = lambda: (
+            [{"repo": "harnest", "number": 9, "title": "h", "url": "", "updated": "", "tags": [], "waiting": []}],
+            [],
+        )
+        return lp
+
+    def snap(self, lp, write=True, rows=(), status=None, at=None):
+        envs = []
+
+        def fake(target, env):
+            envs.append(env)
+            f = env.get("HARNEST_GITHUB_DW")
+            if f and write:
+                Path(f).write_text(
+                    json.dumps(
+                        {
+                            "at": int(time.time()) if at is None else at,
+                            "status": self.STATUS if status is None else status,
+                            "issues": self.issues(),
+                        }
+                    )
+                )
+            return list(rows) if rows is not None else None
+
+        with mock.patch.object(loop.board, "snapshot", side_effect=fake):
+            lp.snapshot()
+        return envs
+
+    def test_a_snapshot_with_the_file_sets_the_board_and_its_read_time(self):
+        lp = self.mk_on()
+        before = int(time.time())
+        envs = self.snap(lp)
+        self.assertIn("HARNEST_GITHUB_DW", envs[0])
+        st = lp.state.snapshot()
+        self.assertEqual([r[0] for r in st["board"]["rows"]], [5, 6])
+        self.assertGreaterEqual(st["board"]["fetched"], before)
+        self.assertEqual(lp.board_rows[0], [5, "status:needs-approval", "owner:don", "a decision"])
+
+    def test_only_the_first_server_writes_the_file(self):
+        lp = mk(servers=("lem", "mini-ai"))
+        lp.github_on = True
+        envs = self.snap(lp)
+        self.assertEqual(["HARNEST_GITHUB_DW" in e for e in envs], [True, False])
+
+    def test_an_older_file_is_not_this_read(self):
+        lp = self.mk_on()
+        self.snap(lp, at=int(time.time()) - 600)
+        self.assertIsNone(lp.board_rows)
+        self.assertEqual(lp.state.snapshot()["board"]["rows"], [])
+
+    def test_a_failed_lead_read_makes_the_board_unreadable(self):
+        lp = self.mk_on()
+        self.snap(lp)
+        self.snap(lp, write=False, rows=None)
+        st = lp.state.snapshot()
+        self.assertFalse(st["board_readable"])
+        self.assertEqual([r[0] for r in st["board"]["rows"]], [5, 6])  # the last good rows stay
+
+    def test_housekeeping_no_longer_sets_the_board(self):
+        lp = self.mk_on()
+        lp.apply_hk({"servers": {}, "curator": None, "status": "#7 status:x owner:don t"})
+        self.assertIsNone(lp.board_rows)
+        self.assertEqual(lp.state.snapshot()["board"]["rows"], [])
+
+    def test_while_backed_off_the_board_updates_on_each_snapshot(self):
+        lp = self.mk_on(LOOP_POLL_SECS=60, SLEEP_MAX_SECS=1800)
+        lp.idle_secs = 1800
+        lp.hk_last = time.monotonic()
+        self.assertFalse(lp.hk_due(time.monotonic()))
+        self.snap(lp)
+        self.assertEqual([r[0] for r in lp.state.snapshot()["board"]["rows"]], [5, 6])
+        self.snap(lp, status=self.STATUS[:1])
+        self.assertEqual([r[0] for r in lp.state.snapshot()["board"]["rows"]], [5])
+
+    def test_github_json_carries_the_dw_and_other_items_0600(self):
+        lp = self.mk_on()
+        self.snap(lp)
+        lp.start_attn()
+        lp.attn_thread.join(5)
+        for ev in drain(lp):
+            lp.on_event(ev)
+        p = lp.logs / "loop" / "github.json"
+        d = json.loads(p.read_text())
+        self.assertEqual(oct(os.stat(p).st_mode & 0o777), "0o600")
+        self.assertEqual([(i["repo"], i["number"]) for i in d["items"]], [("dw", 5), ("harnest", 9)])
+        self.assertEqual(d["fetched"], lp.state.snapshot()["board"]["fetched"])
+        self.assertIsNotNone(d["other_fetched"])
+        self.assertEqual(d["errors"], [])
+
+    def test_github_json_is_written_after_a_snapshot_before_the_other_fetch(self):
+        lp = self.mk_on()
+        self.snap(lp)
+        d = json.loads((lp.logs / "loop" / "github.json").read_text())
+        self.assertEqual([i["number"] for i in d["items"]], [5])
+        self.assertIsNone(d["other_fetched"])
+
+    def test_the_other_fetch_raising_breaks_nothing(self):
+        lp = self.mk_on()
+        self.snap(lp)
+
+        def boom():
+            raise RuntimeError("gh exploded")
+
+        lp.attn.fetch = boom
+        lp.start_attn()
+        lp.attn_thread.join(5)
+        for ev in drain(lp):
+            lp.on_event(ev)
+        self.assertFalse(lp.attn_busy)
+        self.assertTrue(lp.readable)
+        d = json.loads((lp.logs / "loop" / "github.json").read_text())
+        self.assertEqual([i["number"] for i in d["items"]], [5])
+        self.assertTrue(any("gh exploded" in e for e in d["errors"]))
+        # an exception out of the thread itself is said, never raised
+        lp.attn.run = mock.Mock(side_effect=ValueError("worse"))
+        lp.start_attn()
+        lp.attn_thread.join(5)
+        for ev in drain(lp):
+            lp.on_event(ev)
+        self.assertFalse(lp.attn_busy)
+
+    def test_never_two_other_fetches_at_once_and_at_most_once_a_poll(self):
+        lp = self.mk_on(LOOP_POLL_SECS=60)
+        now = time.monotonic()
+        self.assertTrue(lp.attn_due(now))
+        lp.attn_busy = True
+        self.assertFalse(lp.attn_due(now))
+        lp.attn_busy = False
+        lp.attn_last = now
+        self.assertFalse(lp.attn_due(now + 30))
+        self.assertTrue(lp.attn_due(now + 61))
+
+    def test_the_refresh_flag_asks_a_snapshot_and_the_other_fetch(self):
+        lp = self.mk_on(LOOP_POLL_SECS=60)
+        lp.need_snapshot = False
+        lp.attn_last = time.monotonic()
+        flag = lp.logs / "loop" / "refresh-github"
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        flag.touch()
+        lp.refresh_flag()
+        self.assertFalse(flag.exists())
+        self.assertTrue(lp.need_snapshot)
+        self.assertTrue(lp.attn_due(time.monotonic()))
+
+    def test_a_lockless_run_writes_nothing_and_leaves_the_flag(self):
+        lp = self.mk_on()
+        lp.lockless = True
+        envs = self.snap(lp)
+        self.assertNotIn("HARNEST_GITHUB_DW", envs[0])
+        self.assertFalse((lp.logs / "loop" / "github.json").exists())
+        self.assertFalse(lp.attn_due(time.monotonic()))
+        flag = lp.logs / "loop" / "refresh-github"
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        flag.touch()
+        lp.need_snapshot = False
+        lp.refresh_flag()
+        self.assertTrue(flag.exists())
+        self.assertFalse(lp.need_snapshot)
+
+    def test_not_started_runs_no_fetch(self):
+        lp = mk()  # unit tests never start(): no gh, no files
+        self.assertFalse(lp.attn_due(time.monotonic()))
+        with mock.patch.object(loop.board, "snapshot", return_value=[]) as snap:
+            lp.snapshot()
+        self.assertNotIn("HARNEST_GITHUB_DW", snap.call_args[0][1])
+        self.assertFalse((lp.logs / "loop" / "github.json").exists())
+
+
+def drain(lp):
+    out = []
+    with contextlib.suppress(Exception):
+        while True:
+            out.append(lp.q.get_nowait())
+    return out
 
 
 class LiveCostTest(unittest.TestCase):

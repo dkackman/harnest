@@ -101,6 +101,14 @@ git -C "$T/plug" init -q && git -C "$T/plug" -c user.email=t@t -c user.name=t co
 has "plugin_loaded: version and commit" "version 9.8.7-alpha.6 at commit $(git -C "$T/plug" rev-parse --short HEAD), from $T/plug/p." "$(plugin_loaded "$T/plug/p")"
 has "plugin_loaded: unreadable reads unknown" "version unknown at commit unknown" "$(plugin_loaded "$T/nope")"
 
+# --- status_board_from: the one copy of the status rule, which status_board and the
+# board file (lib/board.sh rows with HARNEST_GITHUB_DW) both print. The expected text
+# is what status_board printed over this fixture before it became gh | status_board_from.
+eq "status_board_from: byte for byte what status_board printed" \
+   "$(cat "$HARNEST/tests/fixtures/status-board.expected"; echo .)" \
+   "$(status_board_from < "$HARNEST/tests/fixtures/status-board.json"; echo .)"
+eq "status_board_from: an empty board prints nothing" "" "$(echo '[]' | status_board_from)"
+
 # --- ONLY_ISSUES
 rows=$'5\tq\t-\tr\n7\tq\t12\tr\n9\tq\t-\tr'
 eq "no filter keeps all" "5 7 9" "$(printf '%s\n' "$rows" | only_issues_filter | cut -f1 | xargs)"
