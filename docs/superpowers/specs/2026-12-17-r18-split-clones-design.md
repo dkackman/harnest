@@ -124,9 +124,9 @@ These read the mirror, never the agent clone:
 - `lib/freeze.py` / `dw_frozen`
 - `plugin_export.refresh`: `git archive` from the mirror. The tester export is data, and it never
   touches the agent clone.
-- `tester_bench` / `tester_bench_session` per-case plugin worktrees: the mirror is bare, so they
-  become `git archive` exports like the tester's. The bench runs its sessions at `0` already.
-- `bench/tester_snapshot.py`, `bench/snapshot.py` (intake): read-only, from the mirror.
+- (Plan note, 2026-12-17: the tester bench, `bench/*snapshot.py`, release, `run-bench.sh` and
+  the replays already resolve Don's `~/src` clones, not `clone_dir`, so they stay there
+  unchanged.)
 
 Refs in the mirror move only by Don's own `fetch` from GitHub, so nothing the agent writes
 changes a driver decision.
@@ -196,8 +196,9 @@ read it: `AGENT_ROOT/agent-users`, which `loop.zsh` writes and the tools and lau
 
 Don's call (2026-12-17): **loop only for now.** Retro, curate, digest and the launchd bench keep
 running as Don at any setting; moving them (with the suite-tree landing for curate and retro, and
-the recorded mode file) is a later stage. This stage still writes `AGENT_ROOT/agent-users` from
-`loop.zsh`, so the hand-run tools can refuse at `all`.
+the recorded mode file) is a later stage. No mode file is needed this stage: the hand-run tools use
+Don's clones, and `run-release.sh`, `run-bench.sh` and the replay refuse only an `AGENT_USERS=all`
+in their own environment.
 
 ## Left to the builder
 

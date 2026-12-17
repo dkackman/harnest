@@ -1994,15 +1994,15 @@ clone owned by `harnest-agent` (worktrees, venv; every git/pip/npm there runs as
 Don-only bare mirror fetched from GitHub that every driver decision reads (deploy gating, landing,
 code-tree base, arch-review trigger, freeze, plugin export). Don's `~/src` clones stay for what
 runs at `0`: the nightly regression, release, benches, replays. Release, `run-bench.sh` and the
-replays refuse at `all`; `loop.zsh` records the mode in `AGENT_ROOT/agent-users`. Closes #453's
+replays keep Don's clones and refuse `AGENT_USERS=all` in their own environment. Closes #453's
 file-write half; the label half stays with the guard, since the agents' PATs act as Don.
 Rollback: `AGENT_USERS=consumer`.
 
 **Later stages, in order:**
 1. A week at `all`, then compare landing and bounce rates with the week before; close #453.
 2. The scheduled jobs: retro, curate (code) and digest (consumer) run from launchd as Don at any
-   setting. Move them to their users, with the suite-tree landing for curate and retro, reading
-   the mode from `AGENT_ROOT/agent-users`.
+   setting. Move them to their users, with the suite-tree landing for curate and retro, and a
+   recorded mode (`AGENT_ROOT/agent-users`, written by `loop.zsh`) that launchd jobs read.
 3. Regression lanes get their own suite trees, then regression runs as `harnest-tester`.
 4. Port the hand-run tools (release, `run-bench.sh`, delegate replay, the launchd bench) to the
    split clones, so they stop refusing at `all`.
