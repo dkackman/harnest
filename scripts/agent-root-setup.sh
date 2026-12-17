@@ -136,14 +136,20 @@ if [ "$CODE_AGENT" = 1 ]; then
   # whatever in clones/ the agent does not own (don's old clones) moves aside, never
   # over an entry already there
   aside="$ROOT/clones.don-$(date +%Y%m%d)"
-  find "$ROOT/clones" -mindepth 1 -maxdepth 1 | while IFS= read -r e; do
+  # clones/ is agent-writable: names are NUL-delimited, and one with a newline (its second
+  # line would be read as another path, to move as don) or from outside clones/ is skipped
+  find "$ROOT/clones" -mindepth 1 -maxdepth 1 -print0 | while IFS= read -r -d '' e; do
+    case "$e" in
+    *$'\n'*) say "WARNING: not moving $(printf %q "$e"): its name has a newline"; continue ;;
+    esac
+    [ "$(dirname "$e")" = "$ROOT/clones" ] || { say "WARNING: not moving $e: not directly in $ROOT/clones"; continue; }
     [ "$(stat -f %Su "$e")" != "$CODE_USER" ] || continue
     dir "$aside" harnest-code 0750
     to="$aside/$(basename "$e")"
     i=2
     while [ -e "$to" ] || [ -L "$to" ]; do to="$aside/$(basename "$e")-$i"; i=$((i + 1)); done
     say "moving $e to $to"
-    mv "$e" "$to"
+    mv -n -- "$e" "$to"
   done
   printf '%s\n' "$sfx_list" | tail -n +2 | sort -u | while IFS= read -r sfx; do
     mine="${source_path/#\~/$HOME}$sfx"

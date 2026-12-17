@@ -63,7 +63,14 @@ cat > "$T/sbin/stat" <<EOS
 if [ "\$1 \$2" = "-f %Su" ] && grep -F "git clone" "$T/sudo.log" 2>/dev/null | grep -q -- " \$3\$"; then echo harnest-agent; exit 0; fi
 exec /usr/bin/stat "\$@"
 EOS
-chmod +x "$T/sbin/npm" "$T/sbin/stat"
+# fake mv: logs; never touches a path outside the test tree (the newline test names one)
+cat > "$T/sbin/mv" <<EOS
+#!/bin/bash
+echo "mv \$*" >> "$T/mv.log"
+for a in "\$@"; do case "\$a" in -*) ;; "$T"/*) ;; *) exit 0 ;; esac; done
+exec /bin/mv "\$@"
+EOS
+chmod +x "$T/sbin/npm" "$T/sbin/stat" "$T/sbin/mv"
 cat > "$T/sbin/sudo" <<EOS
 #!/bin/bash
 # fake: sudo -n -u <user> -H <cmd...> runs <cmd> as this user, HOME=$T/agent-<user>
@@ -163,6 +170,20 @@ setup2 --code-agent > "$T/out7" 2>&1
 eq "  stray: exits 0" 0 $?
 eq "  stray: both kept" "stray stray-2" "$(ls "$aside" | grep stray | tr '\n' ' ' | sed 's/ $//')"
 eq "  the agent's clones stayed" yes "$([ -d "$R2/clones/dw-agent/.git" ] && echo yes || echo no)"
+
+# the agent can write clones/: an entry named "x<newline>Users" must not make don's mv
+# act on "Users" (the script runs from /, so that is the real /Users; the fake mv above
+# never touches it, and logs what it was asked)
+evil="$(printf 'x\nUsers')"
+mkdir "$R2/clones/x" "$R2/clones/$evil"
+: > "$T/mv.log"
+setup2 --code-agent > "$T/out7b" 2>&1
+eq "newline-named entry: exits 0" 0 $?
+eq "  mv was never asked for the path its second line names" "" "$(grep -F ' Users ' "$T/mv.log")"
+eq "  nothing named Users aside" "" "$(ls "$aside" | grep Users)"
+has "  and warns" "newline" "$(cat "$T/out7b")"
+rmdir "$R2/clones/$evil"
+rm -rf "$aside"/x*
 
 # a plain run after --code-agent would chgrp/chmod the agent's clones as don: refused first
 before="$(st "$R2/clones") $(ls "$R2/clones" | tr '\n' ' ')"
