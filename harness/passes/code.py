@@ -40,7 +40,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from .. import REPO, board, deploy, outcome, prompts, providers, session, spend, tickets
+from .. import REPO, agent_user, board, deploy, outcome, prompts, providers, session, spend, tickets
 from ..arch_tools import ensure_arch_tools
 from ..gitops import git
 from ..log import Log, err, ts
@@ -188,11 +188,12 @@ class Ctx:
 
     @property
     def frozen(self):
-        """DW_FROZEN: "1" while dw's stabilization freeze is on (dw_frozen)."""
+        """DW_FROZEN: "1" while dw's stabilization freeze is on (dw_frozen), read in the
+        driver's HARNEST_DW_MIRROR when it names one (R18 stage 2: Don's mirror at
+        AGENT_USERS=all, SOURCE_DIR itself below)."""
         if self._frozen is None:
-            p = subprocess.run(
-                ["python3", str(FREEZE), "active", self.source_dir], capture_output=True, stdin=subprocess.DEVNULL
-            )
+            at = self.env.get("HARNEST_DW_MIRROR") or self.source_dir
+            p = subprocess.run(["python3", str(FREEZE), "active", at], capture_output=True, stdin=subprocess.DEVNULL)
             self._frozen = "1" if p.returncode == 0 else "0"
         return self._frozen
 
@@ -405,6 +406,9 @@ def set_base_commit(c):
     if c.env.get("HARNEST_BASE_COMMIT"):
         c.base_commit = c.env["HARNEST_BASE_COMMIT"]
         return
+    if agent_user.mode() == "all":
+        # SOURCE_DIR is the agent's clone: no fetch, pip or python of ours there (R18 stage 2)
+        raise RuntimeError("AGENT_USERS=all: the loop must set HARNEST_BASE_COMMIT (the base comes from the mirror)")
     subprocess.run(["git", "-C", c.source_dir, "fetch", "-q", "origin", "develop"], capture_output=True)
     c.base_commit = _git_out("-C", c.source_dir, "rev-parse", "-q", "--verify", "origin/develop")
     if not c.base_commit:
@@ -419,7 +423,9 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
     develop moved under dw/ or dw_mcp/ since <base>, queue the architecture
     review ahead of the verify (the arch-review label and a marker comment
     naming the range, which the reviewer reads back). <source_dir> is the
-    checkout the session worked in: its code tree when the driver made one."""
+    checkout the session worked in: its code tree when the driver made one. At
+    AGENT_USERS=all that tree is the agent's, so the fetch and the reads are made in
+    Don's mirror, HARNEST_DW_MIRROR (R18 stage 2); below `all` the tree, as before."""
     repo = repo or os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow"
     if not base:
         return
@@ -433,15 +439,33 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
     # refs/remotes the code trees share with SOURCE_DIR: the driver serializes every fetch
     # that writes those, and this runs beside other code items (R17 1b)
     # bounded, never prompting (gitops.git with a timeout: BatchMode ssh, GIT_TERMINAL_PROMPT=0)
-    f = git("-C", source_dir, "fetch", "-q", "--no-auto-gc", "--refmap=", "origin", "develop", timeout=120)
+    ref = None
+    if agent_user.mode() == "all":
+        if not os.environ.get("HARNEST_DW_MIRROR"):
+            raise RuntimeError("AGENT_USERS=all: the loop must set HARNEST_DW_MIRROR (decisions read the mirror)")
+        source_dir = os.environ["HARNEST_DW_MIRROR"]
+        # the mirror's FETCH_HEAD is shared by every fetch the driver makes there, and another
+        # one can rewrite it between this fetch and the read: a private ref per issue instead
+        ref = f"refs/harnest/arch-{n}"
+        spec = ["--refmap=", "origin", f"+refs/heads/develop:{ref}"]
+    else:
+        spec = ["--refmap=", "origin", "develop"]
+    f = git("-C", source_dir, "fetch", "-q", "--no-auto-gc", *spec, timeout=120)
     if f.returncode != 0:  # FETCH_HEAD would be an earlier fetch's: no guess
         say(
             f"[reviewer:#{n}] WARNING: could not fetch origin/develop in {source_dir} "
             f"({f.stderr.strip()[-200:]}); no architecture review check for this hand-off"
         )
         return
-    head = _git_out("-C", source_dir, "rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}")
-    if not head or head == base:
+    head = _git_out("-C", source_dir, "rev-parse", "-q", "--verify", f"{ref or 'FETCH_HEAD'}^{{commit}}")
+    if ref:
+        git("-C", source_dir, "update-ref", "-d", ref, timeout=60)
+    if not head:
+        say(
+            f"[reviewer:#{n}] WARNING: origin/develop read empty after a good fetch in {source_dir}; no architecture review check for this hand-off"
+        )
+        return
+    if head == base:
         return
     files = _git_out("-C", source_dir, "diff", "--name-only", base, head, "--", "dw", "dw_mcp")
     if not files:

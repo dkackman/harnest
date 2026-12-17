@@ -33,17 +33,51 @@ printf 'DW_TOKEN=x\n' > "$T/h/.env" && chmod 0600 "$T/h/.env"
 printf '# bible\n' > "$T/h/qa-bible.md"
 
 # don's dw clones under a temp HOME, each with a local origin
-mkdir -p "$T/dw" && g -C "$T/dw" init -q -b develop && echo a > "$T/dw/a" && g -C "$T/dw" add -A && g -C "$T/dw" commit -qm a
+mkdir -p "$T/dw" && g -C "$T/dw" init -q -b develop && echo a > "$T/dw/a" && mkdir "$T/dw/ui" && echo '{}' > "$T/dw/ui/package-lock.json" && g -C "$T/dw" add -A && g -C "$T/dw" commit -qm a
 git clone -q --no-local --bare "$T/dw" "$T/dw.git"
-for n in dw-agent dw-agent-mini-ai; do git clone -q "$T/dw.git" "$T/home/src/dkackman/$n"; done
+for n in dw-agent dw-agent-mini-ai; do
+  git clone -q "$T/dw.git" "$T/home/src/dkackman/$n"
+  mkdir "$T/home/src/dkackman/$n/venv" && printf 'home = %s\n' "$T/py/bin" > "$T/home/src/dkackman/$n/venv/pyvenv.cfg"
+done
+# a stub base python (its venv gets a python and a pip that log), a stub npm
+mkdir -p "$T/py/bin"
+cat > "$T/py/bin/python3" <<EOS
+#!/bin/bash
+# fake: python3 -m venv venv
+[ "\$1 \$2" = "-m venv" ] || exit 1
+mkdir -p "\$3/bin" && : > "\$3/bin/python" && chmod +x "\$3/bin/python"
+printf '#!/bin/bash\\necho "pip \\$*" >> "$T/pip.log"\\n' > "\$3/bin/pip" && chmod +x "\$3/bin/pip"
+EOS
+chmod +x "$T/py/bin/python3"
 
 mkdir -p "$T/sbin"
+cat > "$T/sbin/npm" <<EOS
+#!/bin/bash
+# fake: npm ci --prefix <dir>
+echo "npm \$*" >> "$T/npm.log"
+mkdir -p "\$3/node_modules"
+EOS
+cat > "$T/sbin/stat" <<EOS
+#!/bin/bash
+# fake: an agent-made clone (a fake sudo git clone of that path) is owned by harnest-agent
+if [ "\$1 \$2" = "-f %Su" ] && grep -F "git clone" "$T/sudo.log" 2>/dev/null | grep -q -- " \$3\$"; then echo harnest-agent; exit 0; fi
+exec /usr/bin/stat "\$@"
+EOS
+# fake mv: logs; never touches a path outside the test tree (the newline test names one)
+cat > "$T/sbin/mv" <<EOS
+#!/bin/bash
+echo "mv \$*" >> "$T/mv.log"
+for a in "\$@"; do case "\$a" in -*) ;; "$T"/*) ;; *) exit 0 ;; esac; done
+exec /bin/mv "\$@"
+EOS
+chmod +x "$T/sbin/npm" "$T/sbin/stat" "$T/sbin/mv"
 cat > "$T/sbin/sudo" <<EOS
 #!/bin/bash
 # fake: sudo -n -u <user> -H <cmd...> runs <cmd> as this user, HOME=$T/agent-<user>
 printf '%s\\n' "\$*" >> "$T/sudo.log"
 while [ \$# -gt 0 ]; do case "\$1" in -n|-H) shift ;; -u) u="\$2"; shift 2 ;; *) break ;; esac; done
 mkdir -p "$T/agent-\$u"
+case "\$1" in */agent-exec) shift ;; esac
 HOME="$T/agent-\$u" exec "\$@"
 EOS
 chmod +x "$T/sbin/sudo"
@@ -93,6 +127,79 @@ rm -rf "$R/plugins" && ln -s "$T" "$R/plugins"
 setup > "$T/out3" 2>&1
 eq "a symlink in the layout is refused" 1 $?
 has "  and named" "$R/plugins is a symlink" "$(cat "$T/out3")"
+
+# --code-agent (stage 2): don's bare mirrors, the agent's own clones. A root
+# first laid out the old way, so don's clones are there to be moved aside.
+R2="$T/root2"
+setup2() { env HOME="$T/home" PATH="$T/sbin:$PATH" AGENT_ROOT="$R2" "$T/h/scripts/agent-root-setup.sh" "$@"; }
+setup2 > "$T/out4" 2>&1
+eq "old-style root: exits 0" 0 $?
+eq "  no mirror without the flag" "no" "$([ -e "$R2/mirror" ] && echo yes || echo no)"
+: > "$T/sudo.log"
+setup2 --code-agent > "$T/out5" 2>&1
+eq "--code-agent: exits 0" 0 $?
+sed 's/^/    /' "$T/out5" | grep -v "^    agent-root-setup: " || true
+eq "  mirror dir: don's, 700" "$(id -gn) 0700" "$(st "$R2/mirror")"
+eq "  clones: harnest-code setgid 770" "harnest-code 2770" "$(st "$R2/clones")"
+for n in dw-agent dw-agent-mini-ai; do
+  M="$R2/mirror/$n.git"
+  eq "  mirror $n: bare" true "$(git -C "$M" rev-parse --is-bare-repository 2>&1)"
+  eq "  mirror $n: remote branches under refs/remotes/origin" "$(git -C "$T/dw.git" rev-parse develop)" "$(git -C "$M" rev-parse --verify -q refs/remotes/origin/develop 2>&1)"
+  eq "  mirror $n: no local branches" "" "$(git -C "$M" for-each-ref refs/heads)"
+  eq "  mirror $n: origin is don's clone's origin" "$T/dw.git" "$(git -C "$M" remote get-url origin 2>&1)"
+  eq "  don's old clone $n moved aside" "$T/dw.git" "$(git -C "$(echo "$R2"/clones.don-*)/$n" remote get-url origin 2>&1)"
+  eq "  agent clone $n: cloned from the origin" "$T/dw.git" "$(git -C "$R2/clones/$n" remote get-url origin 2>&1)"
+  eq "  agent clone $n: its venv" yes "$([ -x "$R2/clones/$n/venv/bin/python" ] && echo yes || echo no)"
+  eq "  agent clone $n: node_modules" yes "$([ -d "$R2/clones/$n/ui/node_modules" ] && echo yes || echo no)"
+done
+aside="$(echo "$R2"/clones.don-*)"
+eq "  clones.don-<date>: harnest-code 750" "harnest-code 0750" "$(st "$aside")"
+eq "  aside date is today" "$R2/clones.don-$(date +%Y%m%d)" "$aside"
+sl="$(cat "$T/sudo.log")"
+for step in "git clone -q $T/dw.git $R2/clones/dw-agent" "-m venv venv" "install -q -e" "ci --prefix"; do
+  has "  as harnest-agent through agent-exec: $step" "-u harnest-agent -H $R2/bin/agent-exec" "$(grep -F -- "$step" "$T/sudo.log")"
+done
+n1="$(grep -c "agent-exec" "$T/sudo.log")"
+setup2 --code-agent > "$T/out6" 2>&1
+eq "--code-agent rerun: exits 0" 0 $?
+eq "  no new agent step" "$n1" "$(grep -c "agent-exec" "$T/sudo.log")"
+eq "  nothing more moved aside" 2 "$(ls "$aside" | wc -l | tr -d ' ')"
+# a stray of don's, with the same name already aside, is renamed -2: never overwritten
+mkdir "$R2/clones/stray" "$aside/stray"
+setup2 --code-agent > "$T/out7" 2>&1
+eq "  stray: exits 0" 0 $?
+eq "  stray: both kept" "stray stray-2" "$(ls "$aside" | grep stray | tr '\n' ' ' | sed 's/ $//')"
+eq "  the agent's clones stayed" yes "$([ -d "$R2/clones/dw-agent/.git" ] && echo yes || echo no)"
+
+# the agent can write clones/: an entry named "x<newline>Users" must not make don's mv
+# act on "Users" (the script runs from /, so that is the real /Users; the fake mv above
+# never touches it, and logs what it was asked)
+evil="$(printf 'x\nUsers')"
+mkdir "$R2/clones/x" "$R2/clones/$evil"
+: > "$T/mv.log"
+setup2 --code-agent > "$T/out7b" 2>&1
+eq "newline-named entry: exits 0" 0 $?
+eq "  mv was never asked for the path its second line names" "" "$(grep -F ' Users ' "$T/mv.log")"
+eq "  nothing named Users aside" "" "$(ls "$aside" | grep Users)"
+has "  and warns" "newline" "$(cat "$T/out7b")"
+rmdir "$R2/clones/$evil"
+rm -rf "$aside"/x*
+
+# names are printed with %q: a control character cannot forge a line of the setup's output
+esc="$(printf 'q\033[1mbold')"
+mkdir "$R2/clones/$esc"
+setup2 --code-agent > "$T/out7c" 2>&1
+eq "escape-named entry: exits 0" 0 $?
+eq "  the raw escape byte never reaches the output" "" "$(grep -c "$(printf '\033')" "$T/out7c" | grep -v '^0$')"
+has "  the name is printed quoted" "moving" "$(cat "$T/out7c")"
+rm -rf "$aside"/q*
+
+# a plain run after --code-agent would chgrp/chmod the agent's clones as don: refused first
+before="$(st "$R2/clones") $(ls "$R2/clones" | tr '\n' ' ')"
+setup2 > "$T/out8" 2>&1
+eq "plain run after --code-agent: refused" 1 $?
+has "  and says to pass --code-agent" "--code-agent" "$(cat "$T/out8")"
+eq "  the clones dir and its content unchanged" "$before" "$(st "$R2/clones") $(ls "$R2/clones" | tr '\n' ' ')"
 
 echo "test-agent-root-setup.sh: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

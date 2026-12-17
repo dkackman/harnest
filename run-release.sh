@@ -34,6 +34,10 @@
 # one is a blocker, unless `accept security` says otherwise.
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# R18: this tool runs git and the dw venv as don in clones the agent users may write
+case "${AGENT_USERS:-0}" in
+  all) echo "AGENT_USERS=all is not supported by run-release.sh: it runs git and dw's venv as you in trees the agent user can write; run it at AGENT_USERS=0 or consumer" >&2; exit 1 ;;
+esac
 SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent}"
 # A detached worktree of SOURCE_DIR the release works in - review reads it,
 # preflight runs in it - so neither SOURCE_DIR's branch nor Don's own

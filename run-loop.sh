@@ -1083,7 +1083,7 @@ reviewer_pass() {
         what="an ARCHITECTURE REVIEW session. There is no arch-review marker from the driver: the hand-off comment names the commits."
       else
         what="an ARCHITECTURE REVIEW session. The change is \`git diff ${range% *} ${range#* }\` under dw/ and dw_mcp/ (from the driver's arch-review marker); its commits that name #$n are this issue's, the rest of the range is other work:
-$(git -C "$PLUGIN_TREE" log --format='%h %s' "${range% *}..${range#* }" -- dw dw_mcp 2>/dev/null | head -30)"
+$(agent_clone_run "$PLUGIN_TREE" git log --format='%h %s' "${range% *}..${range#* }" -- dw dw_mcp 2>/dev/null | head -30)"
       fi
     fi
     run_agent reviewer "#$n" "$REVIEWER_BUDGET_USD" "$PLUGIN_TREE" "$REVIEWER_PROVIDER" "$REVIEWER_MODEL" "$REVIEWER_EFFORT" "$kind" \
@@ -1091,7 +1091,7 @@ $(git -C "$PLUGIN_TREE" log --format='%h %s' "${range% *}..${range#* }" -- dw dw
 
 It is for issue #$n only. Then stop.
 
-Your working directory is the merged tree at origin/develop @ $(git -C "$PLUGIN_TREE" rev-parse --short HEAD 2>/dev/null || echo unknown).
+Your working directory is the merged tree at origin/develop @ $(agent_clone_run "$PLUGIN_TREE" git rev-parse --short HEAD 2>/dev/null || echo unknown).
 
 The issue as of $(ts) — start from this rather than fetching it; gh is for acting on it and for anything newer:
 
@@ -1123,7 +1123,7 @@ delegate_pass() {
 
 You are $DELEGATE_MODEL via $DELEGATE_PROVIDER. End your ruling or pass-through comment with this line, exactly: <!-- harnest:delegate-session $HARNEST_DELEGATE_NONCE -->
 
-Your working directory is dw at origin/develop @ $(git -C "$PLUGIN_TREE" rev-parse --short HEAD 2>/dev/null || echo unknown).
+Your working directory is dw at origin/develop @ $(agent_clone_run "$PLUGIN_TREE" git rev-parse --short HEAD 2>/dev/null || echo unknown).
 
 The issue as of $(ts) — start from this rather than fetching it; gh is for acting on it and for anything newer:
 
@@ -1269,8 +1269,11 @@ $(TICKET_REPO="$HARNESS_REPO" issue_context "$n")" \
 consolidation_pass() {
   local py="$SOURCE_DIR/venv/bin/python"
   [ -x "$py" ] || py=python3
-  python3 "$HARNEST_LIB/consolidation.py" run --tree "$PLUGIN_TREE" --python "$py" \
-    --state "$LOGS/consolidation.json" --repo "$TICKET_REPO" 2>&1 | sed 's/^/[curator:consolidation] /' | tee -a "$LOOP_LOG" || true
+  local -a wrap=()
+  # at all the report and its rev-parse run as the agent, in the agent's tree
+  [ "${AGENT_USERS:-0}" != all ] || wrap=(--wrap python3 -m harness.agent_clone run "$PLUGIN_TREE")
+  PYTHONPATH="$HARNEST_ROOT" python3 "$HARNEST_LIB/consolidation.py" run --tree "$PLUGIN_TREE" --python "$py" \
+    --state "$LOGS/consolidation.json" --repo "$TICKET_REPO" ${wrap[@]+"${wrap[@]}"} 2>&1 | sed 's/^/[curator:consolidation] /' | tee -a "$LOOP_LOG" || true
 }
 
 # unpark_pass — once each time dw's stabilization freeze lifts (stamped in

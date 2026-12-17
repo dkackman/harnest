@@ -52,6 +52,7 @@ from pathlib import Path
 
 from .. import (
     REPO,
+    agent_clone,
     agent_user,
     arch_tools,
     board,
@@ -74,7 +75,7 @@ from ..arch_tools import ensure_arch_tools
 from ..deploy_policy import DeployGate, head_sha, runnable_now, server_paths_changed
 from ..gitops import git, refresh_plugin_tree
 from ..log import Log, err, ts
-from ..profile import ProfileError, clone_dir, load, resolve_token, resolve_url
+from ..profile import ProfileError, clone_dir, load, mirror_dir, resolve_token, resolve_url
 from ..scheduler import CODE_QUEUES, LEAD_QUEUES, PRIORITY, Item, Pool, Scheduler
 
 RUN_ITEM = REPO / "lib" / "run-item.sh"
@@ -188,6 +189,31 @@ CLOSE_READS_MAX = 20
 NO_NOTE = ("unknown (a loop item that left no land note)", "noreply@localhost")
 
 
+def agent_trees():
+    """R18 stage 2: at AGENT_USERS=all the dw clones, and every tree the driver makes from
+    them, are harnest-agent's. Don's process then runs no command in them (agent_clone does)
+    and decides nothing from them (it reads its own bare mirror, Srv.mirror_dir). Below
+    `all` every call is what it was."""
+    return agent_user.mode() == "all"
+
+
+def tree_git():
+    """The git for a dw clone or a tree made from it: the agent's at `all`, else gitops.git."""
+    return agent_clone.git if agent_trees() else git
+
+
+def tree_runners():
+    """The runner keywords for code_tree.make/remove and refresh_plugin_tree: the agent's at
+    `all`; none below it, so those calls are exactly what they were."""
+    return {"run_git": agent_clone.git, "run": agent_clone.run} if agent_trees() else {}
+
+
+def decision_dir(srv):
+    """Where the driver reads a server's develop, deploy policy and the testers' export
+    from: Don's mirror at `all`, the server's clone below it."""
+    return srv.mirror_dir if agent_trees() else srv.source_dir
+
+
 def knob(name, default):
     v = os.environ.get(name)
     if v is None or v == "":
@@ -286,10 +312,17 @@ class Srv:
     deploy_thread: object = None
     regression: object = None
     deploy_gen: int = 0  # bumped at each deploy's start and end: an older head read is stale
+    # R18 stage 2: Don's bare mirror of the clone's origin (profile.mirror_dir); None is the clone
+    mirror: str | None = None
 
     @property
     def name(self):
         return self.server.name
+
+    @property
+    def mirror_dir(self):
+        """What the driver decides from at AGENT_USERS=all; below it, the clone itself."""
+        return self.mirror or self.source_dir
 
     @property
     def sfx(self):
@@ -586,6 +619,8 @@ class Loop:
             SOURCE_DIR=srv.source_dir,
             PLUGIN_TREE=srv.plugin_tree,
             DEPLOYED_HEAD=srv.deployed,
+            # R18 stage 2: where a freeze or develop read is made (dw_frozen, the code pass)
+            HARNEST_DW_MIRROR=decision_dir(srv),
         )
         if srv.frozen in ("0", "1"):
             e["HARNEST_DW_FROZEN"] = srv.frozen
@@ -719,6 +754,18 @@ class Loop:
         if not self.lockless and not os.path.isdir(self.code_src):
             err(f"SOURCE_DIR not found: {self.code_src}")
             return 1
+        if agent_trees() and os.environ.get("SOURCE_DIR"):
+            # _tree honors the knob for the clone but the mirror's path never follows it: the two
+            # would silently diverge
+            err(
+                "SOURCE_DIR is set, which AGENT_USERS=all does not support (the mirror's path comes from [clones]); unset it"
+            )
+            return 1
+        # R18 stage 2: what code items are decided from (their base, what they landed)
+        self.code_mirror = self._mirror("SOURCE_DIR", self.profile.get("clones.source"), self.profile.servers[0])
+        if agent_trees() and not os.path.isdir(self.code_mirror):
+            err(f"the mirror of {self.code_src} not found: {self.code_mirror} (scripts/agent-root-setup.sh makes it)")
+            return 1
         # one lead pool too: <LEAD_TREE>-s<N>, detached worktrees of that checkout (lead_slot_tree);
         # a hand run (lockless) has its own, <LEAD_TREE>-hand-s<N>, beside a live loop's
         self.lead_tree = self._tree("LEAD_TREE", "~/src/dkackman/dw-agent-lead", self.profile.servers[0])
@@ -727,8 +774,12 @@ class Loop:
         for s in self.servers_cfg:
             src = self._tree("SOURCE_DIR", self.profile.get("clones.source"), s)
             plug = self._tree("PLUGIN_TREE", self.profile.get("clones.plugin"), s)
+            mirror = self._mirror("SOURCE_DIR", self.profile.get("clones.source"), s)
             if not os.path.isdir(src):
                 err(f"SOURCE_DIR not found for {s.name}: {src}")
+                return 1
+            if agent_trees() and not os.path.isdir(mirror):
+                err(f"the mirror of {src} not found for {s.name}: {mirror} (scripts/agent-root-setup.sh makes it)")
                 return 1
             try:
                 url = resolve_url(s, dw_url if len(self.servers_cfg) == 1 else "")
@@ -742,6 +793,7 @@ class Loop:
                 lock=str(self.logs / f".driver.lock{s.suffix}"),
                 source_dir=src,
                 plugin_tree=plug,
+                mirror=mirror,
                 url=url,
                 token=token,
                 gate=DeployGate(self.retry_secs),
@@ -753,7 +805,9 @@ class Loop:
                 # the item pass needs the plugin tree to exist; a live loop's
                 # is never refreshed from here (its sessions read it)
                 if not os.path.isdir(os.path.join(srv.plugin_tree, ".git")):
-                    refresh_plugin_tree(srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout)
+                    refresh_plugin_tree(
+                        srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout, **tree_runners()
+                    )
                 if srv.export and not plugin_export.ready(srv.export):
                     self.refresh_tree(srv, srv.export, "tester-gpu")
                 srv.deployed = deploy.deployed_head(srv.server)
@@ -765,7 +819,9 @@ class Loop:
         for srv in self.srv.values():
             if self.lockless:
                 break
-            at = refresh_plugin_tree(srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout)
+            at = refresh_plugin_tree(
+                srv.source_dir, srv.plugin_tree, self.branch(), timeout=self.git_timeout, **tree_runners()
+            )
             if at is None and not os.path.isdir(os.path.join(srv.plugin_tree, ".git")):
                 err(f"could not create/refresh the plugin worktree {srv.plugin_tree} from {srv.source_dir}")
                 return 1
@@ -774,7 +830,7 @@ class Loop:
                 and not self.refresh_tree(srv, srv.export, "tester-gpu")
                 and not plugin_export.ready(srv.export)
             ):
-                err(f"could not export the testers' plugin tree {srv.export} from {srv.source_dir}")
+                err(f"could not export the testers' plugin tree {srv.export} from {decision_dir(srv)}")
                 return 1
             # the claim and backend labels, once (items no longer make them)
             rc, out = self.item_pass(srv, "labels")
@@ -817,13 +873,18 @@ class Loop:
     def branch(self):
         return self.profile.get("integration_branch", "develop")
 
+    def code_decisions(self):
+        """decision_dir for the code checkout: its mirror at `all`, else the checkout."""
+        return self.code_mirror if agent_trees() else self.code_src
+
     def refresh_tree(self, srv, tree, fam):
         """Refresh a family's plugin tree to origin/<branch>: a tester's is an
-        export when agent users are on (R18), every other one a worktree."""
+        export when agent users are on (R18), from Don's mirror at `all`; every
+        other one a worktree, the agent's at `all` (R18 stage 2)."""
         if srv.export and fam.startswith("tester"):
             sub = self.profile.get("clones.plugin_subdir", "plugins/dw")
-            return plugin_export.refresh(srv.source_dir, sub, tree, self.branch(), timeout=self.git_timeout)
-        return refresh_plugin_tree(srv.source_dir, tree, self.branch(), timeout=self.git_timeout)
+            return plugin_export.refresh(decision_dir(srv), sub, tree, self.branch(), timeout=self.git_timeout)
+        return refresh_plugin_tree(srv.source_dir, tree, self.branch(), timeout=self.git_timeout, **tree_runners())
 
     def _tree(self, knob_name, default, s):
         """A clone's path: the knob names lem's (the primary's), and another
@@ -832,6 +893,13 @@ class Loop:
         if v:
             return os.path.expanduser(v + ("" if s.primary else s.clone_suffix))
         return clone_dir(default + s.clone_suffix)
+
+    def _mirror(self, knob_name, default, s):
+        """A clone's bare mirror (R18 stage 2): at AGENT_USERS=all profile.mirror_dir of the
+        [clones] path, whatever the knob names; below it the clone itself (_tree)."""
+        if not agent_trees():
+            return self._tree(knob_name, default, s)
+        return mirror_dir(default + s.clone_suffix)
 
     def preflight(self, srv, startup=False):
         """harness.deploy.preflight for the server. At startup a secondary that
@@ -1240,10 +1308,10 @@ class Loop:
     def read_develop(self, srv):
         """origin/<branch> in the server's source checkout, fetched under the git lock, every step
         bounded; "" when it cannot be read. Housekeeping's thread only, never the dispatch path."""
-        t = self.git_timeout
+        t, d = self.git_timeout, decision_dir(srv)
         with self.git_mx:
-            git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
-            r = git("-C", srv.source_dir, "rev-parse", "--short", f"refs/remotes/origin/{self.branch()}", timeout=t)
+            git("-C", d, "fetch", "-q", "origin", self.branch(), timeout=t)
+            r = git("-C", d, "rev-parse", "--short", f"refs/remotes/origin/{self.branch()}", timeout=t)
         return r.stdout.strip() if r.returncode == 0 else ""
 
     def apply_develop(self, res):
@@ -1284,7 +1352,19 @@ class Loop:
             sfx = rec.sfx if rec.sfx is not None else srv.sfx
             paths = {p: rec.cost_from.get(p, 0) for p in live_cost.streams(self.logs, tag, sfx)}
             refused = landing.refused_pushes(paths)
-        if issue is not None:  # reads refs only: no git_mx, so this never waits on housekeeping's fetch
+        if issue is not None and agent_trees():
+            # the session pushed from the agent's clone: Don's mirror learns it by a fetch, under
+            # the git lock like every fetch the driver makes there
+            with self.git_mx:
+                commits = landing.landed(
+                    self.code_mirror,
+                    rec.code_tree.base,
+                    f"#{issue}",
+                    self.branch(),
+                    fetch=True,
+                    timeout=self.git_timeout,
+                )
+        elif issue is not None:  # reads refs only: no git_mx, so this never waits on housekeeping's fetch
             commits = landing.landed(self.code_src, rec.code_tree.base, f"#{issue}", self.branch())
         if commits or refused:  # a triage, skip, park or "held by another loop" pushed nothing: no landing
             self.state.landing(rec.server, issue, rec.label, refused, commits, time.time())
@@ -1428,7 +1508,9 @@ class Loop:
             at = None
             if ltree is not None:
                 with self.git_mx:
-                    at = refresh_plugin_tree(self.code_src, ltree, self.branch(), timeout=self.git_timeout)
+                    at = refresh_plugin_tree(
+                        self.code_src, ltree, self.branch(), timeout=self.git_timeout, **tree_runners()
+                    )
             if not at:
                 srv.log.say(
                     f"[loop] WARNING: could not refresh a lead tree ({ltree or 'every slot held'}) "
@@ -1438,6 +1520,7 @@ class Loop:
                 return False
             srv.log.say(f"[loop] lead tree: origin/{self.branch()} @ {at} ({ltree})")
             env["SOURCE_DIR"] = self.code_src
+            env["HARNEST_DW_MIRROR"] = self.code_decisions()
             env["HARNEST_LEAD_TREE"] = ltree
         ctree = None
         started = False
@@ -1449,8 +1532,11 @@ class Loop:
                 # handed HARNEST_BASE_COMMIT, does none of them
                 try:
                     with self.git_mx:
+                        # at `all` (R18 stage 2) the base is Don's mirror's develop, and every
+                        # command in the clone and the tree runs as the agent
+                        at_all = {"mirror": self.code_mirror, **tree_runners()} if agent_trees() else {}
                         ctree = code_tree.make(
-                            self.code_src, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say
+                            self.code_src, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say, **at_all
                         )
                         self.follow_develop(srv, ctree.base)
                         ensure_arch_tools(
@@ -1459,6 +1545,7 @@ class Loop:
                             track=self,
                             ratchet_timeout=self.ratchet_timeout,
                             install_timeout=self.install_timeout,
+                            **({"run": agent_clone.run} if agent_trees() else {}),
                         )
                 except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
                     srv.log.say(f"[loop] WARNING: no code tree for {label_of(item)} ({e}); not started")
@@ -1469,6 +1556,7 @@ class Loop:
                     self.sched.finished(item, server, False)
                     return False
                 env["SOURCE_DIR"] = self.code_src  # not the verify server's own clone
+                env["HARNEST_DW_MIRROR"] = self.code_decisions()
                 env["HARNEST_CODE_TREE"] = ctree.path
                 env["HARNEST_BASE_COMMIT"] = ctree.base
                 # dw's pytest.ini runs -n auto, one xdist worker per core for each code slot's
@@ -1514,7 +1602,7 @@ class Loop:
         finally:
             if ctree is not None and not started:
                 # whatever stopped it between the make and the start (a non-OSError too)
-                code_tree.remove(self.code_src, ctree)
+                code_tree.remove(self.code_src, ctree, **tree_runners())
         rec = Running(item, server, slot, proc, time.time(), REPO / last, out, tree, label_of(item))
         rec.own_tree = own_tree
         rec.cost_from = cost_from
@@ -1597,7 +1685,7 @@ class Loop:
             except Exception as e:  # noqa: BLE001 - bookkeeping must not keep the slot from ending
                 lg.say(f"[loop] WARNING: could not record {rec.label}'s landing: {e}")
             # its work is on develop or on its pushed branch by now; what it left uncommitted goes
-            code_tree.remove(self.code_src, rec.code_tree)
+            code_tree.remove(self.code_src, rec.code_tree, **tree_runners())
         self.sched.finished(rec.item, rec.server, rc == 0)
         self.last_finish[rec.item.key] = time.monotonic()
         try:
@@ -1628,7 +1716,7 @@ class Loop:
         """Removes an item's own plugin tree (a worktree of the server's
         source checkout). A failure is logged and harmless: the next item on
         that slot resets the same path to origin/<branch> before it starts."""
-        p = git("-C", srv.source_dir, "worktree", "remove", "--force", tree, timeout=self.git_timeout)
+        p = tree_git()("-C", srv.source_dir, "worktree", "remove", "--force", tree, timeout=self.git_timeout)
         if p.returncode != 0 and os.path.exists(tree):
             srv.log.say(f"[loop] WARNING: could not remove the item tree {tree}: {p.stderr.strip()[:200]}")
 
@@ -1637,8 +1725,8 @@ class Loop:
         it now (R17 1b), and ensure_arch_tools installs from its pyproject.toml. Its code and
         plugin trees are detached too, so nothing needs it on a branch. Local changes there
         are Don's: left alone, with a warning (once, until it is clean again)."""
-        d, t = self.code_src, self.git_timeout
-        st = git("-C", d, "status", "--porcelain", "--untracked-files=no", timeout=t)
+        d, t, run_git = self.code_src, self.git_timeout, tree_git()
+        st = run_git("-C", d, "status", "--porcelain", "--untracked-files=no", timeout=t)
         if st.returncode != 0 or st.stdout.strip():
             if not self.src_dirty:
                 srv.log.say(
@@ -1649,7 +1737,7 @@ class Loop:
             self.src_dirty = True
             return
         self.src_dirty = False
-        co = git("-C", d, "checkout", "-q", "--detach", base, timeout=t)
+        co = run_git("-C", d, "checkout", "-q", "--detach", base, timeout=t)
         if co.returncode != 0:
             srv.log.say(f"[loop] WARNING: could not move SOURCE_DIR {d} to {base[:9]}: {co.stderr.strip()[:200]}")
 
@@ -1659,13 +1747,13 @@ class Loop:
         a directory of Don's that merely starts the same is never touched."""
         src = self.code_src
         prefix = code_tree.tree_path(src, "")
-        listed = git("-C", src, "worktree", "list", "--porcelain", timeout=self.git_timeout).stdout
+        listed = tree_git()("-C", src, "worktree", "list", "--porcelain", timeout=self.git_timeout).stdout
         paths = {ln[len("worktree ") :] for ln in listed.splitlines() if ln.startswith("worktree ")}
         parent = os.path.dirname(prefix) or "."
         with contextlib.suppress(OSError):
             paths |= {os.path.join(parent, n) for n in os.listdir(parent)}
         for p in sorted(x for x in paths if code_tree.is_slot_tree(src, x)):
-            code_tree.remove(src, p)
+            code_tree.remove(src, p, **tree_runners())
             srv.log.say(f"[loop] removed the leftover code tree {p}")
 
     def suite_paths(self, srv):
@@ -1798,12 +1886,12 @@ class Loop:
             runnable = {}
             changed = False
             if ready or srv.gate.state in ("draining", "deploying") or srv.gate.parked:
-                t = self.git_timeout
+                t, d = self.git_timeout, decision_dir(srv)
                 with self.git_mx:
-                    fetch = git("-C", srv.source_dir, "fetch", "-q", "origin", self.branch(), timeout=t)
+                    fetch = git("-C", d, "fetch", "-q", "origin", self.branch(), timeout=t)
                 if fetch.returncode == 124:
                     srv.log.say(f"[loop:deploy] WARNING: {fetch.stderr.strip().splitlines()[-1]}")
-                dev = git("-C", srv.source_dir, "rev-parse", "--short", f"origin/{self.branch()}", timeout=t)
+                dev = git("-C", d, "rev-parse", "--short", f"origin/{self.branch()}", timeout=t)
                 dev = dev.stdout.strip() if dev.returncode == 0 else ""
                 if dev and dev != srv.develop:
                     if srv.parked_develop and dev != srv.parked_develop:
@@ -1819,9 +1907,9 @@ class Loop:
                             srv.gate.reset()
                         srv.parked_develop = ""
                     srv.develop = dev
-                changed = server_paths_changed(srv.source_dir, srv.deployed, f"origin/{self.branch()}", timeout=t)
+                changed = server_paths_changed(d, srv.deployed, f"origin/{self.branch()}", timeout=t)
                 for n in ready:
-                    runnable[n] = (not changed) or runnable_now(srv.source_dir, n, srv.deployed, timeout=t)
+                    runnable[n] = (not changed) or runnable_now(d, n, srv.deployed, timeout=t)
             srv.waiting = [n for n in ready if not runnable.get(n)]
             st = srv.gate.state
             if (
@@ -2038,6 +2126,12 @@ class Loop:
         env["HARNEST_HELD_LOCK"] = f"{os.getpid()} {LOCK_NAME}"
         # R18: regression still runs as don (its sessions write this checkout, and
         # run-regression.sh refuses any other AGENT_USERS) until its lanes get suite trees
+        if agent_trees():
+            # at `all` the server's clones are the agent's: the nightly, as Don, keeps his own
+            # ~/src clones (R18 stage 2)
+            sfx = srv.server.clone_suffix
+            env["SOURCE_DIR"] = os.path.expanduser(self.profile.get("clones.source") + sfx)
+            env["PLUGIN_TREE"] = os.path.expanduser(self.profile.get("clones.plugin") + sfx)
         env["AGENT_USERS"] = "0"
         log = self.logs / f"nightly-regression{srv.sfx}.log"
         srv.log.say(f"[nightly] run-regression.sh {' '.join(self.nightly_level)} (log logs/{log.name})")

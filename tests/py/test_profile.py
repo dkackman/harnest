@@ -83,6 +83,14 @@ class Clones(unittest.TestCase):
         self.assertEqual(clone_dir("~/src/dkackman/dw-agent-mini-ai", env), "/srv/h/clones/dw-agent-mini-ai")
         self.assertEqual(clone_dir("~/src/x/dw-agent", {"AGENT_USERS": "all"}), "/Users/Shared/harnest/clones/dw-agent")
 
+    def test_mirror_dir(self):
+        from harness.profile import clone_dir, mirror_dir
+
+        env = {"AGENT_USERS": "all", "AGENT_ROOT": "/srv/h"}
+        self.assertEqual(mirror_dir("~/src/x/dw-agent-mini-ai", env), "/srv/h/mirror/dw-agent-mini-ai.git")
+        for env in ({}, {"AGENT_USERS": "consumer", "AGENT_ROOT": "/srv/h"}):
+            self.assertEqual(mirror_dir("~/src/x/dw-agent-mini-ai", env), clone_dir("~/src/x/dw-agent-mini-ai", env))
+
 
 class Home(unittest.TestCase):
     """R18: a server's checkout by absolute path, for prompts: an agent user's

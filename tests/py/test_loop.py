@@ -1,6 +1,7 @@
 """harness/drivers/loop.py: the loop driver's choices, without sessions (R17).
 The end-to-end runs are tests/test-loop-py.sh."""
 
+import contextlib
 import dataclasses
 import json
 import os
@@ -12,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from harness import loop_state
+from harness import agent_clone, gitops, loop_state
 from harness.deploy_policy import DeployGate
 from harness.drivers import loop
 from harness.log import Log
@@ -1237,6 +1238,119 @@ class ToolInstallBoundTest(unittest.TestCase):
         self.assertEqual(self.lp._children, set())
 
 
+STUB_RATCHET_ONCE = """import os, sys
+seen = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen-" + sys.argv[1])
+if sys.argv[1] == "ready" and not os.path.exists(seen):
+    open(seen, "w").close()
+    sys.exit(1)
+sys.exit(0)
+"""
+
+
+class ArchToolsRunTest(unittest.TestCase):
+    """R18 stage 2: with a runner (agent_clone.run at AGENT_USERS=all) every command
+    ensure_arch_tools makes in the checkout, and its stamp writes, go through it; only the
+    stamp reads stay Don's own."""
+
+    def test_every_command_and_stamp_write_goes_through_run(self):
+        t = Path(tempfile.mkdtemp())
+        g("init", "-q", "--bare", "-b", "develop", str(t / "origin.git"))
+        co = str(t / "co")
+        g("clone", "-q", str(t / "origin.git"), co)
+        Path(co, "pyproject.toml").write_text("p\n")
+        Path(co, "ui").mkdir()
+        Path(co, "ui", "package-lock.json").write_text("{}\n")
+        g("-C", co, "add", "-A")
+        g("-C", co, "commit", "-qm", "seed")
+        g("-C", co, "push", "-q", "origin", "HEAD:develop")
+        g("-C", co, "fetch", "-q", "origin", "develop")
+        (t / "r").mkdir()
+        (t / "r" / "ratchet.py").write_text(STUB_RATCHET_ONCE)
+        ran = []
+        unbounded = []
+
+        def run(argv, cwd=None, timeout=None, environ=None, check=False):
+            ran.append(list(map(str, argv)))
+            if timeout is None:
+                unbounded.append(list(map(str, argv)))
+            if "pip" in argv or argv[0] == "npm":
+                return subprocess.CompletedProcess(argv, 0, "installed\n", "")
+            return subprocess.run(list(map(str, argv)), capture_output=True, text=True)
+
+        log = Log(str(t / "loop.log"))
+        no_sub = mock.Mock(
+            run=mock.Mock(side_effect=AssertionError("subprocess.run as Don")),
+            Popen=mock.Mock(side_effect=AssertionError("Popen as Don")),
+            DEVNULL=subprocess.DEVNULL,
+            TimeoutExpired=subprocess.TimeoutExpired,
+        )
+        with (
+            mock.patch.object(loop.arch_tools, "ARCH_RATCHET", t / "r" / "ratchet.py"),
+            mock.patch.object(loop.arch_tools, "subprocess", no_sub),
+        ):
+            loop.arch_tools.ensure_arch_tools(co, log, run=run)
+        self.assertEqual(unbounded, [])  # every agent command is bounded
+        cmds = [" ".join(a).replace(co, "<co>") for a in ran]
+        self.assertIn("python3 -m pip install -q -e <co>[dev]", cmds)
+        self.assertIn("npm ci --prefix <co>/ui", cmds)
+        self.assertTrue(any(c.startswith("sh -c ") and c.endswith("/harnest-arch-deps") for c in cmds), cmds)
+        self.assertTrue(any(c.startswith("sh -c ") and c.endswith("/harnest-ui-deps") for c in cmds), cmds)
+        gitdir = g("-C", co, "rev-parse", "--absolute-git-dir")
+        self.assertEqual(
+            Path(gitdir, "harnest-arch-deps").read_text(),
+            g("-C", co, "rev-parse", "origin/develop:pyproject.toml") + "\n",
+        )
+        self.assertEqual(
+            Path(gitdir, "harnest-ui-deps").read_text(),
+            g("-C", co, "rev-parse", "origin/develop:ui/package-lock.json") + "\n",
+        )
+        self.assertIn("installed", Path(log.path).read_text())
+
+    def test_argv_and_no_stamp_when_the_tools_are_not_ready(self):
+        """The runner sees each probe and install by path (never by cwd); a stamp is written
+        only after `ready` passes, and an install that times out (124) warns."""
+        t = Path(tempfile.mkdtemp())
+        g("init", "-q", "--bare", "-b", "develop", str(t / "origin.git"))
+        co = str(t / "co")
+        g("clone", "-q", str(t / "origin.git"), co)
+        Path(co, "pyproject.toml").write_text("p\n")
+        Path(co, "ui").mkdir()
+        Path(co, "ui", "package-lock.json").write_text("{}\n")
+        g("-C", co, "add", "-A")
+        g("-C", co, "commit", "-qm", "seed")
+        g("-C", co, "push", "-q", "origin", "HEAD:develop")
+        g("-C", co, "fetch", "-q", "origin", "develop")
+        (t / "r").mkdir()
+        # `ready` never passes; the other probes do
+        (t / "r" / "ratchet.py").write_text("import sys\nsys.exit(1 if sys.argv[1] == 'ready' else 0)\n")
+        ran = []
+
+        def run(argv, cwd=None, timeout=None, environ=None, check=False):
+            ran.append(list(map(str, argv)))
+            if "pip" in argv:
+                return subprocess.CompletedProcess(argv, 124, "", "timed out")
+            if argv[0] == "npm":
+                return subprocess.CompletedProcess(argv, 1, "", "boom")
+            return subprocess.run(list(map(str, argv)), capture_output=True, text=True)
+
+        log = Log(str(t / "loop.log"))
+        with mock.patch.object(loop.arch_tools, "ARCH_RATCHET", t / "r" / "ratchet.py"):
+            loop.arch_tools.ensure_arch_tools(co, log, run=run)
+        ratchet = str(t / "r" / "ratchet.py")
+        self.assertIn(["python3", ratchet, "ready", co], ran)
+        self.assertIn(["python3", ratchet, "active", co], ran)
+        self.assertIn(["python3", ratchet, "active-ui", co], ran)
+        self.assertIn(["python3", "-m", "pip", "install", "-q", "-e", f"{co}[dev]"], ran)
+        self.assertIn(["npm", "ci", "--prefix", os.path.join(co, "ui")], ran)
+        self.assertFalse(any(a[:2] == ["sh", "-c"] for a in ran), ran)  # no stamp written
+        gitdir = g("-C", co, "rev-parse", "--absolute-git-dir")
+        self.assertFalse(Path(gitdir, "harnest-arch-deps").exists())
+        self.assertFalse(Path(gitdir, "harnest-ui-deps").exists())
+        text = Path(log.path).read_text()
+        self.assertIn("timed out after", text)
+        self.assertIn("still not ready", text)
+
+
 class SameRoundTest(unittest.TestCase):
     """One dispatch round never starts two items the busy set keeps apart."""
 
@@ -1809,3 +1923,300 @@ class TesterTreeExport(unittest.TestCase):
     def test_off_every_tree_is_a_worktree(self):
         got, calls = self.fake(None)
         self.assertEqual(["w1", "w1", "w1"], got)
+
+
+class GitRecorder:
+    """Every command Don's processes run through gitops.run_bounded (gitops.git, code_tree's
+    default runner, landing, deploy_policy), with <t> and the shas in <shas> named, so a list
+    can be compared across runs."""
+
+    def __init__(self, t, shas=()):
+        self.t, self.shas, self.calls = str(t), dict(shas), []
+        self.real = gitops.run_bounded
+
+    def norm(self, argv):
+        out = []
+        for a in argv:
+            a = str(a).replace(self.t, "<T>")
+            for sha, name in self.shas.items():
+                a = a.replace(sha, name)
+            out.append(a)
+        return out
+
+    def __call__(self, argv, *a, **k):
+        self.calls.append(self.norm(argv))
+        return self.real(argv, *a, **k)
+
+    def patch(self):
+        return mock.patch.object(gitops, "run_bounded", self)
+
+
+CONSUMER_SNAPSHOT = [
+    ["git", "-C", "<T>/src", "fetch", "-q", "origin", "develop"],
+    ["git", "-C", "<T>/src", "rev-parse", "--short", "refs/remotes/origin/develop"],
+    ["git", "-C", "<T>/src", "fetch", "-q", "origin", "develop"],
+    ["git", "-C", "<T>/src", "worktree", "prune"],
+    ["git", "-C", "<T>/src", "worktree", "add", "-q", "--detach", "<T>/plugin-review-s1", "origin/develop"],
+    ["git", "-C", "<T>/plugin-review-s1", "checkout", "-q", "--detach", "--force", "origin/develop"],
+    ["git", "-C", "<T>/plugin-review-s1", "rev-parse", "--short", "HEAD"],
+    ["git", "-C", "<T>/src", "fetch", "-q", "origin", "develop"],
+    ["git", "-C", "<T>/src", "worktree", "remove", "--force", "<T>/src-code-s2"],
+    ["git", "-C", "<T>/src", "worktree", "prune"],
+    ["git", "-C", "<T>/src", "rev-parse", "--verify", "refs/remotes/origin/develop^{commit}"],
+    ["git", "-C", "<T>/src", "worktree", "add", "-q", "--detach", "<T>/src-code-s2", "<BASE>"],
+    ["git", "-C", "<T>/src", "status", "--porcelain", "--untracked-files=no"],
+    ["git", "-C", "<T>/src", "checkout", "-q", "--detach", "<BASE>"],
+    ["ensure_arch_tools", "<T>/src", "install_timeout", "ratchet_timeout", "track"],
+    ["git", "-C", "<T>/src", "fetch", "-q", "origin", "develop"],
+    ["git", "-C", "<T>/src", "worktree", "prune"],
+    ["git", "-C", "<T>/src", "worktree", "add", "-q", "--detach", "<T>/lead-s1", "origin/develop"],
+    ["git", "-C", "<T>/lead-s1", "checkout", "-q", "--detach", "--force", "origin/develop"],
+    ["git", "-C", "<T>/lead-s1", "rev-parse", "--short", "HEAD"],
+    ["git", "-C", "<T>/src", "worktree", "remove", "--force", "<T>/plugin-review-s1"],
+    ["git", "-C", "<T>/src", "log", "--format=%s", "<BASE>..refs/remotes/origin/develop"],
+    ["git", "-C", "<T>/src", "worktree", "remove", "--force", "<T>/src-code-s2"],
+    ["git", "-C", "<T>/src", "worktree", "prune"],
+    ["git", "-C", "<T>/src", "worktree", "list", "--porcelain"],
+]
+
+
+class ConsumerSnapshotTest(GitWorld):
+    """R18 stage 2 changes nothing below AGENT_USERS=all: a code item's git calls, from its
+    launch to its end, are the ones the driver made before the split clones."""
+
+    def test_consumer_mode_unchanged(self):
+        base = g("-C", self.src, "rev-parse", "HEAD")
+        self.srv.plugin_tree = str(self.t / "plugin")
+        self.lp.lead_tree = str(self.t / "lead")
+        rec = GitRecorder(self.t, {base: "<BASE>", base[:7]: "<SHORT>"})
+
+        def tools(co, log, **kw):
+            rec.calls.append(["ensure_arch_tools", *rec.norm([co]), *sorted(kw)])
+
+        with (
+            mock.patch.dict(os.environ, AGENT_USERS="consumer"),
+            rec.patch(),
+            mock.patch.object(loop, "ensure_arch_tools", tools),
+        ):
+            self.assertEqual(self.lp.read_develop(self.srv), base[:7])
+            self.lp.sched.offer(
+                [Item("implementer:fix", 5, "lem"), Item("reviewer:arch", 6, "lem"), Item("lead:design", 7, "lem")]
+            )
+            ok = [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+            self.assertEqual(ok, [True, True, True])
+            for run in list(self.lp.running.values()):
+                run.proc = mock.MagicMock(returncode=0)
+                self.lp.ended(run)
+            self.lp.sweep_code_trees(self.srv)
+        # recorded from the driver before R18 stage 2 (46f1766)
+        self.assertEqual(rec.calls, CONSUMER_SNAPSHOT)
+        self.assertEqual(self.srv.mirror_dir, self.srv.source_dir)
+
+    def test_mirror_is_the_clone_below_all(self):
+        lp, s = self.lp, self.lp.servers_cfg[0]
+        src = lp.profile.get("clones.source")
+        for mode in ("0", "consumer"):
+            for knob in ({}, {"SOURCE_DIR": "/k/dw"}):
+                with mock.patch.dict(os.environ, AGENT_USERS=mode, **knob):
+                    self.assertEqual(lp._mirror("SOURCE_DIR", src, s), lp._tree("SOURCE_DIR", src, s))
+
+
+class SplitWorld(GitWorld):
+    """AGENT_USERS=all (R18 stage 2): the code roles' clone under AGENT_ROOT/clones is
+    harnest-agent's, its origin URL and refs theirs to change; Don's bare mirror under
+    AGENT_ROOT/mirror is what the driver decides from. The agent's commands are recorded
+    and run directly (no sudo), Don's through the GitRecorder."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.t / "root"
+        (self.root / "clones").mkdir(parents=True)
+        (self.root / "mirror").mkdir()
+        self.clone = str(self.root / "clones" / "src")
+        g("clone", "-q", "-b", "develop", str(self.t / "origin.git"), self.clone)
+        os.makedirs(os.path.join(self.clone, "venv"))  # code trees link it in
+        self.mirror = str(self.root / "mirror" / "src.git")
+        g("init", "-q", "--bare", self.mirror)
+        g("-C", self.mirror, "remote", "add", "origin", str(self.t / "origin.git"))
+        g("-C", self.mirror, "fetch", "-q", "origin", "develop")
+        self.base = g("-C", self.mirror, "rev-parse", "refs/remotes/origin/develop")
+        self.srv.source_dir = self.lp.code_src = self.clone
+        self.srv.mirror = self.lp.code_mirror = self.mirror
+        self.srv.plugin_tree = str(self.root / "clones" / "src-plugin")
+        self.lp.lead_tree = str(self.root / "clones" / "lead")
+        self.agent = []
+        self.rec = GitRecorder(self.t, {self.base: "<BASE>"})
+        self.tools = []
+
+    def rogue(self):
+        """The agent points its clone at a repository of its own: its origin/develop is an
+        unrelated commit, and a fetch there keeps it so."""
+        rogue = str(self.t / "rogue.git")
+        g("init", "-q", "--bare", "-b", "develop", rogue)
+        g("clone", "-q", rogue, str(self.t / "rogue-seed"))
+        Path(self.t / "rogue-seed" / "dw.py").write_text("rogue\n")
+        g("-C", str(self.t / "rogue-seed"), "add", "-A")
+        g("-C", str(self.t / "rogue-seed"), "commit", "-qm", "rogue #5")
+        g("-C", str(self.t / "rogue-seed"), "push", "-q", "origin", "HEAD:develop")
+        g("-C", self.clone, "remote", "set-url", "origin", rogue)
+        g("-C", self.clone, "fetch", "-q", "origin", "develop")
+        return g("-C", self.clone, "rev-parse", "refs/remotes/origin/develop")
+
+    def as_agent(self, argv, cwd=None, timeout=None, environ=None, check=False):
+        self.agent.append(self.rec.norm(argv))
+        return self.rec.real(list(argv), cwd, timeout, None, check=check)
+
+    def tools_spy(self, co, log, **kw):
+        self.tools.append((co, kw.get("run")))
+
+    def world(self):
+        return contextlib.ExitStack()
+
+    def enter(self, stack):
+        stack.enter_context(mock.patch.dict(os.environ, AGENT_USERS="all", AGENT_ROOT=str(self.root)))
+        stack.enter_context(self.rec.patch())
+        stack.enter_context(mock.patch.object(agent_clone, "run", self.as_agent))
+        stack.enter_context(mock.patch.object(loop, "ensure_arch_tools", self.tools_spy))
+
+    def dons_in_clones(self):
+        under = "<T>/root/clones"
+        return [c for c in self.rec.calls if any(a.startswith(under) for a in c)]
+
+
+class AllModeTreesTest(SplitWorld):
+    def test_all_mode_routes_tree_ops_through_agent_clone(self):
+        with self.world() as st:
+            self.enter(st)
+            self.lp.sched.offer(
+                [Item("implementer:fix", 5, "lem"), Item("reviewer:arch", 6, "lem"), Item("lead:design", 7, "lem")]
+            )
+            ok = [self.lp.launch(it, server) for it, server in self.lp.sched.next_dispatches()]
+            self.assertEqual(ok, [True, True, True])
+            for run in list(self.lp.running.values()):
+                run.proc = mock.MagicMock(returncode=0)
+                self.lp.ended(run)
+            self.lp.sweep_code_trees(self.srv)
+        self.assertEqual(self.dons_in_clones(), [])
+        agent = [" ".join(c) for c in self.agent]
+        for want in (
+            "git -C <T>/root/clones/src worktree add -q --detach <T>/root/clones/src-code-s2 <BASE>",
+            "ln -s <T>/root/clones/src/venv <T>/root/clones/src-code-s2/venv",
+            "git -C <T>/root/clones/src status --porcelain --untracked-files=no",
+            "git -C <T>/root/clones/src checkout -q --detach <BASE>",
+            "git -C <T>/root/clones/src worktree add -q --detach <T>/root/clones/src-plugin-review-s1 origin/develop",
+            "git -C <T>/root/clones/src worktree remove --force <T>/root/clones/src-plugin-review-s1",
+            "git -C <T>/root/clones/src worktree add -q --detach <T>/root/clones/lead-s1 origin/develop",
+            "git -C <T>/root/clones/src worktree remove --force <T>/root/clones/src-code-s2",
+            "git -C <T>/root/clones/src worktree list --porcelain",
+        ):
+            self.assertIn(want, agent)
+        self.assertEqual(self.tools, [(self.clone, self.as_agent)])
+        # the code tree's base came from Don's mirror
+        self.assertIn(["git", "-C", "<T>/root/mirror/src.git", "fetch", "-q", "origin", "develop"], self.rec.calls)
+
+    def test_all_mode_env_names_the_mirror(self):
+        with mock.patch.dict(os.environ, AGENT_USERS="all", AGENT_ROOT=str(self.root)):
+            self.assertEqual(self.lp.env_for(self.srv)["HARNEST_DW_MIRROR"], self.mirror)
+        with mock.patch.dict(os.environ, AGENT_USERS="consumer"):
+            self.assertEqual(self.lp.env_for(self.srv)["HARNEST_DW_MIRROR"], self.clone)
+
+    def test_all_mode_exports_the_testers_plugin_from_the_mirror(self):
+        self.srv.export = str(self.root / "plugins" / "lem")
+        calls = []
+        with (
+            mock.patch.dict(os.environ, AGENT_USERS="all", AGENT_ROOT=str(self.root)),
+            mock.patch.object(loop.plugin_export, "refresh", lambda *a, **k: calls.append(a) or "e1"),
+        ):
+            self.assertEqual(self.lp.refresh_tree(self.srv, self.srv.export, "tester-gpu"), "e1")
+        self.assertEqual(calls[0][0], self.mirror)
+
+    def test_landing_fetch_is_bounded_by_the_drivers_git_timeout(self):
+        seen = []
+        self.lp.git_timeout = 77
+        rec = mock.Mock(code_tree=mock.Mock(base=self.base), cost_from=None, server="lem", label="x")
+        rec.item = Item("implementer:fix", 5, "lem")
+        with mock.patch.dict(os.environ, AGENT_USERS="all", AGENT_ROOT=str(self.root)):
+            with mock.patch.object(loop.landing, "landed", lambda *a, **k: seen.append(k) or []):
+                try:
+                    self.lp.record_landing(rec, self.srv)
+                except Exception:
+                    pass  # only the call's arguments matter here
+        self.assertEqual([k.get("timeout") for k in seen], [77])
+
+    def test_all_mode_refuses_a_source_dir_knob(self):
+        lp = mk()
+        errs = []
+        with (
+            mock.patch.dict(os.environ, AGENT_USERS="all", SOURCE_DIR=tempfile.mkdtemp()),
+            mock.patch.object(loop.shutil, "which", lambda t: "/bin/" + t),
+            mock.patch.object(loop.subprocess, "run", lambda *a, **k: mock.Mock(returncode=0)),
+            mock.patch.object(loop, "err", errs.append),
+        ):
+            self.assertEqual(lp.start(), 1)
+        self.assertTrue(any("SOURCE_DIR" in e and "AGENT_USERS=all" in e for e in errs), errs)
+
+    def test_all_mode_mirror_paths(self):
+        lp, s = self.lp, self.lp.servers_cfg[0]
+        src = lp.profile.get("clones.source")
+        for knob in ({}, {"SOURCE_DIR": "/k/dw"}):
+            with mock.patch.dict(os.environ, AGENT_USERS="all", AGENT_ROOT="/r", **knob):
+                self.assertEqual(lp._mirror("SOURCE_DIR", src, s), "/r/mirror/dw-agent.git")
+
+
+class AllModeDecisionsTest(SplitWorld):
+    def test_all_mode_decisions_read_mirror(self):
+        rogue = self.rogue()
+        self.assertNotEqual(rogue, self.base)
+        with self.world() as st:
+            self.enter(st)
+            # develop, as housekeeping reads it
+            self.assertEqual(self.lp.read_develop(self.srv), self.base[:7])
+            # what a code session landed: read from the mirror, fetched
+            self.lp.sched.offer([Item("implementer:fix", 5, "lem")])
+            (disp,) = self.lp.sched.next_dispatches()
+            self.assertTrue(self.lp.launch(*disp))
+            run = next(iter(self.lp.running.values()))
+            fix = self.push("fix #5\n")
+            run.proc = mock.MagicMock(returncode=0)
+            self.lp.ended(run)
+            self.lp.state.write()
+            landings = json.loads((self.lp.logs / "state.json").read_text()).get("landings", [])
+            self.assertEqual([x["commits"] for x in landings if x["issue"] == 5], [["fix #5"]])
+            # the deploy rule: #5's fix is in the deployed head on the mirror's develop
+            self.srv.deployed = f"develop @ {fix[:9]}"
+            self.lp.items = [Item("tester:verify", 5, "lem")]
+            self.lp._deploy = lambda srv: None
+            self.lp.deploy_check()
+        self.assertEqual(self.srv.waiting, [])
+        self.assertEqual(self.srv.develop, fix[:7])
+        self.assertEqual(self.dons_in_clones(), [])
+
+
+class AllModeNightlyTest(unittest.TestCase):
+    def test_nightly_gets_dons_clones_at_all(self):
+        lp = mk(AGENT_USERS="all")
+        srv = lp.srv["lem"]
+        seen = {}
+
+        class P:
+            pid = 4242
+
+            def poll(self):
+                return None
+
+            def wait(self):
+                return 0
+
+        def popen(argv, **kw):
+            seen.update(kw["env"])
+            return P()
+
+        with (
+            mock.patch.object(loop.subprocess, "Popen", popen),
+            mock.patch.dict(os.environ, AGENT_USERS="all", AGENT_ROOT="/r"),
+        ):
+            srv.source_dir, srv.plugin_tree = "/r/clones/dw-agent", "/r/clones/dw-agent-plugin"
+            lp.start_regression(srv)
+        self.assertEqual("0", seen.get("AGENT_USERS"))
+        self.assertEqual(seen["SOURCE_DIR"], os.path.expanduser("~/src/dkackman/dw-agent"))
+        self.assertEqual(seen["PLUGIN_TREE"], os.path.expanduser("~/src/dkackman/dw-agent-plugin"))

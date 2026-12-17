@@ -55,6 +55,19 @@ class Policy(unittest.TestCase):
         self.assertFalse(dp.runnable_now(self.src, 6, deployed))
         self.assertFalse(dp.runnable_now(self.src, 7, deployed))
 
+    def test_a_bare_mirror_answers_like_the_clone(self):
+        # R18 stage 2: at AGENT_USERS=all the driver reads Don's bare mirror, not the clone
+        deployed = self.commit("fix: #5 in")
+        changed = self.commit("server #6")
+        mirror = str(pathlib.Path(self.tmp.name) / "mirror.git")
+        sh("git", "init", "-q", "--bare", mirror, cwd=self.tmp.name)
+        sh("git", "remote", "add", "origin", str(pathlib.Path(self.tmp.name) / "origin.git"), cwd=mirror)
+        sh("git", "fetch", "-q", "origin", "develop", cwd=mirror)
+        self.assertTrue(dp.runnable_now(mirror, 5, f"develop @ {deployed}"))
+        self.assertFalse(dp.runnable_now(mirror, 6, f"develop @ {deployed}"))
+        self.assertTrue(dp.server_paths_changed(mirror, deployed, "origin/develop"))
+        self.assertFalse(dp.server_paths_changed(mirror, changed, "origin/develop"))
+
     def test_plugin_only_change_needs_no_deploy(self):
         deployed = self.commit("base")
         self.commit("skill #1", "plugins/dw/skills/x.md")

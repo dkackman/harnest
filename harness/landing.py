@@ -16,6 +16,7 @@ from .gitops import git
 # ` ! [rejected]        HEAD -> develop (non-fast-forward)`: the remote branch is develop
 REFUSAL = re.compile(r"! \[rejected\].*->\s*(?:refs/heads/)?develop\s+\((?:non-fast-forward|fetch first)\)")
 STOP_AFTER = 3  # agents/implementer/core.md "Landing on develop"
+FETCH_TIMEOUT = 120  # landed(fetch=True): the loop driver calls it on its main thread
 
 
 def _text(content):
@@ -54,12 +55,16 @@ def refused_pushes(stream_paths):
     return n
 
 
-def landed(source_dir, base, branch_or_issue, branch="develop"):
+def landed(source_dir, base, branch_or_issue, branch="develop", fetch=False, timeout=FETCH_TIMEOUT):
     """Subjects of the commits on origin/<branch> since <base> that name `#<issue>`
-    (branch_or_issue is `#12`, `12` or a branch ending in the number). A git failure: []."""
+    (branch_or_issue is `#12`, `12` or a branch ending in the number). A git failure: [].
+    With <fetch>, `git fetch origin <branch>` first (bounded; a failed one reads the last
+    fetched ref; <timeout> seconds): Don's mirror at AGENT_USERS=all, which a session's push never updates."""
     m = re.search(r"(\d+)\s*$", str(branch_or_issue))
     if not m or not base:
         return []
+    if fetch:
+        git("-C", str(source_dir), "fetch", "-q", "origin", branch, timeout=timeout)
     r = git("-C", str(source_dir), "log", "--format=%s", f"{base}..refs/remotes/origin/{branch}")
     if r.returncode != 0:
         return []

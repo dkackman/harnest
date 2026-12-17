@@ -524,6 +524,14 @@ runs everything as `don`). Setup and the boundary check: [agent-users.md](agent-
   `sudo -u <user> /bin/kill`; and shares a suite tree's working files with the session's user,
   never its git metadata; Don's git there is pinned to harnest's gitdir (`harness/gitops.py`). A refusal never falls back to running as `don`.
   `harness/session.py` (Python drivers) and `providers.sh` `run_claude_session` (bash items) call it.
+- `harness/agent_clone.py` (stage 2): the one place that runs a command in the agent clone
+  (git, pip, npm). At `all` it runs as `harnest-agent`; below `all` it runs directly, since the
+  clone is Don's. A timeout kills the whole process group, through sudo. `harness/gitops.py` and
+  the code-tree code (`harness/code_tree.py`) take it as their git runner.
+- Mirrors (stage 2): `AGENT_ROOT/mirror/<clone>.git`, Don's bare mirror of each dw repo, mode 0700,
+  fetched from GitHub by the driver. At `all` every decision reads there (`HARNEST_DW_MIRROR`), not
+  in the agent's clone. The split: `AGENT_ROOT/clones` is the agent's; Don's `~/src` clones serve
+  what runs at `0` (nightly regression, release, benches, replays).
 - `harness/plugin_export.py`: the consumer roles' plugin tree when agent users are on, a
   `git archive` of `plugins/dw` under `AGENT_ROOT/plugins/<server>`, no `.git`, swapped in by one
   symlink rename. The tester never sees the dw clone.

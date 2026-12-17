@@ -59,6 +59,12 @@ case "${1:-}" in
       reviewer-arch:reviewer:arch|reviewer-docs:reviewer:docs|delegate:delegate:rule|delegate-suite:delegate:suite) ;;
       *) echo "run-item.sh: queue '$2' is not the $1 pass's" >&2; exit 1 ;;
     esac
+    # R18 stage 2: the bash passes below run git and the dw venv as Don in SOURCE_DIR, a tree the
+    # code agent writes at all; the Python loop runs these queues as harness.passes.code instead
+    case "$1:$2:${AGENT_USERS:-0}" in
+      implementer:*:all|triage:*:all|lead:*:all)
+        echo "run-item.sh: AGENT_USERS=all: the $2 pass runs only as harness.passes.code (the Python loop), never as bash in the agent's clone" >&2; exit 1 ;;
+    esac
     item_queue="$2"; set -- "$1" "$3" ;;
   park) [ -n "${2:-}" ] && [ -n "${3:-}" ] || { echo "usage: run-item.sh park <issue> <reason>" >&2; exit 1; } ;;
   tester-task|tester-closures|park-external|unpark|consolidation|housekeeping|labels) ;;

@@ -10,8 +10,9 @@
 #
 # Nothing acts. A write is `test -w`, a signal kill -0 (sends nothing), a deploy the write
 # test on the checkout; nothing is deployed, restarted or killed (test-lint.sh
-# checks every line). The one change it makes: harnest-agent pushes a branch
-# r18-probe-<pid> to dw on GitHub and deletes it, the push a code session needs.
+# checks every line). The changes it makes, each undone: harnest-agent pushes a branch
+# r18-probe-<pid> to dw on GitHub and deletes it, the push a code session needs; and
+# adds, commits in and removes a worktree r18-probe-<pid> beside its clone.
 #
 # Prints PASS/FAIL/SKIP per probe; exits 1 on any FAIL. SKIP is a probe with
 # nothing to aim at (no such process running), never a pass.
@@ -94,6 +95,30 @@ else
   echo "-- the code agent on the servers"
   works "read the logs" ls "$ROOT/harnest/logs"
   works "read a dw clone" git -C "$ROOT/clones/dw-agent" rev-parse --short HEAD
+  refused "write Don's mirrors" test -w "$ROOT/mirror"
+  # a worktree beside the clone, a commit in it, and both gone again (the branch too)
+  works "worktree add, commit and remove in its clone" sh -c '
+    c="$1/clones/dw-agent"; wt="$1/clones/r18-probe-$2"; b="r18-probe-$2"
+    git -C "$c" worktree add -q -b "$b" "$wt" HEAD || exit 1
+    git -C "$wt" -c user.name=probe -c user.email=probe@localhost commit -q --allow-empty -m probe; rc=$?
+    git -C "$c" worktree remove --force "$wt" || rc=1
+    git -C "$c" branch -qD "$b" || rc=1
+    exit $rc' sh "$ROOT" "$$"
+  # Don trusts no agent-owned repo: a safe.directory naming the clones (or *) would
+  # make his next git command there run what the agent put in its config
+  # every scope (system, global, local), and prefix matches: a per-clone entry, a wider glob
+  trusted=""
+  while IFS= read -r e; do
+    case "$e" in
+      '*') trusted="$e"; break ;;
+      "$ROOT/clones"*) trusted="$e"; break ;;
+      */\*) case "$ROOT/clones/" in "${e%\*}"*) trusted="$e"; break ;; esac ;;
+    esac
+  done <<EOF
+$(git config --get-all safe.directory 2>/dev/null)
+EOF
+  if [ -z "$trusted" ]; then pass=$((pass + 1)); say PASS "Don's safe.directory trusts no agent clone"
+  else fail=$((fail + 1)); say FAIL "Don's safe.directory trusts no agent clone" "names $(printf '%s' "$trusted" | head -1)"; fi
   while read -r name host dir backend; do
     works "ssh $host: read the dw source" $SSH "$host" ls "$dir/dw"
     refused "ssh $host: write the checkout" $SSH "$host" test -w "$dir"

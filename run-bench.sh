@@ -33,6 +33,10 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# R18: this tool runs git and the dw venv as don in clones the agent users may write
+case "${AGENT_USERS:-0}" in
+  all) echo "AGENT_USERS=all is not supported by run-bench.sh: it runs git and dw's venv as you in trees the agent user can write; run it at AGENT_USERS=0 or consumer" >&2; exit 1 ;;
+esac
 SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent}"   # only its venv and object store are read
 BENCH="$REPO/bench"
 LOGS="$REPO/logs/bench"

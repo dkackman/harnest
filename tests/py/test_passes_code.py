@@ -249,6 +249,13 @@ class Fix(InProcess):
         self.assertFalse(c.base_commit)
         self.assertIn("could not read origin/develop", self.loop_log())
 
+    def test_base_commit_raises_at_all_without_one(self):
+        c = self.ctx(HARNEST_BASE_COMMIT="")
+        with mock.patch.dict(os.environ, {"AGENT_USERS": "all"}), mock.patch.object(code, "ensure_arch_tools") as eat:
+            with self.assertRaisesRegex(RuntimeError, "HARNEST_BASE_COMMIT"):
+                code.set_base_commit(c)
+        eat.assert_not_called()
+
 
 class Item(InProcess):
     def test_a_stranded_issue_gets_triage_only(self):
@@ -368,6 +375,89 @@ class ArchReview(World):
             code.arch_review_after(6, base, str(self.src), repo=R, say=said.append)
         self.assertNotIn("arch-review", self.labels(6))
         self.assertTrue(any("could not fetch origin/develop" in s for s in said), said)
+
+
+class MirrorReads(World):
+    """R18 stage 2: at AGENT_USERS=all the code tree and SOURCE_DIR are the agent's; what
+    the pass decides from git (the architecture review's range, the freeze) comes from
+    Don's mirror, HARNEST_DW_MIRROR."""
+
+    def setUp(self):
+        super().setUp()
+        self.mirror = str(self.t / "mirror.git")
+        run = lambda *a: subprocess.run(a, check=True, capture_output=True, env=self.genv)  # noqa: E731
+        run("git", "init", "-q", "--bare", self.mirror)
+        run("git", "-C", self.mirror, "remote", "add", "origin", str(self.t / "origin.git"))
+        run("git", "-C", self.mirror, "fetch", "-q", "origin", "develop")
+        self.base = subprocess.run(
+            ["git", "-C", str(self.src), "rev-parse", "HEAD"], capture_output=True, text=True
+        ).stdout.strip()
+        seed = self.t / "seed"
+        (seed / "dw" / "core.py").write_text("y\n")
+        (seed / "docs" / "stabilization").mkdir(parents=True)
+        (seed / "docs" / "stabilization" / "FREEZE").write_text("on\n")
+        run("git", "-C", str(seed), "add", "-A")
+        run("git", "-C", str(seed), "commit", "-qm", "fix")
+        run("git", "-C", str(seed), "push", "-q", "origin", "HEAD:develop")
+        # the agent pointed its clone somewhere else: nothing read there is believed
+        run("git", "-C", str(self.src), "remote", "set-url", "origin", str(self.t / "gone"))
+        self.write_board([issue(6, ["owner:tester", "status:fixed-pending-verify"])])
+
+    def review(self, mode):
+        said = []
+        env = {k: v for k, v in self.env.items() if v is not None}
+        env.update(AGENT_USERS=mode, HARNEST_DW_MIRROR=self.mirror)
+        with mock.patch.dict(os.environ, env):
+            code.arch_review_after(6, self.base, str(self.src), repo=R, say=said.append)
+        return said
+
+    def test_arch_review_raises_at_all_without_a_mirror(self):
+        env = {k: v for k, v in self.env.items() if v is not None}
+        env.update(AGENT_USERS="all")
+        env.pop("HARNEST_DW_MIRROR", None)
+        with mock.patch.dict(os.environ, env), mock.patch.dict(os.environ):
+            os.environ.pop("HARNEST_DW_MIRROR", None)
+            with self.assertRaisesRegex(RuntimeError, "HARNEST_DW_MIRROR"):
+                code.arch_review_after(6, self.base, str(self.src), repo=R, say=print)
+
+    def test_arch_review_reads_mirror_when_set(self):
+        said = self.review("all")
+        self.assertIn("arch-review", self.labels(6))
+        self.assertIn("architecture review before the tester", said[0])
+
+    def test_the_mirror_fetch_goes_to_a_private_ref_and_is_cleaned_up(self):
+        seen = []
+        real = code.git
+
+        def spy(*a, **k):
+            seen.append(list(a))
+            return real(*a, **k)
+
+        with mock.patch.object(code, "git", spy):
+            self.review("all")
+        fetch = next(a for a in seen if "fetch" in a)
+        self.assertIn("+refs/heads/develop:refs/harnest/arch-6", fetch)
+        self.assertIn("arch-review", self.labels(6))
+        left = subprocess.run(
+            ["git", "-C", self.mirror, "for-each-ref", "refs/harnest"], capture_output=True, text=True
+        ).stdout
+        self.assertEqual(left, "")
+
+    def test_an_empty_head_after_a_good_fetch_warns(self):
+        with mock.patch.object(code, "_git_out", lambda *a: ""):
+            said = self.review("all")
+        self.assertTrue(any("WARNING" in s and "empty" in s for s in said), said)
+        self.assertNotIn("arch-review", self.labels(6))
+
+    def test_below_all_the_review_reads_the_code_tree(self):
+        said = self.review("consumer")
+        self.assertNotIn("arch-review", self.labels(6))
+        self.assertTrue(any("could not fetch origin/develop in " + str(self.src) in s for s in said), said)
+
+    def test_the_freeze_is_read_from_the_mirror(self):
+        e = self.proc_env(HARNEST_DW_FROZEN=None, HARNEST_DW_MIRROR=self.mirror)
+        self.assertEqual(code.Ctx(e, repo=self.h).frozen, "1")
+        self.assertEqual(code.Ctx(self.proc_env(HARNEST_DW_FROZEN=None), repo=self.h).frozen, "0")
 
 
 class Main(World):

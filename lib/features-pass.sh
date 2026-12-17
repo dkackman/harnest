@@ -158,7 +158,7 @@ run_session() {
   plan="$(plan_text "$n")"
   before="$(issue_fingerprint "$TICKET_REPO" "$n")"
   run_claude_session "$tag" "lead$ITEM_TAG" "$LEAD_TREE" "$prompt_file" \
-    "Tickets are GitHub Issues on $TICKET_REPO; use the gh CLI to read/act on them. The repo owner is @$TICKET_OWNER. $instructions Your working directory is a detached worktree of the diffusers-workflow source at origin/develop ($(git -C "$LEAD_TREE" rev-parse --short HEAD)); read it, never edit it. Then stop.
+    "Tickets are GitHub Issues on $TICKET_REPO; use the gh CLI to read/act on them. The repo owner is @$TICKET_OWNER. $instructions Your working directory is a detached worktree of the diffusers-workflow source at origin/develop ($(agent_clone_run "$LEAD_TREE" git rev-parse --short HEAD)); read it, never edit it. Then stop.
 
 The issue as of $(ts) — start from this rather than fetching it; gh is for acting on it and for anything newer:
 
@@ -186,6 +186,8 @@ if [ -n "${HARNEST_LEAD_TREE:-}" ]; then
   LEAD_TREE="$HARNEST_LEAD_TREE"
   [ -e "$LEAD_TREE/.git" ] || { echo "the driver's lead tree $LEAD_TREE is not a worktree" >&2; exit 1; }
 else
+  [ "${AGENT_USERS:-0}" != all ] \
+    || { echo "features_pass at AGENT_USERS=all needs HARNEST_LEAD_TREE (the Python loop lays out the lead tree)" >&2; exit 1; }
   refresh_plugin_tree "$SOURCE_DIR" "$LEAD_TREE" >/dev/null \
     || { echo "could not create/refresh the lead worktree $LEAD_TREE from $SOURCE_DIR" >&2; exit 1; }
 fi

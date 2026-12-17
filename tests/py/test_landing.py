@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from harness import landing
 
@@ -81,6 +82,39 @@ class LandedTest(unittest.TestCase):
         self.assertEqual(landing.landed(d, base, "implementer/fix-5"), ["fix #5"])
         self.assertEqual(landing.landed(d, base, "nothing"), [])
         self.assertEqual(landing.landed(d, "deadbeef", "#12"), [])
+
+    def test_landed_fetches_when_asked(self):
+        t = tempfile.mkdtemp()
+        origin, seed, mirror = (os.path.join(t, n) for n in ("origin.git", "seed", "mirror.git"))
+
+        def g(*a):
+            return subprocess.run(["git", *a], check=True, capture_output=True, text=True, env=ENV).stdout.strip()
+
+        g("init", "-q", "--bare", "-b", "develop", origin)
+        g("clone", "-q", origin, seed)
+        g("-C", seed, "commit", "-q", "--allow-empty", "-m", "base")
+        g("-C", seed, "push", "-q", "origin", "HEAD:develop")
+        base = g("-C", seed, "rev-parse", "HEAD")
+        g("init", "-q", "--bare", mirror)
+        g("-C", mirror, "remote", "add", "origin", origin)
+        g("-C", mirror, "fetch", "-q", "origin", "develop")
+        g("-C", seed, "commit", "-q", "--allow-empty", "-m", "fix #12")
+        g("-C", seed, "push", "-q", "origin", "HEAD:develop")
+        self.assertEqual(landing.landed(mirror, base, "#12"), [])  # the last fetched develop
+        self.assertEqual(landing.landed(mirror, base, "#12", fetch=True), ["fix #12"])
+
+    def test_landed_fetch_timeout_is_a_parameter(self):
+        seen = []
+
+        def fake(*a, **k):
+            seen.append(k.get("timeout"))
+            return subprocess.CompletedProcess(a, 1, "", "")
+
+        with mock.patch.object(landing, "git", fake):
+            landing.landed("/x", "abc", "#1", fetch=True)
+            landing.landed("/x", "abc", "#1", fetch=True, timeout=33)
+        self.assertEqual(seen[0], 120)
+        self.assertEqual(seen[2], 33)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,10 @@
 """The curator's weekly consolidation cadence (stage C).
 
     python3 lib/consolidation.py run --tree <dw tree> --python <py> --state <json> --repo <owner/repo>
-                                     [--every-days 7] [--max 3]
+                                     [--every-days 7] [--max 3] [--wrap <word>...]
+
+--wrap (last) is a command prefix put before the report's argv and the `git rev-parse`: at
+AGENT_USERS=all it runs them as the agent user in the tree (harness.agent_clone).
 
 Once every --every-days, runs dw's `scripts/arch_report.py HEAD=HEAD` in the
 tree (the driver passes its worktree at origin/develop) and reads two of its
@@ -137,7 +140,12 @@ def run(a):
     if now - state.get("ran_at", 0) < a.every_days * DAY or now - state.get("failed_at", 0) < DAY:
         return 0
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    r = subprocess.run([a.python, REPORT, "HEAD=HEAD"], cwd=a.tree, capture_output=True, text=True, env=env)
+    wrap = list(a.wrap or [])
+    if wrap:  # the wrapper (agent_clone) runs in the tree and needs this harness on the module path
+        env = dict(os.environ)
+    r = subprocess.run(
+        wrap + [a.python, REPORT, "HEAD=HEAD"], cwd=None if wrap else a.tree, capture_output=True, text=True, env=env
+    )
     this = tables(r.stdout)
     if r.returncode or not this["coupling"]:
         print(
@@ -147,7 +155,9 @@ def run(a):
         state["failed_at"] = now
         json.dump(state, open(a.state, "w"), indent=1)
         return 0
-    head = subprocess.run(["git", "-C", a.tree, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    head = subprocess.run(
+        wrap + ["git", "-C", a.tree, "rev-parse", "HEAD"], capture_output=True, text=True, env=env
+    ).stdout.strip()
     this.update(ran_at=now, date=time.strftime("%Y-%m-%d", time.localtime(now)), head=head)
     filed, skipped = [], []
     if "coupling" not in state:
@@ -202,7 +212,7 @@ def run(a):
     return 0
 
 
-if __name__ == "__main__":
+def build_parser():
     p = argparse.ArgumentParser()
     p.add_argument("cmd", choices=["run"])
     p.add_argument("--tree", required=True)
@@ -211,4 +221,12 @@ if __name__ == "__main__":
     p.add_argument("--repo", required=True)
     p.add_argument("--every-days", type=float, default=7)
     p.add_argument("--max", type=int, default=3)
-    sys.exit(run(p.parse_args()))
+    # last on the command line: REMAINDER takes everything after it, so no trailing `--`
+    p.add_argument(
+        "--wrap", nargs=argparse.REMAINDER, default=[], help="a command prefix for the report and the rev-parse"
+    )
+    return p
+
+
+if __name__ == "__main__":
+    sys.exit(run(build_parser().parse_args()))

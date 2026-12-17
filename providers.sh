@@ -987,6 +987,21 @@ refresh_plugin_tree() {
   git -C "$tree" rev-parse --short HEAD
 }
 
+# agent_clone_run <cwd> <argv...>
+# Runs <argv> in <cwd>, a tree the code agent can write: as the agent user at
+# AGENT_USERS=all (python3 -m harness.agent_clone, which sudos), directly as
+# this user below it, where the tree is this user's own. Exit code and streams
+# pass through. Never run git or a dw venv binary as don in such a tree (R18
+# stage 2).
+agent_clone_run() {
+  local cwd="$1"; shift
+  if [ "${AGENT_USERS:-0}" != all ]; then
+    ( cd "$cwd" 2>/dev/null && "$@" )
+    return
+  fi
+  PYTHONPATH="$HARNEST_ROOT" python3 -m harness.agent_clone run "$cwd" -- "$@"
+}
+
 # plugin_loaded <plugin_dir>
 # One line for a tester's prompt naming the dw plugin its session loads
 # (--plugin-dir): plugin.json's version and the tree's short commit, so a
@@ -1001,7 +1016,7 @@ plugin_loaded() {
   for up in "$dir" "$dir/.." "$dir/../.."; do
     [ -n "$sha" ] || sha="$(head -1 "$up/.export-commit" 2>/dev/null)"
   done
-  [ -n "$sha" ] || sha="$(git -C "$dir" rev-parse --short HEAD 2>/dev/null)"
+  [ -n "$sha" ] || sha="$(agent_clone_run "$dir" git rev-parse --short HEAD 2>/dev/null)"
   echo "The dw plugin your session loaded (--plugin-dir): version ${ver:-unknown} at commit ${sha:-unknown}, from $dir. Read its skills with the Skill tool, and their reference files under that path."
 }
 
@@ -1918,10 +1933,11 @@ freeze_hold_line() {
 
 # dw_frozen [checkout]
 # Succeeds while dw's stabilization freeze is on: docs/stabilization/FREEZE on
-# the checkout's origin/develop (fetched). lib/freeze.py is the one check;
+# the checkout's origin/develop (fetched). The checkout defaults to the loop's
+# mirror (HARNEST_DW_MIRROR), else SOURCE_DIR. lib/freeze.py is the one check;
 # guard.py imports it, so the driver and the hook can't disagree.
 dw_frozen() {
-  python3 "$HARNEST_LIB/freeze.py" active "${1:-$SOURCE_DIR}" 2>/dev/null
+  python3 "$HARNEST_LIB/freeze.py" active "${1:-${HARNEST_DW_MIRROR:-$SOURCE_DIR}}" 2>/dev/null
 }
 
 # ensure_arch_tools [checkout]

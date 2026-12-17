@@ -471,4 +471,35 @@ stub_gh 'case "$*" in *"--json number,title"*) echo "[{\"number\": 7, \"labels\"
   *) echo "[]" ;; esac'
 eq  "snapshot: the delegate's ruling on an owner:lead issue is a marker" '["<!-- harnest:delegate-ruling -->"]' "$(SNAPSHOT_TTL_SECS=0 issue_snapshot | jq -c '.issues[] | select(.number == 7) | .markers')"
 eq  "snapshot: a ruling by another login is not" '[]' "$(SNAPSHOT_TTL_SECS=0 issue_snapshot | jq -c '.issues[] | select(.number == 8) | .markers')"
+# --- R18 stage 2: git in the agent clone runs as the agent at AGENT_USERS=all
+mkdir -p "$T/sbin" "$T/ac"; git init -q "$T/ac"; git -C "$T/ac" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
+cat > "$T/sbin/sudo" <<EOS
+#!/usr/bin/env bash
+printf '%s\\n' "\$*" >> "$T/sudo.log"
+while [ \$# -gt 0 ]; do case "\$1" in */agent-exec) shift; break ;; esac; shift; done
+exec "\$@"
+EOS
+chmod +x "$T/sbin/sudo"; : > "$T/sudo.log"
+got="$(AGENT_USERS=all AGENT_ROOT="$T/root" PATH="$T/sbin:$PATH" agent_clone_run "$T/ac" git log -1 --format=%s)"
+eq  "agent_clone_run: at all it returns the command's output" one "$got"
+has "  through sudo as harnest-agent" "-n -u harnest-agent" "$(cat "$T/sudo.log")"
+: > "$T/sudo.log"
+got="$(AGENT_USERS=0 PATH="$T/sbin:$PATH" agent_clone_run "$T/ac" git log -1 --format=%s)"
+eq  "agent_clone_run: at 0 it runs directly" "one|" "$got|$(cat "$T/sudo.log")"
+got="$(AGENT_USERS=consumer PATH="$T/sbin:$PATH" agent_clone_run "$T/ac" git log -1 --format=%s)"
+eq  "  and at consumer" "one|" "$got|$(cat "$T/sudo.log")"
+AGENT_USERS=0 agent_clone_run "$T/ac" sh -c 'exit 3'; eq "  its exit code passes through" 3 $?
+# plugin_loaded: an export's stamp wins; else git is asked in the clone, as the agent at all
+: > "$T/sudo.log"
+got="$(AGENT_USERS=all AGENT_ROOT="$T/root" PATH="$T/sbin:$PATH" plugin_loaded "$T/ac")"
+has "plugin_loaded: at all, the commit comes from git run as the agent" "-n -u harnest-agent" "$(cat "$T/sudo.log")"
+has "  and names that commit" "at commit $(git -C "$T/ac" rev-parse --short HEAD)" "$got"
+# dw_frozen reads the mirror when the loop names one
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/git.log"\nexit 1\n' "$T" > "$T/bin/git"; chmod +x "$T/bin/git"
+: > "$T/git.log"; HARNEST_DW_MIRROR="$T/m" SOURCE_DIR="$T/s" dw_frozen
+has "dw_frozen: HARNEST_DW_MIRROR is the checkout it asks" "-C $T/m " "$(cat "$T/git.log")"
+fails "  and SOURCE_DIR is not" grep -q -- "-C $T/s " "$T/git.log"
+: > "$T/git.log"; SOURCE_DIR="$T/s" dw_frozen
+has "  without a mirror, SOURCE_DIR" "-C $T/s " "$(cat "$T/git.log")"
+rm -f "$T/bin/git"
 finish

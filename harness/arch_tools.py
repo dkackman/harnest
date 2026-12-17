@@ -83,23 +83,52 @@ def _stamp(path):
         return ""
 
 
-def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, install_timeout=INSTALL_TIMEOUT):
+def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, install_timeout=INSTALL_TIMEOUT, run=None):
     """ensure_arch_tools: the architecture ratchet's tools in <co>'s venv
     (dw's dev extras, again whenever origin/develop's pyproject.toml moves)
     and the UI ratchet's (ui/node_modules). Warns, never blocks: a failed or
     timed-out install leaves the ratchet to refuse hand-offs (it fails closed
-    on a missing tool). <track> and the timeouts: run_bounded."""
+    on a missing tool). <track> and the timeouts: run_bounded.
+
+    <run> (agent_clone.run at AGENT_USERS=all, R18 stage 2) runs every command in <co>
+    instead, the ratchet's probes and the stamp writes too, each by path, never by cwd;
+    only the stamp reads stay this process's own. Its children are not <track>ed."""
 
     def ratchet(cmd):
+        if run is not None:
+            return run(["python3", str(ARCH_RATCHET), cmd, co], timeout=ratchet_timeout).returncode == 0
         return _ratchet(cmd, co, track, ratchet_timeout)
 
-    def logged(argv):
-        return _logged(argv, co, log, track, install_timeout)
+    def logged(argv, by_path):
+        if run is None:
+            return _logged(argv, co, log, track, install_timeout)
+        cp = run(by_path, timeout=install_timeout)
+        try:
+            with open(log.path, "a", encoding="utf-8") as out:
+                out.write((cp.stdout or "") + (cp.stderr or ""))
+        except OSError:
+            pass
+        if cp.returncode == 124:
+            what = " ".join(by_path[2:] if by_path[1:2] == ["-m"] else by_path)
+            log.say(f"[loop] WARNING: {what} timed out after {install_timeout}s in {co}; killed")
+        return cp.returncode == 0
 
-    gitdir = _git_out("-C", co, "rev-parse", "--absolute-git-dir")
+    def git_out(*args):
+        if run is None:
+            return _git_out(*args)
+        p = run(["git", *args], timeout=ratchet_timeout)
+        return p.stdout.strip() if p.returncode == 0 else ""
+
+    def stamp(path, value):
+        if run is None:
+            Path(path).write_text(value + "\n")
+        else:
+            run(["sh", "-c", r'printf %s\\n "$1" > "$2"', "sh", value, path], timeout=ratchet_timeout)
+
+    gitdir = git_out("-C", co, "rev-parse", "--absolute-git-dir")
 
     def deps_current():  # ratchet_deps_current, read after `ready` has fetched
-        return bool(gitdir) and _stamp(os.path.join(gitdir, "harnest-arch-deps")) == _git_out(
+        return bool(gitdir) and _stamp(os.path.join(gitdir, "harnest-arch-deps")) == git_out(
             "-C", co, "rev-parse", "-q", "--verify", "origin/develop:pyproject.toml"
         )
 
@@ -107,14 +136,15 @@ def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, inst
         py = os.path.join(co, "venv", "bin", "python")
         py = py if os.access(py, os.X_OK) else "python3"
         log.say(f"[loop] installing dw's dev extras for the architecture ratchet ({co})")
-        if not logged([py, "-m", "pip", "install", "-q", "-e", ".[dev]"]):
+        pip = [py, "-m", "pip", "install", "-q", "-e"]
+        if not logged([*pip, ".[dev]"], [*pip, f"{co}[dev]"]):
             log.say(
                 f"[loop] WARNING: pip install -e '.[dev]' failed in {co}; the ratchet will refuse hand-offs until it works"
             )
-        want = _git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:pyproject.toml")
-        have = _git_out("-C", co, "hash-object", os.path.join(co, "pyproject.toml"))
+        want = git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:pyproject.toml")
+        have = git_out("-C", co, "hash-object", os.path.join(co, "pyproject.toml"))
         if want and want == have and ratchet("ready"):
-            Path(gitdir, "harnest-arch-deps").write_text(want + "\n")
+            stamp(os.path.join(gitdir, "harnest-arch-deps"), want)
         else:
             log.say(
                 f"[loop] WARNING: the architecture ratchet's tools are still not ready in {co} "
@@ -122,7 +152,7 @@ def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, inst
             )
     if not ratchet("active-ui"):
         return
-    want = _git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:ui/package-lock.json")
+    want = git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:ui/package-lock.json")
     if not gitdir:
         return
     if (
@@ -131,8 +161,8 @@ def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, inst
     ):
         return
     log.say(f"[loop] installing the UI's tools for the UI architecture ratchet ({co})")
-    if logged(["npm", "ci", "--prefix", "ui"]):
-        Path(gitdir, "harnest-ui-deps").write_text(want + "\n")
+    if logged(["npm", "ci", "--prefix", "ui"], ["npm", "ci", "--prefix", os.path.join(co, "ui")]):
+        stamp(os.path.join(gitdir, "harnest-ui-deps"), want)
     else:
         log.say(
             f"[loop] WARNING: npm ci --prefix ui failed in {co}; the UI ratchet will refuse hand-offs until it works"
