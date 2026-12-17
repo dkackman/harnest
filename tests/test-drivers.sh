@@ -941,6 +941,31 @@ EOS
 else
   echo "  (skipped: R18 agent-user item checks, no harnest-tester account here)"
 fi
+# R18 stage 2: at AGENT_USERS=all the reviewer's prompt git runs through sudo as
+# the code agent, never as don in the agent-writable plugin tree. A fake sudo
+# logs its argv and runs what follows agent-exec; the session itself needs the
+# real accounts (agent-users.md), so only the prompt's git is asserted.
+mkdir -p "$T/sbin2"
+cat > "$T/sbin2/sudo" <<EOS
+#!/usr/bin/env bash
+printf '%s\\n' "\$*" >> "$T/sudo2.log"
+while [ \$# -gt 0 ]; do case "\$1" in */agent-exec) shift; break ;; esac; shift; done
+exec "\$@"
+EOS
+chmod +x "$T/sbin2/sudo"; rm -f "$T/sudo2.log"
+board '[{"number": 4, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"name": "status:fixed-pending-verify"}, {"name": "docs-review"}]}]'
+item reviewer-docs reviewer:docs 4 -- AGENT_USERS=all AGENT_ROOT="$T/agent-root2" PATH="$T/sbin2:$PATH" >/dev/null 2>&1
+has "agent users: the reviewer prompt's git runs through sudo as harnest-agent" "-n -u harnest-agent" "$(cat "$T/sudo2.log" 2>/dev/null)"
+has "  and it is git, in the plugin tree" "git rev-parse --short HEAD" "$(cat "$T/sudo2.log" 2>/dev/null)"
+# the hand-run tools refuse all
+(cd "$T/h" && AGENT_USERS=all SOURCE_DIR="$T/src" ./run-release.sh 0.9.0 status) > "$T/rel-all.out" 2>&1; rc=$?
+eq  "agent users: run-release.sh refuses all" 1 "$rc"
+has "  naming AGENT_USERS" "AGENT_USERS=all" "$(cat "$T/rel-all.out")"
+(cd "$T/h" && AGENT_USERS=all SOURCE_DIR="$T/src" ./run-bench.sh --summary) > "$T/bench-all.out" 2>&1; rc=$?
+eq  "agent users: run-bench.sh refuses all" 1 "$rc"
+has "  naming AGENT_USERS" "AGENT_USERS=all" "$(cat "$T/bench-all.out")"
+(cd "$T/h" && AGENT_USERS=all python3 scripts/delegate-replay.py score) > "$T/dr-all.out" 2>&1; rc=$?
+eq  "agent users: delegate-replay.py exits 2 at all" 2 "$rc"
 # a code session never gets them, even when the environment holds them
 board '[{"number": 20, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
 item implementer implementer:fix 20 -- HARNEST_SESSION_TREE="$streal" HARNEST_SESSION_BASE="$sbase" \

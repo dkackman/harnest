@@ -259,6 +259,13 @@ def main(argv=None) -> int:
     sc = sub.add_parser("score")
     sc.add_argument("--out", default="")
     args = ap.parse_args(argv)
+    if os.environ.get("AGENT_USERS", "0") == "all":
+        print(
+            "AGENT_USERS=all is not supported by delegate-replay.py: it runs git as you in trees the agent user "
+            "can write; run it at AGENT_USERS=0 or consumer",
+            file=sys.stderr,
+        )
+        return 2
     return {"cases": cases, "run": run, "score": score}[args.cmd](args)
 
 
