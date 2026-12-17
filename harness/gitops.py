@@ -128,25 +128,27 @@ def git(*args, cwd=None, check=False, timeout=None, env=None):
     return run_bounded(argv, cwd, timeout, env, label=f"git {' '.join(args[:3])}", check=check)
 
 
-def refresh_plugin_tree(src, tree, branch="develop", timeout=None):
+def refresh_plugin_tree(src, tree, branch="develop", timeout=None, run_git=None, run=None):
     """A detached worktree of <src> at origin/<branch>, reset hard: the
     plugin the consumer roles load is the commit the server deploys, never
     whatever branch <src> has checked out. Returns its short commit, or
     None (leaving any existing tree alone) when the fetch fails. timeout
-    bounds each git call."""
+    bounds each git call. run_git (default git) runs them and run the mkdir:
+    the injected runners of R18 stage 2."""
     src, tree = str(src), str(tree)
-    if git("-C", src, "fetch", "-q", "origin", branch, timeout=timeout).returncode != 0:
+    g = run_git or git
+    if g("-C", src, "fetch", "-q", "origin", branch, timeout=timeout).returncode != 0:
         return None
     if not os.path.exists(os.path.join(tree, ".git")):
         # A tree deleted by hand stays registered, and `worktree add` then
         # refuses the path for good; prune forgets it.
-        git("-C", src, "worktree", "prune", timeout=timeout)
-        os.makedirs(os.path.dirname(tree) or ".", exist_ok=True)
-        if (
-            git("-C", src, "worktree", "add", "-q", "--detach", tree, f"origin/{branch}", timeout=timeout).returncode
-            != 0
-        ):
+        g("-C", src, "worktree", "prune", timeout=timeout)
+        if run is None:
+            os.makedirs(os.path.dirname(tree) or ".", exist_ok=True)
+        else:
+            run(["mkdir", "-p", os.path.dirname(tree) or "."])
+        if g("-C", src, "worktree", "add", "-q", "--detach", tree, f"origin/{branch}", timeout=timeout).returncode != 0:
             return None
-    if git("-C", tree, "checkout", "-q", "--detach", "--force", f"origin/{branch}", timeout=timeout).returncode != 0:
+    if g("-C", tree, "checkout", "-q", "--detach", "--force", f"origin/{branch}", timeout=timeout).returncode != 0:
         return None
-    return git("-C", tree, "rev-parse", "--short", "HEAD", timeout=timeout).stdout.strip()
+    return g("-C", tree, "rev-parse", "--short", "HEAD", timeout=timeout).stdout.strip()
