@@ -202,6 +202,20 @@ class Fix(InProcess):
         self.assertEqual(self.flag(self.calls[0], "--model"), "claude-opus-5-5")
         self.assertIn("You are running on a stronger model", self.calls[0]["prompt"])
 
+    def test_fix_escalates_to_the_escalate_model_when_set(self):
+        self.write_board([issue(5, ["owner:implementer"], events=[fpv()])])
+        code.fix(
+            5,
+            self.ctx(
+                IMPLEMENTER_ESCALATE_AFTER="1",
+                TESTER_MODEL="claude-fable-5-2",
+                IMPLEMENTER_ESCALATE_MODEL="claude-opus-5-5",
+            ),
+        )
+        self.assertEqual(self.calls[0]["model_env"].label, "anthropic/claude-opus-5-5")
+        self.assertEqual(self.flag(self.calls[0], "--model"), "claude-opus-5-5")
+        self.assertIn("You are running on a stronger model", self.calls[0]["prompt"])
+
     def test_fix_runs_on_the_implementer_model(self):
         self.write_board([issue(5, ["owner:implementer"])])
         code.fix(5, self.ctx(IMPLEMENTER_MODEL="claude-sonnet-5-5"))

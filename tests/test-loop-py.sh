@@ -760,7 +760,7 @@ s_code_bounces() {
   has "escalation: logged" "[implementer:#80] bounced 2 times; escalating this session to anthropic/claude-opus-5-5" "$(cat "$T/h/logs/loop.log")"
   eq  "park: #81 parked with Don" "owner:don,status:needs-approval,target:lem" "$(labels_of 81)"
   has "park: logged" "[implementer:#81] bounced 4 times; parking with owner:don instead of another retry" "$(cat "$T/h/logs/loop.log")"
-  has "park: the comment says why" "(IMPLEMENTER_PARK_AFTER=4), the most recent on the tester's own model" "$(jq -r '.["o/r"][] | select(.number == 81) | .comments[-1].body' "$T/board.json")"
+  has "park: the comment says why" "(IMPLEMENTER_PARK_AFTER=4), the most recent on a stronger model" "$(jq -r '.["o/r"][] | select(.number == 81) | .comments[-1].body' "$T/board.json")"
 }
 scenario code-bounces s_code_bounces
 

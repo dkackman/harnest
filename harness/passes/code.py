@@ -107,6 +107,10 @@ class Ctx:
         self.lead_provider = g("LEAD_PROVIDER", self.tester_provider)
         self.lead_worker = g("LEAD_WORKER_MODEL", "claude-sonnet-5-5")
         self.escalate_after, _ = _int(e, "IMPLEMENTER_ESCALATE_AFTER", "2")
+        # The escalated fix session's model. It follows the tester's unless set,
+        # so a tester trial on a costlier model need not move escalations with it.
+        self.escalate_model = g("IMPLEMENTER_ESCALATE_MODEL", self.tester_model)
+        self.escalate_provider = g("IMPLEMENTER_ESCALATE_PROVIDER", self.tester_provider)
         self.park_after, self.park_after_raw = _int(e, "IMPLEMENTER_PARK_AFTER", "4")
         self.claim_max, self.claim_max_raw = _int(e, "IMPLEMENTER_CLAIM_MAX", "10")
         self.stages_per_cycle, _ = _int(e, "LEAD_STAGES_PER_CYCLE", "1")
@@ -170,6 +174,7 @@ class Ctx:
                 (self.tester_provider, self.tester_model),
                 (self.triage_provider, self.triage_model),
                 (self.lead_provider, self.lead_model),
+                (self.escalate_provider, self.escalate_model),
             ):
                 providers.resolve_model_env(p, m, self.env)
                 providers.validate_fallback_model(p, self.fallback)
@@ -571,13 +576,14 @@ def triage(issues, stranded, env):
 
 def fix(issue, env):
     """One fix session for <issue>, unless it is no longer ready; parked with
-    Don instead at IMPLEMENTER_PARK_AFTER bounces, and on the tester's model
-    and provider from IMPLEMENTER_ESCALATE_AFTER."""
+    Don instead at IMPLEMENTER_PARK_AFTER bounces, and on
+    IMPLEMENTER_ESCALATE_MODEL (the tester's model unless set) from
+    IMPLEMENTER_ESCALATE_AFTER."""
     c = _ctx(env)
     n = issue
     last_on = ""
     if 0 < c.escalate_after < c.park_after:
-        last_on = ", the most recent on the tester's own model"
+        last_on = ", the most recent on a stronger model"
     if not still_ready(c, n, "implementer:fix"):
         c.log.say(f"[implementer:#{n}] no longer ready (handed off or batched), skipping")
         return
@@ -612,7 +618,7 @@ def fix(issue, env):
         _invalidate(c)
         return
     if c.escalate_after > 0 and bounces >= c.escalate_after:
-        model, provider = c.tester_model, c.tester_provider
+        model, provider = c.escalate_model, c.escalate_provider
         c.log.say(f"[implementer:#{n}] bounced {bounces} times; escalating this session to {provider}/{model}")
         escalation = (
             f"\n\nThis issue has been handed off as fixed and sent back by the tester {bounces} times. You are "
