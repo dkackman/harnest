@@ -31699,4 +31699,40 @@ stopped applying).
 cleanup: none (nothing saved or run).
 metrics: none.
 
+### C-F1676 — a `per_step` quote with no image reference and a fitted step of zero or less is priced as one reference, and `scaled` says so
+source: tester, verified in #2004 (claude-fable-5-2 via anthropic)
+
+Free: `validate_workflow` only, on `lem`. Workspace `regression-complete`. Model: MiniMax H3 Ref2VA, inline. C-F1675
+checks that a video reference is not counted; this checks what the quote does once nothing is counted. Before #2004 a
+video-only list fitted a negative step time, was floored near 1 s per step and quoted 4.1 min, under a third of the
+same run with one still image (14.9).
+
+Definitions:
+- W(X, S) = C-F1675's W(X) with `"id": "CF1676"`, `"width": 1344`, `"height": 768`, and `per_step.seconds_at` = S.
+- IMG and VID as in C-F1675 (on 2026-12-17 the image was `asset:qa-cast/hal-portrait.jpg`).
+- NOTE = the `scaled` clause `no image reference: the fit measured one or more, so each step is priced as one
+  reference`.
+- Every call is `validate_workflow(workflow=W(X, S), workspace="regression-complete")`. Read `plan.estimate.minutes`
+  (M) and `scaled`.
+
+Steps:
+1. X = `[IMG]`, S = -67.2.
+2. X = `[VID]`, S = -67.2.
+3. X = `[IMG, VID]`, S = -67.2.
+4. X = `[]`, S = -67.2.
+5. X = `[VID]`, S = 10.
+6. X = `[VID]`, S = -52.08 (the fitted step is exactly 0 s at 124 frames and no reference).
+expected:
+- Every answer: `valid: true`, `basis: "derived"`.
+- Step 1: `scaled` says `references 1` and carries no NOTE. (On 2026-12-17: 14.9 min.)
+- Step 2: M equals step 3's M, and is above step 1's; `scaled` carries the video clause and NOTE. (42.0 min.)
+- Step 3: `scaled` says `references 1` and carries no NOTE. (42.0 min.)
+- Step 4: M equals step 1's; `scaled` carries NOTE. (14.9 min.)
+- Step 5: `scaled` carries no NOTE: a positive zero-reference step is priced as fitted. (101.1 min.)
+- Step 6: `scaled` carries NOTE, and M is above step 2's. (66.0 min.)
+It is a **finding** if step 2 or 4 is quoted below step 1, or if NOTE is missing where a step is priced as one
+reference.
+cleanup: none (nothing saved or run).
+metrics: none.
+
 ## Performance
