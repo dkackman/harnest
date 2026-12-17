@@ -74,4 +74,42 @@ else
   if [ -z "$bad" ]; then _report 0 "boundary check runs nothing"; else _report 1 "boundary check line acts, not probes: $bad"; fi
 fi
 
+# R18 stage 2 fence: code the loop runs reaches a dw tree through a runner
+# (run_git= / tree_git() / agent_clone_run: the agent's git at AGENT_USERS=all)
+# or reads Don's mirror, never a bare git as Don on a clone or a tree. Each
+# offender is `file:line:function: text`. A line that names a runner or the
+# mirror is the sanctioned form; the named functions are the bash/rollback or
+# below-`all` paths, unreachable at `all`:
+#   refresh_plugin_tree, check_target_on_develop, set_base_commit,
+#   arch_review_after, _ensure_engine_tools, ensure_ui_tools,
+#   ratchet_deps_current: lib/run-item.sh refuses the bash implementer/
+#   triage/lead passes at `all` and run-loop.sh refuses AGENT_USERS!=0, so
+#   they run only below it; the Python set_base_commit gets the driver's
+#   HARNEST_BASE_COMMIT at `all` and returns before its git; the Python
+#   arch_review_after swaps in the mirror (HARNEST_DW_MIRROR) at `all`; and
+#   arch_tools._git_out is the run=None (below `all`) fallback.
+tree_git_offenders() {
+  local py_files="harness/drivers/loop.py harness/code_tree.py harness/arch_tools.py harness/passes/code.py lib/consolidation.py"
+  local sh_files="providers.sh run-loop.sh lib/features-pass.sh lib/run-item.sh lib/board.sh lib/release.sh"
+  local okline='run_git|tree_git|agent_clone|agent_clone_run|mirror|wrap \+'
+  local okfn=" refresh_plugin_tree check_target_on_develop set_base_commit arch_review_after _ensure_engine_tools ensure_ui_tools ratchet_deps_current _git_out "
+  # shellcheck disable=SC2086
+  awk -v okline="$okline" -v okfn="$okfn" '
+    FNR == 1 { fn = "" }
+    /^[ \t]*def [A-Za-z_0-9]+/ { t = $0; sub(/^[ \t]*def /, "", t); sub(/[^A-Za-z_0-9].*/, "", t); fn = t }
+    /^[A-Za-z_][A-Za-z_0-9]*\(\) *\{/ { t = $0; sub(/\(\).*/, "", t); fn = t }
+    /^[ \t]*#/ { next }
+    {
+      bad = 0
+      # python: a bare git(...) / _git_out(...) / subprocess git on a tree path
+      if ($0 ~ /(^|[^_.A-Za-z0-9])(git|_git_out)\("-C", *(str\()?[A-Za-z_.]*(code_src|source_dir|tree|co)[A-Za-z_]*/) bad = 1
+      if ($0 ~ /\["git", "-C"/) bad = 1
+      # bash: git -C on a source dir or a tree, as the caller
+      if ($0 ~ /git -C "\$(\{)?(SOURCE_DIR|PLUGIN_TREE|LEAD_TREE|CODE_TREE|tree|src|co|dir)[}"]/) bad = 1
+      if (bad && $0 !~ okline && index(okfn, " " fn " ") == 0) printf "%s:%d:%s: %s\n", FILENAME, FNR, fn, $0
+    }' $py_files $sh_files
+}
+_offenders="$(tree_git_offenders)"
+if [ -z "$_offenders" ]; then _report 0 "no bare git on a dw tree in code the loop runs"; else _report 1 "bare git on a dw tree (use a runner, tree_git(), agent_clone_run or the mirror): $_offenders"; fi
+
 finish
