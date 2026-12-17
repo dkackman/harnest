@@ -30,6 +30,11 @@
 #     clones/                     harnest-code 2770: the agent's clones, venvs and worktrees;
 #                                 anything in it the agent does not own (don's old clones)
 #                                 moves to clones.don-<date>/
+# After stage 2 always pass --code-agent: a plain run refuses (before changing anything)
+# once the agent owns anything in clones/ or mirror/ exists.
+# venv/.harnest-editable marks the pip install done; it is not refreshed when
+# pyproject changes (the loop's ensure_arch_tools reinstalls as the agent when the
+# ratchet needs it).
 # Every agent step runs as `sudo -n -u <agent> -H AGENT_ROOT/bin/agent-exec` and is skipped
 # when done. The venv uses the base python of don's clone's venv (its pyvenv.cfg `home`).
 #
@@ -85,7 +90,22 @@ install -m 0755 -g harnest-agents "$here/scripts/agent-exec" "$ROOT/bin/agent-ex
 install -m 0755 -g harnest-agents "$here/scripts/gh-route" "$ROOT/bin/route/gh"
 dir "$ROOT/handoff" harnest-agents 0750
 dir "$ROOT/plugins" harnest-agents 2750
-if [ "$CODE_AGENT" = 1 ]; then dir "$ROOT/clones" harnest-code 2770; else dir "$ROOT/clones" harnest-code 2750; fi
+if [ "$CODE_AGENT" = 1 ]; then
+  dir "$ROOT/clones" harnest-code 2770
+else
+  # since stage 2 the clones are the agent's: this run would chgrp/chmod them as don
+  # (EPERM) and must never touch them, so it stops before changing anything here
+  agent_owned=0
+  [ ! -e "$ROOT/mirror" ] || agent_owned=1
+  if [ -d "$ROOT/clones" ]; then
+    for e in "$ROOT"/clones/*; do
+      [ -e "$e" ] || [ -L "$e" ] || continue
+      [ "$(stat -f %Su "$e")" != "$CODE_USER" ] || agent_owned=1
+    done
+  fi
+  [ "$agent_owned" = 0 ] || die "$ROOT/clones is agent-owned since stage 2 (the agent's clones, or $ROOT/mirror, exist): rerun with --code-agent"
+  dir "$ROOT/clones" harnest-code 2750
+fi
 dir "$ROOT/.harnest-worktrees" harnest-agents 2750
 say "layout under $ROOT"
 

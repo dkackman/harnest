@@ -164,5 +164,12 @@ eq "  stray: exits 0" 0 $?
 eq "  stray: both kept" "stray stray-2" "$(ls "$aside" | grep stray | tr '\n' ' ' | sed 's/ $//')"
 eq "  the agent's clones stayed" yes "$([ -d "$R2/clones/dw-agent/.git" ] && echo yes || echo no)"
 
+# a plain run after --code-agent would chgrp/chmod the agent's clones as don: refused first
+before="$(st "$R2/clones") $(ls "$R2/clones" | tr '\n' ' ')"
+setup2 > "$T/out8" 2>&1
+eq "plain run after --code-agent: refused" 1 $?
+has "  and says to pass --code-agent" "--code-agent" "$(cat "$T/out8")"
+eq "  the clones dir and its content unchanged" "$before" "$(st "$R2/clones") $(ls "$R2/clones" | tr '\n' ' ')"
+
 echo "test-agent-root-setup.sh: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

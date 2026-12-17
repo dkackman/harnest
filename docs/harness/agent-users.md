@@ -235,14 +235,18 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    `AGENT_ROOT/clones` `2770 harnest-code`, moves any clone there `harnest-agent` does not own to
    `AGENT_ROOT/clones.don-<date>/`, and, as `harnest-agent`, clones each dw repo and makes its venv
    (the base python of your clone's venv, which must be outside your home) and `npm ci`. Every
-   step is skipped when done; it prints the boundary-check command.
+   step is skipped when done; it prints the boundary-check command. After stage 2, always pass
+   `--code-agent` on a rerun: a plain run would chgrp and chmod the agent's clones as you, so it
+   refuses before changing anything. The pip stamp `venv/.harnest-editable` is not refreshed when
+   `pyproject.toml` changes; the loop's `ensure_arch_tools` reinstalls as the agent when the
+   ratchet needs it.
 3. Move the logs (same disk, so `mv` is a rename), install the UI runner, then the schedules and
    the loop:
 
    ```sh
    rmdir /Users/Shared/harnest/harnest/logs
    mv ~/testing/harnest/logs /Users/Shared/harnest/harnest/logs
-   cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh
+   cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh --code-agent   # after stage 2, always with the flag
    cd /Users/Shared/harnest/harnest/tools/ui-check && npm install --no-audit --no-fund
    cd /Users/Shared/harnest/harnest && scripts/install-schedules.sh --load
    AGENT_USERS=0 scripts/loop.zsh start
@@ -362,7 +366,7 @@ apply. It prints `PASS`, `FAIL` or `SKIP` per probe (`SKIP`: nothing to aim at, 
   push: it pushes a branch `r18-probe-<pid>` to dw and deletes it. A push to harnest must be
   refused. With the stage-2 clones it also refuses the write to `AGENT_ROOT/mirror`, adds, commits
   in and removes a worktree beside its clone, and fails if your own `safe.directory` names
-  `AGENT_ROOT/clones` or `*`.
+  `AGENT_ROOT/clones`, `AGENT_ROOT/clones/*`, `AGENT_ROOT/*` or `*`.
 
 No line acts (`tests/test-lint.sh` checks it). Run it again after any change to the setup, a new
 server, or a claude update. The tester's run on 2026-12-14 was 26 passed, 0 failed, 1 skipped.
@@ -390,7 +394,7 @@ each regression lane gets its own suite tree.
    cd /Users/Shared/harnest/harnest && scripts/loop.zsh stop
    pkill -f dashboard/serve.py
    git pull --ff-only
-   cd /tmp && /Users/Shared/harnest/harnest/scripts/agent-root-setup.sh
+   cd /tmp && /Users/Shared/harnest/harnest/scripts/agent-root-setup.sh   # once stage 2 is on, add --code-agent
    cd /Users/Shared/harnest/harnest && AGENT_USERS=consumer scripts/loop.zsh start
    ```
 
