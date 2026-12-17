@@ -27,6 +27,16 @@ Twenty files:
   sources a 0600 one and fixes `PATH`. `gh-route` gives `-R`/`--repo`, `gh api repos/...`, a git
   credential `path=` and the `origin` remote the dw or harnest token, any other repo none, never
   `GITHUB_TOKEN`, and never picks itself as the real `gh`.
+- `test-agent-clone-real.sh`: R18 stage 2's code-tree cycle at `AGENT_USERS=all`, with the real
+  `harnest-agent` account through real `sudo` and `agent-exec`, in a temp `AGENT_ROOT` under
+  `/private/tmp`. `code_tree.make` and `remove` with the agent's runners make and drop a tree (and its
+  `venv`/`ui/node_modules` links) that the agent owns. The agent commits and pushes to a local bare
+  "GitHub" as itself, and `landing.landed` finds the commit on Don's mirror. A logging `git` first on
+  Don's `PATH` shows that his git never runs `-C` in the clone or its tree. A `core.fsmonitor` trap that
+  the agent plants in its clone never fires during the loop's decision reads (`landing`,
+  `deploy_policy`, `rev-parse` of the mirror's `origin/develop`). It does fire for the agent's own git,
+  and the file it leaves is the agent's. Skipped without the account, `sudo -n` to it, or Don in
+  `harnest-code`.
 - `test-delegate.sh`: R19's escalation delegate outside the guard and the classifier:
   `delegate_record` (run-loop.sh) logging a ruling, an amendment or a pass-through to
   `logs/delegate.jsonl` from the comment the session posted, and the digest's Delegate rulings
