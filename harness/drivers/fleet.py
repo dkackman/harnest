@@ -1187,6 +1187,12 @@ def main(argv=None):
     )
     ap.add_argument("level", nargs="?", default="smoke")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if os.environ.get("AGENT_USERS", "0") == "all":
+        err(
+            "AGENT_USERS=all is not supported by harness.drivers.fleet: it runs git as you in the clones the agent "
+            "user can write; run it at AGENT_USERS=0 or consumer"
+        )
+        return 2
     session.stop_on_sigterm()
     try:
         profile = load()

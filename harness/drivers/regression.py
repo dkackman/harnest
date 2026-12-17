@@ -582,6 +582,12 @@ def _jq_num(v):
 
 
 def main(argv=None):
+    if os.environ.get("AGENT_USERS", "0") == "all":
+        err(
+            "AGENT_USERS=all is not supported by harness.drivers.regression: it runs git as you in the clones the agent "
+            "user can write; run it at AGENT_USERS=0 or consumer"
+        )
+        return 2
     # A stopped driver runs its exit handlers (the lock) and takes its
     # session down with it (harness/session.py).
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))

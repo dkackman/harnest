@@ -246,11 +246,14 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    ```sh
    rmdir /Users/Shared/harnest/harnest/logs
    mv ~/testing/harnest/logs /Users/Shared/harnest/harnest/logs
-   cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh --code-agent   # after stage 2, always with the flag
+   cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh
    cd /Users/Shared/harnest/harnest/tools/ui-check && npm install --no-audit --no-fund
    cd /Users/Shared/harnest/harnest && scripts/install-schedules.sh --load
    AGENT_USERS=0 scripts/loop.zsh start
    ```
+
+   This first setup run is the one without `--code-agent`: stage 2 is not on yet. Once step 14
+   is done, every setup run passes `--code-agent`.
 
    The second setup run gives the moved `logs/` its group. Without `node_modules` every UI case
    is skipped.
@@ -260,12 +263,12 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    Chromium in its own Playwright cache (#448):
 
    ```sh
-   brew install node    # /opt/homebrew/bin/node, already on agent-exec's PATH
+   brew install node
    sudo -u harnest-tester -H /Users/Shared/harnest/bin/agent-exec /bin/sh -c \
      'cd /Users/Shared/harnest/harnest/tools/ui-check && node node_modules/playwright-core/cli.js install chromium-headless-shell'
    ```
 
-   Repeat the Chromium install whenever `playwright-core` is upgraded: the runner wants the
+   The node lands in `/opt/homebrew/bin`, which is already on agent-exec's PATH. Repeat the Chromium install whenever `playwright-core` is upgraded: the runner wants the
    build that version names. `install-schedules.sh --load` rewrites the launchd jobs to the new checkout and reloads them (without `--load`, launchd keeps running the old ones from `~/testing/harnest`), and
    `loop.zsh` starts the dashboard from there.
 4. Check: `lsof -a -d cwd -p "$(pgrep -f harness.drivers.loop | head -1)"` shows
@@ -394,11 +397,12 @@ each regression lane gets its own suite tree.
    cd /Users/Shared/harnest/harnest && scripts/loop.zsh stop
    pkill -f dashboard/serve.py
    git pull --ff-only
-   cd /tmp && /Users/Shared/harnest/harnest/scripts/agent-root-setup.sh   # once stage 2 is on, add --code-agent
+   cd /tmp && /Users/Shared/harnest/harnest/scripts/agent-root-setup.sh
    cd /Users/Shared/harnest/harnest && AGENT_USERS=consumer scripts/loop.zsh start
    ```
 
-   The setup run installs the pulled `agent-exec` (its umask) into `AGENT_ROOT/bin`.
+   The setup run installs the pulled `agent-exec` (its umask) into `AGENT_ROOT/bin`. Once stage 2
+   is on (step 14), add `--code-agent` to it.
 
 2. While a tester session runs, check that it runs as the tester. Check again after every restart, since one without the setting runs as `don`:
 
@@ -523,22 +527,27 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
 
 5. On the first code item, check:
    - `pgrep -U harnest-agent -fl claude` shows the session.
-   - `scripts/loop.zsh log` has a `[loop] end implementer` line with a landing.
+   - The session's landing is recorded: `jq '.landings[-1]' /Users/Shared/harnest/harnest/logs/loop/state.json`
+     names the issue and has a non-empty `commits` list (the dashboard's landings card shows the
+     same). The log's `[loop] <time> end implementer#N on <server> (exit 0, ...)` line only says the
+     session ended, not that it landed.
    - The item's code tree is gone afterwards.
    - There is no `[audit] WARNING`.
    - The driver runs with the setting: `ps eww -p "$(pgrep -f harness.drivers.loop | head -1)" | tr ' ' '\n' | grep AGENT_USERS`
      prints `AGENT_USERS=all`. Check again after every restart.
 
    Then comment the result on harnest#453.
-6. Roll back: `pkill -f dashboard/serve.py`, then `AGENT_USERS=consumer scripts/loop.zsh restart`.
+6. Roll back: `pkill -f dashboard/serve.py`, then
+   `cd /Users/Shared/harnest/harnest && AGENT_USERS=consumer scripts/loop.zsh restart`.
    The dashboard started at `all` would keep `all` for its Controls, so it has to go too. The
-   agent's clones and your mirrors stay where they are, so going forward again is step 4 alone. A restart without the setting gives
-   `consumer`, not `all`.
+   agent's clones and your mirrors stay where they are, so going forward again is step 4 alone.
+   A restart without the setting gives `consumer`, not `all`.
 
 What stays as you, at any setting: the nightly regression (it runs on the `~/src` clones at
 `AGENT_USERS=0`), and the launchd jobs (retro, curate, digest). Release, `run-bench.sh` and the
 replays use your clones and refuse `AGENT_USERS=all` in their own environment; start them with it
-unset or `0`.
+unset or `0`. The regression and fleet drivers (`python3 -m harness.drivers.regression`, `...fleet`)
+refuse it too.
 
 ## Undo
 
