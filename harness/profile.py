@@ -206,6 +206,17 @@ def clone_dir(path, environ=None):
     return os.path.join(agent_user.root(environ), "clones", os.path.basename(path.rstrip("/")))
 
 
+def mirror_dir(path, environ=None):
+    """The bare mirror of a [clones] path: with the code roles as agent users (R18,
+    AGENT_USERS=all), AGENT_ROOT/mirror/<its last name>.git; otherwise <path> as
+    clone_dir gives it."""
+    from . import agent_user
+
+    if agent_user.mode(environ) != "all":
+        return clone_dir(path, environ)
+    return os.path.join(agent_user.root(environ), "mirror", os.path.basename(path.rstrip("/")) + ".git")
+
+
 def load_env_file(path=None, environ=None, warn=None):
     """The secrets file into <environ> (os.environ by default), the way
     providers.sh's load_env_file reads it: HARNEST_ENV_FILE, default .env at

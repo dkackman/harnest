@@ -72,14 +72,12 @@ def _pin_for(where):
     return None
 
 
-def git(*args, cwd=None, check=False, timeout=None, env=None):
-    """git <args>, with <env> (a dict) over os.environ. With a timeout it runs in its own process
-    group (with ssh told to give up and never to prompt), and past the timeout the group is
-    killed and the result is exit 124, stderr saying so. In a pinned() tree it runs with that
-    tree's repository and with PIN_CONFIG."""
-    pin = _pin_for(args[1] if args[:1] == ("-C",) and len(args) > 1 else cwd)
-    argv = ["git", *PIN_CONFIG, *_pinned_args(args)] if pin else ["git", *args]
-    env = {**os.environ, **(env or {}), **(pin or {})} if (env or pin) else None
+def run_bounded(argv, cwd, timeout, env, on_timeout=None, label=None, check=False):
+    """argv as a subprocess: text, captured, stdin closed, <env> (a dict, or None for os.environ).
+    With a timeout it runs in its own process group (with ssh told to give up and never to
+    prompt), and past the timeout <on_timeout>(pgid) kills the group (default: SIGKILL it) and
+    the result is exit 124, stderr saying so (<label> names the command, default argv's first
+    three words)."""
     if timeout is None:
         return subprocess.run(
             argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=check
@@ -102,18 +100,32 @@ def git(*args, cwd=None, check=False, timeout=None, env=None):
         out, errs = p.communicate(timeout=timeout)
         rc = p.returncode
     except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(p.pid, signal.SIGKILL)
+        if on_timeout:
+            on_timeout(p.pid)
+        else:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(p.pid, signal.SIGKILL)
         try:
             out, errs = p.communicate(timeout=5)
         except subprocess.TimeoutExpired:
             out, errs = "", ""
         rc = 124
-        errs = (errs or "") + f"git {' '.join(args[:3])}: timed out after {timeout}s\n"
+        errs = (errs or "") + f"{label or ' '.join(argv[:3])}: timed out after {timeout}s\n"
     cp = subprocess.CompletedProcess(argv, rc, out or "", errs or "")
     if check:
         cp.check_returncode()
     return cp
+
+
+def git(*args, cwd=None, check=False, timeout=None, env=None):
+    """git <args>, with <env> (a dict) over os.environ. With a timeout it runs in its own process
+    group (with ssh told to give up and never to prompt), and past the timeout the group is
+    killed and the result is exit 124, stderr saying so. In a pinned() tree it runs with that
+    tree's repository and with PIN_CONFIG."""
+    pin = _pin_for(args[1] if args[:1] == ("-C",) and len(args) > 1 else cwd)
+    argv = ["git", *PIN_CONFIG, *_pinned_args(args)] if pin else ["git", *args]
+    env = {**os.environ, **(env or {}), **(pin or {})} if (env or pin) else None
+    return run_bounded(argv, cwd, timeout, env, label=f"git {' '.join(args[:3])}", check=check)
 
 
 def refresh_plugin_tree(src, tree, branch="develop", timeout=None):
