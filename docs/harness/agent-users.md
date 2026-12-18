@@ -386,7 +386,7 @@ in `state.json`). The dashboard's Controls panel starts the loop with the dashbo
 environment, so it gets the same default.
 
 Since 2026-12-17 the live checkout also remembers what a start ran with: `AGENT_USERS`, the
-role models (`TESTER_MODEL`, `LEAD_MODEL` and the rest) and, since 2026-12-18, `LOOP_CODE_SLOTS` go to `logs/loop.settings`, and a later
+role models (`TESTER_MODEL`, `LEAD_MODEL` and the rest) and, since 2026-12-18, the slot counts and `DAY_BUDGET_USD` go to `logs/loop.settings`, and a later
 start or restart, a Controls one included, reuses each one its environment leaves unset. The
 started line says which it reused, and `status` shows what is remembered. Set a value to change
 it, set it empty (`TESTER_MODEL= scripts/loop.zsh restart`) to drop it, and
