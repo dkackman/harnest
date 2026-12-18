@@ -8,3 +8,4 @@
 {"ts": "2026-12-13T14:17:21Z", "level": "smoke", "case": "S-F020", "outcome": "not run", "issue": null, "secs": null, "session": "regression-mini-ai:smoke.mini-ai-1.1", "head": "unknown", "model": "claude-sonnet-5-5", "server": "mini-ai"}
 {"ts": "2026-12-13T14:23:55Z", "level": "smoke", "case": "S-F020", "outcome": "pass", "issue": null, "secs": 25.7, "session": "regression-mini-ai:smoke.mini-ai-1.1", "head": "develop @ c9326476", "model": "claude-sonnet-5-5", "server": "mini-ai"}
 {"ts": "2026-12-14T13:07:00Z", "level": "smoke", "case": "S-F020", "outcome": "pass", "issue": null, "secs": 25.4, "session": "regression-mini-ai:smoke.mini-ai-1.1", "head": "develop @ 6624cd19", "model": "claude-sonnet-5-5", "server": "mini-ai"}
+{"ts": "2026-12-18T02:21:01Z", "level": "smoke", "case": "S-F020", "outcome": "pass", "issue": null, "secs": null, "session": "regression-mini-ai:smoke.mini-ai-1.1", "head": "develop @ ddc0b655", "model": "claude-sonnet-5-5", "server": "mini-ai"}
