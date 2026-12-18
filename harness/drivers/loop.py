@@ -118,8 +118,9 @@ DELEGATE_KINDS = frozenset({"delegate:rule", "delegate:suite"})
 # How long the driver waits at exit for the heartbeat thread's last tick: a
 # tick health-checks each server (curl -m 5, at most 30 s each), two servers.
 HB_JOIN_SECS = 70
-# run() waits this long for a Needs-you fetch in flight (harness/attention.py, three gh calls)
-ATTN_JOIN_SECS = 30
+# run() waits this long for a Needs-you fetch in flight: once the loop is stopping
+# the fetch starts no further gh call, so at most one is left (harness/attention.py)
+ATTN_JOIN_SECS = attention.GH_TIMEOUT + 5
 # The queues a run may dispatch with no server lock (--only, run-features.sh).
 LOCKLESS_KINDS = frozenset({"lead:design", "lead:decompose"})
 # The sessions that hold gpu:S.
@@ -568,13 +569,16 @@ class Loop:
         self.github_on = False
         self.github_issues = None  # the lead's last read's open issues
         self.github_fetched = None  # and its epoch (state.json's board.fetched)
+        self.attn_stopping = threading.Event()  # set at exit: the fetch asks gh nothing more
         self.attn = attention.Fetcher(
             lambda: attention.fetch_other(
-                attention.gh_json,
+                self._attn_gh,
                 os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow",
                 os.environ.get("HARNESS_REPO") or "dkackman/harnest",
             )
         )
+        self.refresh_flag_said = False
+        self.board_file_said = None  # why the last good read left no board file, once said
         self.attn_busy = False
         self.attn_last = 0.0
         self.attn_asked = False  # the dashboard's refresh link: the other fetch is due now
@@ -1171,13 +1175,27 @@ class Loop:
             d = json.loads(self.github_path("github-dw.json").read_text())
             at = int(d["at"])
             status, issues = list(d["status"]), list(d["issues"])
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            self.board_file_missing(f"logs/loop/github-dw.json is unreadable ({type(e).__name__})")
             return
         if at < int(start):
-            return  # an earlier read's: this one wrote nothing
+            self.board_file_missing("this read wrote no logs/loop/github-dw.json")
+            return
+        if self.board_file_said:
+            self.board_file_said = None
+            self.say("[loop] the board read writes logs/loop/github-dw.json again; the Board is current")
         self.apply_board(board.status_rows("\n".join(status)), at)
         self.github_issues, self.github_fetched = issues, at
         self.write_github()
+
+    def board_file_missing(self, why):
+        """The read succeeded but left no board file: the Board keeps its last rows
+        (no longer marked unreadable) and the log says so once, not once a poll."""
+        if self.board_rows is not None:
+            self.state.board(self.board_rows, True)
+        if why != self.board_file_said:
+            self.board_file_said = why
+            self.say(f"[loop] {why}: the Board keeps its last rows")
 
     def apply_board(self, rows, fetched):
         """The board's rows ([number, status, owner, title]), read at <fetched>."""
@@ -1207,6 +1225,11 @@ class Loop:
         self.attn_last = time.monotonic()
         self.attn_thread = threading.Thread(target=self._attn_thread, daemon=True)
         self.attn_thread.start()
+
+    def _attn_gh(self, args, env=None):
+        if self.attn_stopping.is_set():
+            raise RuntimeError("the loop is stopping")
+        return attention.gh_json(args, env)
 
     def _attn_thread(self):
         try:
@@ -1241,11 +1264,19 @@ class Loop:
         if not self.github_active():
             return
         f = self.github_path("refresh-github")
-        if f.exists():
-            with contextlib.suppress(OSError):
-                f.unlink()
-            self.need_snapshot = True
-            self.attn_asked = True
+        if not f.exists():
+            return
+        try:
+            f.unlink()
+        except OSError as e:
+            # not honoured: a flag that stays would force a read on every wake
+            if not self.refresh_flag_said:
+                self.refresh_flag_said = True
+                self.say(f"[loop] cannot remove logs/loop/refresh-github ({e.strerror}): the refresh link is ignored")
+            return
+        self.refresh_flag_said = False
+        self.need_snapshot = True
+        self.attn_asked = True
 
     def print_board(self, rows):
         srv = self.primary_srv()
@@ -2534,6 +2565,7 @@ class Loop:
             # Bounded by the slowest tick (a health check's timeout).
             hb.join(timeout=HB_JOIN_SECS)
             # the Needs-you fetch's thread too, for the same reason (a gh call in flight)
+            self.attn_stopping.set()
             if self.attn_thread is not None:
                 self.attn_thread.join(timeout=ATTN_JOIN_SECS)
         return rc

@@ -2018,6 +2018,63 @@ class GithubReadTest(unittest.TestCase):
         self.assertTrue(lp.need_snapshot)
         self.assertTrue(lp.attn_due(time.monotonic()))
 
+    def test_a_flag_that_cannot_be_removed_is_ignored_and_said_once(self):
+        lp = self.mk_on(LOOP_POLL_SECS=60)
+        said = []
+        lp.say = lambda line, srv=None: said.append(line)
+        lp.need_snapshot = False
+        lp.attn_last = time.monotonic()
+        flag = lp.logs / "loop" / "refresh-github"
+        flag.parent.mkdir(parents=True, exist_ok=True)
+        flag.touch()
+        with mock.patch.object(Path, "unlink", side_effect=PermissionError(13, "Permission denied")):
+            lp.refresh_flag()
+            lp.refresh_flag()
+        self.assertFalse(lp.need_snapshot)
+        self.assertFalse(lp.attn_due(time.monotonic()))
+        self.assertEqual(len([s for s in said if "refresh-github" in s]), 1)
+        # removable again: honoured, and a later failure is said again
+        lp.refresh_flag()
+        self.assertTrue(lp.need_snapshot)
+        self.assertFalse(lp.refresh_flag_said)
+
+    def test_a_good_read_that_wrote_no_file_is_said_once_and_clears_unreadable(self):
+        lp = self.mk_on()
+        said = []
+        lp.say = lambda line, srv=None: said.append(line)
+        self.snap(lp)
+        self.snap(lp, write=False, rows=None)
+        self.assertFalse(lp.state.snapshot()["board_readable"])
+        (lp.logs / "loop" / "github-dw.json").unlink()  # the board.sh write failed
+        self.snap(lp, write=False)
+        self.snap(lp, write=False)
+        st = lp.state.snapshot()
+        self.assertTrue(st["board_readable"])
+        self.assertEqual([r[0] for r in st["board"]["rows"]], [5, 6])  # the last rows stay
+        self.assertEqual(len([s for s in said if "github-dw.json is unreadable" in s]), 1)
+        self.snap(lp)
+        self.assertEqual(len([s for s in said if "github-dw.json again" in s]), 1)
+        self.assertIsNone(lp.board_file_said)
+
+    def test_a_good_read_with_no_file_before_any_board_shows_no_empty_board(self):
+        lp = self.mk_on()
+        self.snap(lp, write=False)
+        self.assertIsNone(lp.board_rows)
+        self.assertEqual(lp.state.snapshot()["board"]["rows"], [])
+        self.assertIsNone(lp.state.snapshot()["board"].get("fetched"))
+
+    def test_a_stopping_loop_starts_no_further_gh_call(self):
+        lp = self.mk_on()
+        calls = []
+        with mock.patch.object(loop.attention, "gh_json", side_effect=lambda a, env=None: calls.append(a) or []):
+            lp._attn_gh(["issue", "list"])
+            lp.attn_stopping.set()
+            items, errors = loop.attention.fetch_other(lp._attn_gh, "o/dw", "o/h")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(items, [])
+        self.assertTrue(errors and all("stopping" in e for e in errors))
+        self.assertLessEqual(loop.ATTN_JOIN_SECS, loop.attention.GH_TIMEOUT + 10)
+
     def test_a_lockless_run_writes_nothing_and_leaves_the_flag(self):
         lp = self.mk_on()
         lp.lockless = True

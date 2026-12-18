@@ -38,12 +38,15 @@ raw events.
     Board card shows (every `LOOP_POLL_SECS`, never backed off), and the rest (harnest and
     the advisories) from a fetch the driver makes beside it, at most once a poll. The driver
     writes both to `logs/loop/github.json`, and the when-line says `same read as the board`
-    when the two share one read. With the loop down, stalled, or its file older than 5 min,
+    when the two share one read; it adds `harnest/advisories N ago` when that fetch lags the
+    dw read by more than 150 s (a rate-limit hold, a hung `gh`). If a good read leaves no
+    board file, the Board keeps its last rows and the loop log says so once. With the loop down, stalled, or its file older than 5 min,
     the dashboard asks GitHub itself, the same items through `harness/attention.py`: once the
     loops have been quiet 20 s after a session starts or ends (at most once a minute, at
     least every 5 min). A rate-limit answer holds a fetch for 15 min and keeps the last list,
     and a new item shows in Events. The refresh link asks a live loop for a read
-    (`logs/loop/refresh-github`, taken on the driver's next wake, so within a minute), and
+    (`logs/loop/refresh-github`, taken on the driver's next wake, so within a minute; a flag
+    the driver cannot remove is ignored and said once in the loop log), and
     with the loop down fetches now. Grouped by repo, urgent labels first; parked issues and
     those waiting on an open blocker are hidden behind a "show" link;
   - beside it, the **Board**: this run's open, closed, spend, cost per close and sessions,
