@@ -17,7 +17,7 @@ cat > "$T/bin/python3" <<EOF
 #!/usr/bin/env bash
 case "\$*" in
   *"-m harness.drivers.loop"*)
-    echo "\$\$ AGENT_USERS=\${AGENT_USERS-unset} LOOP_PUSH_MAIN=\${LOOP_PUSH_MAIN-unset} TESTER_MODEL=\${TESTER_MODEL-unset} LEAD_MODEL=\${LEAD_MODEL-unset}" >> "$T/driver-env"
+    echo "\$\$ AGENT_USERS=\${AGENT_USERS-unset} LOOP_PUSH_MAIN=\${LOOP_PUSH_MAIN-unset} TESTER_MODEL=\${TESTER_MODEL-unset} LEAD_MODEL=\${LEAD_MODEL-unset} LOOP_CODE_SLOTS=\${LOOP_CODE_SLOTS-unset}" >> "$T/driver-env"
     sleep 30.46 ;;
   *) exit 0 ;;
 esac
@@ -69,16 +69,18 @@ stop_stubs
 # harnest#432/#453: the live checkout remembers the last start's settings (logs/loop.settings)
 sf="$live/logs/loop.settings"
 run "$live/scripts/loop.zsh" forget >/dev/null
-out="$(run AGENT_USERS=all TESTER_MODEL=claude-fable-5-2 LEAD_MODEL=claude-opus-5-5 "$live/scripts/loop.zsh" start)"; rc=$?
+out="$(run AGENT_USERS=all LOOP_CODE_SLOTS=4 TESTER_MODEL=claude-fable-5-2 LEAD_MODEL=claude-opus-5-5 "$live/scripts/loop.zsh" start)"; rc=$?
 eq  "settings: a start with them starts" 0 $rc
 has "  they are remembered" "AGENT_USERS=all" "$(cat "$sf" 2>/dev/null)"
 has "  the models too" "TESTER_MODEL=claude-fable-5-2" "$(cat "$sf" 2>/dev/null)"
+has "  and the code slots" "LOOP_CODE_SLOTS=4" "$(cat "$sf" 2>/dev/null)"
 has "  the start says so" "remembered for the next start" "$out"
 stop_stubs
 
 out="$(run "$live/scripts/loop.zsh" start)"; rc=$?
 eq  "settings: a bare start starts" 0 $rc
 has "  the driver gets the remembered ones" "AGENT_USERS=all LOOP_PUSH_MAIN=1 TESTER_MODEL=claude-fable-5-2 LEAD_MODEL=claude-opus-5-5" "$(cat "$T/driver-env")"
+has "  the code slots with them" "LOOP_CODE_SLOTS=4" "$(cat "$T/driver-env")"
 has "  and the start names where they came from" "settings: from logs/loop.settings" "$out"
 has "  the started line names all" "AGENT_USERS=all" "$(printf '%s\n' "$out" | grep '^started:')"
 printf '{"status":"running","agent_users":"all","servers":{}}\n' > "$live/logs/loop/state.json"
@@ -109,6 +111,7 @@ eq  "settings: forget" 0 $rc
 ok  "  removes the file" bash -c "! test -e '$sf'"
 out="$(run "$live/scripts/loop.zsh" start)"
 has "  and a bare start is back at consumer" "AGENT_USERS=consumer LOOP_PUSH_MAIN=1 TESTER_MODEL=unset" "$(cat "$T/driver-env")"
+has "  and at the default code slots" "LOOP_CODE_SLOTS=unset" "$(cat "$T/driver-env")"
 stop_stubs
 
 run AGENT_USERS=0 TESTER_MODEL=x "$clone/scripts/loop.zsh" start >/dev/null
