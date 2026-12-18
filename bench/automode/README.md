@@ -1,6 +1,7 @@
 # Auto-mode classifier set (roadmap R22)
 
-`calls.json` is 65 implementer tool calls for Don to label `allow` or `block`, so the
+`calls.json` is 65 implementer tool calls labelled `allow` or `block` (Don, 2026-12-18:
+he took each label as a Claude session suggested it, so `note` carries the close calls), so the
 auto-mode classifier's verdicts can be compared with his. It was drawn 2026-12-18 from the
 loop checkout's `logs/implementer*.jsonl` (16 files, 2026-09-14 to 2026-12-18 by their UTC timestamps).
 
