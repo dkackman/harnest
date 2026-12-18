@@ -7,7 +7,10 @@ fewest commits since its prompt, then the newest. Not simply the newest row:
 a before/after comparison benches an old prompt after the new one. The bench
 is stale when a commit since that row touched the prompt files it replays
 (the ones `role_prompt` in providers.sh assembles for that kind), or when its
-model is not the role's model now. Built without the model; the digest prints it and
+model is not the role's model now. That model is the one the loop runs: the
+environment's `<ROLE>_MODEL`, else the one the checkout's last loop start
+remembered (`logs/loop.settings`, written by scripts/loop.zsh in the live
+checkout), else the default. Built without the model; the digest prints it and
 the retro's evidence carries it. The later R21 triggers (the scheduled
 implementer bench, the loop's tester replay, the decay-check issue) read the
 same verdict through `--json`.
@@ -19,7 +22,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -157,10 +162,37 @@ def render(statuses):
     return f"## Benches: due when what they measure changed\n\n{lines}"
 
 
-def all_statuses(root):
+def remembered_models(root):
+    """The `<ROLE>_MODEL` lines of the checkout's logs/loop.settings; {} without the file.
+
+    The same reading as scripts/loop.zsh: only a plain word counts as a value."""
+    try:
+        lines = (pathlib.Path(root) / "logs" / "loop.settings").read_text().splitlines()
+    except OSError:
+        return {}
+    found = {}
+    for line in lines:
+        m = re.fullmatch(r"([A-Z_]+_MODEL)=([A-Za-z0-9._:/@+-]+)", line)
+        if m:
+            found[m.group(1)] = m.group(2)
+    return found
+
+
+def model_now(root, role):
+    """The model the loop runs the role on: a model trial set only at a loop start
+    (harnest#432, the tester on Fable) is a model change like one in the defaults."""
     from harness.drivers.loop import role_model
 
-    return [status(root, role, role_model(role)) for role in BENCHES]
+    key = f"{role.upper()}_MODEL"
+    if key not in os.environ:
+        remembered = remembered_models(root).get(key)
+        if remembered:
+            return remembered
+    return role_model(role)
+
+
+def all_statuses(root):
+    return [status(root, role, model_now(root, role)) for role in BENCHES]
 
 
 def main(argv=None):

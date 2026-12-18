@@ -39,7 +39,7 @@ From the loop's checkout, sessions of the consumer roles run as a separate macOS
 an unset `AGENT_USERS` means `consumer` there (R18; harnest#460, #453), and `AGENT_USERS=0` says
 the rollback outright. A working clone keeps `0`. `status` shows the running driver's value. The
 Controls panel's start goes through the same script, so it gets the same default. The live
-checkout remembers the last start's `AGENT_USERS`, `LOOP_CODE_SLOTS` and role models in `logs/loop.settings` and
+checkout remembers the last start's `AGENT_USERS`, slot counts (`LOOP_CODE_SLOTS`, `LOOP_LEAD_SLOTS`, `LOOP_FREE_SLOTS`), `DAY_BUDGET_USD` and role models in `logs/loop.settings` and
 reuses whichever a start leaves unset; set one empty to drop it, or `scripts/loop.zsh forget`
 ([agent-users.md](agent-users.md), step 12).
 The rollout and rollback commands are in [agent-users.md](agent-users.md), step 12.

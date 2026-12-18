@@ -372,7 +372,9 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
     without the model: per benched role, the bench row closest to what runs now (on the
     role's current model if any is, then fewest commits since its prompt) and whether a
     commit since touched the prompt files `role_prompt` assembles for the bench's kind, or
-    the model default (`role_model` in `harness/drivers/loop.py`) moved. "Benches: current."
+    the role's model moved: the environment's `<ROLE>_MODEL`, else the one the checkout's last
+    loop start remembered (`logs/loop.settings`), else the default (`role_model` in
+    `harness/drivers/loop.py`). "Benches: current."
     when nothing did; a failure says so. The retro's evidence carries the same lines, and
     `python3 -m harness.bench_status --json` is the verdict R21's later triggers read.
 - `harness/` (R8) is the Python port, stdlib only. `harness.drivers.regression` is

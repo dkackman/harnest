@@ -27,7 +27,7 @@
 # working clone keeps the knob's default, 0.
 #
 # From AGENT_ROOT's checkout, start and restart remember the settings they ran with
-# (AGENT_USERS, LOOP_CODE_SLOTS and the role models, in logs/loop.settings) and reuse them when the
+# (AGENT_USERS, the slot counts, DAY_BUDGET_USD and the role models, in logs/loop.settings) and reuse them when the
 # environment leaves them unset; set one to change it, set it empty to drop it.
 #
 # The driver's own output goes to logs/loop.stdout; logs/loop.log is the
@@ -85,14 +85,14 @@ default_agent_users() {
 
 # harnest#432, #453: the live checkout remembers the settings of its last start in
 # logs/loop.settings (git-ignored), so a bare restart, or one from the dashboard's
-# controls, keeps who the sessions run as, which models they use and how many code
-# slots the pool has (bare restarts dropped LOOP_CODE_SLOTS=4 to the default about
+# controls, keeps who the sessions run as, which models they use and how many code,
+# lead and free slots it has and its day budget (bare restarts dropped LOOP_CODE_SLOTS=4 to the default about
 # a day into R17's week at 4). A variable set
 # when starting wins; set empty, it is dropped; `scripts/loop.zsh forget` drops them
 # all. Only the names below are kept, and only values that are a plain word, since
 # the agents can't write logs/ but a value is still never run as shell.
 settings_file="$logs/loop.settings"
-remembered=(AGENT_USERS LOOP_CODE_SLOTS PROVIDER EFFORT FALLBACK_MODEL LEAD_WORKER_MODEL)
+remembered=(AGENT_USERS LOOP_CODE_SLOTS LOOP_LEAD_SLOTS LOOP_FREE_SLOTS DAY_BUDGET_USD PROVIDER EFFORT FALLBACK_MODEL LEAD_WORKER_MODEL)
 for r in IMPLEMENTER TESTER TRIAGE LEAD REVIEWER CURATOR DELEGATE REGRESSION IMPLEMENTER_ESCALATE; do
   remembered+=("${r}_MODEL" "${r}_PROVIDER" "${r}_EFFORT")
 done

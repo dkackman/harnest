@@ -1,6 +1,7 @@
 """harness/bench_status.py: is a replay bench stale against the prompt and model it measures (harnest#434)."""
 
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -228,6 +229,29 @@ class BenchStatus(unittest.TestCase):
 
 class PromptFilesMatchRolePrompt(unittest.TestCase):
     """The bench must count the files role_prompt assembles for the kind it replays, or the verdict drifts."""
+
+    def test_model_now_reads_the_checkouts_remembered_model(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "logs").mkdir()
+            (root / "logs" / "loop.settings").write_text(
+                "# comment\nAGENT_USERS=all\nTESTER_MODEL=claude-fable-5-2\nIMPLEMENTER_MODEL=$(touch x)\nPATH=/tmp\n"
+            )
+            env = {k: v for k, v in os.environ.items() if not k.endswith("_MODEL")}
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(bs.model_now(root, "tester"), "claude-fable-5-2")
+                # a value that is not a plain word is not a model: the default stands
+                self.assertEqual(bs.model_now(root, "implementer"), "claude-sonnet-5-5")
+                self.assertEqual(bs.remembered_models(root), {"TESTER_MODEL": "claude-fable-5-2"})
+            with mock.patch.dict(os.environ, {**env, "TESTER_MODEL": "claude-opus-5-5"}, clear=True):
+                self.assertEqual(bs.model_now(root, "tester"), "claude-opus-5-5")
+            with mock.patch.dict(os.environ, {**env, "TESTER_MODEL": ""}, clear=True):
+                # set empty drops the remembered one, as in loop.zsh
+                self.assertEqual(bs.model_now(root, "tester"), "claude-opus-5-5")
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(bs.model_now(root / "none", "tester"), "claude-opus-5-5")
 
     def test_each_bench_matches_providers_role_prompt(self):
         src = (ROOT / "providers.sh").read_text()

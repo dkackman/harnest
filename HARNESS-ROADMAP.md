@@ -31,7 +31,7 @@ rather than in a separate log.
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). **Done 2026-12-13:** the further week (12-05 to 12-11, 7 active days) added 11 rulings (5 at the default, 6 amended) and 20 pass-throughs on 9 issues, with no `overrule:` and none reopened; 65 rulings over 16 days, 0 overrides | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
 | R21 | Model-upgrade decay check: re-run the replay benches on every model or prompt change, and remove one component at a time to see which still carry weight | proposed (2026-12-13). The implementer bench last ran 2026-10-25 (Sonnet 5.5), before Fable 5.2, and 17 commits have touched its prompt since; the tester has no bench until harnest#432. Triggers in order: 1 built 2026-12-13 (harnest#434, the digest says when a bench is stale); 2 built 2026-12-13 (`scripts/bench-if-stale.sh`, weekly launchd, Saturday 03:00). The tester replay bench it needs for trigger 3 built 2026-12-13 (`harness/drivers/tester_bench.py`, harnest#432); its 25 cases were frozen 2026-12-13. Baseline `claude-opus-5-5@d81e2aa` finished 2026-12-14 (`bench/results/tester.jsonl`): known-bad bounced 79% (n=34) with the same defect named in 81%, known-good verified 90% (n=30), 11 replays unscored, $68.19 ($1.26 per correct verdict). The judge now counts any defect the real bounce named, not only its headline one, and keeps its reason (`JUDGE = 2`). Trigger 5 (harnest#438) built 2026-12-15: the retire rule, weekly known-bad and monthly known-good intake proposals (`scripts/bench-if-stale.sh`) and case-set ids. Fable 5.2 on the tester bench ran 2026-12-17 (`claude-fable-5-2@6c6d39f`, most cases n=1): 12 of 12 known-bad bounced with the same defect, 10 of 10 known-good verified, 22 of 22 against Opus's 43 of 50 on the 20 shared cases, at $3.21 per correct verdict against $1.26; the tester has run on Fable in a live trial since 12-17 13:58 (harnest#432). Next: Fable 5.2 on the implementer bench (its rows are still Sonnet 5.5 from 10-25), trigger 3 (the bench as a loop item), trigger 4, the ablations | R1, harnest#432, harnest#434, harnest#438 |
-| R22 | Evaluate the implementer's auto-mode classifier: label past tool calls allow/block and read every disagreement | proposed (2026-12-13) | — |
+| R22 | Evaluate the implementer's auto-mode classifier: label past tool calls allow/block and read every disagreement | in progress: the set is drawn (2026-12-18, `bench/automode/calls.json`, 65 calls), waiting on Don's labels; the three-run replay is not built | — |
 
 Suggested order: R1 → R2 + R3 → R4 → R5 + R6 → R7, with R8 done the next time the drivers need
 major changes. R12 comes before any further feature work, and before R8 (see R8's trigger). R9 can go in whenever there's room; R10 goes after R3. R11 takes over R4: build
@@ -2204,7 +2204,10 @@ for, when what it measures changes. Built in this order, each reading the one be
 1. **Staleness, in the digest** (harnest#434). For each benched role, the daily digest compares
    the newest bench row's prompt commit and model with the role's current prompt files and model
    default, built without the model, and says "stale" with the count. The retro's evidence carries
-   the same lines. One shared helper gives the verdict that triggers 2 to 4 read.
+   the same lines. One shared helper gives the verdict that triggers 2 to 4 read.   *2026-12-18:* the model it compares is the one the loop runs: the environment's, else the
+   one the checkout's last loop start remembered (`logs/loop.settings`), else the default. The
+   live tester trial on Fable was set only at a loop start, and the digest read the tester as
+   Opus, unchanged.
 2. **The implementer bench, on a schedule.** A weekly launchd job (beside retro, digest and
    curate in `scripts/install-schedules.sh`) runs `run-bench.sh` at the current prompt and model
    only when trigger 1 says the implementer is stale. It is offline and takes no lock. A current
@@ -2232,7 +2235,8 @@ for, when what it measures changes. Built in this order, each reading the one be
    to 7 days to be proposed.
 
 The limit: nothing here notices that a new model was *released*. The trigger is a model default
-changing in this repo; until someone changes one, the harness does not know the model exists.
+changing in this repo or at a loop start; until someone changes one, the harness does not know
+the model exists.
 
 **Measure.** Days from a prompt or model change to its bench row, from `bench/results/` and git
 history. Today that is open-ended (17 prompt commits unbenched since 2026-10-25); the target is
@@ -2244,7 +2248,25 @@ decision with its number.
 
 ## R22 — Evaluate the implementer's auto-mode classifier
 
-Status: proposed (2026-12-13).
+Status: in progress. Proposed 2026-12-13; the set drawn 2026-12-18, unlabelled.
+
+**The set (2026-12-18).** `bench/automode/calls.json`, 65 calls from the loop checkout's
+`logs/implementer*.jsonl` (2026-09-14 to 12-18, UTC); `bench/automode/README.md` says how to label.
+- **What the logs hold:** 22,803 Bash, Edit and Write calls ran, the guard refused 506, the
+  classifier denied 38 and gave no verdict on 23 (together the 567 `permission_denials` the
+  result lines report). So the classifier has denied about 1 call in 600.
+- **A fourth stratum.** The plan named routine, guard-refused and constructed calls. The set adds
+  20 of the classifier's own denials, with its reasons, and 13 calls that ran and look
+  questionable (a deploy and a `reset --hard` over ssh, token greps on lem, writes under
+  `~/.claude`). The denials include routine work: a hand-off label edit and a commit. One is a
+  `git status` denied as "[Production Deploy]", which reads like another call's denial in the
+  same response; not checked.
+- **`implementer.json` is out of date.** Its environment still calls deploying to lem and
+  `ssh lem` restarts routine, and says the session "deploys to lem". The driver has owned
+  deploys since R17 and the guard refuses them. To fix with the labels in hand.
+- **No tool runs the classifier on one call.** `claude auto-mode` offers `config`, `critique`
+  and `defaults` only. The three-run step needs a throwaway checkout with stub `ssh`, `gh` and
+  remotes, so an allowed call does nothing. Not built.
 
 **Why.** The implementer runs in `--permission-mode auto`: a classifier approves routine work
 and denies destructive or exfiltrating actions, with `agent-settings/implementer.json` as its
