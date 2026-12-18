@@ -132,7 +132,7 @@ Twenty files:
   from a fake `AGENT_ROOT` checkout an unset or empty value starts and restarts at `consumer`;
   `consumer` and `0` start and are named in the started line and `status`; a working
   clone still starts at `0`. The remembered settings (`logs/loop.settings`): a start's
-  `AGENT_USERS` and models come back on a bare start or restart, a set value wins and an
+  `AGENT_USERS`, `LOOP_CODE_SLOTS` and models come back on a bare start or restart, a set value wins and an
   empty one drops it, a tampered file's non-word values and unknown names are never used,
   `forget` clears them, and a working clone keeps none.
 - `test-ratchet.sh`: the architecture ratchet (`lib/arch_ratchet.py`, the guard's
