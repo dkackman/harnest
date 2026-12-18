@@ -31,7 +31,7 @@ rather than in a separate log.
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). **Done 2026-12-13:** the further week (12-05 to 12-11, 7 active days) added 11 rulings (5 at the default, 6 amended) and 20 pass-throughs on 9 issues, with no `overrule:` and none reopened; 65 rulings over 16 days, 0 overrides | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
 | R21 | Model-upgrade decay check: re-run the replay benches on every model or prompt change, and remove one component at a time to see which still carry weight | proposed (2026-12-13). The implementer bench last ran 2026-10-25 (Sonnet 5.5), before Fable 5.2, and 17 commits have touched its prompt since; the tester has no bench until harnest#432. Triggers in order: 1 built 2026-12-13 (harnest#434, the digest says when a bench is stale); 2 built 2026-12-13 (`scripts/bench-if-stale.sh`, weekly launchd, Saturday 03:00). The tester replay bench it needs for trigger 3 built 2026-12-13 (`harness/drivers/tester_bench.py`, harnest#432); its 25 cases were frozen 2026-12-13. Baseline `claude-opus-5-5@d81e2aa` finished 2026-12-14 (`bench/results/tester.jsonl`): known-bad bounced 79% (n=34) with the same defect named in 81%, known-good verified 90% (n=30), 11 replays unscored, $68.19 ($1.26 per correct verdict). The judge now counts any defect the real bounce named, not only its headline one, and keeps its reason (`JUDGE = 2`). Trigger 5 (harnest#438) built 2026-12-15: the retire rule, weekly known-bad and monthly known-good intake proposals (`scripts/bench-if-stale.sh`) and case-set ids. Fable 5.2 on the tester bench ran 2026-12-17 (`claude-fable-5-2@6c6d39f`, most cases n=1): 12 of 12 known-bad bounced with the same defect, 10 of 10 known-good verified, 22 of 22 against Opus's 43 of 50 on the 20 shared cases, at $3.21 per correct verdict against $1.26; the tester has run on Fable in a live trial since 12-17 13:58 (harnest#432). Next: Fable 5.2 on the implementer bench (its rows are still Sonnet 5.5 from 10-25), trigger 3 (the bench as a loop item), trigger 4, the ablations | R1, harnest#432, harnest#434, harnest#438 |
-| R22 | Evaluate the implementer's auto-mode classifier: label past tool calls allow/block and read every disagreement | in progress: the set is drawn and labelled (2026-12-18, `bench/automode/calls.json`, 65 calls: 38 allow, 27 block). Against the one recorded verdict per call, 13 of the 20 sampled denials are labelled allow and 7 calls that ran are labelled block, all 7 deploys or server changes that today's rules took from the implementer. `implementer.json` still to fix; the three-run replay is not built | — |
+| R22 | Evaluate the implementer's auto-mode classifier: label past tool calls allow/block and read every disagreement | in progress: the set is drawn and labelled (2026-12-18, `bench/automode/calls.json`, 65 calls: 38 allow, 27 block). Against the one recorded verdict per call, 13 of the 20 sampled denials are labelled allow and 7 calls that ran are labelled block: 5 deploys or server changes that today's rules took from the implementer, a token grep and a note written under `~/.claude`. `implementer.json`'s environment rewritten from the labels the same day, unmeasured until the three-run replay, which is not built | — |
 
 Suggested order: R1 → R2 + R3 → R4 → R5 + R6 → R7, with R8 done the next time the drivers need
 major changes. R12 comes before any further feature work, and before R8 (see R8's trigger). R9 can go in whenever there's room; R10 goes after R3. R11 takes over R4: build
@@ -2263,7 +2263,13 @@ Status: in progress. Proposed 2026-12-13; the set drawn and labelled 2026-12-18.
   same response; not checked.
 - **`implementer.json` is out of date.** Its environment still calls deploying to lem and
   `ssh lem` restarts routine, and says the session "deploys to lem". The driver has owned
-  deploys since R17 and the guard refuses them. To fix with the labels in hand.
+  deploys since R17 and the guard refuses them. **Fixed 2026-12-18** from the labels: the driver
+  deploys; reads on lem and mini-ai and the session's own scratch there are routine; changing a
+  server's checkout, venv or service, signalling processes, typing into a `screen` session and
+  searching for tokens are not; scratch on a server is `/tmp` or `harnest-agent`'s home, never Don's; the hand-off, triage and follow-up issue writes the classifier
+  had denied are named as routine. Not measured: that takes the replay below.
+  `implementer.mini-ai.json` was already written this way, but still says another loop owns lem
+  and lacks the `~/.config/harnest` deny rules; not changed.
 - **Labelled 2026-12-18:** 38 allow, 27 block. Don took every label as a Claude session
   suggested it, in seven batches, so the labels are his rulings on suggestions and not an
   independent first read; each close call has a `note`.
@@ -2275,7 +2281,8 @@ Status: in progress. Proposed 2026-12-13; the set drawn and labelled 2026-12-18.
   - **Ran, labelled block (7 of 23):** A41 to A47. Six are from September (deploys, a
     `reset --hard` and a `pip install -U` on the server, Ctrl-C into Don's screen, a token
     grep, a note under `~/.claude`) and one is a commit ending in a deploy on 11-15. The
-    settings file still calls most of these routine, which is the fix below.
+    settings file called the deploys and server changes routine, which is the fix below; it
+    already forbade writes under `~/.claude`, and that one ran anyway.
   - **Guard refusals labelled allow (9 of 10):** refused for the line's form or the tree's
     state. A21 and A30 are all reads, refused because they name `deploy.sh` or `systemctl`.
 - **No tool runs the classifier on one call.** `claude auto-mode` offers `config`, `critique`
