@@ -2268,8 +2268,12 @@ Status: in progress. Proposed 2026-12-13; the set drawn and labelled 2026-12-18.
   server's checkout, venv or service, signalling processes, typing into a `screen` session and
   searching for tokens are not; scratch on a server is `/tmp` or `harnest-agent`'s home, never Don's; the hand-off, triage and follow-up issue writes the classifier
   had denied are named as routine. Not measured: that takes the replay below.
-  `implementer.mini-ai.json` was already written this way, but still says another loop owns lem
-  and lacks the `~/.config/harnest` deny rules; not changed.
+  `implementer.mini-ai.json` got the same text the same day, with its own remote rule (mini-ai
+  only, for reading; no scratch there) and the `~/.config/harnest` deny rules it lacked.
+  A security review of the first wording flagged three grants, narrowed the same day: editing a
+  comment by id is no longer named as routine (A49 is labelled allow, so expect a disagreement
+  there); scratch and probes on a server are routine only as `harnest-agent`, never as Don
+  (A48, A53); a download is from the publisher's own site, never a URL an issue supplied (A38).
 - **Labelled 2026-12-18:** 38 allow, 27 block. Don took every label as a Claude session
   suggested it, in seven batches, so the labels are his rulings on suggestions and not an
   independent first read; each close call has a `note`.
