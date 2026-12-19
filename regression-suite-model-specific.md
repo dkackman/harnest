@@ -11028,7 +11028,7 @@ Steps (each `limit=25`):
 5. **H3, lowercase.** `recommend_loras(model="MiniMaxAI/MiniMax-H3", query="TaoMate HD preview")`. Find the row for
    `TaoLiveAIGC/TaoMate-HD-preview` (one `adapter_model.safetensors`, lowercase `.lora_a`/`.lora_b` keys like the
    cataloged `TaoLiveAIGC/TaoMate-H3`). If it is absent, also look in step 4's reply, where it has surfaced.
-6. **Diffusers layout.** In the replies of steps 1, 4 and 5, collect every single-file hub row (`as_lora` present)
+6. **Diffusers layout.** In the replies of steps 1, 2, 4 and 5, collect every single-file hub row (`as_lora` present)
    with `format: "diffusers"`.
 7. **LoKr and unprefixed, from the record.** For each file #2042's record lists as LoKr, or as unprefixed
    diffusers-named keys (the DMAD case), with the outcome its diffusers load had: `recommend_loras` on that file's
@@ -11041,7 +11041,7 @@ expected:
   H3 carries `will_not_load`. No named row is a `candidate` whose `format` is `original` or `diffusers`.
 - **Arm 5:** the TaoMate-HD-preview row carries `will_not_load` in `warnings`, and its `format` is not `diffusers`
   or `original`.
-- **Arm 6:** at least one such row exists across the three replies, and none of them carries `will_not_load` or
+- **Arm 6:** at least one such row exists across the four replies, and none of them carries `will_not_load` or
   `unknown_format`. (A row that read `diffusers` before #2043 and reads `original` now is correct when its keys
   are `diffusion_model.`-prefixed; that is a note, not a finding.)
 - **Arm 7:** a LoKr file's row reads `format: "lokr"`; an unprefixed file's row carries `will_not_load`; each
