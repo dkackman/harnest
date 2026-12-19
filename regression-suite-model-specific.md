@@ -10973,4 +10973,42 @@ ignored), or if Z differs from U beyond the rerun band.
 cleanup: `delete_output(job_id=…)` on all three jobs.
 metrics: none.
 
+### M-F660 — a bare-key LoRA file (Viggle's) loads with one warning naming the adapter and no "matched 0 keys" failure; a LoRA that loaded before (`replace-performer`'s turbo) runs with no such warning
+pending: #2032
+source: tester, spec for #2032 from #2017's plan v4 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va`. Arm 1: `Viggle/Viggle-Remake` `edit` LoRA at r128 (probe P_edit_r128, resolved
+as M-F655 says), whose keys are bare diffusers module names (no `transformer.` prefix, no `.default.`). Arm 2:
+`templates/minimax/replace-performer` with its own LoRA (`lightx2v/Minimax-h3-Turbo`,
+`minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors`, adapter name `turbo`), a file that loaded before the
+bare-key path existed. GPU: on lem (cuda, RTX 3090 24 GB), arm 1 costs nothing when M-F656 ran in the same pass,
+else one H3 run of about 10 min; arm 2 is one `replace-performer` run of one cut, about 5 min. `wait_seconds=1500`.
+Pass `workspace=` on every call (`"bench"` for arm 1).
+"The bare-key warning" below means a warning that says a LoRA file was loaded as bare (unprefixed) keys.
+Steps:
+1. **Arm 1.** Use M-F656's step 1 job if this pass ran it and has not yet deleted it (read it before M-F656's
+   cleanup); otherwise `validate_workflow` P_edit_r128 at its defaults, bind its `acknowledged_cost`,
+   `run_workflow(..., wait_seconds=1500)`. Then `get_job` and `get_job_events` on it. Read the LoRA's adapter name
+   (or, if it has none, its repo and subfolder) from the probe's H3 step.
+2. **Arm 2.** Set up SRC, its mask and cut list as C-F887's setup says, and keep only the first cut.
+   `validate_workflow("templates/minimax/replace-performer", arguments={"source_video": SRC, "mask_video": <prep
+   mask>, "cuts": [<cut 1, with its own `prompt`>], "references": [{"reference_type":
+   "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference", "from_file": "asset:bench/t26-stranger.jpg"}],
+   "seed": 7})`, leaving every `lora_*` variable at its default. Bind its `acknowledged_cost`,
+   `run_workflow(..., wait_seconds=1500)`, then `get_job` and `get_job_events`.
+expected:
+1. Arm 1: the job succeeds. `job.warnings` or the events carry the bare-key warning, and it names this adapter (its
+   adapter name, or the repo and subfolder) so a reader can tell which of a step's LoRAs it is about. It is a
+   warning, not an error: nothing in the job says the adapter "matched 0 keys", was skipped or was not applied. The
+   warning appears once for the adapter's load, not once per key or per denoise step. The events still show the
+   adapter going into `transformer_ref` (M-F656's bullet).
+2. Arm 2: validate is `valid: true` with no warning about the LoRA's key format. The job succeeds, and neither
+   `job.warnings` nor the events carry the bare-key warning, for `turbo` or any other adapter. The events show the
+   `turbo` adapter loading as they did before (it loads; no "matched 0 keys").
+It is a **finding** if arm 1 fails with "matched 0 keys" or succeeds with no bare-key warning (the file was either
+not loaded, or loaded by a path that tells the caller nothing), if the warning names no adapter, or if arm 2's job
+carries the bare-key warning or fails at the adapter load (a file that loaded before took the new path).
+cleanup: `delete_output(job_id=…)` on each job this case ran (arm 1's only if this case queued it), and on arm 2's
+setup jobs.
+metrics: none.
+
 ## Performance
