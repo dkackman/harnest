@@ -31896,11 +31896,11 @@ Steps:
 2. RUN(P(1e30, 1)). Then `list_jobs(workspace="regression-complete")` and read this job's row.
 3. Batch: RUN(P(1e30, 4)).
 expected:
-- Step 1: `succeeded`, one PNG, a varied picture, no `non_finite_output` event or warning.
+- Step 1: `succeeded`, one GIF, a varied picture, no `non_finite_output` event or warning.
 - Step 2: the job is `failed`; `get_job.error` and the list row's `reason` have C-F1677 step 2's form: `Workflow
   execution error:`, the step (`main`), the component (image), NaN and Inf counts out of a total with at least one
   above 0, `float16`, the device (`cuda`), and `Step '` at most once. One `non_finite_output` warning in
-  `get_job_events`. No outputs, no `nan*.png`.
+  `get_job_events`. No outputs, no `nan*` file.
 - Step 3: `failed` the same way, with no outputs at all.
 It is a **finding** if step 2 or 3 ends `succeeded` with a black or flat image (the pre-#2018 behaviour), or if a
 failed run leaves a file. A succeeded step 2 with an ordinary varied picture is inconclusive (the producer did not
@@ -31916,7 +31916,7 @@ On `lem` (CUDA). Workspace `regression-complete`. The cost is the video template
 
 Definitions:
 - V = the video template for this case: from `list_workflows(shape="shot")`, among entries under
-  `templates/kandinsky6/` and `templates/minimax-h3/` that need no input media, the one with the lowest
+  `templates/kandinsky6/` and `templates/minimax/` that need no input media, the one with the lowest
   `observed_minutes` (else `cost`) whose `get_workflow` definition gives its generating pipeline step **no**
   `output_type` argument. Record its name in the run's report. If none qualifies, run arm 1 only and say so.
 - RUN(name) as in C-F1679 (`"seed": 42` in `arguments`; wait per "MCP house rules" for the family).
@@ -31926,7 +31926,7 @@ Steps:
    has one, run C-F1681's P(7.5, 1) here instead).
 2. RUN(V).
 expected:
-- Both jobs are `succeeded`: a PNG (step 1); an MP4 whose `get_gallery_metadata` `frame_count`, `fps` and
+- Both jobs are `succeeded`: a JPG (step 1); an MP4 whose `get_gallery_metadata` `frame_count`, `fps` and
   `duration_seconds` match V's defaults (step 2).
 - Neither has an event or warning of kind `non_finite_output`.
 - The picture and a middle frame of the video (`get_output_frames`) are varied images, not black.
