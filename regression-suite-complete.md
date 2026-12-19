@@ -31881,7 +31881,6 @@ cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
 ### C-F1681 — a pipeline NaN on the default output type (no `output_type`) fails the step instead of saving a black PNG
-pending: #2036
 source: tester, spec for #2036 from #2018's plan v1 (claude-fable-5-2 via anthropic)
 
 On `lem` (CUDA), about 0.1 min a run, three runs. Workspace `regression-complete`. C-F1677 with the pipeline's own
@@ -31910,7 +31909,6 @@ cleanup: `delete_output(job_id=<id>)` for each job.
 metrics: none.
 
 ### C-F1682 — the default-`pil` guard raises nothing on healthy runs: SD 1.5 and a default-`pil` video template
-pending: #2036
 source: tester, spec for #2036 from #2018's plan v1 (claude-fable-5-2 via anthropic)
 
 On `lem` (CUDA). Workspace `regression-complete`. The cost is the video template's (quote it from validate).
