@@ -31837,7 +31837,7 @@ Steps:
 4. RUN(T("asset:uploads/qa-cast/room-bed.wav", -400)) (scaled to 1e-20: finite, inaudible).
 5. RUN(T("asset:uploads/qa-cast/room-bed.wav", 40)) (finite, far past full scale).
 expected:
-- Every job is `succeeded` with its output file: a PNG (step 1), an MP4 with video and audio streams whose
+- Every job is `succeeded` with its output file: a JPG (step 1), an MP4 with video and audio streams whose
   `get_gallery_metadata` `frame_count`, `fps` and `duration_seconds` match the template's defaults (step 2), a 4.96 s
   WAV (steps 3-5).
 - No job has an event or warning of kind `non_finite_output`.
