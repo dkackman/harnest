@@ -32091,7 +32091,8 @@ Steps:
 3. Validate W0 with step `qr`'s `qr_code_contents` changed to the literal `"changed"` (the control for bullet 3).
 4. Validate W(v) for v = `42`, `""`, `null`, `true`, `["test terms"]`, `{"name": "test terms"}`.
 5. Validate W("   ") (whitespace only) and W(" test terms ").
-6. `run_workflow(inline_workflow=W(42), workspace="regression-complete")`, then `list_jobs` for the workspace.
+6. `run_workflow(inline_workflow=W(42), workspace="regression-complete", acknowledged_cost=<the acknowledgement
+   bound from P0, step 1's plan>)`, then `list_jobs` for the workspace.
 7. `run_workflow(inline_workflow=W("test terms"), workspace="regression-complete", acknowledged_cost=<the
    acknowledgement bound from P0, step 1's plan of the workflow with no `license`>, wait_seconds=55)`; then `get_job`.
 expected:
