@@ -11009,6 +11009,86 @@ not loaded, or loaded by a path that tells the caller nothing), if the warning n
 carries the bare-key warning or fails at the adapter load (a file that loaded before took the new path).
 cleanup: `delete_output(job_id=…)` on each job this case ran (arm 1's only if this case queued it), and on arm 2's
 setup jobs.
+### M-F662 — `recommend_loras` classifies a Hub LoRA's layout per family: an ai-toolkit `diffusion_model.` file reads `original` with no load warning on H3, Klein and LTX-2.5; an H3 `.diff` file and a lowercase `lora_a` file read `will_not_load`; a diffusers-layout file still reads `diffusers`
+pending: #2043
+source: tester, spec for #2043 from #2040's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 (`MiniMaxAI/MiniMax-H3`), FLUX 3 Image Klein (`black-forest-labs/flux-3-image-klein`) and
+LTX-2.5 (`Lightricks/LTX-2.5-Diffusers`). Free: `recommend_loras` queries the Hub and reads a single-file repo's
+safetensors header, but downloads nothing and takes no GPU. No workspace. Run the calls **one at a time**: a second
+Hub search while one runs answers `hub_error` and an empty `hub`. If a reply carries `hub_error`, repeat that call
+once; a second `hub_error` skips the arm with a note (the Hub, not the server).
+Before #2043 the header check knew four answers (`full_weight`, `kohya`, `diffusers`, `unknown`) and no family: an
+ai-toolkit file (`diffusion_model.`-prefixed `lora_A`/`lora_B` keys), which loads, read like a `transformer.`-prefixed
+one or as `unknown` + `unknown_format`, and a lowercase `lora_a`/`lora_b` file, which does not load, read `unknown`.
+Fixtures: the ai-toolkit files are the ones #2042's probe record names as **loaded**, one per family (`gh issue view
+2042 --repo dkackman/diffusers-workflow --comments`: the record gives each family's Hub repo and file). A family whose
+record line reads "unchecked: no file", or whose repo is private or deleted (so no hub row can exist), skips its
+arm with a note naming which. The other fixtures are named in the arms. A hub row is an entry of the reply's `hub`
+list with `source: "hub"`; a row with a `weights` list instead of `as_lora` is a multi-file repo whose header was not
+read, and is no fixture for any arm.
+Steps (each `limit=25`):
+1. **H3, ai-toolkit.** `recommend_loras(model="MiniMaxAI/MiniMax-H3", query=<the H3 repo's name from the record>)`.
+   Find its hub row.
+2. **Klein, ai-toolkit.** `recommend_loras(model="black-forest-labs/flux-3-image-klein", query=<the Klein repo's
+   name>)`. Find its hub row.
+3. **LTX-2.5, ai-toolkit.** `recommend_loras(model="Lightricks/LTX-2.5-Diffusers", query=<the LTX repo's name>)`.
+   Find its hub row.
+4. **H3, `.diff`.** `recommend_loras(model="MiniMaxAI/MiniMax-H3", query="FastH3 4-step preview")`. Find the rows
+   for `FastVideo/FastVideo-FastH3-4-step-Preview-v1-LoRA` and `drozbay/MiniMax-H3-FastH3-Preview-LoRA` (both hold
+   `.diff`/`.diff_b` keys, per their `list_loras` entries), and every row in the reply with `format: "full_weight"`.
+5. **H3, lowercase.** `recommend_loras(model="MiniMaxAI/MiniMax-H3", query="TaoMate HD preview")`. Find the row for
+   `TaoLiveAIGC/TaoMate-HD-preview` (one `adapter_model.safetensors`, lowercase `.lora_a`/`.lora_b` keys like the
+   cataloged `TaoLiveAIGC/TaoMate-H3`). If it is absent, also look in step 4's reply, where it has surfaced.
+6. **Diffusers layout.** In the replies of steps 1, 4 and 5, collect every single-file hub row (`as_lora` present)
+   with `format: "diffusers"`.
+7. **LoKr and unprefixed, from the record.** For each file #2042's record lists as LoKr, or as unprefixed
+   diffusers-named keys (the DMAD case), with the outcome its diffusers load had: `recommend_loras` on that file's
+   base with the repo's name as `query`, and find its row. No such line in the record: skip this arm with a note.
+expected:
+- **Arms 1-3:** each row reads `format: "original"`, and its `warnings` holds neither `unknown_format` nor
+  `will_not_load`. Other warnings (`stale`, `no_license`) are not this case's business.
+- **Arm 4:** each named FastH3 row either reads `status: "rejected"` with a non-empty `reason` (the catalog's own
+  verdict, which carries no `format`) or carries `will_not_load` in `warnings`. Every `format: "full_weight"` row on
+  H3 carries `will_not_load`. No named row is a `candidate` whose `format` is `original` or `diffusers`.
+- **Arm 5:** the TaoMate-HD-preview row carries `will_not_load` in `warnings`, and its `format` is not `diffusers`
+  or `original`.
+- **Arm 6:** at least one such row exists across the three replies, and none of them carries `will_not_load` or
+  `unknown_format`. (A row that read `diffusers` before #2043 and reads `original` now is correct when its keys
+  are `diffusion_model.`-prefixed; that is a note, not a finding.)
+- **Arm 7:** a LoKr file's row reads `format: "lokr"`; an unprefixed file's row carries `will_not_load`; each
+  agrees with the load outcome the record gives for that file.
+- No reply is an error, and every hub row in every reply has a `format` string and a `warnings` list.
+It is a **finding** if:
+- a file the record says loaded reads `unknown`, or carries `unknown_format` or `will_not_load` (the header check
+  warns an agent off a LoRA that works);
+- an H3 `.diff` file is offered as a plain candidate with no `will_not_load` (the zero-key load the warning exists
+  for), or the lowercase file still reads only `unknown_format`;
+- a `transformer.`-prefixed diffusers file no longer reads `diffusers`, or gains a load warning;
+- `format: "original"` appears with `will_not_load` on a family the record measured as loading.
+cleanup: none.
+metrics: none.
+
+### M-F661 — `list_loras` describes `minimax-h3/wushu-action` as the ai-toolkit file it is, not as musubi format
+pending: #2043
+source: tester, spec for #2043 from #2040's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 (`MiniMaxAI/MiniMax-H3`), the catalog entry `minimax-h3/wushu-action`
+(`Jojocodex/wushu-action-v7-minimax-h3-fl2va-ref2va-lora`, weight
+`wushu_action_v7_fl2va_aitoolkit_adaln_full-int8convrot_bf16te_2000step.safetensors`). Free, no GPU, no workspace.
+Before #2043 the entry's `description` ended "musubi format, r32", though the file is an ai-toolkit one (its own name
+says so), and the wrong label sent an agent to the wrong loader advice.
+Steps:
+1. `list_loras(model="templates/minimax/video-with-audio")`. Find the entry named `minimax-h3/wushu-action`.
+2. `recommend_loras(model="templates/minimax/video-with-audio", query="wushu action martial arts", limit=8)`. Find
+   the `catalog` row of the same name.
+expected:
+- The entry exists in both replies, with the `model_name` and `weight_name` above.
+- Its `description` does not contain "musubi" (any case) in either reply, and names the layout as ai-toolkit (the
+  words "ai-toolkit", as the `minimax-h3/better-human-motion` entry's description does).
+- The two replies give the same `description` string.
+- Nothing else about the entry reads as changed for the worse: it keeps a `status`, a `scale` and a `use_when`.
+It is a **finding** if "musubi" is still there, if the description now names no layout at all, or if the entry is
+gone or renamed (a description fix must not drop the LoRA).
+cleanup: none.
 metrics: none.
 
 ## Performance
