@@ -10620,4 +10620,121 @@ or if the output is larger than about 1 MP or loses the reference's aspect ratio
 cleanup: `delete_output(job_id=...)`.
 metrics: none.
 
+### M-F648 — A transformer declared on the modular H3-Image pipeline is the one that loads, and the stock one does not
+pending: #2030
+source: tester, spec for #2030 from #2014's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax-H3-Image (`MiniMaxAI/MiniMax-H3-Image`, a `ModularPipeline`) through a copy of
+`templates/minimax-h3-image/text-to-image` that declares its own `transformer` block. Run on lem (cuda, RTX 3090
+24 GB, needs about 71 GB of host RAM, so it runs one at a time). Paid: about 3 min an arm. Until #2030 a modular
+pipeline dropped a declared component block without a word and loaded its stock transformer.
+Setup: `get_workflow("templates/minimax-h3-image/text-to-image")` and copy its JSON. In every arm's copy set
+`variables.seed` to `2030`, `variables.prompt` to `"a red apple on a white table, studio light"`, and delete the
+`transformer` entry from `pipeline.configuration.load_components.quantization_config` (leave `text_encoder`'s). Then
+add the arm's block as `pipeline.transformer`, a sibling of `pipeline.configuration`, the way `models/flux-gguf`
+declares its transformer. `<class>` is the H3-Image transformer class: `MiniMaxH3ImageTransformer2DModel` validated
+when this case was written; if validate refuses it as unknown, take the name from `list_classes(kind="models")`.
+Steps (workspace `regression-model-specific`), each arm: `validate_workflow(workflow=<copy>)`, then
+`run_workflow(workflow=<copy>, acknowledged_cost=<bound ack>, wait_seconds=55)`, `wait_for_job` until it ends, then
+`get_job_events(job_id, kinds=["phase", "log", "warning"])` and `get_job(job_id)`.
+1. Declared by repo, bitsandbytes 4-bit (always runnable, no download). The block:
+   `{"configuration": {"component_type": "<class>"}, "quantization_config": {"configuration": {"config_type":
+   "BitsAndBytesConfig"}, "arguments": {"load_in_4bit": true, "bnb_4bit_quant_type": "{nf4}",
+   "bnb_4bit_compute_dtype": "torch.bfloat16"}}, "from_pretrained_arguments": {"model_name":
+   "MiniMaxAI/MiniMax-H3-Image", "subfolder": "transformer", "torch_dtype": "torch.bfloat16"}}`.
+2. Declared as a GGUF single file. The block: `{"configuration": {"component_type": "<class>"},
+   "quantization_config": {"configuration": {"config_type": "GGUFQuantizationConfig"}, "arguments":
+   {"compute_dtype": "torch.bfloat16"}}, "from_pretrained_arguments": {"from_single_file": "<url>", "torch_dtype":
+   "torch.bfloat16"}}`, where `<url>` is the `from_single_file` value of the transformer block in
+   `get_workflow("bench/h3-gguf-ref2va")`. Run this arm only when that workflow exists and this arm's validate reports
+   `plan.downloads_required` as `[]`; otherwise record "arm 2 skipped: no GGUF file on the host" and never download
+   the file for this case.
+expected:
+- Arm 1: validate is `valid: true`. The job succeeds with one PNG output. Its events hold exactly one `loading` phase
+  for `transformer` whose text names the declared load (the component `transformer`, and the declared repo or
+  class), and no event shows the stock transformer load: no SDNQ quantization or `quantized_cache` event for the
+  transformer. No `log` or `warning` event and no entry of `job.warnings` contains `Unexpected input`.
+- Arm 2: the same, and the one `loading` phase for `transformer` names the single file (the `.gguf` file name). If the
+  job instead fails with an error that says the file's weights do not fit `<class>` (a key or shape mismatch), the
+  declared file was still the one loaded: record it and pass the arm, since the file is a video transformer.
+It is a **finding** if a job succeeds with no `loading` phase naming the declared transformer, if any event shows
+the stock transformer being loaded or quantized (the block was dropped, or both loaded), if `Unexpected input`
+appears in the job's events or warnings, or if arm 1's validate refuses a declared block on a modular pipeline.
+cleanup: `delete_output(job_id=...)` for each job that ran.
+metrics: none.
+
+### M-F649 — A declared block the modular pipeline has no spec for fails by name; a standard pipeline's declared block is untouched
+pending: #2030
+source: tester, spec for #2030 from #2014's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax-H3-Image (`ModularPipeline`), the copy M-F648's setup makes, and `models/flux-gguf` (a
+standard pipeline). Run on lem (cuda). Arm 1 is free if validate refuses, and otherwise a run that must fail at load
+(under 2 min, about 71 GB of host RAM while it lasts). Arm 2 is free.
+Steps (workspace `regression-model-specific`):
+1. Make M-F648's arm 1 copy, but name the declared block `bogus_encoder` instead of `transformer` (same class, same
+   arguments), and put the `transformer` entry back in `load_components.quantization_config` as the template has it.
+   `validate_workflow(workflow=<copy>)`. If it is `valid: true`, `run_workflow(workflow=<copy>,
+   acknowledged_cost=<bound ack>, wait_seconds=55)`, `wait_for_job` until it ends, then `get_job(job_id)` and
+   `get_job_events(job_id, kinds=["phase", "log", "warning", "error"])`.
+2. `validate_workflow(name="models/flux-gguf")` (it declares a `transformer` block on `FluxPipeline`).
+expected:
+- Arm 1: either validate answers `valid: false` with an error that contains `bogus_encoder`, or the job ends
+  `failed` with an error that contains `bogus_encoder` and says the pipeline has no such component. A failed job
+  fails before its `generating` phase and has no output.
+- Arm 2: `valid: true` with `errors: []`, and no warning about its declared `transformer` block. (It lists its two
+  downloads and an `unknown` estimate, as it did when this case was written; nothing is run.)
+It is a **finding** if arm 1's job succeeds (the block was dropped silently, the behavior #2030 removes), if it
+fails with an error that does not name `bogus_encoder`, if it fails only after generating, or if arm 2's validate
+now refuses or warns about a standard pipeline's declared component.
+cleanup: `delete_output(job_id=...)` if arm 1 queued a job.
+metrics: none.
+
+### M-F650 — Stock H3-Image text-to-image still loads its SDNQ transformer the stock way
+pending: #2030
+source: tester, spec for #2030 from #2014's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax-H3-Image via `templates/minimax-h3-image/text-to-image` at its defaults (SDNQ `{int8}`
+transformer through `load_components`, no declared block). Run on lem (cuda, RTX 3090 24 GB, about 64 GB of host
+RAM). Paid: about 3 min cold, 2 min warm.
+Steps (workspace `regression-model-specific`):
+1. `validate_workflow(name="templates/minimax-h3-image/text-to-image", arguments={"prompt": "a red apple on a
+   white table, studio light", "seed": 2030})`, then `run_workflow` with the same arguments, the bound ack and
+   `wait_seconds=55`; `wait_for_job` until it ends.
+2. `get_job_events(job_id, kinds=["phase", "log", "warning"])` and `get_job(job_id)`.
+expected:
+- Validate is `valid: true` with no warning about a declared or missing component. The job succeeds with one
+  2048x2048 PNG.
+- The `loading` phases name `MiniMaxAI/MiniMax-H3-Image` (the stock repo), as they did before #2030, and none names
+  a declared `transformer` block or a single file.
+- No `log` or `warning` event and no entry of `job.warnings` contains `Unexpected input` or speaks of a declared
+  component.
+It is a **finding** if the stock template fails, if its load events change to a declared-component load, or if it
+gains a warning it did not carry before #2030.
+cleanup: `delete_output(job_id=...)`.
+metrics: none.
+
+### M-F651 — `bench/h3-gguf-ref2va` loads its GGUF transformer from the single file and renders the clip
+pending: #2031
+source: tester, spec for #2031 from #2014's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 reference-to-video (`MiniMaxAI/MiniMax-H3`, a `ModularPipeline`) with the transformer
+declared as a Q4_K_M GGUF single file, via the bench workflow `bench/h3-gguf-ref2va`. Run on lem (cuda, RTX 3090
+24 GB). Paid: several minutes (the stock template's warm run was about 4 min when this case was written).
+Applies only if #2031 shipped the workflow: if `get_workflow("bench/h3-gguf-ref2va")` answers that it does not exist
+(the stage's stop rule fired and no workflow was kept), record "not applicable: no bench workflow" and stop.
+Steps (workspace `regression-model-specific`):
+1. `get_workflow("bench/h3-gguf-ref2va")`; note the transformer block's `from_single_file` file name.
+2. `validate_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 2031})`. If `plan.downloads_required` is not
+   `[]`, record "fixture missing: the GGUF file is not on the host" and stop; never download it for this case.
+3. `run_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 2031}, acknowledged_cost=<bound ack>,
+   wait_seconds=1500)`, then `wait_for_job` if it is still running.
+4. `get_job_events(job_id, kinds=["phase", "log", "warning"])`, `get_job(job_id)` and `get_gallery_metadata` on the
+   video output.
+expected:
+- Validate is `valid: true`. The job succeeds with one video output that has an audio track and a non-zero
+  `duration_seconds` and `frame_count`.
+- The events hold one `loading` phase for `transformer` that names the `.gguf` file from step 1, and no event shows
+  the stock transformer load (no SDNQ quantization or `quantized_cache` event for `transformer`).
+- No `log` or `warning` event and no entry of `job.warnings` contains `Unexpected input`.
+It is a **finding** if the job fails or runs out of memory at the workflow's own defaults, if the GGUF file is not
+the transformer that loaded, or if the stock transformer loads beside it.
+cleanup: `delete_output(job_id=...)`.
+metrics: none.
+
 ## Performance
