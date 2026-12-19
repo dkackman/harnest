@@ -186,7 +186,13 @@ After the verdict:
     that appears, and API answers faked through `ui-check`. vitest is the
     builder's own check before hand-off, like pytest, never the tester's.
     Any other stage with no MCP surface names who verifies it instead,
-    and that line is one more thing Don approves.
+    and that line is one more thing Don approves. That is never the
+    tester: it has no checkout and no shell beyond its runners. In a
+    probe stage whose kit is a script or workflows in the checkout, the
+    builder runs the scripts and GPU arms, saves the workflows into the
+    probe workspace, uploads what Don has to see, and posts the record.
+    The tester verifies that record over MCP: the jobs and their notes,
+    `get_job_workflow`, output sizes, and the uploaded files.
 - **Order and dependencies.**
   - Stages build in order, and each one waits for every stage it depends
     on to be built, verified and closed. A dependency costs the later
