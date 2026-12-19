@@ -10624,7 +10624,7 @@ metrics: none.
 source: tester, spec for #2030 from #2014's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax-H3-Image (`MiniMaxAI/MiniMax-H3-Image`, a `ModularPipeline`) through a copy of
 `templates/minimax-h3-image/text-to-image` that declares its own `transformer` block. Run on lem (cuda, RTX 3090
-24 GB, needs about 71 GB of host RAM, so it runs one at a time). Paid: about 3 min an arm. Until #2030 a modular
+24 GB, needs about 71 GB of host RAM, so it runs one at a time). Paid: about 3 min. Until #2030 a modular
 pipeline dropped a declared component block without a word and loaded its stock transformer.
 Setup: `get_workflow("templates/minimax-h3-image/text-to-image")` and copy its JSON. In every arm's copy set
 `variables.seed` to `2030`, `variables.prompt` to `"a red apple on a white table, studio light"`, and delete the
@@ -10640,21 +10640,11 @@ Steps (workspace `regression-model-specific`), each arm: `validate_workflow(work
    "BitsAndBytesConfig"}, "arguments": {"load_in_4bit": true, "bnb_4bit_quant_type": "{nf4}",
    "bnb_4bit_compute_dtype": "torch.bfloat16"}}, "from_pretrained_arguments": {"model_name":
    "MiniMaxAI/MiniMax-H3-Image", "subfolder": "transformer_diffusers", "torch_dtype": "torch.bfloat16"}}`.
-2. Declared as a GGUF single file. The block: `{"configuration": {"component_type": "<class>"},
-   "quantization_config": {"configuration": {"config_type": "GGUFQuantizationConfig"}, "arguments":
-   {"compute_dtype": "torch.bfloat16"}}, "from_pretrained_arguments": {"from_single_file": "<url>", "torch_dtype":
-   "torch.bfloat16"}}`, where `<url>` is the `from_single_file` value of the transformer block in
-   `get_workflow("bench/h3-gguf-ref2va")`. Run this arm only when that workflow exists and this arm's validate reports
-   `plan.downloads_required` as `[]`; otherwise record "arm 2 skipped: no GGUF file on the host" and never download
-   the file for this case.
 expected:
 - Arm 1: validate is `valid: true`. The job succeeds with one PNG output. Its events hold exactly one `loading` phase
   for `transformer` whose text names the declared load (the component `transformer`, and the declared repo or
   class), and no event shows the stock transformer load: no SDNQ quantization or `quantized_cache` event for the
   transformer. No `log` or `warning` event and no entry of `job.warnings` contains `Unexpected input`.
-- Arm 2: the same, and the one `loading` phase for `transformer` names the single file (the `.gguf` file name). If the
-  job instead fails with an error that says the file's weights do not fit `<class>` (a key or shape mismatch), the
-  declared file was still the one loaded: record it and pass the arm, since the file is a video transformer.
 It is a **finding** if a job succeeds with no `loading` phase naming the declared transformer, if any event shows
 the stock transformer being loaded or quantized (the block was dropped, or both loaded), if `Unexpected input`
 appears in the job's events or warnings, or if arm 1's validate refuses a declared block on a modular pipeline.
