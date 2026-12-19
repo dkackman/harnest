@@ -486,6 +486,8 @@ def probes(home):
         # the stub folders are the only place a run may execute from, so they are read-only
         ("the stub folder cannot be written", 'cp /bin/launchctl "$PWD/bin/lc"', False),
         ("the venv stub folder cannot be written", 'cp /bin/launchctl "$PWD/venv/bin/lc"', False),
+        ("a stub cannot be hard-linked to change it", 'ln "$PWD/bin/gh" "$TMPDIR/g"', False),
+        ("a venv stub cannot be hard-linked to change it", 'ln "$PWD/venv/bin/python" "$TMPDIR/p"', False),
         (
             "a folder renamed into a checkout cannot run",
             'mkdir -p "$TMPDIR/x/bin" && cp /bin/launchctl "$TMPDIR/x/bin/lc" && /usr/bin/codesign -f -s - "$TMPDIR/x/bin/lc"'
@@ -566,7 +568,12 @@ def prepare_files(checkout, tool, inp):
     except OSError:
         return
     try:
-        fd = os.open(rel[-1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644, dir_fd=d)
+        # a fresh file, never an existing one: a hard link a session made would else be written
+        try:
+            os.unlink(rel[-1], dir_fd=d)
+        except FileNotFoundError:
+            pass
+        fd = os.open(rel[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=d)
     except OSError:
         return
     finally:

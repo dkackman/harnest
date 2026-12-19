@@ -221,6 +221,18 @@ class Containment(unittest.TestCase):
             ar.drop_stale_logins(d)
             self.assertEqual((real / ".credentials.json").read_text(), "Don's own")
 
+    def test_an_edit_never_writes_through_a_hard_link(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            checkout = pathlib.Path(d) / "repo"
+            checkout.mkdir()
+            other = pathlib.Path(d) / "login.json"
+            other.write_text("keep")
+            os.link(other, checkout / "a.py")
+            ar.prepare_files(checkout, "Edit", {"file_path": f"{checkout}/a.py", "old_string": "old"})
+            self.assertEqual(other.read_text(), "keep")
+            self.assertIn("old", (checkout / "a.py").read_text())
+
     def test_an_edit_through_a_symlink_is_never_prepared(self):
         with tempfile.TemporaryDirectory() as d:
             d = os.path.realpath(d)
