@@ -11126,7 +11126,8 @@ expected:
    or `keyframe_until` was ignored, dropped or unsupported.
 2. K is 124 frames at 24 fps with an audio stream, at U's size.
 3. **K, pinned frames:** each pinned frame shows the painted character as its painted frame draws it (the mascot,
-   not the source's pineapple maker), in the source frame's pose and framing.
+   not the source's pineapple maker), pose and framing included. Where the painted frame is a paint of the same
+   source frame, that is also the source frame's pose and framing.
 4. **K vs U:** not `identical` at the pinned frames. K's pinned frames are at least as close to their painted frames
    as U's are (by eye, and by `compare_outputs` of each against the painted frame when the sizes allow); record the
    values.
