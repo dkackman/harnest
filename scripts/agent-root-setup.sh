@@ -32,7 +32,8 @@
 #                                 moves to clones.don-<date>/
 # After stage 2 always pass --code-agent: a plain run refuses (before changing anything)
 # once the agent owns anything in clones/ or mirror/ exists.
-# venv/.harnest-editable marks the pip install done; it is not refreshed when
+# venv/.harnest-editable marks the pip install (.[server,dev], as dw's install.sh: the
+# server tests import fastapi, dw#2026) done; it is not refreshed when
 # pyproject changes (the loop's ensure_arch_tools reinstalls as the agent when the
 # ratchet needs it).
 # Every agent step runs as `sudo -n -u <agent> -H AGENT_ROOT/bin/agent-exec` and is skipped
@@ -186,7 +187,7 @@ if [ "$CODE_AGENT" = 1 ]; then
     fi
     if [ ! -e "$dest/venv/.harnest-editable" ]; then
       say "pip install -e $name"
-      agent_do sh -c 'cd "$1" && venv/bin/pip install -q -e ".[dev]" && touch venv/.harnest-editable' sh "$dest"
+      agent_do sh -c 'cd "$1" && venv/bin/pip install -q -e ".[server,dev]" && touch venv/.harnest-editable' sh "$dest"
     fi
     if [ -f "$dest/ui/package-lock.json" ] && [ ! -d "$dest/ui/node_modules" ]; then
       say "npm ci $name/ui"
