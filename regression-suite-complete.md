@@ -31736,7 +31736,6 @@ cleanup: none (nothing saved or run).
 metrics: none.
 
 ### C-F1677 — a pipeline whose float (`{np}`) output holds NaN or Inf fails the step and writes no image
-pending: #2035
 source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthropic)
 
 On `lem` (CUDA), about 0.1 min a run, four runs. Workspace `regression-complete`. Model: SD 1.5 in fp16, inline, already
