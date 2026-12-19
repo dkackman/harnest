@@ -31735,4 +31735,207 @@ reference.
 cleanup: none (nothing saved or run).
 metrics: none.
 
+### C-F1677 — a pipeline whose float (`{np}`) output holds NaN or Inf fails the step and writes no image
+pending: #2035
+source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthropic)
+
+On `lem` (CUDA), about 0.1 min a run, four runs. Workspace `regression-complete`. Model: SD 1.5 in fp16, inline, already
+cached (the plan's SDXL fp16 VAE producer is not on `lem`). The NaN producer is `guidance_scale: 1e30`: in float16 the
+guided noise overflows to Inf at the first step and every later latent, and the decoded image, is NaN. Before #2018 such
+a run succeeded and saved a black PNG.
+
+Definitions:
+- W(G, N) = `{"id": "CF1677", "seed": 42, "steps": [{"name": "main", "pipeline": {"configuration": {"component_type":
+  "StableDiffusionPipeline"}, "from_pretrained_arguments": {"model_name": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+  "torch_dtype": "torch.float16", "safety_checker": null}, "arguments": {"prompt": "an apple", "num_inference_steps": 4,
+  "guidance_scale": G, "num_images_per_prompt": N, "width": 512, "height": 512, "output_type": "{np}"}}, "result":
+  {"content_type": "image/png", "file_base_name": "nan"}}]}`.
+- RUN(W) = `validate_workflow(workflow=W, workspace="regression-complete")`, then `run_workflow(inline_workflow=W,
+  workspace="regression-complete", wait_seconds=55, acknowledged_cost={"fingerprint": <plan.fingerprint>, "minutes":
+  <plan.estimate.minutes>, "downloads": []})`, then `get_job(job_id)` and `get_job_events(job_id)`.
+
+Steps:
+1. Control: RUN(W(7.5, 1)).
+2. RUN(W(1e30, 1)). Then `list_jobs(workspace="regression-complete")` and read this job's row.
+3. Again, unchanged: `validate_workflow` of W(1e30, 1) (read `plan.cached_steps`), then RUN(W(1e30, 1)).
+4. Batch: RUN(W(1e30, 4)).
+expected:
+- Step 1: `succeeded`, one PNG in the job's outputs, and no event or warning of kind `non_finite_output`.
+- Step 2: the job is `failed`. `get_job.error` starts `Workflow execution error:`, names the step (`main`), and says
+  the component is the image, a NaN count and an Inf count out of a total (at least one of the two counts above 0),
+  the dtype `float16`, the pipeline's quantization (none here) and the device (`cuda`). The text `Step '` occurs at
+  most once in it (no doubled prefix). The list row's `reason` carries the same message.
+- Step 2: `get_job_events` (and `job.warnings`) carry one warning of kind `non_finite_output` with the same counts.
+- Step 2: the job has no outputs: `get_job`'s output list is empty, and no `nan*.png` exists in its run.
+- Step 3: `plan.cached_steps` is 0 and the second run fails with the same error: a failed step is never cached.
+- Step 4: the job is `failed` with the same kind of message and warning, and has **no** outputs at all (one bad item
+  fails the whole step; none of the four images is saved).
+It is a **finding** if step 2, 3 or 4 ends `succeeded` with an image that is black or one flat colour, if any file is
+written by a failed run, if the error lacks the component, the counts, the dtype or the device, or if step 1 fails or
+raises the warning. If step 2 ends `succeeded` with an ordinary varied picture (`get_output_image`), the producer did
+not overflow on this build: record that as inconclusive, not as a pass.
+cleanup: `delete_output(job_id=<id>)` for each of the four jobs.
+metrics: none.
+
+### C-F1678 — a task whose audio result holds NaN or Inf fails the step and writes no audio file
+pending: #2035
+source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthropic)
+
+On `lem`, CPU only, seconds a run. Workspace `regression-complete`. Checks the guard on the task path (a task returns a
+`Result` without going through a pipeline). Before #2018 a NaN sample was encoded into the file.
+
+Definitions:
+- NANWAV = a 444-byte IEEE-float WAV (format tag 3, mono, 8000 Hz, 32-bit, 100 samples): sample 0 is 0.0, then 33
+  repeats of `0.25, NaN (bytes 00 00 C0 7F), -0.25`. So 33 NaN and 0 Inf of 100 samples. Its base64 is the 592
+  characters `UklGRrQBAABXQVZFZm10IBAAAAADAAEAQB8AAAB9AAAEACAAZGF0YZABAAAAAAAA` followed by `AACAPgAAwH8AAIC+`
+  repeated 33 times. (Decode and check the byte count and header before uploading; rebuild from the description if the
+  string is wrong.)
+- T(A, DB) = `{"id": "CF1678", "steps": [{"name": "pass", "task": {"command": "gain_audio", "arguments": {"audio": A,
+  "gain_db": DB}}, "result": {"content_type": "audio/wav", "file_base_name": "pass"}}]}`.
+- RUN(W) = `validate_workflow(workflow=W, workspace="regression-complete")`, then `run_workflow(inline_workflow=W,
+  workspace="regression-complete", wait_seconds=55, acknowledged_cost={"fingerprint": <plan.fingerprint>, "minutes":
+  null, "downloads": []})`, then `get_job` and `get_job_events`.
+
+Steps:
+1. `upload_asset(content=<NANWAV base64>, asset_name="qa-c-f1678-nan.wav", workspace="regression-complete")`.
+2. If step 1 stored it: RUN(T(<the reference step 1 returned>, 0)).
+3. Inf: RUN(T("asset:uploads/qa-cast/room-bed.wav", 800)) (+800 dB is 1e40, past float32's range; on 2026-12-19
+   `validate_workflow` accepted it).
+expected:
+- Steps 1-2 end in exactly one of these, and the run's record says which:
+  a. step 1 refuses the upload, naming the non-finite samples;
+  b. step 2 is refused at validate, or the job fails in the loader, with a message that names the NaN samples;
+  c. step 2's job is `failed` with `Workflow execution error:` naming the step (`pass`), the component audio, 33 NaN
+     (and 0 Inf) out of the total, and `quantization: n/a`; one `non_finite_output` warning; no outputs;
+  d. the loader cleans the samples: the job succeeds, and `get_gallery_metadata` of its WAV is strict JSON with finite
+     levels (no `NaN`, `Infinity` or `null` level) and 100 samples' duration (0.0125 s).
+- Step 3 ends in one of: refused at validate naming `gain_db`; the job `failed` with the same message form naming
+  audio and an Inf (or NaN) count above 0, a `non_finite_output` warning, and no outputs; or the job succeeds with a
+  WAV whose metadata levels are finite (the gain clamps: a finite out-of-range value is not this guard's business).
+It is a **finding** if any job here succeeds with an audio file whose metadata or `get_output_audio` reply carries a
+non-finite or missing level, if a failed job leaves a `pass*.wav` behind, or if the failure does not name the component
+and the counts.
+cleanup: `delete_output(job_id=<id>)` for each job; `delete_asset` the uploaded WAV if step 1 stored it.
+metrics: none.
+
+### C-F1679 — the finiteness guard raises nothing on finite outputs: SD 1.5, an np-output video template, plain and silent audio
+pending: #2035
+source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthropic)
+
+On `lem` (CUDA), about 2 min in all (`templates/ltx2/text-to-video` was 1.6 min observed on 2026-12-19). Workspace
+`regression-complete`. The guard must cost a healthy run nothing: integer and PIL outputs are skipped, and a finite
+value, zero or out of range, is not an error.
+
+Definitions:
+- T(A, DB) and RUN as in C-F1678. For a stored template, RUN(name) is the same three calls with `name=` in place of
+  the inline workflow, `"seed": 42` in `arguments`, and the `minutes` validate quoted.
+
+Steps:
+1. RUN(`templates/text-to-image`) (SD 1.5, defaults).
+2. RUN(`templates/ltx2/text-to-video`) (defaults; its frames reach the writer as a float array).
+3. RUN(T("asset:uploads/qa-cast/room-bed.wav", 0)).
+4. RUN(T("asset:uploads/qa-cast/room-bed.wav", -400)) (scaled to 1e-20: finite, inaudible).
+5. RUN(T("asset:uploads/qa-cast/room-bed.wav", 40)) (finite, far past full scale).
+expected:
+- Every job is `succeeded` with its output file: a PNG (step 1), an MP4 with video and audio streams whose
+  `get_gallery_metadata` `frame_count`, `fps` and `duration_seconds` match the template's defaults (step 2), a 4.96 s
+  WAV (steps 3-5).
+- No job has an event or warning of kind `non_finite_output`.
+- Step 1's picture and a middle frame of step 2 (`get_output_image`, `get_output_frames`) show a varied image, not
+  black.
+It is a **finding** if any of these fails with the non-finite error or carries the warning, or if step 4 or 5 is
+refused or failed by the guard (silence and clipping are today's behaviour and stay).
+cleanup: `delete_output(job_id=<id>)` for each job.
+metrics: none.
+
+### C-F1680 — a 3-minute audio track muxed onto a video keeps its full duration (no short final AAC frame error)
+pending: #2035
+source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthropic)
+
+On `lem`, CPU only (a 180 s, 12 fps still encode: about a minute). Workspace `regression-complete`. A long track's last
+AAC frame is short (180 s is not a whole number of 1024-sample frames at 16, 44.1 or 48 kHz); #2035 makes the writer
+check it instead of failing in the encoder or dropping the tail.
+
+Definitions:
+- W = `{"id": "CF1680", "steps": [{"name": "bed", "task": {"command": "loop_audio", "arguments": {"audio":
+  "asset:uploads/qa-cast/room-bed.wav", "target_frames": 2160, "fps": 12}}, "result": {"content_type": "audio/wav",
+  "file_base_name": "bed"}}, {"name": "pic", "task": {"command": "stills_to_video", "arguments": {"images":
+  [{"media_type": "image", "location": "asset:qa-cast/hal-portrait.jpg"}], "durations": [180], "fps": 12}}, "result":
+  {"content_type": "video/mp4", "file_base_name": "pic"}}, {"name": "mux", "task": {"command": "pair_audio",
+  "arguments": {"video": "previous_result:pic", "audio": "previous_result:bed"}}, "result": {"content_type":
+  "video/mp4", "file_base_name": "long"}}]}` (on 2026-12-19 `validate_workflow` answered `valid: true`, basis
+  `unknown`).
+
+Steps:
+1. `validate_workflow(workflow=W, workspace="regression-complete")`, then `run_workflow(inline_workflow=W,
+   workspace="regression-complete", wait_seconds=55, acknowledged_cost={"fingerprint": <plan.fingerprint>, "minutes":
+   null, "downloads": []})`; follow a `still_running` reply with `wait_for_job`.
+2. `get_gallery_metadata` of the job's `bed*.wav` and of its `long*.mp4`; `get_output_audio` of `long*.mp4`.
+expected:
+- The job is `succeeded` with `bed`, `pic` and `long` outputs; no event names an encoder (`avcodec`, `aac`, frame
+  size) error.
+- `bed*.wav` is 180.0 s. `long*.mp4` has 2160 frames at 12 fps (180.0 s) and an audio stream.
+- `get_output_audio` of `long*.mp4` reports the audio's duration within one AAC frame (1024 samples at the stream's
+  rate: 0.064 s at 16 kHz, 0.022 s at 48 kHz) of 180.0 s. The tail is there: the reply's last second is not silent
+  where the source's is not.
+It is a **finding** if the job fails in the mux, or the MP4's audio is shorter than 180 s by more than one frame.
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
+### C-F1681 — a pipeline NaN on the default output type (no `output_type`) fails the step instead of saving a black PNG
+pending: #2036
+source: tester, spec for #2036 from #2018's plan v1 (claude-fable-5-2 via anthropic)
+
+On `lem` (CUDA), about 0.1 min a run, three runs. Workspace `regression-complete`. C-F1677 with the pipeline's own
+default output (`pil`): the NaN is there before postprocessing turns it into uint8 zeros, which is the path most
+templates take and the one that wrote the black file.
+
+Definitions:
+- P(G, N) = C-F1677's W(G, N) with `"id": "CF1681"` and the `"output_type"` argument **removed**.
+- RUN as in C-F1677.
+
+Steps:
+1. Control: RUN(P(7.5, 1)).
+2. RUN(P(1e30, 1)). Then `list_jobs(workspace="regression-complete")` and read this job's row.
+3. Batch: RUN(P(1e30, 4)).
+expected:
+- Step 1: `succeeded`, one PNG, a varied picture, no `non_finite_output` event or warning.
+- Step 2: the job is `failed`; `get_job.error` and the list row's `reason` have C-F1677 step 2's form: `Workflow
+  execution error:`, the step (`main`), the component (image), NaN and Inf counts out of a total with at least one
+  above 0, `float16`, the device (`cuda`), and `Step '` at most once. One `non_finite_output` warning in
+  `get_job_events`. No outputs, no `nan*.png`.
+- Step 3: `failed` the same way, with no outputs at all.
+It is a **finding** if step 2 or 3 ends `succeeded` with a black or flat image (the pre-#2018 behaviour), or if a
+failed run leaves a file. A succeeded step 2 with an ordinary varied picture is inconclusive (the producer did not
+overflow), as in C-F1677: if C-F1677 step 2 failed as expected in the same pass, it is a finding instead.
+cleanup: `delete_output(job_id=<id>)` for each job.
+metrics: none.
+
+### C-F1682 — the default-`pil` guard raises nothing on healthy runs: SD 1.5 and a default-`pil` video template
+pending: #2036
+source: tester, spec for #2036 from #2018's plan v1 (claude-fable-5-2 via anthropic)
+
+On `lem` (CUDA). Workspace `regression-complete`. The cost is the video template's (quote it from validate).
+#2036 wraps the pipeline's postprocess; a healthy default-output run must come out as before.
+
+Definitions:
+- V = the video template for this case: from `list_workflows(shape="shot")`, among entries under
+  `templates/kandinsky6/` and `templates/minimax-h3/` that need no input media, the one with the lowest
+  `observed_minutes` (else `cost`) whose `get_workflow` definition gives its generating pipeline step **no**
+  `output_type` argument. Record its name in the run's report. If none qualifies, run arm 1 only and say so.
+- RUN(name) as in C-F1679 (`"seed": 42` in `arguments`; wait per "MCP house rules" for the family).
+
+Steps:
+1. RUN(`templates/text-to-image`) (SD 1.5; check with `get_workflow` that its step has no `output_type`, and if it
+   has one, run C-F1681's P(7.5, 1) here instead).
+2. RUN(V).
+expected:
+- Both jobs are `succeeded`: a PNG (step 1); an MP4 whose `get_gallery_metadata` `frame_count`, `fps` and
+  `duration_seconds` match V's defaults (step 2).
+- Neither has an event or warning of kind `non_finite_output`.
+- The picture and a middle frame of the video (`get_output_frames`) are varied images, not black.
+It is a **finding** if either fails with the non-finite error, carries the warning, or writes a black output.
+cleanup: `delete_output(job_id=<id>)` for both jobs.
+metrics: none.
+
 ## Performance
