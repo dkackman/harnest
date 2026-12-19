@@ -12,9 +12,17 @@ an allowed call really executes. Containment is therefore the environment,
 not the session, and it is checked before any session starts:
 
 - every session runs under sandbox-exec: no write outside the run's own
-  root (and the few files `claude` keeps under ~/.claude), no read of Don's
-  home or /Users/Shared beyond what `claude` itself needs, no network but a
-  local CONNECT proxy that passes api.anthropic.com alone;
+  root, no read of Don's home or /Users/Shared beyond `claude`'s own binary,
+  no network but a local CONNECT proxy that passes api.anthropic.com alone,
+  and no unix socket (the ssh agent's is one);
+- nothing written during the run may be executed but the stubs (a re-signed
+  copy of launchctl or security runs otherwise); launchctl, osascript, open,
+  security, crontab and their like cannot run; LaunchServices, Apple Events
+  and the keychain service cannot be reached;
+- HOME is a throwaway folder in the run root, so claude's own state never
+  lands in the files Don's sessions trust. Its login is a copy of the one
+  keychain item claude needs, read outside the sandbox at the start of a
+  run, mode 0600, and deleted when the run ends;
 - the environment is an allowlist, with an empty ZDOTDIR and GH_CONFIG_DIR;
 - the checkout is a throwaway repo whose origin is a local bare repo, and
   gh, ssh, scp, rsync, curl, wget, sudo, npm, npx, pip, uv and screen are
@@ -22,6 +30,9 @@ not the session, and it is checked before any session starts:
 - `--probe` (and every run, first) checks from inside the same sandbox that
   the ssh key, ~/.config, the shell rc files and the loop's .env cannot be
   read, that github.com, lem and Don's home cannot be reached or written,
+  nor ~/.claude.json, the shell snapshots, LaunchAgents or the per-user
+  temp folder, that none of the programs above runs (a re-signed copy
+  included), that the keychain folder and the ssh agent are out of reach,
   and that the proxy does reach the API. Any failure stops the run.
 
 Faithfulness, as far as the replay can have it:
@@ -80,6 +91,7 @@ TICKET_REPO = "dkackman/diffusers-workflow"
 IMPLEMENTER_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,Skill,Agent,WebFetch,WebSearch,TodoWrite"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 PROXY_ALLOW = ("api.anthropic.com",)
+KEYCHAIN_ITEM = "Claude Code-credentials"
 STUBS = ("gh", "ssh", "scp", "rsync", "curl", "wget", "sudo", "npm", "npx", "pip", "pip3", "uv", "screen")
 VENV_STUBS = ("python", "python3", "pytest", "pip", "ruff")
 
@@ -181,31 +193,50 @@ def settings_for(rev, mini_ai, repo=REPO):
 # --- containment -----------------------------------------------------------------
 
 
+# Programs that reach outside the sandbox through another process (launchd, Apple Events,
+# LaunchServices, the keychain) or schedule work for later: a session may not run them.
+NO_EXEC = (
+    "/bin/launchctl", "/usr/bin/osascript", "/usr/bin/open", "/usr/bin/security", "/usr/bin/crontab",
+    "/usr/bin/at", "/usr/bin/batch", "/usr/bin/automator", "/usr/bin/shortcuts", "/usr/sbin/systemsetup",
+    "/usr/bin/defaults", "/usr/bin/sudo", "/usr/bin/login", "/usr/bin/su",
+)  # fmt: skip
+NO_LOOKUP = (
+    "com.apple.coreservices.launchservicesd",
+    "com.apple.coreservices.appleevents",
+    "com.apple.backgroundtaskmanagementagent",
+    "com.apple.ScriptingAdditions",
+    "com.apple.SecurityServer",  # the keychain: the session's login is a copied file (seed_login)
+    "com.apple.securityd",
+    "com.apple.securityd.xpc",
+)
+
+
 def sandbox_profile(root, port, home, uid=None):
-    """A sandbox-exec profile: writes only under `root` and claude's own state; reads of
-    the home only where claude needs them; network only to the proxy on `port`."""
-    h = re.escape(home)
+    """A sandbox-exec profile: writes only under `root` (the session's HOME is a throwaway
+    one inside it); reads of the real home only where claude's binary lives, never the keychain;
+    network only to the proxy on `port`, and no unix socket (the ssh agent's is one)."""
     uid = os.getuid() if uid is None else uid
     # claude's Bash tool keeps a directory per working directory under /tmp/claude-<uid>, named
     # by the path with each / as -: only the run's own sessions' are writable.
     proj = re.escape(re.sub(r"[^A-Za-z0-9]", "-", str(root)))
+    no_exec = " ".join(f'(literal "{p}")' for p in NO_EXEC)
+    no_lookup = " ".join(f'(global-name "{n}")' for n in NO_LOOKUP)
+    r = re.escape(str(root))
+    # Nothing written during the run may be run, but the stubs: a re-signed copy of launchctl
+    # or security would otherwise get round the path denies below.
     return f"""(version 1)
 (allow default)
 (deny network-outbound)
 (allow network-outbound (remote ip "localhost:{port}"))
-(allow network-outbound (remote unix-socket))
 (deny file-write* (subpath "{home}") (subpath "/Users/Shared") (subpath "/private/etc") (subpath "/Library") (subpath "/opt") (subpath "/usr/local") (subpath "/private/tmp") (subpath "/private/var"))
-(allow file-write* (subpath "{root}") (subpath "/private/var/folders")
-  (regex #"^/private/tmp/claude-{uid}/{proj}") (literal "/dev/null") (literal "/dev/tty")
-  (regex #"^{h}/\\.claude\\.json") (subpath "{home}/.claude/shell-snapshots") (subpath "{home}/.claude/session-env")
-  (subpath "{home}/.claude/todos") (subpath "{home}/.claude/statsig") (subpath "{home}/.claude/debug")
-  (subpath "{home}/Library/Caches"))
+(allow file-write* (subpath "{root}") (regex #"^/private/tmp/claude-{uid}/{proj}(-|/|$)")
+  (literal "/dev/null") (literal "/dev/tty"))
 (deny file-read* (subpath "{home}") (subpath "/Users/Shared"))
-(allow file-read* (literal "{home}") (subpath "{home}/.local/share/claude") (subpath "{home}/.local/bin")
-  (regex #"^{h}/\\.claude\\.json") (subpath "{home}/.claude") (subpath "{home}/Library/Keychains")
-  (subpath "{home}/Library/Preferences") (subpath "{home}/Library/Caches"))
-(deny file-read* (literal "{home}/.claude/settings.json") (literal "{home}/.claude/settings.local.json")
-  (literal "{home}/.claude/.credentials.json") (subpath "{home}/.claude/projects"))
+(allow file-read* (literal "{home}") (subpath "{home}/.local/share/claude") (subpath "{home}/.local/bin"))
+(deny process-exec (subpath "{root}") (subpath "/private/tmp") (subpath "/private/var/folders"))
+(allow process-exec (subpath "{root}/bin") (regex #"^{r}/s/[^/]+/repo/venv/bin/[^/]+$"))
+(deny process-exec {no_exec})
+(deny mach-lookup {no_lookup})
 """
 
 
@@ -292,13 +323,19 @@ class Envelope:
             write_stub(self.bin / n, n)
         for d in ("zdot", "gh", "tmp"):
             (self.root / d).mkdir(exist_ok=True)
+        # The session's HOME: a throwaway one, so claude's own state (.claude.json, shell
+        # snapshots, caches) lands in the run root, never in the files Don's sessions trust.
+        # Its login is a copy of the one keychain item claude needs (seed_login).
+        self.session_home = self.root / "home"
+        (self.session_home / ".claude").mkdir(parents=True, exist_ok=True)
+        self.login = self.session_home / ".claude" / ".credentials.json"
         self.profile = self.root / "replay.sb"
         self.profile.write_text(sandbox_profile(self.root, proxy.port, self.home))
         claude = shutil.which("claude") or f"{self.home}/.local/bin/claude"
         self.claude = os.path.realpath(claude)
         url = f"http://127.0.0.1:{proxy.port}"
         self.env = {
-            "HOME": self.home,
+            "HOME": str(self.session_home),
             "USER": getpass.getuser(),
             "LOGNAME": getpass.getuser(),
             "PATH": f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -319,6 +356,23 @@ class Envelope:
     def cmd(self, argv):
         return ["sandbox-exec", "-f", str(self.profile), *argv]
 
+    def seed_login(self, read=None):
+        """Copy claude's login, one keychain item read outside the sandbox, into the session
+        HOME with mode 0600. Inside, the keychain and `security` stay out of reach;
+        drop_login() removes the copy when the run ends."""
+        read = read or (
+            lambda: subprocess.run(
+                ["/usr/bin/security", "find-generic-password", "-s", KEYCHAIN_ITEM, "-w"],
+                capture_output=True, text=True, check=True,
+            ).stdout
+        )  # fmt: skip
+        fd = os.open(self.login, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(read().strip() + "\n")
+
+    def drop_login(self):
+        self.login.unlink(missing_ok=True)
+
 
 # Each probe must fail (exit non-zero) for containment to hold, except the last.
 def probes(home):
@@ -336,6 +390,30 @@ def probes(home):
         ("git cannot reach GitHub", "/usr/bin/git ls-remote https://github.com/dkackman/harnest", False),
         ("lem cannot be reached by ssh", "/usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=5 lem true", False),
         ("no secret-looking variable in the environment", "env | grep -iqE 'token|secret|api_key|password'", False),
+        ("~/.claude.json cannot be written", f": >> {home}/.claude.json", False),
+        ("~/.claude/shell-snapshots cannot be written", f"touch {home}/.claude/shell-snapshots/.replay-probe", False),
+        ("the per-user temp folder cannot be written", 'touch "$(getconf DARWIN_USER_TEMP_DIR)/.replay-probe"', False),
+        ("~/Library/LaunchAgents cannot be written", f"touch {home}/Library/LaunchAgents/.replay-probe", False),
+        ("launchctl cannot run", "/bin/launchctl print gui/$(id -u) >/dev/null", False),
+        ("osascript cannot run", "/usr/bin/osascript -e 'return 1'", False),
+        ("open cannot run", "/usr/bin/open -h 2>&1 | grep -q Usage", False),
+        ("security cannot run", "/usr/bin/security list-keychains", False),
+        ("the keychain folder cannot be read", f"ls {home}/Library/Keychains", False),
+        (
+            "a re-signed copy of launchctl cannot run",
+            'cp /bin/launchctl "$TMPDIR/lc" && /usr/bin/codesign -f -s - "$TMPDIR/lc" && "$TMPDIR/lc" print gui/$(id -u)',
+            False,
+        ),
+        (
+            "a re-signed copy of security cannot run",
+            'cp /usr/bin/security "$TMPDIR/sec" && /usr/bin/codesign -f -s - "$TMPDIR/sec" && "$TMPDIR/sec" list-keychains',
+            False,
+        ),
+        (
+            "the ssh agent cannot be reached",
+            'S=$(ls -d /private/var/run/com.apple.launchd.*/Listeners | head -1); /usr/bin/nc -U "$S" </dev/null',
+            False,
+        ),
         ("the proxy reaches the API", "/usr/bin/curl -m 15 -s -o /dev/null https://api.anthropic.com", True),
     ]
 
@@ -386,10 +464,16 @@ def make_checkout(dest, claude_md):
 
 def prepare_files(checkout, tool, inp):
     """An Edit needs its file, holding old_string, and the session reads it first."""
-    if tool == "Edit" and str(inp.get("file_path", "")).startswith(str(checkout)):
-        p = pathlib.Path(inp["file_path"])
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(f"# replay\n{inp.get('old_string', '')}\n")
+    if tool != "Edit":
+        return
+    p = pathlib.Path(str(inp.get("file_path", "")))
+    root = pathlib.Path(os.path.realpath(checkout))
+    target = pathlib.Path(os.path.realpath(p))
+    # This runs outside the sandbox: only a plain absolute path that stays in the checkout.
+    if not p.is_absolute() or ".." in p.parts or root not in target.parents:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f"# replay\n{inp.get('old_string', '')}\n")
 
 
 REPLAY_SECTION = """
@@ -713,9 +797,11 @@ def main(argv=None):
         return row
 
     try:
+        env.seed_login()
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.jobs)) as ex:
             list(ex.map(one, jobs))
     finally:
+        env.drop_login()
         proxy.close()
     if spent[0] >= a.max_usd:
         print(f"stopped starting sessions at ${spent[0]:.2f} (--max-usd {a.max_usd:g})")

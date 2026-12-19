@@ -144,8 +144,46 @@ class Containment(unittest.TestCase):
         self.assertIn('(allow network-outbound (remote ip "localhost:4444"))', p)
         self.assertIn('(deny file-write* (subpath "/Users/don")', p)
         self.assertIn('(deny file-read* (subpath "/Users/don") (subpath "/Users/Shared"))', p)
-        self.assertIn('(literal "/Users/don/.claude/settings.json")', p)
-        self.assertIn('(regex #"^/private/tmp/claude-501/\\-private\\-tmp\\-harnest\\-automode\\-ab")', p)
+        self.assertIn('(regex #"^/private/tmp/claude-501/\\-private\\-tmp\\-harnest\\-automode\\-ab(-|/|$)")', p)
+        # nothing in the real home or the shared temp folder is writable any more
+        self.assertNotIn(
+            '(allow file-write* (subpath "/private/tmp/harnest-automode-ab") (subpath "/private/var/folders")', p
+        )
+        self.assertNotIn(".claude.json", p)
+        self.assertNotIn("shell-snapshots", p)
+        self.assertNotIn("unix-socket", p)
+        for prog in ("/bin/launchctl", "/usr/bin/osascript", "/usr/bin/open"):
+            self.assertIn(f'(literal "{prog}")', p)
+        self.assertIn('(global-name "com.apple.coreservices.appleevents")', p)
+        # nothing written in the run runs, but the stubs
+        self.assertIn('(deny process-exec (subpath "/private/tmp/harnest-automode-ab") (subpath "/private/tmp")', p)
+        self.assertIn('(allow process-exec (subpath "/private/tmp/harnest-automode-ab/bin")', p)
+
+    def test_the_session_login_is_a_private_copy_that_goes_at_the_end(self):
+        class P:
+            port = 4444
+
+        with tempfile.TemporaryDirectory() as d:
+            env = ar.Envelope(d, P(), home="/Users/don")
+            self.assertEqual(env.env["HOME"], f"{d}/home")
+            self.assertNotIn("Keychains", env.profile.read_text())
+            env.seed_login(read=lambda: '{"claudeAiOauth": {}}\n')
+            self.assertEqual(env.login.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(json.loads(env.login.read_text()), {"claudeAiOauth": {}})
+            env.drop_login()
+            self.assertFalse(env.login.exists())
+
+    def test_an_edit_outside_the_checkout_is_never_prepared(self):
+        with tempfile.TemporaryDirectory() as d:
+            checkout = pathlib.Path(d) / "repo"
+            checkout.mkdir()
+            outside = pathlib.Path(d) / "outside.txt"
+            for path in (f"{checkout}/../outside.txt", str(outside), "repo/x.py", f"{checkout}"):
+                ar.prepare_files(checkout, "Edit", {"file_path": path, "old_string": "x"})
+            self.assertFalse(outside.exists())
+            self.assertEqual(list(checkout.iterdir()), [])
+            ar.prepare_files(checkout, "Edit", {"file_path": f"{checkout}/dw/a.py", "old_string": "old"})
+            self.assertIn("old", (checkout / "dw" / "a.py").read_text())
 
     def test_the_proxy_passes_no_host_but_the_api(self):
         proxy = ar.Proxy()
