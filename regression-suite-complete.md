@@ -31741,15 +31741,15 @@ source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthro
 
 On `lem` (CUDA), about 0.1 min a run, four runs. Workspace `regression-complete`. Model: SD 1.5 in fp16, inline, already
 cached (the plan's SDXL fp16 VAE producer is not on `lem`). The NaN producer is `guidance_scale: 1e30`: in float16 the
-guided noise overflows to Inf at the first step and every later latent, and the decoded image, is NaN. Before #2018 such
-a run succeeded and saved a black PNG.
+guided noise overflows to Inf at the first step and every later latent, and the decoded image, is NaN. Before #2018
+nothing checked the array for NaN or Inf.
 
 Definitions:
 - W(G, N) = `{"id": "CF1677", "seed": 42, "steps": [{"name": "main", "pipeline": {"configuration": {"component_type":
   "StableDiffusionPipeline"}, "from_pretrained_arguments": {"model_name": "stable-diffusion-v1-5/stable-diffusion-v1-5",
   "torch_dtype": "torch.float16", "safety_checker": null}, "arguments": {"prompt": "an apple", "num_inference_steps": 4,
   "guidance_scale": G, "num_images_per_prompt": N, "width": 512, "height": 512, "output_type": "{np}"}}, "result":
-  {"content_type": "image/png", "file_base_name": "nan"}}]}`.
+  {"content_type": "image/gif", "file_base_name": "nan"}}]}`.
 - RUN(W) = `validate_workflow(workflow=W, workspace="regression-complete")`, then `run_workflow(inline_workflow=W,
   workspace="regression-complete", wait_seconds=55, acknowledged_cost={"fingerprint": <plan.fingerprint>, "minutes":
   <plan.estimate.minutes>, "downloads": []})`, then `get_job(job_id)` and `get_job_events(job_id)`.
@@ -31760,13 +31760,14 @@ Steps:
 3. Again, unchanged: `validate_workflow` of W(1e30, 1) (read `plan.cached_steps`), then RUN(W(1e30, 1)).
 4. Batch: RUN(W(1e30, 4)).
 expected:
-- Step 1: `succeeded`, one PNG in the job's outputs, and no event or warning of kind `non_finite_output`.
+- Step 1: `succeeded`, one GIF in the job's outputs, and no event or warning of kind `non_finite_output` (a
+  `video_fps_defaulted` warning is expected and is not a finding).
 - Step 2: the job is `failed`. `get_job.error` starts `Workflow execution error:`, names the step (`main`), and says
   the component is the image, a NaN count and an Inf count out of a total (at least one of the two counts above 0),
   the dtype `float16`, the pipeline's quantization (none here) and the device (`cuda`). The text `Step '` occurs at
   most once in it (no doubled prefix). The list row's `reason` carries the same message.
 - Step 2: `get_job_events` (and `job.warnings`) carry one warning of kind `non_finite_output` with the same counts.
-- Step 2: the job has no outputs: `get_job`'s output list is empty, and no `nan*.png` exists in its run.
+- Step 2: the job has no outputs: `get_job`'s output list is empty, and no `nan*` file exists in its run.
 - Step 3: `plan.cached_steps` is 0 and the second run fails with the same error: a failed step is never cached.
 - Step 4: the job is `failed` with the same kind of message and warning, and has **no** outputs at all (one bad item
   fails the whole step; none of the four images is saved).
