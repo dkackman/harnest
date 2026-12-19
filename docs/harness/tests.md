@@ -67,6 +67,11 @@ Twenty files:
   `tests/fake-mcp.py` servers, `REGRESSION_CASES` narrowing its plan and a run, and the preflight
   (a server a session can't reach stops the run before any session, run record or commit;
   `FLEET_PREFLIGHT=0` skips it). `tests/py/test_preflight.py` covers the init-event probe.
+  `tests/py/test_automode_replay.py` covers R22's classifier replay offline: reading a session's
+  outcome (allowed, denied with its reason, no verdict, a rule's denial, altered, not made, a
+  sandbox failure), the checkout path rewrite, the settings arm without its guard hook, the
+  sandbox profile, the proxy refusing every host but the API, and one session end to end with a
+  stub `claude`, checking the call is never in the user message.
 - `test-guard.sh`: `guard.py` as a table (role, session kind, command, allowed or refused),
   including the implementer's `develop` pushes (what is refused outright before the gate, the
   fence's limits are in `permissions.md`). Each row is a fresh run of the guard, forked by

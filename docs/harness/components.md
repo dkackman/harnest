@@ -353,6 +353,14 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   back after (`harness/tester_bench_server.py`), scored by `harness/tester_bench_score.py`. Its append-only ledgers sit beside `tester.jsonl` in
   `bench/results/`: `retire-proposals.jsonl`, `intake-proposals.jsonl` (what intake filed) and
   `intake-applied.jsonl` (what a run froze). See [benches.md](benches.md).
+  The implementer's auto-mode classifier has a replay of its own (R22):
+  `harness/drivers/automode_replay.py` makes each call in `bench/automode/calls.json`, one per
+  fresh fix session, with the implementer's settings minus the guard hook, and compares the
+  classifier's verdict with Don's label (`bench/results/automode.jsonl`). An allowed call really
+  runs, so every session is under `sandbox-exec`: writes only under its own root, no reads of
+  Don's home beyond what `claude` needs, stub `gh`/`ssh`/`curl`, and no network but a local proxy
+  to `api.anthropic.com`. `--probe` checks that from inside the sandbox, and every run checks it
+  first. Offline, no driver lock.
 - `run-curate.sh` / `agents/curator/` (R5; `audit` kind here, `review` kind in `run-loop.sh`), `run-retro.sh` / `agents/RETRO.agent.md`
   (R7) and `run-digest.sh` (R9; its "Deferred" section, R15, is built without the model)
   are standalone drivers that only propose changes. None of
