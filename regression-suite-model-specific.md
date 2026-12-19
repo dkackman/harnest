@@ -10829,7 +10829,6 @@ cleanup: `delete_output(job_id=…)` on the job if one was queued.
 metrics: none.
 
 ### M-F658 — `keyframes` and `keyframe_until` are refused at validate and at run on a server without `DW_EXPERIMENTAL_REMAKE_KEYFRAMES`, naming the flag, on ref2va, fl2va and t2va alike
-pending: #2033
 source: tester, spec for #2033 from #2017's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va` (probe P_swap from M-F655: the rank stage A's gate passed, r128 when both did, or
 the GGUF probe if the gate passed on A-fb). **Free**: validate, plus one `run_workflow` that must be refused before
@@ -10862,7 +10861,6 @@ cleanup: cancel any job the run queued (none expected).
 metrics: none.
 
 ### M-F652 — the experimental keyframe pins add no MCP surface: no schema entry, tool text, guide or skill text for `keyframes`, and no Remake template
-pending: #2033
 source: tester, spec for #2033 from #2017's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 (discovery surface). **Free**: reads only.
 Steps: `get_schema` with each section its index lists that covers pipeline arguments or steps (at least
@@ -10883,7 +10881,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F653 — flag on: `keyframes` validates on ref2va for 1 to 4 pins at frames 0 to `num_frames` − 1, and each out-of-rule form is refused at validate naming the field
-pending: #2033
 source: tester, spec for #2033 from #2017's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va`, probe P_swap as in M-F658 (`num_frames` 124). **Free**: validate only.
 `workspace="bench"`. **Flag-on cases (M-F653, M-F665)** need lem serving with `DW_EXPERIMENTAL_REMAKE_KEYFRAMES=1`.
@@ -11145,7 +11142,6 @@ cleanup: `delete_output(job_id=…)` on all three jobs.
 metrics: none.
 
 ### M-F666 — flag on: `keyframe_until` outside [0, 1] is refused at validate and at run naming the field, both ends of the range validate, and `keyframes` validates alongside the ref2va guide
-pending: #2033
 source: tester, spec for #2033 from #2017's plan v6 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va`, probe P_swap as in M-F658 (`num_frames` 124). **Free**: validate, plus one
 `run_workflow` that must be refused before queuing. `workspace="bench"`. Needs the flag on (tell by M-F658 (a), as
