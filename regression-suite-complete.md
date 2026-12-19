@@ -31937,7 +31937,6 @@ expected:
 It is a **finding** if either fails with the non-finite error, carries the warning, or writes a black output.
 cleanup: `delete_output(job_id=<id>)` for both jobs.
 ### C-F1683 — each H3, H3-Image and Pika H3 template's description ends with its licence sentence, the Music3-only templates carry none, and no `summary` becomes the licence line
-pending: #2038
 source: tester, spec for #2038 from #2020's plan v1 (claude-fable-5-2 via anthropic)
 Free, no job: catalog reads only. Before the stage none of these template descriptions named a licence; only the
 `models/minimax-h3-image` entry did (C-F1576). The plan appends one sentence as the **last** sentence of each
