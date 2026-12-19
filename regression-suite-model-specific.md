@@ -11057,26 +11057,23 @@ It is a **finding** if:
 cleanup: none.
 metrics: none.
 
-### M-F661 — `list_loras` describes `minimax-h3/wushu-action` as the ai-toolkit file it is, not as musubi format
+### M-F661 — `list_loras` describes `minimax-h3/wushu-action` as the musubi/kohya file it is, not as the ai-toolkit format its file name suggests
 pending: #2043
 source: tester, spec for #2043 from #2040's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 (`MiniMaxAI/MiniMax-H3`), the catalog entry `minimax-h3/wushu-action`
 (`Jojocodex/wushu-action-v7-minimax-h3-fl2va-ref2va-lora`, weight
 `wushu_action_v7_fl2va_aitoolkit_adaln_full-int8convrot_bf16te_2000step.safetensors`). Free, no GPU, no workspace.
-Before #2043 the entry's `description` ended "musubi format, r32", though the file is an ai-toolkit one (its own name
-says so), and the wrong label sent an agent to the wrong loader advice.
+Before #2043 the plan read this entry's "musubi format, r32" as wrong because the file name says "aitoolkit"; #2042 measured the header and found a musubi-trained file with kohya `lora_unet_` keys, so the description must name that layout and not the file name's.
 Steps:
 1. `list_loras(model="templates/minimax/video-with-audio")`. Find the entry named `minimax-h3/wushu-action`.
 2. `recommend_loras(model="templates/minimax/video-with-audio", query="wushu action martial arts", limit=8)`. Find
    the `catalog` row of the same name.
 expected:
 - The entry exists in both replies, with the `model_name` and `weight_name` above.
-- Its `description` does not contain "musubi" (any case) in either reply, and names the layout as ai-toolkit (the
-  words "ai-toolkit", as the `minimax-h3/better-human-motion` entry's description does).
+- Its `description` names the kohya `lora_unet_` key layout in both replies, and does not claim the file is in ai-toolkit format (a mention of "aitoolkit" as the file name's misnomer is fine).
 - The two replies give the same `description` string.
 - Nothing else about the entry reads as changed for the worse: it keeps a `status`, a `scale` and a `use_when`.
-It is a **finding** if "musubi" is still there, if the description now names no layout at all, or if the entry is
-gone or renamed (a description fix must not drop the LoRA).
+It is a **finding** if the description claims the ai-toolkit format, names no layout at all, or if the entry is gone or renamed (a description fix must not drop the LoRA).
 cleanup: none.
 metrics: none.
 
