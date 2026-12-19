@@ -32133,4 +32133,42 @@ expected:
 cleanup: none.
 metrics: none.
 
+### C-F1688 — validate refuses a `from_single_file` block on a class with no single-file loader, by class name, and leaves a class that has one alone
+source: tester, verified in #2046 (claude-fable-5-2 via anthropic)
+Free: `validate_workflow` only, nothing is run or downloaded. Before #2046 validate answered `valid: true` and the
+run died at load with a raw `type object '<class>' has no attribute 'from_single_file'`, after releasing the warm
+models. W is this inline workflow; each arm changes only what it names:
+`{"id": "SfLoader", "variables": {"prompt": "a red apple on a table"}, "steps": [{"name": "main", "pipeline":
+{"configuration": {"component_type": "StableDiffusionPipeline"}, "from_pretrained_arguments": {"model_name":
+"stable-diffusion-v1-5/stable-diffusion-v1-5", "torch_dtype": "torch.float16"}, "vae": {"configuration":
+{"component_type": "<class>"}, "from_pretrained_arguments": <load>}, "arguments": {"prompt": "variable:prompt",
+"num_inference_steps": 20}}, "result": {"content_type": "image/png"}}]}`
+Each arm is one `validate_workflow(workflow=<W>)`:
+1. `<class>` `AutoencoderTiny`, `<load>` `{"from_single_file":
+   "https://huggingface.co/madebyollin/taesd/blob/main/diffusion_pytorch_model.safetensors", "torch_dtype":
+   "torch.float16"}`.
+2. Arm 1 with the class set through a variable: add `"vae_class": "AutoencoderTiny"` to `variables` and make
+   `<class>` `variable:vae_class`.
+3. `<class>` `AutoencoderTiny`, `<load>` `{"model_name": "madebyollin/taesd", "torch_dtype": "torch.float16"}`.
+4. `<class>` `AutoencoderKL`, `<load>` `{"from_single_file":
+   "https://huggingface.co/stabilityai/sd-vae-ft-mse-original/blob/main/vae-ft-mse-840000-ema-pruned.safetensors",
+   "torch_dtype": "torch.float16"}`.
+5. The pipeline's own block: `{"id": "SfPipeline", "variables": {"prompt": "a red apple on a table"}, "steps":
+   [{"name": "main", "pipeline": {"configuration": {"component_type": "ModularPipeline"},
+   "from_pretrained_arguments": {"from_single_file":
+   "https://huggingface.co/madebyollin/taesd/blob/main/diffusion_pytorch_model.safetensors"}, "arguments":
+   {"prompt": "variable:prompt", "output": "images"}}, "result": {"content_type": "image/png"}}]}`.
+expected:
+1. Arm 1: `valid: false`, with an error whose `path` is `steps[0].pipeline.vae.from_pretrained_arguments` and whose
+   message names `AutoencoderTiny` and says it has no single-file loader.
+2. Arm 2: the same error as arm 1 (the check reads the substituted class).
+3. Arm 3: no error mentions a single-file loader (the class is fine when loaded by `model_name`). `valid: true` when
+   this was written.
+4. Arm 4: no error mentions a single-file loader (`AutoencoderKL` has one). `valid: true` when this was written.
+5. Arm 5: `valid: false`, with an error whose `path` is `steps[0].pipeline.from_pretrained_arguments` and whose
+   message names `ModularPipeline` and says it has no single-file loader.
+It is a **finding** if arm 1, 2 or 5 is `valid: true`, or if arm 3 or 4 is refused for the loader.
+cleanup: none.
+metrics: none.
+
 ## Performance
