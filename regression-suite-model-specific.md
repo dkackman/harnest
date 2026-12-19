@@ -10735,6 +10735,233 @@ expected:
 It is a **finding** if the job fails or runs out of memory at the workflow's own defaults, if the GGUF file is not
 the transformer that loaded, or if the stock transformer loads beside it.
 cleanup: `delete_output(job_id=...)`.
+### M-F655 — the four Viggle Remake probe workflows are reachable over MCP and validate clean with a plan: ref2va, the Viggle LoRA by subfolder, the source's audio held, the mode's sigma grid, 124 frames at 480p, seed 0
+pending: #2032
+source: tester, spec for #2032 from #2017's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va` with a `Viggle/Viggle-Remake` LoRA (`subfolder` `lora/swap`, `lora/edit`,
+`lora_lowrank/swap-r128`, `lora_lowrank/edit-r128`, or as the workflows name them) over the quantized
+`transformer_ref`. Bench workflows `bench/workflows/probe-viggle-*.json`. **Free**: reads and `validate_workflow`
+only, no run. Pass `workspace="bench"` on every call that takes one.
+**Resolving a probe workflow (used by M-F655–M-F657 and M-F654).** For each probe P, in order:
+(1) `get_workflow("bench/probe-viggle-<...>")`, or the `list_workflows(shape="shot", include_models=true)` entry
+whose name contains `probe-viggle`; (2) if none is served, `list_jobs(workspace="bench")` for a succeeded job whose
+workflow name contains `probe-viggle`, then `get_job_workflow` on it, used as `inline_workflow`. Name the four
+P_swap_r256, P_swap_r128, P_edit_r256, P_edit_r128 by the LoRA subfolder and prompt each carries. If neither route
+reaches a probe, record **not reachable over MCP** for it: a finding, since the stage's acceptance is a tester rerun.
+If stage A's fallback arm ran, there are also GGUF probes (the merged GGUF in place of base + LoRA); include them.
+Steps:
+1. Resolve all four probes (and any GGUF probe). Read each one's H3 step.
+2. `validate_workflow` each at its defaults (by `name`, or `inline_workflow`), with no `arguments`.
+expected:
+1. All four are reachable. In each, the H3 step is `workflow: "ref2va"` and carries:
+   - one LoRA from `Viggle/Viggle-Remake` whose `subfolder` is the mode's and rank's (r256 under `lora/`, r128 under
+     `lora_lowrank/`), the `swap` probes a swap LoRA and the `edit` probes an edit LoRA, and no other LoRA (no
+     lightx2v turbo);
+   - `references` with one video reference (the source clip, `<Video 1>` in the prompt) and one to four image
+     references (the painted frames, `<Picture N>`), and no `keyframes`;
+   - `hold_audio` pointing at the same source clip as the video reference;
+   - `refine_strength` 1.0 and `refine_sigmas` a list that starts at 1, ends at 0 and is the mode's published
+     6-step grid (7 values): for `swap`, `[1, 0.990476, 0.965243, 0.923077, 0.8, 0.631579, 0]`; `edit`'s grid differs
+     from `swap`'s;
+   - `num_frames` 124, 24 fps, a 480 short edge, seed 0;
+   - no `guidance_scale` (Viggle's own command passes none), and the video-reference token drop (#1989) not enabled.
+2. Each validate is `valid: true` with a `plan` carrying an estimate, no error, and no warning that the LoRA is for
+   another partition, unknown, or ignored. None plans a download (the LoRAs are cached by stage A's runs); if one
+   does, it is LoRA files from `Viggle/Viggle-Remake` only, and never the merged int8 or GGUF files on the base +
+   LoRA probes.
+3. Every `asset:` or `output:` the probes read resolves (validate names no missing media).
+It is a **finding** if a probe is refused, validates only with a partition or adapter warning, carries the turbo LoRA
+or a `guidance_scale`, or holds a grid other than the mode's.
+cleanup: none.
+metrics: none.
+
+### M-F656 — a rerun of the r128 `edit` Viggle probe succeeds on a 24 GB card: its events show the adapter loaded into `transformer_ref`, the turbines are gone, the framing and motion are the source's, and the source's soundtrack is kept in sync
+pending: #2032
+source: tester, spec for #2032 from #2017's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va` + `Viggle/Viggle-Remake` `edit` LoRA at r128, probe P_edit_r128 (resolved as
+M-F655 says; Viggle's `edit-remove-turbines` demo). GPU: one H3 run on lem (cuda, RTX 3090 24 GB), about 10 min;
+`wait_seconds=1500`. `workspace="bench"`.
+Steps:
+1. `validate_workflow` P_edit_r128 at its defaults, bind its `acknowledged_cost`, `run_workflow(...,
+   wait_seconds=1500)`.
+2. `get_job`, `get_job_events`, and `get_gallery_metadata` on the output video and on the probe's source clip.
+3. `get_output_frames` on the output and on the source clip at `frame:0`, `frame:60` and `frame:120`.
+4. `assess_output` on the output video. `compare_outputs` of the output against the source clip at `frame:60`.
+5. `get_output_audio` (or `get_gallery_metadata`'s audio fields) on the output and the source.
+6. **Only if stage A's fallback arm ran** (a GGUF `edit` probe resolves in M-F655): steps 1–4 on that probe too.
+expected:
+- The job succeeds, with no CUDA OOM, and no warning in `job.warnings` or the events that an adapter was skipped,
+  had no matching keys, or was not applied.
+- The events show the Viggle adapter loading, and name `transformer_ref` as where it went (not `transformer`, and
+  not zero modules).
+- The output is 124 frames at 24 fps with a 480 short edge and an audio stream.
+- The source frames show wind turbines; the output frames at the same indices show the same scene, camera and
+  framing with the turbines gone. An output that still shows them means the LoRA did not load or had no effect
+  (the card's own test): a **finding**.
+- The output is not the source re-encoded: `compare_outputs` at `frame:60` is not `identical`.
+- `assess_output` reports no audio/video sync drift, and the output's audio has the source's duration (to the
+  render's length) and is not silent: the source soundtrack was held, not regenerated.
+- Step 6, when it applies: the same, with the events showing the GGUF transformer loaded and no LoRA.
+It is a **finding** if the job fails, OOMs, leaves the turbines in, or drops or desyncs the soundtrack.
+cleanup: `delete_output(job_id=…)` on each job this case ran.
+metrics: none.
+
+### M-F657 — a Viggle probe pointed at a LoRA subfolder that does not exist fails naming the adapter, and never renders a LoRA-less video as a success
+pending: #2032
+source: tester, spec for #2032 from #2017's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va` + `Viggle/Viggle-Remake`, probe P_edit_r128 (resolved as M-F655 says).
+GPU: at most the model load before the adapter fails (a few minutes); free if validate refuses. `workspace="bench"`.
+Steps: P_bad = P_edit_r128 with only the LoRA's `subfolder` changed to `lora/does-not-exist` (through the probe's
+own variable if it has one, else `get_workflow`/`get_job_workflow`'s definition edited and passed as
+`inline_workflow`).
+1. `validate_workflow` P_bad.
+2. If 1 is `valid: true`: bind its `acknowledged_cost`, `run_workflow(..., wait_seconds=1500)`, then `get_job` and
+   `get_job_events`.
+expected:
+- Either 1 is `valid: false` with an error naming the LoRA (the repo, the subfolder or the adapter), in which case
+  no run is made and that is a pass; or 2's job ends `failed`.
+- A failed job's error names the adapter (its name, the repo or the `lora/does-not-exist` subfolder) and says it
+  did not load. It is not a bare traceback, and not an unrelated denoise or decode error.
+- The job has no video output, and it fails before the denoise: the events show no sampling step after the adapter
+  error.
+- A validate in 1 that plans a download names only `Viggle/Viggle-Remake` files under the bad subfolder (none
+  exist); it does not fall back to another subfolder's or the repo root's weights.
+It is a **finding** if the job succeeds (a silent no-op: the base model rendered without the LoRA), if it loads a
+different Viggle file than the one asked for, or if the failure does not name the adapter.
+cleanup: `delete_output(job_id=…)` on the job if one was queued.
+metrics: none.
+
+### M-F658 — `keyframes` and `keyframe_until` are refused at validate and at run on a server without `DW_EXPERIMENTAL_REMAKE_KEYFRAMES`, naming the flag, on ref2va, fl2va and t2va alike
+pending: #2033
+source: tester, spec for #2033 from #2017's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va` (probe P_swap from M-F655: the rank stage A's gate passed, r128 when both did, or
+the GGUF probe if the gate passed on A-fb). **Free**: validate, plus one `run_workflow` that must be refused before
+queuing. `workspace="bench"`. The server is lem as it normally runs, with no `DW_EXPERIMENTAL_REMAKE_KEYFRAMES` set
+(the deployed default). **If (a) below validates clean, the server is flag-on**: record this case **not run (server
+flag-on)** and run M-F653 and M-F654 instead.
+K1 = `[{"image": <the probe's first painted-frame reference file>, "frame": 12}]`.
+Steps: `validate_workflow` on P_swap with, added to the H3 step's `arguments` (inline edit of the resolved
+definition):
+(a) `keyframes: K1`; (b) `keyframes: K1, keyframe_until: 0.9`; (c) `keyframe_until: 0.9` alone; (d) `keyframes: []`;
+(e) `keyframes: "variable:kf"` with `variables: {"kf": K1}`; (f) `keyframes: K1` with five entries (over the limit:
+the flag refusal must still be there). Then (g) and (h): `keyframes: K1` on the H3 step of
+`templates/minimax/text-to-video` (t2va) and of `templates/minimax/image-to-video` (fl2va) (or whichever catalog
+templates `list_workflows(shape="shot")` shows for those two workflows), other arguments at the template's defaults
+with its required media filled from `asset:qa-cast/`. Then `run_workflow` with (a)'s workflow and an
+`acknowledged_cost` built from the shape the refusal or `get_schema` documents (any fingerprint: the flag refusal
+must come first).
+expected:
+- (a), (b), (e), (f), (g), (h): `valid: false`, with an error at the H3 step (path ending
+  `pipeline.arguments.keyframes`, or a message naming `keyframes`) that names `DW_EXPERIMENTAL_REMAKE_KEYFRAMES` or
+  says the argument is experimental or unknown. The argument is never accepted and ignored: no `valid: true`, and no
+  refusal downgraded to a warning.
+- (c): `valid: false` naming `keyframe_until` (by the flag, as unknown, or as needing `keyframes`).
+- (d): `valid: false` naming `keyframes`; record whether by the flag or by the empty list.
+- (f), (g), (h): a count or workflow error may sit beside the flag refusal; record whether it does.
+- The `run_workflow`: refused with `keyframes` named, and no job id returned. If a job is queued, `cancel_job` it
+  at once and record it as a finding.
+It is a **finding** if any arm validates clean on a flag-off server, or a job runs with `keyframes` silently dropped.
+cleanup: cancel any job the run queued (none expected).
+metrics: none.
+
+### M-F652 — the experimental keyframe pins add no MCP surface: no schema entry, tool text, guide or skill text for `keyframes`, and no Remake template
+pending: #2033
+source: tester, spec for #2033 from #2017's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 (discovery surface). **Free**: reads only.
+Steps: `get_schema` with each section its index lists that covers pipeline arguments or steps (at least
+`pipelines`); the tool descriptions in this session's loaded `dw` tool schemas (`validate_workflow`,
+`run_workflow`, `get_pipeline_signature`); `get_guide("workflows")` (the index) and its guides and references
+sections; the loaded `dw:minimax-h3` skill and its reference files; `list_workflows(shape="shot")` and
+`list_workflows(shape="sequence")`. Search each for `keyframes`, `keyframe_until`,
+`DW_EXPERIMENTAL_REMAKE_KEYFRAMES`, `Viggle` and `remake`.
+expected:
+- None of them names the `keyframes` argument, `keyframe_until` or the flag. (`keyframe_encode_seed`, the existing
+  guides argument, and the word "keyframe" for a still that starts a shot are not hits.)
+- No catalog entry is a Remake template (`minimax/remake-swap`, `minimax/remake-edit` or the like), and
+  `templates/minimax/replace-performer` and `replace-performer-cuts` still describe the masked ref2va swap with the
+  lightx2v turbo LoRA.
+It is a **finding** if the argument, the flag or a template for it appears on the MCP surface or in a skill before a
+templates plan is approved.
+cleanup: none.
+metrics: none.
+
+### M-F653 — flag on: `keyframes` validates on ref2va for 1 to 4 pins at frames 0 to `num_frames` − 1, and each out-of-rule form is refused at validate naming the field
+pending: #2033
+source: tester, spec for #2033 from #2017's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va`, probe P_swap as in M-F658 (`num_frames` 124). **Free**: validate only.
+`workspace="bench"`. **Flag-on cases (M-F653, M-F654)** need lem serving with `DW_EXPERIMENTAL_REMAKE_KEYFRAMES=1`.
+Tell by M-F658 (a): if it is refused naming the flag, the server is flag-off, and these cases are recorded **not run
+(server flag-off)**, never as a pass.
+IMG = the probe's first painted-frame reference file; `kf(f)` = `{"image": IMG, "frame": f}`. Each row is
+`validate_workflow` on P_swap with the row's keys added to the H3 step's `arguments`. Report a failure by arm and
+row (for example "B(c)").
+- **Arm A (accepted):** (a) `keyframes: [kf(12)]`; (b) `[kf(12), kf(96)]` (the card's pins); (c) four:
+  `[kf(0), kf(12), kf(96), kf(123)]` (both frame edges); (d) (b) with `keyframe_until: 0.9`; (e) (b) with
+  `keyframe_until: 0`; (f) (b) with `keyframe_until: 1`; (g) `keyframes: "variable:kf"` with `variables: {"kf":
+  [kf(12)]}`; (h) (b) with the probe's painted-frame image references removed from `references` (pins without the
+  same picture as a `<Picture N>` reference; the prompt left as is).
+- **Arm B (refused):** (a) five keyframes `[kf(0), kf(12), kf(48), kf(96), kf(123)]`; (b) `[kf(124)]`
+  (`num_frames` itself); (c) `[kf(-1)]`; (d) `[kf(1000)]`; (e) `[{"image": IMG}]` (no `frame`); (f) `[{"frame": 12}]`
+  (no `image`); (g) `[kf(12.5)]`; (h) `keyframes: [kf(12)]` on the fl2va step and on the t2va step used in M-F658
+  (g), (h); (i) (b) together with `refine_windows: {}` on the same step, and (b) together with any other window key
+  the step accepts (`experimental_hybrid_windows: {}`); (j) `keyframe_until: 0.9` with no `keyframes`;
+  (k) (b) with `keyframe_until: -0.1`, and with `1.5`; (l) `keyframes: []`; (m) `[kf(12)]` with `image` an
+  `asset:` name that does not exist.
+expected, arm A:
+- (a)–(g): `valid: true`, with a `plan`, no error, and no warning naming `keyframes` as unknown or ignored.
+- (d) plans the same as (b): 0.9 is the default.
+- (h): `valid: true`, or refused with an error saying a pin needs its picture among the references; record which.
+In arm A it is a **finding** if any of (a)–(g) is refused: 1 and 4 pins, frames 0 and 123 and `keyframe_until` 0 and
+1 are the edges of the stated rules.
+expected, arm B:
+- (a)–(d), (h), (i): `valid: false`, an error naming `keyframes`. (a) states the limit of 4; (b)–(d) name `frame`
+  and the legal range (0 to 123, or `[0, num_frames)`); (h) names the workflow (`t2va` / `fl2va`) or says ref2va
+  only; (i) names the window key as what `keyframes` can't be combined with.
+- (e)–(g), (m): `valid: false`, an error naming the entry's missing or bad field (`frame`, `image`, or the missing
+  asset).
+- (j)–(l): the plan names no rule for these. Record each as accepted or refused. A refusal names the field.
+  An accepted (l) plans as the probe does without `keyframes`.
+- Every refusal comes from validate, before any weights load: no job is queued.
+In arm B it is a **finding** if any of (a)–(i) or (m) validates clean, or if a refusal is a generic schema error
+that names neither `keyframes` nor the field.
+cleanup: none.
+metrics: none.
+
+### M-F654 — flag on: the pinned `swap-pineapple-mascot` runs and shows the painted character at the pinned frames; with `keyframe_until: 0` the output matches the unpinned run at the same seed
+pending: #2033
+source: tester, spec for #2033 from #2017's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va` + the Viggle `swap` LoRA (or the merged GGUF, whichever base stage A's gate
+passed), probe P_swap as in M-F658, seed 0, 124 frames. GPU: three H3 runs on lem (cuda, RTX 3090 24 GB), about
+10 min each, one at a time; `wait_seconds=1500`. `workspace="bench"`. Needs the flag on (see M-F653); on a flag-off
+server record **not run (server flag-off)**.
+Pins: KF = one `{"image", "frame"}` entry per painted-frame image reference in the probe, each at the source frame
+that picture was painted from: 12 and 96 for Viggle's demo, unless the probe's own description or variables state
+other indices (then use those, and say so).
+Steps: `validate_workflow` each, bind its `acknowledged_cost`, `run_workflow(..., wait_seconds=1500)`:
+1. **U** (unpinned): P_swap as served.
+2. **Z** (released from the start): P_swap with `keyframes: KF`, `keyframe_until: 0`.
+3. **K** (pinned): P_swap with `keyframes: KF` and no `keyframe_until` (the 0.9 default).
+Then `get_job` and `get_job_events` on each; `get_gallery_metadata` on K's video; `get_output_frames` on K, on U
+and on the source clip at each pinned frame and at `frame:60`; `get_output_image` (or `get_output_frames`) on each
+painted frame; `compare_outputs` Z vs U and K vs U (baseline U) at each pinned frame and at `frame:60`;
+`assess_output` on K.
+expected:
+- All three jobs succeed with no CUDA OOM. K's and Z's `job.warnings` and events carry no warning that `keyframes`
+  was ignored, dropped or unsupported.
+- K is 124 frames at 24 fps with an audio stream, at U's size.
+- **K, pinned frames:** each pinned frame shows the painted character as its painted frame draws it (the mascot,
+  not the source's pineapple maker), in the source frame's pose and framing.
+- **K vs U:** not `identical` at the pinned frames. K's pinned frames are at least as close to their painted frames
+  as U's are (by eye, and by `compare_outputs` of each against the painted frame when the sizes allow); record the
+  values.
+- **Z vs U:** `identical`, or PSNR ≥ 35 dB and SSIM ≥ 0.99 at every sampled frame (the same-seed rerun band of
+  C-F454): with the rows released from the first step, pins leave no trace. A lower score is a **finding**: the
+  keyframe rows are not fully out when released, or their encode moved the seeded noise.
+- Z vs U is clearly closer than K vs U at the pinned frames (the pins do something until released).
+- K keeps the source soundtrack: `assess_output` reports no sync drift, and the audio is not silent.
+It is a **finding** if K fails, if K's pinned frames show the source performer, if K equals U (pins silently
+ignored), or if Z differs from U beyond the rerun band.
+cleanup: `delete_output(job_id=…)` on all three jobs.
 metrics: none.
 
 ## Performance
