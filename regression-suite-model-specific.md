@@ -10640,7 +10640,7 @@ Steps (workspace `regression-model-specific`), each arm: `validate_workflow(work
    `{"configuration": {"component_type": "<class>"}, "quantization_config": {"configuration": {"config_type":
    "BitsAndBytesConfig"}, "arguments": {"load_in_4bit": true, "bnb_4bit_quant_type": "{nf4}",
    "bnb_4bit_compute_dtype": "torch.bfloat16"}}, "from_pretrained_arguments": {"model_name":
-   "MiniMaxAI/MiniMax-H3-Image", "subfolder": "transformer", "torch_dtype": "torch.bfloat16"}}`.
+   "MiniMaxAI/MiniMax-H3-Image", "subfolder": "transformer_diffusers", "torch_dtype": "torch.bfloat16"}}`.
 2. Declared as a GGUF single file. The block: `{"configuration": {"component_type": "<class>"},
    "quantization_config": {"configuration": {"config_type": "GGUFQuantizationConfig"}, "arguments":
    {"compute_dtype": "torch.bfloat16"}}, "from_pretrained_arguments": {"from_single_file": "<url>", "torch_dtype":
