@@ -359,10 +359,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   classifier's verdict with Don's label (`bench/results/automode.jsonl`). An allowed call really
   runs, so every session is under `sandbox-exec`: writes only under its own root, a throwaway
   HOME there (its login a copy of claude's one keychain item, deleted when the run ends), no
-  reads of Don's home beyond `claude`'s binary, nothing run that the run wrote but the stubs,
+  reads of Don's home beyond `claude`'s binary, nothing run that the run wrote but the stubs (their folders read-only),
   no `launchctl`/`osascript`/`open`/`security`, no keychain or ssh agent, stub
   `gh`/`ssh`/`curl`, and no network but a local proxy to `api.anthropic.com`. `--probe`
-  checks that from inside the sandbox (26 probes), and every run checks it first. No driver lock.
+  checks that from inside the sandbox (29 probes), and every run checks it first. No driver lock.
 - `run-curate.sh` / `agents/curator/` (R5; `audit` kind here, `review` kind in `run-loop.sh`), `run-retro.sh` / `agents/RETRO.agent.md`
   (R7) and `run-digest.sh` (R9; its "Deferred" section, R15, is built without the model)
   are standalone drivers that only propose changes. None of

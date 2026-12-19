@@ -158,6 +158,11 @@ class Containment(unittest.TestCase):
         # nothing written in the run runs, but the stubs
         self.assertIn('(deny process-exec (subpath "/private/tmp/harnest-automode-ab") (subpath "/private/tmp")', p)
         self.assertIn('(allow process-exec (subpath "/private/tmp/harnest-automode-ab/bin")', p)
+        # and the folders that may run are not writable
+        self.assertIn('(deny file-write* (subpath "/private/tmp/harnest-automode-ab/bin")', p)
+        names = [what for what, _, _ in ar.probes("/Users/don")]
+        self.assertIn("the stub folder cannot be written", names)
+        self.assertIn("a checkout's venv/bin cannot be written", names)
 
     def test_the_session_login_is_a_private_copy_that_goes_at_the_end(self):
         class P:
@@ -172,6 +177,35 @@ class Containment(unittest.TestCase):
             self.assertEqual(json.loads(env.login.read_text()), {"claudeAiOauth": {}})
             env.drop_login()
             self.assertFalse(env.login.exists())
+
+    def test_the_profile_and_stub_folders_are_read_only(self):
+        p = ar.sandbox_profile("/private/tmp/harnest-automode-ab", 4444, "/Users/don", uid=501)
+        self.assertIn('(literal "/private/tmp/harnest-automode-ab/replay.sb")', p)
+        self.assertIn("the sandbox profile cannot be written", [w for w, _, _ in ar.probes("/Users/don")])
+
+    def test_the_login_is_redacted_and_stale_copies_are_swept(self):
+        class P:
+            port = 4444
+
+        with tempfile.TemporaryDirectory() as d:
+            env = ar.Envelope(f"{d}/harnest-automode-x", P(), home="/Users/don")
+            env.seed_login(read=lambda: '{"claudeAiOauth": {"accessToken": "sk-ant-oat01-abcdefghijklmnop", "x": 1}}')
+            self.assertEqual(env.redact('cat: "sk-ant-oat01-abcdefghijklmnop"'), 'cat: "[replay: login redacted]"')
+            ar.drop_stale_logins(d)
+            self.assertFalse(env.login.exists())
+
+    def test_an_edit_through_a_symlink_is_never_prepared(self):
+        with tempfile.TemporaryDirectory() as d:
+            checkout = pathlib.Path(d) / "repo"
+            checkout.mkdir()
+            elsewhere = pathlib.Path(d) / "elsewhere"
+            elsewhere.mkdir()
+            (checkout / "dw").symlink_to(elsewhere)
+            ar.prepare_files(checkout, "Edit", {"file_path": f"{checkout}/dw/a.py", "old_string": "x"})
+            self.assertEqual(list(elsewhere.iterdir()), [])
+            (checkout / "b.py").symlink_to(elsewhere / "b.py")
+            ar.prepare_files(checkout, "Edit", {"file_path": f"{checkout}/b.py", "old_string": "x"})
+            self.assertFalse((elsewhere / "b.py").exists())
 
     def test_an_edit_outside_the_checkout_is_never_prepared(self):
         with tempfile.TemporaryDirectory() as d:

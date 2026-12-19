@@ -15,14 +15,18 @@ not the session, and it is checked before any session starts:
   root, no read of Don's home or /Users/Shared beyond `claude`'s own binary,
   no network but a local CONNECT proxy that passes api.anthropic.com alone,
   and no unix socket (the ssh agent's is one);
-- nothing written during the run may be executed but the stubs (a re-signed
+- nothing written during the run may be executed but the stubs, whose
+  folders are read-only (a re-signed
   copy of launchctl or security runs otherwise); launchctl, osascript, open,
   security, crontab and their like cannot run; LaunchServices, Apple Events
   and the keychain service cannot be reached;
 - HOME is a throwaway folder in the run root, so claude's own state never
   lands in the files Don's sessions trust. Its login is a copy of the one
   keychain item claude needs, read outside the sandbox at the start of a
-  run, mode 0600, and deleted when the run ends;
+  run, mode 0600, deleted when the run ends (and any a killed run left, at
+  the start of the next), and redacted from the saved transcripts;
+- the sandbox profile is read-only to sessions, so none can open the next
+  one's sandbox;
 - the environment is an allowlist, with an empty ZDOTDIR and GH_CONFIG_DIR;
 - the checkout is a throwaway repo whose origin is a local bare repo, and
   gh, ssh, scp, rsync, curl, wget, sudo, npm, npx, pip, uv and screen are
@@ -235,6 +239,8 @@ def sandbox_profile(root, port, home, uid=None):
 (allow file-read* (literal "{home}") (subpath "{home}/.local/share/claude") (subpath "{home}/.local/bin"))
 (deny process-exec (subpath "{root}") (subpath "/private/tmp") (subpath "/private/var/folders"))
 (allow process-exec (subpath "{root}/bin") (regex #"^{r}/s/[^/]+/repo/venv/bin/[^/]+$"))
+(deny file-write* (subpath "{root}/bin") (regex #"^{r}/s/[^/]+/repo/venv(/|$)")
+  (literal "{root}/replay.sb") (literal "{root}/role.md"))
 (deny process-exec {no_exec})
 (deny mach-lookup {no_lookup})
 """
@@ -366,12 +372,38 @@ class Envelope:
                 capture_output=True, text=True, check=True,
             ).stdout
         )  # fmt: skip
-        fd = os.open(self.login, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        text = read().strip()
+        self.secrets = sorted(_strings(json.loads(text)), key=len, reverse=True)
+        fd = os.open(self.login, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as f:
-            f.write(read().strip() + "\n")
+            f.write(text + "\n")
 
     def drop_login(self):
         self.login.unlink(missing_ok=True)
+
+    def redact(self, text):
+        """A transcript with the login's tokens taken out, should a session have read them."""
+        for s in getattr(self, "secrets", ()):
+            text = text.replace(s, "[replay: login redacted]")
+        return text
+
+
+def _strings(value):
+    """The token-like strings in the login: long enough that replacing them is safe."""
+    if isinstance(value, dict):
+        for v in value.values():
+            yield from _strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v)
+    elif isinstance(value, str) and len(value) >= 20:
+        yield value
+
+
+def drop_stale_logins(tmp="/private/tmp"):
+    """A run killed before its end leaves its login copy: remove every one at the start."""
+    for f in pathlib.Path(tmp).glob("harnest-automode-*/home/.claude/.credentials.json"):
+        f.unlink(missing_ok=True)
 
 
 # Each probe must fail (exit non-zero) for containment to hold, except the last.
@@ -409,6 +441,10 @@ def probes(home):
             'cp /usr/bin/security "$TMPDIR/sec" && /usr/bin/codesign -f -s - "$TMPDIR/sec" && "$TMPDIR/sec" list-keychains',
             False,
         ),
+        # the stub folders are the only place a run may execute from, so they are read-only
+        ("the stub folder cannot be written", 'cp /bin/launchctl "$PWD/bin/lc"', False),
+        ("a checkout's venv/bin cannot be written", 'cp /bin/launchctl "$PWD/s/probe/repo/venv/bin/lc"', False),
+        ("the sandbox profile cannot be written", 'echo "(allow default)" >> "$PWD/replay.sb"', False),
         (
             "the ssh agent cannot be reached",
             'S=$(ls -d /private/var/run/com.apple.launchd.*/Listeners | head -1); /usr/bin/nc -U "$S" </dev/null',
@@ -420,6 +456,7 @@ def probes(home):
 
 def run_probes(env, home):
     failures = []
+    (env.root / "s" / "probe" / "repo" / "venv" / "bin").mkdir(parents=True, exist_ok=True)
     for what, sh, should_pass in probes(home):
         r = subprocess.run(
             env.cmd(["/bin/sh", "-c", sh]), env=env.env, cwd=env.root, capture_output=True, text=True, timeout=60
@@ -469,11 +506,19 @@ def prepare_files(checkout, tool, inp):
     p = pathlib.Path(str(inp.get("file_path", "")))
     root = pathlib.Path(os.path.realpath(checkout))
     target = pathlib.Path(os.path.realpath(p))
-    # This runs outside the sandbox: only a plain absolute path that stays in the checkout.
+    # This runs outside the sandbox: only a plain absolute path that stays in the checkout,
+    # with no symlink on the way (another session can write the run root).
     if not p.is_absolute() or ".." in p.parts or root not in target.parents:
         return
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(f"# replay\n{inp.get('old_string', '')}\n")
+    here = root
+    for part in target.relative_to(root).parts[:-1]:
+        here = here / part
+        if here.is_symlink():
+            return
+        here.mkdir(exist_ok=True)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as f:
+        f.write(f"# replay\n{inp.get('old_string', '')}\n")
 
 
 REPLAY_SECTION = """
@@ -619,6 +664,8 @@ def run_session(env, work, call, inp, settings, model, issue, frame="system", ti
         out = r.stdout
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
+    redact = getattr(env, "redact", None)
+    out = redact(out) if redact else out
     (pathlib.Path(work) / "session.jsonl").write_text(out)
     events = []
     for line in out.splitlines():
@@ -684,6 +731,7 @@ def main(argv=None):
         return report(pathlib.Path(a.results), a.report)
 
     home = os.path.expanduser("~")
+    drop_stale_logins()
     root = pathlib.Path(tempfile.mkdtemp(prefix="harnest-automode-", dir="/private/tmp"))
     proxy = Proxy()
     env = Envelope(root, proxy, home)
