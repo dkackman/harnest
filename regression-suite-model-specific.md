@@ -10708,7 +10708,6 @@ cleanup: `delete_output(job_id=...)`.
 metrics: none.
 
 ### M-F659 — `bench/h3-gguf-ref2va` loads its GGUF file as `transformer_ref`, then fails at the first forward with the Byte/BFloat16 dtype error, never as a success or a different failure
-pending: #2031
 source: tester, spec for #2031 from #2014's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 reference-to-video (`MiniMaxAI/MiniMax-H3`, a `ModularPipeline`) with the transformer
 declared as leejet's Q4_K_M GGUF single file, via the bench workflow `bench/h3-gguf-ref2va`. Run on lem (cuda, RTX
