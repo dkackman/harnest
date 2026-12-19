@@ -10733,7 +10733,7 @@ if the GGUF file is not the transformer that loaded, or if the stock transformer
 cleanup: `delete_output(job_id=...)` if the failed job left a run directory.
 metrics: none.
 
-### M-F655 — the four Viggle Remake probe workflows are reachable over MCP and validate clean with a plan: ref2va, the Viggle LoRA by subfolder, the source's audio held, the mode's sigma grid, 124 frames at 480p, seed 0
+### M-F655 — the four Viggle Remake probe workflows are reachable over MCP and validate with a plan and no adapter warning but the admitted `adapter_unrecognized`: ref2va, the Viggle LoRA by subfolder, the source's audio held, the mode's sigma grid, 124 frames at 480p, seed 0
 pending: #2032
 source: tester, spec for #2032 from #2017's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va` with a `Viggle/Viggle-Remake` LoRA (`subfolder` `lora/swap`, `lora/edit`,
@@ -10764,11 +10764,13 @@ expected:
    - `num_frames` 124, 24 fps, a 480 short edge, seed 0;
    - no `guidance_scale` (Viggle's own command passes none), and the video-reference token drop (#1989) not enabled.
 2. Each validate is `valid: true` with a `plan` carrying an estimate, no error, and no warning that the LoRA is for
-   another partition, unknown, or ignored. None plans a download (the LoRAs are cached by stage A's runs); if one
+   another partition or ignored; its only adapter warning is the one `adapter_unrecognized` "names neither"
+   warning, which is admitted (M-F664). None plans a download (the LoRAs are cached by stage A's runs); if one
    does, it is LoRA files from `Viggle/Viggle-Remake` only, and never the merged int8 or GGUF files on the base +
    LoRA probes.
 3. Every `asset:` or `output:` the probes read resolves (validate names no missing media).
-It is a **finding** if a probe is refused, validates only with a partition or adapter warning, carries the turbo LoRA
+It is a **finding** if a probe is refused, validates with a partition-mismatch or ignored warning, or any adapter
+warning other than the one M-F664 admits, carries the turbo LoRA
 or a `guidance_scale`, or holds a grid other than the mode's.
 cleanup: none.
 metrics: none.
