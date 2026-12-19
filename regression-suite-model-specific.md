@@ -11090,4 +11090,35 @@ gone or renamed (a description fix must not drop the LoRA).
 cleanup: none.
 metrics: none.
 
+### M-F663 — the plan reads a `from_single_file` Hub URL as one file of its repo: not listed when the hub cache holds it, listed with `repo` and `filename` when it does not, and another host keeps the `repo: null` URL entry
+source: tester, verified in #2045 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 reference-to-video with the transformer declared as a GGUF single file by URL
+(`leejet/MiniMax-H3-GGUF`, `minimax_h3_ref2va-Q4_K_M.gguf`), via the bench workflow `bench/h3-gguf-ref2va`, whose
+`checkpoint_path` variable is the block's `from_single_file`. **Free**: `validate_workflow` only; nothing is run and
+nothing is downloaded. Before #2045 the plan listed the URL as a `repo: null` entry whether or not the file was on
+disk, so an agent quoted a download on every run and an 18.8 GB first fetch could not be bound in the ack.
+Applies only if the workflow exists: if `get_workflow("bench/h3-gguf-ref2va", variables_only=true)` answers that it
+does not exist, record "not applicable: no bench workflow" and stop.
+Steps (pass `workspace="default"` on every validate):
+1. `list_models()`; note whether it lists `leejet/MiniMax-H3-GGUF` (about 18.8 GB) and whether it lists
+   `city96/FLUX.1-dev-gguf`.
+2. `validate_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 7})`.
+3. The same call with `arguments={"seed": 7, "checkpoint_path":
+   "https://huggingface.co/city96/FLUX.1-dev-gguf/blob/main/flux1-dev-Q2_K.gguf"}`.
+4. The same call with `arguments={"seed": 7, "checkpoint_path":
+   "https://example.com/models/minimax_h3_ref2va-Q4_K_M.gguf"}`.
+expected:
+1. Step 2, when step 1 lists `leejet/MiniMax-H3-GGUF`: `valid: true` and `plan.downloads_required` is `[]`. When
+   step 1 does not list it, record "fixture missing: the GGUF file is not on the host" for this arm (never download
+   it for this case); the entry must then be the step 3 shape for `leejet/MiniMax-H3-GGUF`.
+2. Step 3, when step 1 does not list `city96/FLUX.1-dev-gguf`: `downloads_required` holds exactly one entry, with
+   `repo` `city96/FLUX.1-dev-gguf`, `filename` `flux1-dev-Q2_K.gguf`, `revision` null and no `url` key. Its `gb` is
+   a number (3.76 when the case was written) when the hub answers; a null `gb` is recorded with the reply, not
+   failed, since it depends on the network. If step 1 lists that repo, record "fixture changed" for this arm.
+3. Step 4: `downloads_required` holds exactly one entry, with `repo` null and `url` equal to the URL passed.
+It is a **finding** if step 2 lists any entry for a file the cache holds, if step 3's entry has `repo` null or a
+`url` in place of `repo` and `filename`, or if step 4 names a repo for a URL that is not on the Hub.
+cleanup: none.
+metrics: none.
+
 ## Performance
