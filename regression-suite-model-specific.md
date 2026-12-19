@@ -10734,7 +10734,6 @@ cleanup: `delete_output(job_id=...)` if the failed job left a run directory.
 metrics: none.
 
 ### M-F655 — the four Viggle Remake probe workflows are reachable over MCP and validate with a plan and no adapter warning but the admitted `adapter_unrecognized`: ref2va, the Viggle LoRA by subfolder, the source's audio held, the mode's sigma grid, 124 frames at 480p, seed 0
-pending: #2032
 source: tester, spec for #2032 from #2017's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va` with a `Viggle/Viggle-Remake` LoRA (`subfolder` `lora/swap`, `lora/edit`,
 `lora_lowrank/swap-r128`, `lora_lowrank/edit-r128`, or as the workflows name them) over the quantized
@@ -10776,7 +10775,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F656 — a rerun of the r128 `edit` Viggle probe succeeds on a 24 GB card: its events show the adapter loaded into `transformer_ref`, the turbines are gone, the framing and motion are the source's, and the source's soundtrack is kept in sync
-pending: #2032
 source: tester, spec for #2032 from #2017's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va` + `Viggle/Viggle-Remake` `edit` LoRA at r128, probe P_edit_r128 (resolved as
 M-F655 says; Viggle's `edit-remove-turbines` demo). GPU: one H3 run on lem (cuda, RTX 3090 24 GB), about 10 min;
@@ -10807,7 +10805,6 @@ cleanup: `delete_output(job_id=…)` on each job this case ran.
 metrics: none.
 
 ### M-F657 — a Viggle probe pointed at a LoRA subfolder that does not exist fails naming the adapter, and never renders a LoRA-less video as a success
-pending: #2032
 source: tester, spec for #2032 from #2017's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va` + `Viggle/Viggle-Remake`, probe P_edit_r128 (resolved as M-F655 says).
 GPU: at most the model load before the adapter fails (a few minutes); free if validate refuses. `workspace="bench"`.
@@ -10965,7 +10962,6 @@ cleanup: `delete_output(job_id=…)` on all three jobs.
 metrics: none.
 
 ### M-F660 — a bare-key LoRA file (Viggle's) loads with one warning naming the adapter and no "matched 0 keys" failure; a LoRA that loaded before (`replace-performer`'s turbo) runs with no such warning
-pending: #2032
 source: tester, spec for #2032 from #2017's plan v4 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va`. Arm 1: `Viggle/Viggle-Remake` `edit` LoRA at r128 (probe P_edit_r128, resolved
 as M-F655 says), whose keys are bare diffusers module names (no `transformer.` prefix, no `.default.`). Arm 2:
@@ -11111,7 +11107,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F664 — each Viggle Remake probe validates with exactly one adapter warning, `adapter_unrecognized` ("names neither 'ref2v' nor 'fl2v'") on its Viggle LoRA, and no warning that the LoRA is for the other partition or was ignored
-pending: #2032
 source: tester, spec for #2032 from #2017's plan v5 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va` with a `Viggle/Viggle-Remake` LoRA over the quantized `transformer_ref`, the
 bench workflows `bench/workflows/probe-viggle-*.json`. **Free**: `validate_workflow` only, no run. Pass
