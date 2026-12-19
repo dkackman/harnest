@@ -31936,6 +31936,210 @@ expected:
 - The picture and a middle frame of the video (`get_output_frames`) are varied images, not black.
 It is a **finding** if either fails with the non-finite error, carries the warning, or writes a black output.
 cleanup: `delete_output(job_id=<id>)` for both jobs.
+### C-F1683 — each H3, H3-Image and Pika H3 template's description ends with its licence sentence, the Music3-only templates carry none, and no `summary` becomes the licence line
+pending: #2038
+source: tester, spec for #2038 from #2020's plan v1 (claude-fable-5-2 via anthropic)
+Free, no job: catalog reads only. Before the stage none of these template descriptions named a licence; only the
+`models/minimax-h3-image` entry did (C-F1576). The plan appends one sentence as the **last** sentence of each
+description, so the listing's `summary` (the first sentence) still says what the template does. The check is on
+meaning and position, not exact characters, except where an expected bullet says "equals".
+
+Definitions:
+- TERR = all four of: the European Union, the United Kingdom, the Republic of Korea, the United States, in a clause
+  saying the licence grants use only outside them (or excludes them).
+- LAST(d) = the part of description `d` from its final occurrence of `Licensed under` to its end.
+- LI = LAST of `get_workflow(name="models/minimax-h3-image").description` (on 2026-12-19: "Licensed under the
+  MiniMax-H3-Image Community License, which grants use only outside the European Union, the United Kingdom, the
+  Republic of Korea and the United States (its §V.4 covers Outputs too); commercial use above US$1M annualized
+  revenue, or any hosted service, needs MiniMax's prior written authorization (§IV.1); read it before use.").
+
+Steps:
+1. `get_workflow(name="models/minimax-h3-image")`; take LI.
+2. `get_workflow(name=T)` for T = `templates/minimax/image-to-video`, then `templates/minimax/music-video`; read each
+   `description`.
+3. `get_workflow(name="templates/pika-h3/text-to-video")`; read its `description`.
+4. `get_workflow(name="templates/minimax-h3-image/text-to-image")`; read its `description`.
+5. `get_workflow(name=T)` for T = `templates/minimax/music`, then `templates/minimax/music-long`; read each
+   `description`.
+6. `list_workflows(shape=S)` for each `shape` the templates of steps 2 to 5 carry (read it from the listing; an
+   unfiltered `list_workflows()` serves if a shape is unknown); read each of the six templates' `summary`.
+expected:
+1. Step 2, both templates: the description **ends** with a sentence that names the MiniMax H3 Community License,
+   states TERR, says the restriction covers Outputs (or names §V.4), and tells the reader to read it. Nothing follows
+   that sentence. It names neither US$1M (in any spelling) nor a hosted-service authorization: those are H3-Image's
+   terms. A missing sentence, a missing territory, the sentence anywhere but last, or the H3-Image sentence on an H3
+   video template is a **finding**.
+2. Step 3: the same as bullet 1, and the sentence also names Pika-H3-Flex (the plan's wording: "(via Pika-H3-Flex)"
+   after "License"). The H3 sentence with no mention of Pika-H3-Flex is a **finding** (Q4 was approved at its default).
+3. Step 4: LAST(description) equals LI character for character, and the description ends there. So it names the
+   MiniMax-H3-Image Community License, TERR, §V.4 / Outputs, US$1M and the hosted-service authorization. The H3 (video)
+   sentence here, or a reworded copy that differs from the model entry's, is a **finding**.
+4. Step 5, both templates: the description holds no licence sentence: no `Licensed under`, no TERR, no §V.4. Music 3's
+   licence has no territory clause, so a territory line here is a **finding**.
+5. Step 6: every one of the six `summary` values is non-empty, describes the template (what it generates), and names
+   no licence, territory or §: for the four licensed templates it is the description's first sentence (or a cut of
+   it), never the licence sentence. On 2026-12-19, before the stage, `templates/minimax-h3-image/text-to-image` read
+   "MiniMax-H3-Image text to image at 2048x2048 on a 24 GB card, with about 64 GB of host RAM." A summary that is, or
+   starts with, the licence sentence is a **finding** (the plan's rejected alternative (b)).
+cleanup: none.
+metrics: none.
+
+### C-F1684 — `validate_workflow` returns `plan.licenses` with the root workflow's own licence, equal to its `license` key and its description's last sentence, and no `licenses` key when nothing declares one
+pending: #2039
+source: tester, spec for #2039 from #2020's plan v1 (claude-fable-5-2 via anthropic)
+Free, no job: reads and validates only, `workspace="regression-complete"` on every validate. Before the stage no plan
+carried a licence field and no workflow a `license` key. The stage declares an optional top-level `license` string on
+the H3, H3-Image and Pika H3 templates and on `models/minimax-h3-image`, and validate relays it as `plan.licenses`: a
+list of distinct strings, absent (not empty, not null) when nothing in the run declares one. LAST(d) is C-F1683's.
+
+Licensed targets L:
+- `templates/minimax/image-to-video` (if validate refuses for a missing input image, pass
+  `arguments={"image": "asset:qa-cast/priya-portrait.jpg"}`, as C-F1576 does);
+- `templates/pika-h3/text-to-video`;
+- `templates/minimax-h3-image/text-to-image`;
+- `models/minimax-h3-image`.
+Unlicensed targets U: `templates/minimax/music`, `templates/text-to-image` (SD 1.5), `models/z-image`.
+
+Steps:
+1. For each T in L: `get_workflow(name=T)`; read its top-level `license` and its `description`.
+2. For each T in L: `validate_workflow(name=T, workspace="regression-complete")` at defaults; read `plan.licenses`.
+3. For each T in U: `get_workflow(name=T)`, then `validate_workflow(name=T, workspace="regression-complete")` at
+   defaults (give a `required` variable its cheapest fixture if one is refused by name).
+expected:
+1. Step 1: each definition carries a top-level `license` that is a non-empty string, and it equals
+   LAST(description) character for character: one wording in two places. A template with the sentence but no
+   `license`, or the two differing, is a **finding**.
+2. Step 2: every answer is `valid: true` with a `plan`, and `plan.licenses` is a list of exactly one string, equal to
+   that target's `license` from step 1.
+   - `templates/minimax/image-to-video`: the H3 text (MiniMax H3 Community License, the four territories, §V.4 /
+     Outputs; no US$1M, no Pika).
+   - `templates/pika-h3/text-to-video`: the Pika variant (it names Pika-H3-Flex).
+   - `templates/minimax-h3-image/text-to-image` and `models/minimax-h3-image`: the same H3-Image text as each other
+     (it names US$1M and the hosted-service authorization).
+   A missing `licenses`, a second entry, or text that differs from the catalog's is a **finding**.
+3. Step 2: the licence appears in `plan.licenses` only. No entry of `warnings` or `errors` names a licence, a
+   territory or MiniMax authorization (the plan's rejected alternative (c)); one that does is a **finding**.
+4. Step 3: no definition carries a `license` key. Every validate is `valid: true`, and its `plan` has **no**
+   `licenses` key. `"licenses": []` or `"licenses": null` is a **finding**: the field is absent, so an unlicensed
+   plan's key set is unchanged.
+cleanup: none.
+metrics: none.
+
+### C-F1685 — `plan.licenses` collects from composed children and preference-resolved entries: root first, each distinct text once, and only for what this run's arguments resolve to
+pending: #2039
+source: tester, spec for #2039 from #2020's plan v1 (claude-fable-5-2 via anthropic)
+Free, no job: validates only, `workspace="regression-complete"` on every call, on `lem` (CUDA). C-F1684 covers a root
+that declares its own licence; this covers a licence that reaches the plan from a workflow the root composes.
+
+Definitions:
+- H = `get_workflow(name="templates/minimax/image-to-video").license`; HI =
+  `get_workflow(name="models/minimax-h3-image").license`. Read both first.
+- `<PT(path)>` is C-F1406's carrier (an inline workflow with one composing step `picture` and a `tier` variable).
+- `<PL(path, text)>` = `<PT(path)>` with a top-level `"license": <text>` added.
+- BEST = what `get_preferences(key="text_to_image")` reports under `resolutions.best.target`. On 2026-12-19 on lem it
+  was `models/minimax-h3-image`. The arms marked (BEST) assume that; if BEST is anything else (H3-Image skipped for
+  host RAM, say), record it and judge those arms against the `license` of the workflow BEST names (no `licenses` key
+  if it declares none). That is a note, not a finding.
+
+Steps:
+1. Composed child, default: `validate_workflow(name="templates/compose-workflows")` at defaults (its
+   `video_generation_workflow` defaults to `./minimax/image-to-video.json`, its image child to z-image). Also
+   `get_workflow(name="templates/compose-workflows")` and note whether it declares `license` itself.
+2. Preference child pinned to standard: `validate_workflow(name="templates/minimax/storyboard")` at defaults (its
+   three portrait steps resolve `preference:text_to_image` at tier standard, `models/z-image`: C-F1414).
+3. Two licences: the same with `arguments={"portrait_workflow": "models/minimax-h3-image"}`.
+4. Tier-dependent (BEST): `validate_workflow(name="templates/preferred/text-to-image", arguments={"prompt": "a
+   lighthouse", "tier": "best"})`.
+5. The same with `"tier": "standard"`, then `"tier": "draft"`, then no `tier`.
+6. Preference from an inline root (BEST): `validate_workflow(inline_workflow=<PT("preference:text_to_image")>,
+   arguments={"tier": "best"})`, then with `{"tier": "standard"}`.
+7. Root before child (BEST): `validate_workflow(inline_workflow=<PL("preference:text_to_image", "test terms")>,
+   arguments={"tier": "best"})`, then with `{"tier": "standard"}`.
+8. Same text at root and child: `validate_workflow(inline_workflow=<PL("models/minimax-h3-image", HI)>)`.
+expected:
+- Every call: `valid: true` with a `plan`. Every `licenses` present is a list of distinct non-empty strings.
+1. Step 1: `plan.licenses` equals `[H]`: the licence comes from the composed child, and the z-image child adds
+   nothing. (If `compose-workflows` has itself come to declare `license`, the list starts with that text; record
+   it.) No `licenses` key here is a **finding**: this is the composed case a description can't cover.
+2. Step 2: `plan.licenses` equals `[H]`: storyboard's own, with nothing from the z-image portraits.
+3. Step 3: `plan.licenses` equals `[H, HI]`: both texts, each once although three portrait steps compose the same
+   child, and the root's first. A duplicate, a missing one, or `[HI, H]` is a **finding**.
+4. Step 4: `plan.licenses` equals `[HI]`, and the plan still carries C-F1406's resolution line naming
+   `models/minimax-h3-image`.
+5. Step 5, all three: the plan has no `licenses` key (z-image and SD 1.5 declare none). An H3-Image licence on a plan
+   that resolved elsewhere is a **finding**: the note must follow the resolution, not the ladder.
+6. Step 6: `[HI]` at best; no `licenses` key at standard.
+7. Step 7: `["test terms", HI]` at best, in that order; `["test terms"]` at standard.
+8. Step 8: `plan.licenses` equals `[HI]`, once: the root's text and the child's are the same string.
+cleanup: none.
+metrics: none.
+
+### C-F1686 — an inline workflow's top-level `license` is relayed as `plan.licenses`, a non-string or empty one is refused by name, and the key changes neither the fingerprint nor the run
+pending: #2039
+source: tester, spec for #2039 from #2020's plan v1 (claude-fable-5-2 via anthropic)
+Nearly free: validates, then one CPU-only `qr_code` job, `workspace="regression-complete"` on every call. Before the
+stage a top-level `license` was an unknown key and refused (`additionalProperties: false`): that refusal is the old
+behaviour arm 1 turns around. `license` is documentation, like `description`: it gates nothing and is not part of
+what an acknowledgement binds.
+
+Definitions:
+- W0 = `{"id": "cf1680-license", "variables": {"text": "hello"}, "steps": [{"name": "qr", "task": {"command":
+  "qr_code", "arguments": {"qr_code_contents": "variable:text"}}, "result": {"content_type": "image/png"}}]}`.
+- W(v) = W0 with a top-level `"license": v` added.
+- Every validate is `validate_workflow(inline_workflow=<W>, workspace="regression-complete")`.
+
+Steps:
+1. Validate W0. Keep `plan` (P0) and `plan.fingerprint` (F0).
+2. Validate W("test terms"), then W("other terms, edited").
+3. Validate W0 with step `qr`'s `qr_code_contents` changed to the literal `"changed"` (the control for bullet 3).
+4. Validate W(v) for v = `42`, `""`, `null`, `true`, `["test terms"]`, `{"name": "test terms"}`.
+5. Validate W("   ") (whitespace only) and W(" test terms ").
+6. `run_workflow(inline_workflow=W(42), workspace="regression-complete")`, then `list_jobs` for the workspace.
+7. `run_workflow(inline_workflow=W("test terms"), workspace="regression-complete", acknowledged_cost=<the
+   acknowledgement bound from P0, step 1's plan of the workflow with no `license`>, wait_seconds=55)`; then `get_job`.
+expected:
+1. Step 1: `valid: true`, and `plan` has no `licenses` key.
+2. Step 2: both `valid: true` with no warning about `license`; `plan.licenses` is `["test terms"]`, then
+   `["other terms, edited"]`. A refusal of the key is the old behaviour and a **finding**.
+3. Step 2: both fingerprints equal F0, and each `plan.estimate` equals P0's. Step 3's fingerprint differs from F0; if
+   it doesn't, the fingerprint is not sensitive to this workflow at all and this bullet proves nothing: record that
+   rather than pass it. A fingerprint that moves when `license` is added or edited is a **finding**.
+4. Step 4: every one is `valid: false` with an error whose path or message names `license` (a schema error: not a
+   string, or empty), and no `plan.licenses`. An accepted `42` or `""` is a **finding**. So is an error that names no
+   key.
+5. Step 5: record what each returns (the plan says "non-empty string" and nothing about whitespace). If accepted,
+   `plan.licenses` holds the string as given. Either outcome is a note, unless the answer is neither a clean
+   acceptance nor a refusal naming `license`.
+6. Step 6: refused with the same error as step 4's `42`, and no job is queued.
+7. Step 7: queued and succeeds with one PNG: the acknowledgement made before `license` was added still binds, and
+   no reply asks for a licence to be acknowledged. The cost object validate tells the caller to pass back carries
+   no licence field, and `run_workflow` takes no licence argument. A `stale` or changed-fingerprint refusal, or any
+   licence or territory gate on the run, is a **finding** (the plan's non-goals).
+cleanup: `delete_output(job_id=<step 7's job>)`.
+metrics: none.
+
+### C-F1687 — the schema and the guide document `license` and tell an agent to quote `plan.licenses` with the estimate
+pending: #2039
+source: tester, spec for #2039 from #2020's plan v1 (claude-fable-5-2 via anthropic)
+Free: discovery reads only. An agent that never reads the docs has no reason to repeat `plan.licenses` to the user
+(the plan's third risk), so the pointer has to be where the loop is taught.
+1. `get_schema` for the workflow's top-level keys (the compact form or the one section that lists them; confirm the
+   call shape against the live tool schema).
+2. `get_guide(name="workflows", section="The loop")`; read step 4, the step that says how to quote
+   `plan.estimate`.
+3. `get_guide(name="workflows", section=<the section listing a workflow's top-level keys>)` (find its name in the
+   guide's index).
+4. Read the `validate_workflow` tool description from the tool schema.
+expected:
+1. Step 1: `license` is a declared optional top-level key, a string with a minimum length of 1 (or the schema's own
+   way of saying non-empty). Absent from the schema is a **finding**.
+2. Step 2: step 4 names `plan.licenses` and says to quote it to the user with the estimate, before the go-ahead.
+   No mention is a **finding**.
+3. Step 3: `license` is listed with the other top-level keys and described as documentation the plan relays (it gates
+   nothing and no engine behaviour depends on it). No entry is a **finding**.
+4. Step 4: record whether the description names `plan.licenses`. The clause was approved only if it fits the
+   description budget (Q3), so its absence is a note, not a finding, as long as bullet 2 holds.
+cleanup: none.
 metrics: none.
 
 ## Performance
