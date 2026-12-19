@@ -10718,7 +10718,7 @@ casts its inputs to that dtype. The case holds that verdict: the declared file i
 is still that one. A success here is news (a diffusers that fixed the cast re-opens the A/B), not a pass.
 Applies only if the workflow exists: if `get_workflow("bench/h3-gguf-ref2va")` answers that it does not exist,
 record "not applicable: no bench workflow" and stop.
-Steps (workspace `regression-model-specific`):
+Steps (workspace `default`; pass `workspace="default"` on validate and run):
 1. `get_workflow("bench/h3-gguf-ref2va")`; note the declared transformer block's name (the plan says
    `transformer_ref`) and its `from_single_file` file name (a `.gguf`).
 2. `validate_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 7})`. If `plan.downloads_required` is not
