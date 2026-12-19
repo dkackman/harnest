@@ -10621,7 +10621,6 @@ cleanup: `delete_output(job_id=...)`.
 metrics: none.
 
 ### M-F648 — A transformer declared on the modular H3-Image pipeline is the one that loads, and the stock one does not
-pending: #2030
 source: tester, spec for #2030 from #2014's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax-H3-Image (`MiniMaxAI/MiniMax-H3-Image`, a `ModularPipeline`) through a copy of
 `templates/minimax-h3-image/text-to-image` that declares its own `transformer` block. Run on lem (cuda, RTX 3090
@@ -10663,7 +10662,6 @@ cleanup: `delete_output(job_id=...)` for each job that ran.
 metrics: none.
 
 ### M-F649 — A declared block the modular pipeline has no spec for fails by name; a standard pipeline's declared block is untouched
-pending: #2030
 source: tester, spec for #2030 from #2014's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax-H3-Image (`ModularPipeline`), the copy M-F648's setup makes, and `models/flux-gguf` (a
 standard pipeline). Run on lem (cuda). Arm 1 is free if validate refuses, and otherwise a run that must fail at load
@@ -10688,7 +10686,6 @@ cleanup: `delete_output(job_id=...)` if arm 1 queued a job.
 metrics: none.
 
 ### M-F650 — Stock H3-Image text-to-image still loads its SDNQ transformer the stock way
-pending: #2030
 source: tester, spec for #2030 from #2014's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax-H3-Image via `templates/minimax-h3-image/text-to-image` at its defaults (SDNQ `{int8}`
 transformer through `load_components`, no declared block). Run on lem (cuda, RTX 3090 24 GB, about 64 GB of host
