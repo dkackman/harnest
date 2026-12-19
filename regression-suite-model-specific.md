@@ -11111,4 +11111,38 @@ It is a **finding** if step 2 lists any entry for a file the cache holds, if ste
 cleanup: none.
 metrics: none.
 
+### M-F664 — each Viggle Remake probe validates with exactly one adapter warning, `adapter_unrecognized` ("names neither 'ref2v' nor 'fl2v'") on its Viggle LoRA, and no warning that the LoRA is for the other partition or was ignored
+pending: #2032
+source: tester, spec for #2032 from #2017's plan v5 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va` with a `Viggle/Viggle-Remake` LoRA over the quantized `transformer_ref`, the
+bench workflows `bench/workflows/probe-viggle-*.json`. **Free**: `validate_workflow` only, no run. Pass
+`workspace="bench"` on every call that takes one.
+Why: Viggle's four LoRA files are all named `pytorch_lora_weights.safetensors` and differ only by `subfolder`, so
+dw cannot tell their partition from a catalog entry or a `ref2v`/`fl2v` token in the file name. Don ruled (#2017,
+plan v5, Q5 (a)) that the accurate "names neither" warning is admitted on these probes and that every other adapter
+warning still fails. This case holds that line; M-F655 holds the probes' settings, plan and media. Where M-F655's
+expected 2 and finding line read as refusing an "unknown" or any adapter warning, this case's rule is the one in
+force for the `adapter_unrecognized` "names neither" warning, and only for it.
+Steps:
+1. Resolve the four probes P_swap_r256, P_swap_r128, P_edit_r256, P_edit_r128 as M-F655's "Resolving a probe
+   workflow" says. A probe that is not reachable over MCP is recorded as M-F655's finding and skipped here. GGUF
+   probes (stage A's fallback arm) carry no Viggle LoRA and are not part of this case.
+2. `validate_workflow` each at its defaults (by `name`, or `inline_workflow`), with no `arguments`. From each reply
+   collect every warning about a LoRA or adapter: any warning whose code starts with `adapter_`, or whose text names
+   the LoRA, its adapter name, `Viggle/Viggle-Remake`, `ref2v`, `fl2v` or a partition.
+expected (one arm per probe, the same three bullets on each):
+1. `valid: true`, no error, and a `plan` carrying an estimate: the warning never becomes a refusal.
+2. The collected warnings are exactly one: code (or kind) `adapter_unrecognized`, its text saying the file names
+   neither `ref2v` nor `fl2v`, and identifying the probe's own Viggle LoRA (by adapter name, repo or file). One LoRA,
+   one warning: it is not repeated per step, per key or per component.
+3. No collected warning says the LoRA is for the other partition (trained for `fl2v` and loaded on `ref2v`, or the
+   reverse), was ignored, skipped or will not load, or matched no keys.
+It is a **finding** if any probe validates with a second adapter warning of any code, with a partition-mismatch or
+ignored warning, with the "names neither" warning more than once, or is refused because of the warning. It is also a
+finding, recorded with the reply, if a probe carries **no** adapter warning at all while `list_loras` holds no
+`Viggle/Viggle-Remake` entry: the check that told an agent dw could not place the file has gone quiet. (If
+`list_loras` does hold Viggle entries, a later plan added them; record "superseded by catalog entries" and stop.)
+cleanup: none.
+metrics: none.
+
 ## Performance
