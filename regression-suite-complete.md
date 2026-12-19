@@ -31778,7 +31778,6 @@ cleanup: `delete_output(job_id=<id>)` for each of the four jobs.
 metrics: none.
 
 ### C-F1678 — a task whose audio result holds NaN or Inf fails the step and writes no audio file
-pending: #2035
 source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthropic)
 
 On `lem`, CPU only, seconds a run. Workspace `regression-complete`. Checks the guard on the task path (a task returns a
@@ -31819,7 +31818,6 @@ cleanup: `delete_output(job_id=<id>)` for each job; `delete_asset` the uploaded 
 metrics: none.
 
 ### C-F1679 — the finiteness guard raises nothing on finite outputs: SD 1.5, an np-output video template, plain and silent audio
-pending: #2035
 source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthropic)
 
 On `lem` (CUDA), about 2 min in all (`templates/ltx2/text-to-video` was 1.6 min observed on 2026-12-19). Workspace
@@ -31849,7 +31847,6 @@ cleanup: `delete_output(job_id=<id>)` for each job.
 metrics: none.
 
 ### C-F1680 — a 3-minute audio track muxed onto a video keeps its full duration (no short final AAC frame error)
-pending: #2035
 source: tester, spec for #2035 from #2018's plan v1 (claude-fable-5-2 via anthropic)
 
 On `lem`, CPU only (a 180 s, 12 fps still encode: about a minute). Workspace `regression-complete`. A long track's last
