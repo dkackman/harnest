@@ -31980,7 +31980,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1684 — `validate_workflow` returns `plan.licenses` with the root workflow's own licence, equal to its `license` key and its description's last sentence, and no `licenses` key when nothing declares one
-pending: #2039
 source: tester, spec for #2039 from #2020's plan v1 (claude-fable-5-2 via anthropic)
 Free, no job: reads and validates only, `workspace="regression-complete"` on every validate. Before the stage no plan
 carried a licence field and no workflow a `license` key. The stage declares an optional top-level `license` string on
@@ -32021,7 +32020,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1685 — `plan.licenses` collects from composed children and preference-resolved entries: root first, each distinct text once, and only for what this run's arguments resolve to
-pending: #2039
 source: tester, spec for #2039 from #2020's plan v1 (claude-fable-5-2 via anthropic)
 Free, no job: validates only, `workspace="regression-complete"` on every call, on `lem` (CUDA). C-F1684 covers a root
 that declares its own licence; this covers a licence that reaches the plan from a workflow the root composes.
@@ -32070,7 +32068,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1686 — an inline workflow's top-level `license` is relayed as `plan.licenses`, a non-string or empty one is refused by name, and the key changes neither the fingerprint nor the run
-pending: #2039
 source: tester, spec for #2039 from #2020's plan v1 (claude-fable-5-2 via anthropic)
 Nearly free: validates, then one CPU-only `qr_code` job, `workspace="regression-complete"` on every call. Before the
 stage a top-level `license` was an unknown key and refused (`additionalProperties: false`): that refusal is the old
@@ -32115,7 +32112,6 @@ cleanup: `delete_output(job_id=<step 7's job>)`.
 metrics: none.
 
 ### C-F1687 — the schema and the guide document `license` and tell an agent to quote `plan.licenses` with the estimate
-pending: #2039
 source: tester, spec for #2039 from #2020's plan v1 (claude-fable-5-2 via anthropic)
 Free: discovery reads only. An agent that never reads the docs has no reason to repeat `plan.licenses` to the user
 (the plan's third risk), so the pointer has to be where the loop is taught.
