@@ -11139,4 +11139,87 @@ finding, recorded with the reply, if a probe carries **no** adapter warning at a
 cleanup: none.
 metrics: none.
 
+### M-F665 — flag on: the pinned `swap-pineapple-mascot` runs and shows the painted character at the pinned frames; with `keyframe_until: 1` the pins are never held and the output matches the unpinned run at the same seed
+pending: #2033
+source: tester, spec for #2033 from #2017's plan v6 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va` + the Viggle `swap` LoRA (or the merged GGUF, whichever base stage A's gate
+passed), probe P_swap as in M-F658, seed 0, 124 frames. GPU: three H3 runs on lem (cuda, RTX 3090 24 GB), about
+10 min each, one at a time; `wait_seconds=1500`. `workspace="bench"` on every call that takes one. Needs the flag on
+(tell by M-F658 (a), as M-F653 says); on a flag-off server record **not run (server flag-off)**, never a pass.
+Why: plan v6 (Don's Q6 (a)) holds the keyframe rows while sigma > `keyframe_until` over [0, 1]: 0.9 (the default)
+holds them for 4 of the 6 steps, 0 holds them all run, and 1 never holds them. Each keyframe is noised from its own
+generator, so pins do not move the target's noise at a seed. This case is M-F654 under that rule: where M-F654's
+arm Z expects `keyframe_until: 0` to match the unpinned run, this case's arm R at `keyframe_until: 1` is the one in
+force (at 0 the pins hold all run and a match with U is not expected).
+Pins: KF = one `{"image", "frame"}` entry per painted-frame image reference in the probe, each at the source frame
+that picture was painted from: 12 and 96 for Viggle's demo, unless the probe's own description or variables state
+other indices (then use those, and say so).
+Steps: `validate_workflow` each, bind its `acknowledged_cost`, `run_workflow(..., wait_seconds=1500)`:
+1. **U** (unpinned): P_swap as served.
+2. **R** (never held): P_swap with `keyframes: KF`, `keyframe_until: 1` added to the H3 step's `arguments`.
+3. **K** (pinned): P_swap with `keyframes: KF` and no `keyframe_until` (the 0.9 default).
+Then `get_job` and `get_job_events` on each; `get_gallery_metadata` on K's video; `get_output_frames` on K, on U
+and on the source clip at each pinned frame and at `frame:60`; `get_output_frames` (or `get_output_image`) on each
+painted frame; `compare_outputs` R vs U and K vs U (baseline U) at each pinned frame and at `frame:60`;
+`assess_output` on K.
+expected:
+1. All three jobs succeed with no CUDA OOM. K's and R's `job.warnings` and events carry no warning that `keyframes`
+   or `keyframe_until` was ignored, dropped or unsupported.
+2. K is 124 frames at 24 fps with an audio stream, at U's size.
+3. **K, pinned frames:** each pinned frame shows the painted character as its painted frame draws it (the mascot,
+   not the source's pineapple maker), in the source frame's pose and framing.
+4. **K vs U:** not `identical` at the pinned frames. K's pinned frames are at least as close to their painted frames
+   as U's are (by eye, and by `compare_outputs` of each against the painted frame when the sizes allow); record the
+   values.
+5. **R vs U:** `identical`, or PSNR ≥ 35 dB and SSIM ≥ 0.99 at every sampled frame (the same-seed rerun band of
+   C-F454). A lower score is a **finding**: the keyframe rows are still in the forward pass at `keyframe_until: 1`
+   (the rule runs the wrong way, or holds the first step as a `≥` rule would), or encoding the pins moved the
+   target's seeded noise.
+6. R vs U is clearly closer than K vs U at the pinned frames (the pins do something while held).
+7. K keeps the source soundtrack: `assess_output` reports no sync drift, and the audio is not silent.
+It is a **finding** if K fails, if K's pinned frames show the source performer, if K equals U (pins silently
+ignored), or if R differs from U beyond the rerun band.
+cleanup: `delete_output(job_id=…)` on all three jobs.
+metrics: none.
+
+### M-F666 — flag on: `keyframe_until` outside [0, 1] is refused at validate and at run naming the field, both ends of the range validate, and `keyframes` validates alongside the ref2va guide
+pending: #2033
+source: tester, spec for #2033 from #2017's plan v6 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va`, probe P_swap as in M-F658 (`num_frames` 124). **Free**: validate, plus one
+`run_workflow` that must be refused before queuing. `workspace="bench"`. Needs the flag on (tell by M-F658 (a), as
+M-F653 says); on a flag-off server record **not run (server flag-off)**, never a pass.
+Why: plan v6 (Don's Q6 (a)) gives `keyframe_until` the range [0, 1] and refuses anything outside it, and says the
+pins compose with the ref2va guide. Where M-F653 arm B (k) reads "record each as accepted or refused" for −0.1 and
+1.5, this case's arm A is the rule in force: both are refused.
+IMG and `kf(f)` as in M-F653; KF2 = `[kf(12), kf(96)]`. Each row is `validate_workflow` on P_swap with the row's
+keys added to the H3 step's `arguments`. Report a failure by arm and row.
+- **Arm A (refused):** `keyframes: KF2` with `keyframe_until`: (a) `-0.1`; (b) `1.5`; (c) `-0.0001`; (d) `1.0001`;
+  (e) `2`; (f) `"high"` (not a number); (g) `"variable:ku"` with `variables: {"ku": 1.5}`. Then (h): `run_workflow`
+  with (b)'s workflow and an `acknowledged_cost` in the shape the refusal or `get_schema` documents (any
+  fingerprint: the range refusal must come first).
+- **Arm B (accepted):** `keyframes: KF2` with `keyframe_until`: (a) `0`; (b) `1`; (c) `0.0` and `1.0`; (d) `0.5`;
+  (e) `"variable:ku"` with `variables: {"ku": 1}`.
+- **Arm C (with the ref2va guide):** (a) P_swap with the ref2va guide added to the H3 step and no `keyframes`: the
+  guide as `templates/minimax/replace-performer`'s `swap` step carries it (`get_workflow`: today `source_video`,
+  with `mask_video`), the guide clip being the probe's own source clip (and, where validate asks for a mask, any
+  clip of the same size and length, for example the source clip itself); (b) the same with `keyframes: KF2`.
+expected, arm A:
+1. (a)–(g): `valid: false`, with an error at the H3 step that names `keyframe_until` (path ending
+   `pipeline.arguments.keyframe_until`, or a message naming it). (a)–(e) and (g) state the legal range (0 to 1).
+   The value is never clamped: no `valid: true`, and no refusal downgraded to a warning.
+2. (h): refused naming `keyframe_until`, with no job id returned. If a job is queued, `cancel_job` it at once and
+   record it as a finding.
+expected, arm B:
+3. Each row: `valid: true`, with a `plan`, no error, and no warning naming `keyframe_until`. The range is closed at
+   both ends.
+expected, arm C:
+4. (b) answers as (a) does: when (a) is `valid: true`, (b) is `valid: true` with a plan and no error or warning
+   that names `keyframes` together with the guide. When (a) is itself refused (the probe's settings do not take
+   the guide), record arm C **not run (guide refused without pins)** with (a)'s error, never as a pass.
+It is a **finding** if any arm A row validates clean or is refused by a generic schema error that names neither
+`keyframe_until` nor the range, if 0 or 1 is refused, if a job is queued by (h), or if `keyframes` is refused
+because a guide is present.
+cleanup: cancel any job (h) queued (none expected).
+metrics: none.
+
 ## Performance
