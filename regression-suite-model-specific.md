@@ -10732,6 +10732,44 @@ expected:
 It is a **finding** if the job fails or runs out of memory at the workflow's own defaults, if the GGUF file is not
 the transformer that loaded, or if the stock transformer loads beside it.
 cleanup: `delete_output(job_id=...)`.
+
+### M-F659 — `bench/h3-gguf-ref2va` loads its GGUF file as `transformer_ref`, then fails at the first forward with the Byte/BFloat16 dtype error, never as a success or a different failure
+pending: #2031
+source: tester, spec for #2031 from #2014's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 reference-to-video (`MiniMaxAI/MiniMax-H3`, a `ModularPipeline`) with the transformer
+declared as leejet's Q4_K_M GGUF single file, via the bench workflow `bench/h3-gguf-ref2va`. Run on lem (cuda, RTX
+3090 24 GB). Paid: a load and no denoising, about 3 GPU-min when the stage was built. Plan v2 (Q5 (a)) records this
+workflow as "loads, fails first forward": diffusers keeps the file's BF16 tensors as uint8 `GGUFParameter` and H3
+casts its inputs to that dtype. The case holds that verdict: the declared file is still what loads, and the failure
+is still that one. A success here is news (a diffusers that fixed the cast re-opens the A/B), not a pass.
+Applies only if the workflow exists: if `get_workflow("bench/h3-gguf-ref2va")` answers that it does not exist,
+record "not applicable: no bench workflow" and stop.
+Steps (workspace `regression-model-specific`):
+1. `get_workflow("bench/h3-gguf-ref2va")`; note the declared transformer block's name (the plan says
+   `transformer_ref`) and its `from_single_file` file name (a `.gguf`).
+2. `validate_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 7})`. If `plan.downloads_required` is not
+   `[]`, record "fixture missing: the GGUF file is not on the host" and stop; never download it for this case.
+3. `run_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 7}, acknowledged_cost=<bound ack>,
+   wait_seconds=55)`, then `wait_for_job` until it ends (the house rules' video waiting rules apply: it loads 18.8 GB
+   before it fails).
+4. `get_job(job_id)` and `get_job_events(job_id, kinds=["phase", "log", "warning", "error"])`.
+expected:
+- Validate is `valid: true` with `errors: []`: the workflow is refused by nothing before the forward.
+- The events hold one `loading` phase for the block from step 1 (`transformer_ref`) that names the `.gguf` file,
+  and no event shows the stock transformer load: no SDNQ quantization or `quantized_cache` event for the
+  transformer, and no second `loading` phase for it naming `MiniMaxAI/MiniMax-H3` alone.
+- No `log` or `warning` event and no entry of `job.warnings` contains `Unexpected input`.
+- The job ends `failed`, and its error contains `must have the same dtype` with both `Byte` and `BFloat16`. Where
+  the job's error or events carry a location or traceback, it names `context_embedder`; if none is exposed over
+  MCP, record that and judge on the message.
+- It fails at the first forward: after the load, with no denoising step completed, and with no output.
+It is a **finding** if the job succeeds (say so on #2014: the GGUF dtype cast no longer fails, which is the new
+information that re-opens the A/B), if it fails with any other error (out of memory, a key or shape mismatch at
+load, an unknown component, a missing file), if it fails before the GGUF load or only after denoising steps ran,
+if the GGUF file is not the transformer that loaded, or if the stock transformer loads beside it.
+cleanup: `delete_output(job_id=...)` if the failed job left a run directory.
+metrics: none.
+
 ### M-F655 — the four Viggle Remake probe workflows are reachable over MCP and validate clean with a plan: ref2va, the Viggle LoRA by subfolder, the source's audio held, the mode's sigma grid, 124 frames at 480p, seed 0
 pending: #2032
 source: tester, spec for #2032 from #2017's plan v2 (claude-fable-5-2 via anthropic)
