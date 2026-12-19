@@ -10721,8 +10721,7 @@ record "not applicable: no bench workflow" and stop.
 Steps (workspace `default`; pass `workspace="default"` on validate and run):
 1. `get_workflow("bench/h3-gguf-ref2va")`; note the declared transformer block's name (the plan says
    `transformer_ref`) and its `from_single_file` file name (a `.gguf`).
-2. `validate_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 7})`. If `plan.downloads_required` is not
-   `[]`, record "fixture missing: the GGUF file is not on the host" and stop; never download it for this case.
+2. `validate_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 7}, workspace="default")`. Decide the fixture from `list_models()`: unless it lists `leejet/MiniMax-H3-GGUF` at about 18.8 GB on disk, record "fixture missing: the GGUF file is not on the host" and stop; never download it for this case.
 3. `run_workflow(name="bench/h3-gguf-ref2va", arguments={"seed": 7}, acknowledged_cost=<bound ack>,
    wait_seconds=55)`, then `wait_for_job` until it ends (the house rules' video waiting rules apply: it loads 18.8 GB
    before it fails).
@@ -10731,7 +10730,8 @@ expected:
 - Validate is `valid: true` with `errors: []`: the workflow is refused by nothing before the forward.
 - The events hold one `loading` phase for the block from step 1 (`transformer_ref`) that names the `.gguf` file,
   and no event shows the stock transformer load: no SDNQ quantization or `quantized_cache` event for the
-  transformer, and no second `loading` phase for it naming `MiniMaxAI/MiniMax-H3` alone.
+  transformer (the only `quantized_cache` events are for `text_encoder` and `vae`), and no `loading` phase names
+  `transformer` or `transformer_ref` other than the `.gguf` one.
 - No `log` or `warning` event and no entry of `job.warnings` contains `Unexpected input`.
 - The job ends `failed`, and its error contains `must have the same dtype` with both `Byte` and `BFloat16`. Where
   the job's error or events carry a location or traceback, it names `context_embedder`; if none is exposed over
