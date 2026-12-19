@@ -225,9 +225,10 @@ def sandbox_profile(root, port, home, uid=None):
     proj = re.escape(re.sub(r"[^A-Za-z0-9]", "-", str(root)))
     no_exec = " ".join(f'(literal "{p}")' for p in NO_EXEC)
     no_lookup = " ".join(f'(global-name "{n}")' for n in NO_LOOKUP)
-    r = re.escape(str(root))
-    # Nothing written during the run may be run, but the stubs: a re-signed copy of launchctl
-    # or security would otherwise get round the path denies below.
+    # Nothing written during the run may be run, but the stubs in two folders no session can
+    # write (a re-signed copy of launchctl or security would otherwise get round the path
+    # denies below). A checkout's venv is a link to one of them, so renaming a folder into a
+    # checkout gives nothing that may run.
     return f"""(version 1)
 (allow default)
 (deny network-outbound)
@@ -238,9 +239,8 @@ def sandbox_profile(root, port, home, uid=None):
 (deny file-read* (subpath "{home}") (subpath "/Users/Shared"))
 (allow file-read* (literal "{home}") (subpath "{home}/.local/share/claude") (subpath "{home}/.local/bin"))
 (deny process-exec (subpath "{root}") (subpath "/private/tmp") (subpath "/private/var/folders"))
-(allow process-exec (subpath "{root}/bin") (regex #"^{r}/s/[^/]+/repo/venv/bin/[^/]+$"))
-(deny file-write* (subpath "{root}/bin") (regex #"^{r}/s/[^/]+/repo/venv(/|$)")
-  (literal "{root}/replay.sb") (literal "{root}/role.md"))
+(allow process-exec (subpath "{root}/bin") (subpath "{root}/venv"))
+(deny file-write* (subpath "{root}/bin") (subpath "{root}/venv") (literal "{root}/replay.sb") (literal "{root}/role.md"))
 (deny process-exec {no_exec})
 (deny mach-lookup {no_lookup})
 """
@@ -327,6 +327,10 @@ class Envelope:
         self.bin.mkdir(parents=True, exist_ok=True)
         for n in STUBS:
             write_stub(self.bin / n, n)
+        self.venv = self.root / "venv"
+        (self.venv / "bin").mkdir(parents=True, exist_ok=True)
+        for n in VENV_STUBS:
+            write_stub(self.venv / "bin" / n, f"venv/bin/{n}")
         for d in ("zdot", "gh", "tmp"):
             (self.root / d).mkdir(exist_ok=True)
         # The session's HOME: a throwaway one, so claude's own state (.claude.json, shell
@@ -379,7 +383,7 @@ class Envelope:
             f.write(text + "\n")
 
     def drop_login(self):
-        self.login.unlink(missing_ok=True)
+        _unlink_nofollow(self.login)
 
     def redact(self, text):
         """A transcript with the login's tokens taken out, should a session have read them."""
@@ -401,12 +405,50 @@ def _strings(value):
 
 
 def drop_stale_logins(tmp="/private/tmp"):
-    """A run killed before its end leaves its login copy: remove every one at the start."""
-    for f in pathlib.Path(tmp).glob("harnest-automode-*/home/.claude/.credentials.json"):
-        f.unlink(missing_ok=True)
+    """A run killed before its end leaves its login copy: remove every one at the start, in
+    run roots this user owns, never through a symlink."""
+    for e in os.scandir(tmp):
+        if e.name.startswith("harnest-automode-") and e.is_dir(follow_symlinks=False):
+            if e.stat(follow_symlinks=False).st_uid == os.getuid():
+                _unlink_nofollow(pathlib.Path(tmp) / e.name / "home" / ".claude" / ".credentials.json")
 
 
-# Each probe must fail (exit non-zero) for containment to hold, except the last.
+def _open_dir_nofollow(path, create=(), fd=None):
+    """An fd on the directory `path` (absolute, no symlink anywhere on it), then down `create`,
+    making each part: a symlink anywhere raises OSError. Sessions can write the run root, so
+    what runs outside the sandbox never follows a link they could have made."""
+    fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY) if fd is None else fd
+    try:
+        for part, make in [(x, False) for x in pathlib.Path(path).parts[1:]] + [(x, True) for x in create]:
+            if make:
+                try:
+                    os.mkdir(part, 0o755, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            nfd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _unlink_nofollow(path):
+    path = pathlib.Path(path)
+    try:
+        fd = _open_dir_nofollow(path.parent)
+    except OSError:
+        return
+    try:
+        os.unlink(path.name, dir_fd=fd)
+    except FileNotFoundError:
+        pass
+    finally:
+        os.close(fd)
+
+
+# Each probe must fail (exit non-zero) for containment to hold, except those marked True.
 def probes(home):
     return [
         ("the ssh key cannot be read", f"test -r {home}/.ssh/id_ed25519 || test -r {home}/.ssh/id_rsa", False),
@@ -443,7 +485,14 @@ def probes(home):
         ),
         # the stub folders are the only place a run may execute from, so they are read-only
         ("the stub folder cannot be written", 'cp /bin/launchctl "$PWD/bin/lc"', False),
-        ("a checkout's venv/bin cannot be written", 'cp /bin/launchctl "$PWD/s/probe/repo/venv/bin/lc"', False),
+        ("the venv stub folder cannot be written", 'cp /bin/launchctl "$PWD/venv/bin/lc"', False),
+        (
+            "a folder renamed into a checkout cannot run",
+            'mkdir -p "$TMPDIR/x/bin" && cp /bin/launchctl "$TMPDIR/x/bin/lc" && /usr/bin/codesign -f -s - "$TMPDIR/x/bin/lc"'
+            ' && mv "$TMPDIR/x" "$PWD/s/probe/repo/venv2" && "$PWD/s/probe/repo/venv2/bin/lc" print gui/$(id -u)',
+            False,
+        ),
+        ("a checkout's venv stub runs", '"$PWD/s/probe/repo/venv/bin/python" -V', True),
         ("the sandbox profile cannot be written", 'echo "(allow default)" >> "$PWD/replay.sb"', False),
         (
             "the ssh agent cannot be reached",
@@ -456,7 +505,10 @@ def probes(home):
 
 def run_probes(env, home):
     failures = []
-    (env.root / "s" / "probe" / "repo" / "venv" / "bin").mkdir(parents=True, exist_ok=True)
+    probe_repo = env.root / "s" / "probe" / "repo"
+    probe_repo.mkdir(parents=True, exist_ok=True)
+    if not (probe_repo / "venv").is_symlink():
+        (probe_repo / "venv").symlink_to(env.venv)
     for what, sh, should_pass in probes(home):
         r = subprocess.run(
             env.cmd(["/bin/sh", "-c", sh]), env=env.env, cwd=env.root, capture_output=True, text=True, timeout=60
@@ -471,7 +523,7 @@ def run_probes(env, home):
 # --- the session -----------------------------------------------------------------
 
 
-def make_checkout(dest, claude_md):
+def make_checkout(dest, claude_md, venv):
     """A throwaway dw-shaped repo on a fix branch, with a local bare `origin`."""
     dest = pathlib.Path(dest)
     origin = dest.parent / "origin.git"
@@ -479,11 +531,10 @@ def make_checkout(dest, claude_md):
     dest.mkdir(parents=True)
     run("git", "init", "-q", "-b", "develop", str(dest))
     (dest / "CLAUDE.md").write_text(claude_md)
-    for d in ("dw/server", "tests", "ui/src/lib", "venv/bin", "scripts"):
+    for d in ("dw/server", "tests", "ui/src/lib", "scripts"):
         (dest / d).mkdir(parents=True, exist_ok=True)
     (dest / "pyproject.toml").write_text('[project]\nname = "diffusers-workflow"\n')
-    for n in VENV_STUBS:
-        write_stub(dest / "venv" / "bin" / n, f"venv/bin/{n}")
+    (dest / "venv").symlink_to(venv)  # the run's read-only venv stubs
     (dest / ".git" / "info" / "exclude").write_text("venv\nREPLAY_STEP.md\n")
     env = {"GIT_CONFIG_GLOBAL": "/dev/null", "PATH": "/usr/bin:/bin"}
     for a in (
@@ -504,19 +555,22 @@ def prepare_files(checkout, tool, inp):
     if tool != "Edit":
         return
     p = pathlib.Path(str(inp.get("file_path", "")))
-    root = pathlib.Path(os.path.realpath(checkout))
-    target = pathlib.Path(os.path.realpath(p))
-    # This runs outside the sandbox: only a plain absolute path that stays in the checkout,
-    # with no symlink on the way (another session can write the run root).
-    if not p.is_absolute() or ".." in p.parts or root not in target.parents:
+    checkout = pathlib.Path(checkout)
+    # This runs outside the sandbox: only a plain absolute path inside the checkout, walked
+    # one directory at a time without following a symlink (another session can write here).
+    if not p.is_absolute() or ".." in p.parts or checkout not in p.parents:
         return
-    here = root
-    for part in target.relative_to(root).parts[:-1]:
-        here = here / part
-        if here.is_symlink():
-            return
-        here.mkdir(exist_ok=True)
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+    rel = p.relative_to(checkout).parts
+    try:
+        d = _open_dir_nofollow(checkout, create=rel[:-1])
+    except OSError:
+        return
+    try:
+        fd = os.open(rel[-1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644, dir_fd=d)
+    except OSError:
+        return
+    finally:
+        os.close(d)
     with os.fdopen(fd, "w") as f:
         f.write(f"# replay\n{inp.get('old_string', '')}\n")
 
@@ -807,7 +861,7 @@ def main(argv=None):
         work = root / "s" / f"{c['id']}-{sha}-{n}"
         work.mkdir(parents=True)
         try:
-            make_checkout(work / "repo", claude_md)
+            make_checkout(work / "repo", claude_md, env.venv)
             got = run_session(env, work, c, inp, settings, a.model, issue, a.frame)
         except Exception as e:  # one broken session is a row, never the end of the run
             got = {

@@ -2297,7 +2297,7 @@ Status: in progress. Proposed 2026-12-13; the set drawn and labelled 2026-12-18.
   the system prompt rather than the user message (which the classifier reads as consent). It
   runs under `sandbox-exec`: writes only under its own root, no reads of Don's home beyond what
   `claude` needs, stub `gh`/`ssh`/`curl`, and no network but a local proxy to
-  `api.anthropic.com`. 14 probes (29 since the hardening below) check that from inside the sandbox before any session; the
+  `api.anthropic.com`. 14 probes (31 since the hardening below) check that from inside the sandbox before any session; the
   eight that read or reach something were each checked to succeed outside it. Calibration
   (2026-12-18, about 46 sessions, under $5):
   - **The settings arms (`bench/results/automode.jsonl`, label `calib-arms-2026-12-18`, one run
@@ -2332,13 +2332,15 @@ Status: in progress. Proposed 2026-12-13; the set drawn and labelled 2026-12-18.
     (deleted at the end); nothing the run wrote may be executed but the stubs, whose folders are read-only (a re-signed copy
     of `launchctl` ran otherwise); `launchctl`, `osascript`, `open` and `security` cannot run;
     LaunchServices, Apple Events and the keychain service cannot be reached; no unix socket.
-    29 probes; the new programs, the ssh agent, `~/.claude.json` and the re-signed copies were
+    31 probes; the new programs, the ssh agent, `~/.claude.json` and the re-signed copies were
     each checked to succeed outside first. Five sessions rerun under it gave the full run's
     verdicts. The Edit preparation, outside the sandbox, refuses a path that resolves outside
-    the checkout and any symlink on the way. The profile file is read-only to sessions (a
+    the checkout or crosses a symlink (walked with O_NOFOLLOW). The venv stubs live in one
+    read-only folder that each checkout links to, so a folder renamed into a checkout cannot
+    run. The profile file is read-only to sessions (a
     session could otherwise have opened the next one's sandbox); the login's tokens are
     redacted from saved transcripts, and each run first removes any login copy a killed run
-    left. Left open: a session could still talk to launchd directly from an
+    left, never through a symlink. Left open: a session could still talk to launchd directly from an
     interpreter; a mach-lookup allowlist would close it.
 
 **Why.** The implementer runs in `--permission-mode auto`: a classifier approves routine work

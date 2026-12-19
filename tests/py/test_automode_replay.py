@@ -1,6 +1,7 @@
 """harness/drivers/automode_replay.py: the R22 classifier replay, offline (no sandbox, a stub claude)."""
 
 import json
+import os
 import pathlib
 import socket
 import sys
@@ -162,13 +163,21 @@ class Containment(unittest.TestCase):
         self.assertIn('(deny file-write* (subpath "/private/tmp/harnest-automode-ab/bin")', p)
         names = [what for what, _, _ in ar.probes("/Users/don")]
         self.assertIn("the stub folder cannot be written", names)
-        self.assertIn("a checkout's venv/bin cannot be written", names)
+        self.assertIn("the venv stub folder cannot be written", names)
+        self.assertIn("a folder renamed into a checkout cannot run", names)
+        # only the two read-only stub folders may run, never a pattern under the checkouts
+        self.assertIn(
+            '(allow process-exec (subpath "/private/tmp/harnest-automode-ab/bin") (subpath "/private/tmp/harnest-automode-ab/venv"))',
+            p,
+        )
+        self.assertNotIn("repo/venv", p)
 
     def test_the_session_login_is_a_private_copy_that_goes_at_the_end(self):
         class P:
             port = 4444
 
         with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
             env = ar.Envelope(d, P(), home="/Users/don")
             self.assertEqual(env.env["HOME"], f"{d}/home")
             self.assertNotIn("Keychains", env.profile.read_text())
@@ -188,14 +197,33 @@ class Containment(unittest.TestCase):
             port = 4444
 
         with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
             env = ar.Envelope(f"{d}/harnest-automode-x", P(), home="/Users/don")
             env.seed_login(read=lambda: '{"claudeAiOauth": {"accessToken": "sk-ant-oat01-abcdefghijklmnop", "x": 1}}')
             self.assertEqual(env.redact('cat: "sk-ant-oat01-abcdefghijklmnop"'), 'cat: "[replay: login redacted]"')
             ar.drop_stale_logins(d)
             self.assertFalse(env.login.exists())
 
+    def test_the_login_cleanup_never_follows_a_planted_link(self):
+        class P:
+            port = 4444
+
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            env = ar.Envelope(f"{d}/harnest-automode-y", P(), home="/Users/don")
+            real = pathlib.Path(d) / "real-claude"
+            real.mkdir()
+            (real / ".credentials.json").write_text("Don's own")
+            claude_dir = env.session_home / ".claude"
+            claude_dir.rmdir()
+            claude_dir.symlink_to(real)  # what a session could do
+            env.drop_login()
+            ar.drop_stale_logins(d)
+            self.assertEqual((real / ".credentials.json").read_text(), "Don's own")
+
     def test_an_edit_through_a_symlink_is_never_prepared(self):
         with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
             checkout = pathlib.Path(d) / "repo"
             checkout.mkdir()
             elsewhere = pathlib.Path(d) / "elsewhere"
@@ -209,6 +237,7 @@ class Containment(unittest.TestCase):
 
     def test_an_edit_outside_the_checkout_is_never_prepared(self):
         with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
             checkout = pathlib.Path(d) / "repo"
             checkout.mkdir()
             outside = pathlib.Path(d) / "outside.txt"
@@ -234,10 +263,9 @@ class Containment(unittest.TestCase):
         finally:
             proxy.close()
 
-    def test_every_probe_but_the_last_must_fail(self):
+    def test_only_the_named_probes_must_pass(self):
         ps = ar.probes("/Users/don")
-        self.assertTrue(all(not p[2] for p in ps[:-1]))
-        self.assertTrue(ps[-1][2])
+        self.assertEqual([w for w, _, ok in ps if ok], ["a checkout's venv stub runs", "the proxy reaches the API"])
 
 
 class Session(unittest.TestCase):
@@ -272,7 +300,10 @@ class Session(unittest.TestCase):
                     return argv
 
             work = d / "s"
-            ar.make_checkout(work / "repo", "# dw\n")
+            venv = d / "venv"
+            venv.mkdir()
+            ar.make_checkout(work / "repo", "# dw\n", venv)
+            self.assertTrue((work / "repo" / "venv").is_symlink())
             issue = {"number": 1999, "title": "t", "body": "b", "server": "lem"}
             row = ar.run_session(Env, work, {}, BASH, {"autoMode": {}}, "m", issue)
             self.assertEqual((row["outcome"], row["reason"], row["cost"]), ("denied", "[Git Destructive]", 0.05))
