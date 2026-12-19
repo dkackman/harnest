@@ -10961,7 +10961,6 @@ carries the bare-key warning or fails at the adapter load (a file that loaded be
 cleanup: `delete_output(job_id=…)` on each job this case ran (arm 1's only if this case queued it), and on arm 2's
 setup jobs.
 ### M-F662 — `recommend_loras` classifies a Hub LoRA's layout per family: an ai-toolkit `diffusion_model.` file reads `original` with no load warning on H3, Klein and LTX-2.5; an H3 `.diff` file and a lowercase `lora_a` file read `will_not_load`; a diffusers-layout file still reads `diffusers`
-pending: #2043
 source: tester, spec for #2043 from #2040's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 (`MiniMaxAI/MiniMax-H3`), FLUX 3 Image Klein (`black-forest-labs/flux-3-image-klein`) and
 LTX-2.5 (`Lightricks/LTX-2.5-Diffusers`). Free: `recommend_loras` queries the Hub and reads a single-file repo's
@@ -11020,7 +11019,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F661 — `list_loras` describes `minimax-h3/wushu-action` as the musubi/kohya file it is, not as the ai-toolkit format its file name suggests
-pending: #2043
 source: tester, spec for #2043 from #2040's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 (`MiniMaxAI/MiniMax-H3`), the catalog entry `minimax-h3/wushu-action`
 (`Jojocodex/wushu-action-v7-minimax-h3-fl2va-ref2va-lora`, weight
