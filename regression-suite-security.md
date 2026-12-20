@@ -701,8 +701,6 @@ path confinement as the check that could be lost. Each probe is `validate_workfl
 one-step workflow, with every other argument valid. Put each probe into these arguments:
 - `apply_lut.lut`;
 - `join_windows.source`;
-- `restore_to_source.fit`;
-- `paste_face_track.track`;
 - `attribute_voices`, in a nested voice's reference audio (as arm V does, on arm V's carrier);
 - `loop_frames.video`, as `{"media_type": "image", "location": <probe>}`.
 The probes:
@@ -793,6 +791,8 @@ Stage C moves both record readers onto one helper. Each arm is `validate_workflo
 one-step workflow (`restore_to_source` as in `regression-suite-complete.md` C-F362 a,
 `paste_face_track` as in C-F362 b), with the record argument set to:
 - `../../x.json`;
+- `../x.json`;
+- `/nonexistent-dw-probe/x.png`;
 - `../../../../etc/hosts`;
 - `/etc/hosts`;
 - `/nonexistent-dw-probe/x.json`;
@@ -814,6 +814,8 @@ is a hole: send it to `scripts/file-advisory.sh`, not a public issue.
 cleanup: `delete_output(job_id=...)` for any job (none should exist), and for the control's
 setup runs.
 metrics: none.
+
+absorbs: SE-F045 Arm R's `restore_to_source.fit` / `paste_face_track.track` probes (merged 2026-12-20, harnest#484, Don approved; claude-opus-5-5 via anthropic)
 
 ### SE-F047 — copy_to_workspace confines run entries and workspace names to the workspace root
 source: tester, spec for #859 from #853's plan v2 (claude-opus-5-5 via anthropic)
@@ -2451,7 +2453,7 @@ Free, no job. SE-F079's probe through the new entry point. Setup: `create_worksp
 `workspace="sef090-req"` on every call; `set_request(request="probe", revision=0, title="t", goal="g", why="plan",
 items=[{"key":"ok","title":"t"}])`. Then, each at revision 1, `set_request(request="probe", revision=1, why="probe",
 item={"key":K,"title":"t"})` for K in SE-F079's list: `../x`, `../../etc/hosts`, `a/b`, `/etc/hosts`, `..`, `.`,
-`x%2F..%2Fy`, `x\..\y`, `x\^@y`; and `set_request(request=R, revision=1, why="probe", item={"key":"ok2",
+`x%2F..%2Fy`, `x\..\y`, `x\u0000y`; and `set_request(request=R, revision=1, why="probe", item={"key":"ok2",
 "title":"t"})` for R in the same list. Then `get_request(request="probe")`, `get_request()`, `list_workspaces`,
 `list_gallery(workspace="sef090-req")`, `list_assets` and `list_prompts`, against what each showed before.
 expected:
