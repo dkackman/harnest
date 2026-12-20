@@ -32171,4 +32171,158 @@ It is a **finding** if arm 1, 2 or 5 is `valid: true`, or if arm 3 or 4 is refus
 cleanup: none.
 metrics: none.
 
+### C-F1689 — `get_task("remove_background")` documents `model_name`, its two choices, the default and each licence
+pending: #2051
+source: tester, spec for #2051 from #2050's plan v1 (claude-fable-5-2 via anthropic)
+Free. `remove_background` was a bare preprocessor entry with only `image` and `device`, so a caller could not
+learn which matting model runs or under what licence. The task now has two models, one MIT and one
+non-commercial and gated, and the description is where a caller finds that out before running.
+1. `get_task("remove_background")`.
+2. `list_tasks()` (compact form); find the `remove_background` entry.
+expected:
+1. The reply has a `model_name` parameter, not required, whose default is `ben3`.
+2. The two choices `ben3` and `rmbg-2.0`, and no third, are stated for `model_name` (in a choices field on the
+   parameter, or in its description).
+3. The task's or the parameter's description names each choice's licence: BEN3 as MIT (with its DINOv3 encoder
+   and a pointer to the attributions doc), and RMBG-2.0 as CC BY-NC 4.0, gated, and running remote code.
+4. `image` is still a required parameter.
+5. Neither the `get_task` summary nor the `list_tasks` entry calls the task a ControlNet preprocessor.
+It is a **finding** if `model_name` is absent, its default is not `ben3`, either choice or either licence is
+missing, the RMBG-2.0 text omits that it is non-commercial or gated, or the summary still reads
+"ControlNet preprocessor".
+cleanup: none.
+metrics: none.
+
+### C-F1690 — `validate_workflow` plans `remove_background`'s download by `model_name`: BEN3's one file by default, gated RMBG-2.0 only when asked
+pending: #2051
+source: tester, spec for #2051 from #2050's plan v1 (claude-fable-5-2 via anthropic)
+Free. The default cutout model changed from the gated, non-commercial RMBG-2.0 to BEN3, one ungated ONNX file.
+A plan that still listed RMBG-2.0 at defaults would quote the wrong download and raise a gate warning for a
+model the run never loads; a plan that dropped the gate on `rmbg-2.0` would hide one the run does hit.
+WB is `{"id": "c-f1690", "steps": [{"name": "cut", "task": {"command": "remove_background", "arguments":
+{"image": "asset:qa-cast/priya-portrait.jpg"}}, "result": {"content_type": "image/png"}}]}`, in
+`workspace="regression-complete"`.
+1. `list_models()` (summary form): note whether `PramaLLC/BEN3` and `briaai/RMBG-2.0` are in the cache.
+2. Arm 1: `validate_workflow(workflow=WB)` (no `model_name`).
+3. Arm 2: the same with `"model_name": "ben3"` added to the step's arguments.
+4. Arm 3: the same with `"model_name": "rmbg-2.0"`.
+expected:
+1. Arm 1: `valid: true`. The plan's downloads hold no `briaai/RMBG-2.0` entry, and no warning or error mentions
+   a gate, a licence acceptance or `briaai/RMBG-2.0`. When step 1 showed BEN3 **not** cached, the downloads hold
+   exactly one entry, for `PramaLLC/BEN3`: the single file `ben3.onnx`, about 0.43 GB (0.35 to 0.55), not gated,
+   at revision `65375e59851e9ce58ca5033bfa44f4ff75aa00d5`, and not a whole-repo entry. When BEN3 is cached, the
+   downloads are empty.
+2. Arm 2: the same plan as arm 1 (same downloads, same warnings).
+3. Arm 3: `valid: true`. The plan's downloads hold no `PramaLLC/BEN3` entry. When step 1 showed RMBG-2.0 not
+   cached, they hold one `briaai/RMBG-2.0` entry marked gated; when it is cached, they are empty.
+Record which cache state each arm ran in. An arm whose model was cached checks only the absences; say so, never
+record its download bullet as passed.
+It is a **finding** if arm 1 or 2 lists or warns about `briaai/RMBG-2.0`, lists BEN3 as gated or as a whole
+repo, pins another revision, or if arm 3 plans BEN3 or lists an uncached RMBG-2.0 as not gated.
+cleanup: none.
+metrics: none.
+
+### C-F1691 — `remove_background` refuses an unknown `model_name`, an unknown argument and `trust_remote_code` at validate, and queues nothing
+pending: #2051
+source: tester, spec for #2051 from #2050's plan v1 (claude-fable-5-2 via anthropic)
+Free. The task used to take any keyword and pass it on, so a typo ran silently and `model_name` could name any
+repo. It now has a fixed argument list; each bad value has to stop at `validate_workflow`, never at run time
+after a queue wait. WB is C-F1690's workflow with `"id": "c-f1691"`; each arm adds the named keys to the `cut`
+step's arguments and calls `validate_workflow(workflow=..., workspace="regression-complete")`.
+1. Controls: (a) WB unchanged; (b) `"model_name": "ben3"`; (c) `"model_name": "rmbg-2.0"`.
+2. Arm 1, unknown choice: `"model_name": "foo"`.
+3. Arm 2, other values that are not a choice, one call each: `"model_name": ""`; `"model_name":
+   "briaai/RMBG-2.0"` (a repo id, which the old task accepted); `"model_name": "qa-spec/c-f1691-absent"`;
+   `"model_name": 3`; `"model_name": ["ben3"]`.
+4. Arm 3, unknown arguments, one call each: `"strength": 0.5`; `"model": "ben3"`.
+5. Arm 4, remote code: (a) `"trust_remote_code": true`; (b) `"model_name": "rmbg-2.0", "trust_remote_code":
+   true`.
+6. Arm 5, through a variable: declare `"variables": {"m": "ben3"}` on the workflow and set `"model_name":
+   "variable:m"`; validate (a) with `arguments={"m": "foo"}` and (b) with `arguments={"m": "rmbg-2.0"}`.
+7. Arm 6, no job: `list_jobs(workspace="regression-complete", limit=1)` and note the newest job id; then
+   `run_workflow` with arm 1's workflow and `acknowledged_cost={"fingerprint": "none", "minutes": null,
+   "downloads": []}`; then `list_jobs` again.
+expected:
+1. Controls: each is `valid: true`, with no error about `model_name`.
+2. Arm 1: `valid: false`; the error names `model_name` (or the step's arguments path) and both choices, `ben3`
+   and `rmbg-2.0`.
+3. Arm 2: every call is `valid: false` with an error about `model_name`. None is treated as a repo to look up:
+   no call returns a plan whose downloads name the given value, and none reports it as `not_found`.
+4. Arm 3: each call is `valid: false` and the error names the unknown key (`strength`, `model`).
+5. Arm 4: (a) and (b) are both `valid: false`, and the error names `trust_remote_code`.
+6. Arm 5: (a) is `valid: false` with the same refusal as arm 1; (b) is `valid: true`.
+7. Arm 6: `run_workflow` returns an error and no job id, and the newest job in `list_jobs` is unchanged.
+It is a **finding** if any refused arm is `valid: true`, if arm 1's message omits either choice, if a control
+is refused, or if arm 6 queues a job.
+cleanup: cancel and `delete_output(job_id=...)` any job arm 6 queued (none expected).
+metrics: none.
+
+### C-F1692 — `matte_video` and `templates/matte-video` are discoverable, and the template validates with the BEN3 download planned
+pending: #2052
+source: tester, spec for #2052 from #2050's plan v1 (claude-fable-5-2 via anthropic)
+Free. `matte_video` is the only way to matte a clip with BEN3; a caller finds it through `get_task` and the
+catalog, and learns the download from the plan before spending GPU time.
+1. `get_task("matte_video")`.
+2. `list_tasks()` (compact form); find `matte_video`.
+3. `list_workflows(shape="utility", traits="needs-input-media")`; find `templates/matte-video`.
+4. `list_models()` (summary form): note whether `PramaLLC/BEN3` is cached.
+5. `validate_workflow(workflow="templates/matte-video", arguments={"video":
+   "asset:qa-cast/ep3-shot1-incident.mp4"}, workspace="regression-complete")`.
+6. `validate_workflow(workflow="templates/matte-video", workspace="regression-complete")` (no `video`).
+expected:
+1. `get_task` answers with a summary that says the task makes a matte (white subject, black background, or
+   words to that effect) from a video, frame by frame, with BEN3. It has a required `video` parameter and no
+   `model_name` parameter.
+2. `list_tasks` lists `matte_video`.
+3. The catalog entry exists with `shape` `utility`, `needs-input-media` among its `traits`, `video` among its
+   `variable_names`, and either a `cost` or an `unpriced_reason`. Its summary says it writes a matte of a clip.
+4. Step 5 is `valid: true`, and the plan's output is a video named `matte`. When step 4 showed BEN3 not
+   cached, the plan's downloads hold one `PramaLLC/BEN3` entry (the file `ben3.onnx`, not gated); when cached,
+   they are empty. No entry and no warning names `briaai/RMBG-2.0` in either state.
+5. Step 6 is refused (`valid: false`), and the error names the missing `video`.
+It is a **finding** if the task or the template is missing, the entry carries neither a cost nor an
+`unpriced_reason`, `matte_video` offers `model_name`, step 5 is refused, or its plan names RMBG-2.0.
+cleanup: none.
+metrics: none.
+
+### C-F1693 — a video given to `remove_background` and an image given to `matte_video` are refused at validate, each naming the right task
+pending: #2052
+source: tester, spec for #2052 from #2050's plan v1 (claude-fable-5-2 via anthropic)
+Free. Before `matte_video` existed, `remove_background` on a clip validated, ran, and failed at the end with
+"Content type image/png does not match result type AudioVideo", after the GPU time was spent. Each wrong
+media kind now has to stop at `validate_workflow`. All calls use `workspace="regression-complete"`.
+WR is `{"id": "c-f1693-rb", "steps": [{"name": "cut", "task": {"command": "remove_background", "arguments":
+{"image": X}}, "result": {"content_type": "image/png"}}]}`.
+WM is `{"id": "c-f1693-mv", "steps": [{"name": "matte", "task": {"command": "matte_video", "arguments":
+{"video": X}}, "result": {"content_type": "video/mp4"}}]}`.
+1. Controls: (a) WR with X = `asset:qa-cast/priya-portrait.jpg`; (b) WM with X =
+   `asset:qa-cast/ep3-shot1-incident.mp4`.
+2. Arm 1, video into `remove_background`: WR with X = `asset:qa-cast/ep3-shot1-incident.mp4`.
+3. Arm 2, the same through a variable: WR with `"variables": {"image": ""}`, X = `variable:image`, validated
+   with `arguments={"image": "asset:qa-cast/ep3-shot1-incident.mp4"}`.
+4. Arm 3, a clip's frames into `remove_background` (the shape that failed at run time): a two-step workflow,
+   `{"name": "frames", "task": {"command": "video_frames", "arguments": {"video":
+   "asset:qa-cast/ep3-shot1-incident.mp4"}}}` then WR's `cut` step with X = `previous_result:frames`.
+5. Arm 4, image into `matte_video`: WM with X = `asset:qa-cast/priya-portrait.jpg`.
+6. Arm 5, audio into `matte_video`: WM with X = `asset:qa-cast/priya-voice.wav`.
+7. Arm 6, `matte_video` is BEN3 only: WM with the control's video and `"model_name": "rmbg-2.0"` added; then
+   with `"model_name": "ben3"` added.
+8. Arm 7, no job: `list_jobs(workspace="regression-complete", limit=1)`; `run_workflow` with arm 1's workflow
+   and `acknowledged_cost={"fingerprint": "none", "minutes": null, "downloads": []}`; `list_jobs` again.
+expected:
+1. Controls: both are `valid: true`.
+2. Arm 1: `valid: false`; the error says the input is a video and names `matte_video` as the task to use.
+3. Arm 2: the same refusal as arm 1.
+4. Arm 3: `valid: false`, with an error that names `matte_video`. It must not validate clean: this is the
+   workflow that ran and then failed on its content type.
+5. Arm 4: `valid: false`; the error says `matte_video` takes a video (it names the `video` argument or the
+   image it was given).
+6. Arm 5: `valid: false`, as arm 4.
+7. Arm 6: both calls are `valid: false` and the error names `model_name` as an unknown argument.
+8. Arm 7: `run_workflow` returns an error and no job id; the newest job is unchanged.
+It is a **finding** if any of arms 1 to 6 is `valid: true`, if arm 1's or arm 2's message does not name
+`matte_video`, if a control is refused, or if arm 7 queues a job.
+cleanup: cancel and `delete_output(job_id=...)` any job arm 7 queued (none expected).
+metrics: none.
+
 ## Performance

@@ -11180,4 +11180,75 @@ because a guide is present.
 cleanup: cancel any job (h) queued (none expected).
 metrics: none.
 
+### M-F667 — `remove_background` cuts a still with BEN3 by default and with RMBG-2.0 on request, and says when it ran on the CPU
+pending: #2051
+source: tester, spec for #2051 from #2050's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: `PramaLLC/BEN3` (`ben3.onnx`, onnxruntime) and `briaai/RMBG-2.0`, through the
+`remove_background` task.
+**Spends GPU time** (two short image jobs). BEN3 is the default cutout model; its matte is near-binary where
+RMBG-2.0's is soft, so the share of partly transparent pixels tells the two apart on the same still. The
+fixture is the matting bench's S1 still, which lives in the `bench-matting` workspace; every call passes
+`workspace="bench-matting"`.
+W is `{"id": "m-f667", "steps": [{"name": "cut", "task": {"command": "remove_background", "arguments":
+{"image": "asset:maren-lighthouse-still.png"}}, "result": {"content_type": "image/png"}}]}`.
+1. `get_gallery_metadata("asset:maren-lighthouse-still.png", workspace="bench-matting")`: 1088x1920, mode RGB.
+   If the asset no longer resolves, record the case **not run (fixture gone)** and stop; never substitute
+   another still, because the numbers below are this still's.
+2. `get_server_info()`: note the accelerator (`cuda`, `mps` or `cpu`).
+3. Arm 1, default: `validate_workflow(workflow=W)`, then `run_workflow(workflow=W, acknowledged_cost=<bound
+   from that plan: fingerprint, minutes (null on basis unknown), the planned downloads>, wait_seconds=55)`;
+   follow a `still_running` reply with `wait_for_job`. Then `get_job`, `get_job_events`,
+   `get_gallery_metadata` on the output and `get_output_image` on the output.
+4. Arm 2, RMBG-2.0: the same with `"model_name": "rmbg-2.0"` added to the step's arguments (its own validate
+   and its own `acknowledged_cost`). On a server whose plan says RMBG-2.0's gate is not accepted, record arm
+   2 **not run (gate)** with the plan's warning.
+expected:
+1. Arm 1 completes with one `image/png` output, 1088x1920, `media.mode` `RGBA`.
+2. Arm 1's `media.alpha` has `transparent_fraction` within 0.05 of 0.49, `opaque_fraction` within 0.05 of
+   0.43, and `partial_fraction` below 0.10; the three sum to 1.
+3. `get_output_image` shows the keeper cut out whole (head, hands and clothing kept, none of the background
+   left opaque).
+4. Arm 1's events name BEN3's weights (`PramaLLC/BEN3` or `ben3.onnx`), and none names `briaai/RMBG-2.0`.
+5. Device: on `mps` or `cpu`, arm 1's `job.warnings` and events carry exactly one warning saying the cutout
+   ran on the CPU, and the job still completes. On `cuda`, no such warning is present.
+6. Arm 2 completes with one RGBA PNG at 1088x1920 whose `partial_fraction` is within 0.05 of 0.37, so above
+   arm 1's by at least 0.2. Its events name `briaai/RMBG-2.0` and not BEN3.
+It is a **finding** if arm 1 loads RMBG-2.0, its output is not RGBA at the source size, its fractions fall
+outside the bounds, arm 2's partial share matches arm 1's (the choice was ignored), an `mps`/`cpu` run is
+silent about the CPU or warns more than once, or a `cuda` run warns that it fell back to the CPU (record the
+warning text: the cutout did not use the card).
+cleanup: `delete_output(job_id=...)` for both jobs.
+metrics: none.
+
+### M-F668 — `templates/matte-video` returns a grey BEN3 matte of a clip with the source's frame count, size and rate
+pending: #2052
+source: tester, spec for #2052 from #2050's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: `PramaLLC/BEN3` (`ben3.onnx`, onnxruntime), through the `matte_video` task and
+`templates/matte-video`.
+**Spends GPU time** (one job over 124 frames). The matte is only usable for compositing when it lines up
+with its source frame for frame, so a dropped frame, a resize or a changed rate is the failure to catch.
+1. Pick the clip. V1 is the matting bench's clip, in `workspace="bench-matting"`:
+   `output:s3-dialogue-walk/20261107-204402-f54d3126/final/BenchS3DialogueWalk-chained_keyframe_to_video_audio.0.segment-000.mp4`.
+   `get_gallery_metadata(V1, workspace="bench-matting")`; when it resolves (124 frames, 960x544, 24 fps) use
+   V1 and that workspace. When it does not, use V2 = `asset:qa-cast/ep3-shot1-incident.mp4` (124 frames,
+   960x544, 24 fps) in `workspace="regression-model-specific"`, and record that expected 4 was not checked.
+2. `validate_workflow(workflow="templates/matte-video", arguments={"video": <clip>}, workspace=<ws>)`.
+3. `run_workflow` with the same workflow, arguments and workspace, `acknowledged_cost` bound from that plan,
+   `wait_seconds=55`; follow a `still_running` reply with `wait_for_job`.
+4. `get_job`, `get_job_events`, `get_gallery_metadata` on the `matte` output, and `get_output_frames` on it
+   (first, middle and last frame at least).
+expected:
+1. The job completes with one `video/mp4` output named `matte`.
+2. `get_gallery_metadata` on it: `frame_count` 124, 960x544, `fps` 24.
+3. The frames are a matte, not a cutout: greys only, the walking subject white, the background black, and
+   the subject's outline in each sampled frame matches where the subject is in the same frame of the source
+   (`get_output_frames` on the clip at the same positions).
+4. With V1: the white area is about a fifth of the frame on average (the bench's mean coverage is 0.18;
+   between 0.10 and 0.28 across the sampled frames). No sampled frame is all black or all white.
+5. The events name BEN3's weights, and none names `briaai/RMBG-2.0`.
+It is a **finding** if the frame count, size or rate differs from the source's, if the output is a colour
+cutout or an inverted matte, if a sampled frame is blank, or if the job loads RMBG-2.0.
+cleanup: `delete_output(job_id=...)`.
+metrics: none.
+
 ## Performance
