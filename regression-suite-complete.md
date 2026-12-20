@@ -33628,7 +33628,6 @@ cleanup: `delete_output(job_id=…)` for every job made here.
 metrics: none.
 
 ### C-F1736 — the storyboard skill carries the timed-lines recipe: one speech run per line, holds from the lines' lengths, one voice track by offsets, then the animatic; the old "not timed" lines point at it and its examples validate as written
-pending: #2083
 source: tester, spec for #2083 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 Free. Needs C-F639 and C-F1728. Load the `dw:storyboard` skill; read its `SKILL.md` text and `references/animatic.md`
 from the base directory the Skill tool reports (never `~/.claude/plugins`).
@@ -33659,7 +33658,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1737 — following the timed-lines recipe for three boards, four lines and two voices gives an animatic whose lines start within 0.1 s of where the arithmetic puts them and whose boards change on time
-pending: #2083
 source: tester, spec for #2083 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 GPU or CPU, four Bark takes (about a minute each) plus seconds of CPU. Needs C-F639 and C-F1728.
 `workspace="regression-complete"` on every call. Validate before each run and bind its `acknowledged_cost`; run with
