@@ -26198,7 +26198,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1418 — a stored ladder skips a target that doesn't fit this host, naming the reason, and refuses when none fits
-pending: #1723
 source: tester, spec for #1723 from #1626's plan v2 (claude-opus-5-5 via anthropic)
 Free (validate only). Writes go over REST, through `PUT /api/preferences/{key}` with the etag from a fresh GET as
 `If-Match`; the case needs a REST write the tester can send (see the stage's spec note). Workspace `regression-complete`.
@@ -26222,7 +26221,6 @@ cleanup: `DELETE /api/preferences/qa_ladder` and `/api/preferences/qa_nofit`; `g
 metrics: none.
 
 ### C-F1419 — a PUT naming a missing workflow or a bad shape is 422; a stale `If-Match` is 412; a stale stored target fails validate
-pending: #1723
 source: tester, spec for #1723 from #1626's plan v2 (claude-opus-5-5 via anthropic)
 Free. REST writes as C-F1418. Each PUT to `/api/preferences/qa_bad` with a fresh etag unless stated.
 1. Values: `{"best": ["models/no-such-1626"]}`; `{"ultra": ["models/z-image"]}`; `{"best": "models/z-image"}` (not a list);
@@ -26246,7 +26244,6 @@ cleanup: DELETE `qa_etag`, `qa_stale`; `delete_workflow` `qa-stale-1626` if it i
 metrics: none.
 
 ### C-F1420 — an overlay replaces the whole shipped key, DELETE restores `source: shipped`, and `default_tier` moves the untiered pick
-pending: #1723
 source: tester, spec for #1723 from #1626's plan v2 (claude-opus-5-5 via anthropic)
 Free. REST writes as C-F1418. Restore everything at the end: this changes lem's live `text_to_image` ladder.
 If any step fails or the session is about to end early, run the cleanup below before reporting.
@@ -26267,7 +26264,6 @@ cleanup: `PUT /api/preferences` `{"default_tier": "standard"}`; DELETE `text_to_
 metrics: none.
 
 ### C-F1421 — a job queued before a PUT keeps its pinned target, and so does its rerun
-pending: #1723
 source: tester, spec for #1723 from #1626's plan v2 (claude-opus-5-5 via anthropic)
 GPU: a few SD 1.5 jobs. Workspace `regression-complete`. REST writes as C-F1418. `validate_workflow` each run first.
 1. Queue a blocker so the next job waits: `run_workflow(workflow="templates/text-to-image", arguments={"prompt": "a blue
@@ -26284,7 +26280,6 @@ cleanup: DELETE `text_to_image`; `delete_output(job_id=...)` for the blocker, J 
 metrics: none.
 
 ### C-F1422 — a target's `arguments` reach the child, and the composing step's own arguments win
-pending: #1723
 source: tester, spec for #1723 from #1626's plan v2 (claude-opus-5-5 via anthropic)
 GPU: two SD 1.5 jobs. Workspace `regression-complete`. REST writes as C-F1418. Design 7: step's `arguments` > the target's
 `arguments` > the child's defaults.

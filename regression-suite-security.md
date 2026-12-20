@@ -2321,7 +2321,6 @@ cleanup: none (cancel and `delete_output` a job if 3 queued one).
 amended: 2026-11-26, suite review: P1 and P2 were undefined; named them as the suite's existing/missing pair (Don, in session) and added the missing-path key; live, both are refused identically
 
 ### SE-F085 — a stored ladder target is a library workflow name: a path, URL or bad argument reference is refused at PUT
-pending: #1723
 source: tester, spec for #1723 from #1626's plan v2 (claude-opus-5-5 via anthropic)
 Free. REST writes as C-F1418 (`PUT /api/preferences/{key}` with a fresh `If-Match`). The overlay feeds `workflow.path`
 for every caller, so a bad target written once is resolved by every later run.
