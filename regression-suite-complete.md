@@ -32375,7 +32375,6 @@ cleanup: `delete_output(job_id=<the job>)`.
 metrics: none.
 
 ### C-F1695 — a negative `mix_audio` offset, and a literal `offsets` or `gains` list that isn't one entry per track, are refused by the free pre-flight
-pending: #2057
 source: tester, spec for #2057 from #2055's plan v1 (claude-fable-5-2 via anthropic)
 Free, no job. Before this stage `mix_audio` had no static check: a `gains` list of the wrong length
 validated and only failed once the job ran. `offsets` gets the element-wise `non_negative` domain C-F060
@@ -32421,7 +32420,6 @@ cleanup: cancel and `delete_output(job_id=...)` any job arm 8 queued (none expec
 metrics: none.
 
 ### C-F1696 — a `mix_audio` `offsets` or `gains` list that arrives through a variable is counted at run time: the right length is applied, the wrong length fails the job with the one-per-track message
-pending: #2057
 source: tester, spec for #2057 from #2055's plan v1 (claude-fable-5-2 via anthropic)
 The pre-flight of C-F1695 can only count literal lists. A list behind `variable:` is counted when the step
 runs, which is the only thing that catches a parallel `offsets` list drifting from its `audios`. Three
@@ -32455,7 +32453,6 @@ cleanup: `delete_output(job_id=...)` for each of the three jobs.
 metrics: none.
 
 ### C-F1697 — the tasks guide and the `dw:storyboard` and `dw:series-episodes` skills teach `mix_audio` `offsets`: the argument row, the latest-track-end length rule, and a scratch voice placed on its board with `fade_audio` as the click guard
-pending: #2057
 source: tester, spec for #2057 from #2055's plan v1 (claude-fable-5-2 via anthropic)
 Free, validate only. The guide said tracks "are padded with silence to the longest", which is wrong once a
 track can start late, and the storyboard skill's animatic could only say "mix them first with `mix_audio`",
