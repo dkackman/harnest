@@ -32924,4 +32924,181 @@ pinned validate just quoted.
 cleanup: `delete_output(job_id=…)` for arm 7's job.
 metrics: none.
 
+### C-F1712 — `templates/room-bed` is listed with has-audio and needs-input-media, shows the planned variables and the level guide, validates clean with an estimate, and refuses a missing `clip` and a `bed_dbfs` above 0
+pending: #2077
+source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
+
+#2064 adds one catalog template, "keep the voice, make the room": a generated bed (`generate_sound_effects`, text only)
+looped to the shot and levelled (`loop_audio` with `length_of` and `rms_dbfs`), mixed under the shot's own audio at
+unity (`mix_audio`) and paired back (`pair_audio`, `fit: "video"`). Before #2077 (2026-12-20) no `templates/room-bed`
+exists. Free: catalog reads and validate calls, plus one refused run. Workspace `regression-complete` on every call.
+Clip: `asset:qa-cast/ep62-shot2-deflect.mp4` (Fixtures; any short clip with sound does for this case).
+1. `list_workflows(traits="has-audio,needs-input-media")`, then `list_workflows(shape="shot")`.
+2. `get_workflow(name="templates/room-bed")`.
+3. `validate_workflow(name="templates/room-bed", workspace="regression-complete", arguments={"clip":
+   "asset:qa-cast/ep62-shot2-deflect.mp4", "prompt": "rain on a tin roof, distant traffic"})`.
+4. The same as 3 with no `clip`.
+5. The same as 3 adding `"bed_dbfs": X`, for X = 3, `"loud"`, 0, −50, −40.
+6. `run_workflow` with step 5's X = 3 arguments and `acknowledged_cost={"fingerprint": "sha256:0", "minutes": null,
+   "downloads": []}`, then `list_jobs(workspace="regression-complete")`.
+expected:
+- 1: `templates/room-bed` is in the first listing, its traits including `has-audio` and `needs-input-media`. Its
+  `shape` is one of the catalog's eight. The plan expects `shot`, so it is in the second listing too; if the catalog
+  derives another shape, record which (a finding only if the template is in no shape's listing).
+- 2: the variables are `clip` (no usable default: required, or null), `prompt`, `negative_prompt` (default
+  `"music, speech"`), `bed_seconds` (default 10) and `bed_dbfs` (default −40). A `seed` variable is expected too
+  (`generate_sound_effects` takes `seed`); record it if absent. Every step is a task; there is no pipeline step. The
+  steps are a `generate_sound_effects` with no `video` argument, a `loop_audio` carrying `length_of` (the clip) and
+  `rms_dbfs` (the `bed_dbfs` variable), a `mix_audio` over the clip and the bed whose `gains` are `[1.0, 1.0]`, and a
+  final `pair_audio` with `fit: "video"`. An audio-extract step ahead of the mix is allowed.
+- 2: the description says what it is for (a held voice with no room; a near-silent soundscape), gives the level guide
+  (−50 a quiet interior, −40 an audible world, −30 weather or a street), says the voice is not regained, says the
+  video is re-encoded once, and says a clip without audio is refused, naming `video-to-sound-effects` or `pair_audio`
+  as the alternative.
+- 3: `valid: true` with no errors. `plan.estimate` is there: minutes with a basis, or unpriced with a reason. An
+  `acknowledged_cost` comes back.
+- 4: refused, naming `clip`.
+- 5: 3 and `"loud"` are `valid: false`, the error naming `bed_dbfs` or the bed step's `rms_dbfs`. 0, −50 and −40 are
+  valid.
+- 6: refused, and no new job appears.
+It is a **finding** if the template is missing, lacks either trait, lacks a planned variable or default, has a
+pipeline step, regains the clip in the mix (a first gain other than 1.0), validates without a `clip` or with a
+`bed_dbfs` above 0, or if the description lacks the level guide or the no-audio refusal.
+cleanup: none (cancel and delete a job if 6 queued one; that is a finding).
+metrics: none.
+
+### C-F1713 — `templates/room-bed` puts a bed at `bed_dbfs` under a voiced shot's dead air and leaves the voice and the length alone; at −50 the bed sits 10 dB lower
+pending: #2077
+source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
+
+This is #2064's acceptance: one finished shot with a voice and no room between the lines gets a levelled world bed,
+and the voice is untouched. Two short MMAudio jobs (seconds each on lem; `templates/text-to-sound-effect` runs cold in
+about 0.05 min), the rest CPU. Workspace `regression-complete` on every call.
+Clip: `asset:qa-cast/ep62-shot2-deflect.mp4` (Fixtures: an H3 shot, 124 frames, 24 fps, 32 kHz, a spoken line with a
+digital-silence gap of about 0.75 s at about −77 dBFS, the gap C-F131 reads as `shot@deflect`'s dead air).
+1. **Source.** `get_gallery_metadata(name="asset:qa-cast/ep62-shot2-deflect.mp4", include_workflow=false,
+   envelope=true, interval_seconds=0.05)`, and `assess_output(name="asset:qa-cast/ep62-shot2-deflect.mp4")`. From the
+   envelope take two bin sets: **GAP**, every 0.05 s bin reading below −55 dBFS RMS, and **VOICE**, every bin reading
+   above −30 dBFS. The case needs at least 8 GAP bins (0.4 s) and at least 10 VOICE bins, and a `shot_dead_air`
+   finding from `assess_output`. If the clip gives fewer or no finding, the control is gone: report the case blocked
+   (or substitute another single H3 shot with a voice and a gap below −55 dBFS, and say which).
+2. **R40.** `validate_workflow(name="templates/room-bed", arguments={"clip": "asset:qa-cast/ep62-shot2-deflect.mp4",
+   "prompt": "rain on a tin roof, distant traffic", "seed": 2077})` (drop `seed` if the template has no such variable;
+   `bed_dbfs` is left at its default), then `run_workflow` the same with the bound `acknowledged_cost` and
+   `wait_seconds=55`. Then `get_job` and `get_job_events`.
+3. **R50.** The same with `"bed_dbfs": -50` added.
+4. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on R40's and R50's final
+   videos.
+5. `assess_output` on R40's final video (as `output:<name>`), once plain and once with `probe="analyze_shots"`.
+6. `get_output_audio` on R40's final video.
+expected:
+- 2–3: validate is clean and both jobs succeed. Each final file is a video with 124 frames at 24 fps and the source's
+  `duration_seconds` (within one frame, 0.042 s) and size, with an audio stream.
+- R40's events (the `loop_audio` step's line) or `job.warnings` report the bed levelled to −40 dBFS RMS, within 1 dB.
+  R50's report −50, within 1 dB. Neither job carries a `bed_level_capped` or `bed_silent` warning.
+- R40, GAP: the mean of the GAP bins is within 6 dB of −40 (a bed is not flat, so one bin may stray further), and at
+  least 15 dB above the source's mean over the same bins. No GAP bin reads below −55 dBFS.
+- R50, GAP: the mean of the GAP bins is 10 dB below R40's, within 1.5 dB with the seed fixed (within 4 dB if the
+  template takes no seed, since the two beds then differ).
+- VOICE, R40 and R50: every VOICE bin is within 1 dB of the source's same bin, and R40's and R50's VOICE bins agree
+  with each other within 0.5 dB. The voice is not regained.
+- 5: no `shot_dead_air` finding on R40 (step 1's control had one). `analyze_shots` gives `dead_air_seconds` ≤ 0.4 and
+  a `peak_dbfs` at or below 0.
+- Neither job warns `audio_near_silent` (or any near-silent warning), and neither carries a clipping warning.
+- 6: the line is as clear as in the source, with rain and traffic under it and through the gap, no click where the
+  bed loops or ends, and no second voice in the bed.
+It is a **finding** if the length or frame count changes, the gap still reads as dead air, the bed's reported level
+misses `bed_dbfs` by more than 1 dB, R50's gap isn't about 10 dB under R40's, a VOICE bin moves by more than 1 dB,
+`shot_dead_air` still fires on R40, or the final clips. Speech-like babble in the bed (step 6) is recorded with the
+seed, not a finding: the plan names the negative prompt and `seed` as its remedy.
+cleanup: `delete_output(job_id=...)` for both jobs.
+metrics: none.
+
+### C-F1714 — `templates/room-bed` at `bed_dbfs` −3 warns `bed_level_capped` naming the level reached, and a bed shorter than the clip is looped to the clip's end
+pending: #2077
+source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
+
+`loop_audio` holds a levelled bed's peak at −1 dBFS and says so (C-F1643); the template has to carry that warning to
+the job. The same run uses a 4 s bed under a 5.17 s clip, so the bed must loop: C-F1713's default 10 s bed is only
+ever trimmed. One short MMAudio job. Workspace `regression-complete` on every call. Clip and GAP bins as C-F1713
+step 1.
+1. `validate_workflow(name="templates/room-bed", arguments={"clip": "asset:qa-cast/ep62-shot2-deflect.mp4", "prompt":
+   "rain on a tin roof, distant traffic", "bed_dbfs": -3, "bed_seconds": 4, "seed": 2077})` (drop `seed` if the
+   template has none), then `run_workflow` the same with the bound `acknowledged_cost` and `wait_seconds=55`.
+2. `get_job` and `get_job_events`.
+3. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on the final video.
+expected:
+- 1: validate is clean (−3 is at or below full scale) and the job succeeds, not fails.
+- 2: `job.warnings` (and the events) carry a `bed_level_capped` warning that names the bed step and the level the bed
+  reached, a figure below −3 dBFS RMS. No `bed_silent` warning.
+- 3: the final video has 124 frames at 24 fps and the source's `duration_seconds` (within one frame). Every 0.05 s
+  bin from 4.0 s to the end of the clip reads above −55 dBFS: the 4 s bed was looped to the clip's length, not left
+  to run out. The GAP bins' mean is at least 20 dB above C-F1713's R40 figure of about −40 (a hot bed, as asked).
+- A clipping warning on this job is recorded, not a finding: a bed at −1 dBFS peak under a voice may sum past full
+  scale, and the plan leaves a peak ceiling to the builder. If the final's peak reads at or above 0 dBFS with no
+  warning of any kind, that is a finding (silent clipping).
+It is a **finding** if the job fails, carries no `bed_level_capped` warning, the warning names no level, the length
+changes, or the last 1.17 s of the clip has no bed.
+cleanup: `delete_output(job_id=...)` for the job.
+metrics: none.
+
+### C-F1715 — `templates/room-bed` refuses a clip with no audio stream, naming the missing audio, and writes no final video
+pending: #2077
+source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
+
+A voiceless clip is a non-goal: it is refused, not passed through with only the bed on it. The plan allows the
+refusal at validate or as a failed mix or pair step, so either counts. At most one job (it may spend one short MMAudio
+generation before it fails). Workspace `regression-complete` on every call.
+Clip: `asset:qa-fit/src-640x480-50f-silent.mp4` (Fixtures; C-F238's setup makes it when missing). Confirm with
+`get_gallery_metadata` that it has no audio stream.
+1. `validate_workflow(name="templates/room-bed", arguments={"clip": "asset:qa-fit/src-640x480-50f-silent.mp4",
+   "prompt": "rain on a tin roof, distant traffic"})`.
+2. Only if 1 is `valid: true`: `run_workflow` the same with the bound `acknowledged_cost` and `wait_seconds=55`, then
+   `get_job`.
+3. The control: step 1 with `"clip": "asset:qa-fit/src-640x480-50f.mp4"` (the same picture with a soundtrack).
+   Validate only.
+expected:
+- Either 1 is `valid: false` with an error that names the clip's missing audio (no audio stream), or 2's job ends
+  `failed` at the mix, pair or an audio-extract step with an error that says the clip has no audio. Record which.
+- In the failed-job form: the job has no final video among its outputs, and its error is the missing audio, not a
+  traceback about an unrelated shape or type.
+- 3: `valid: true`. The refusal is about the audio stream, not the clip's size or length.
+It is a **finding** if the job succeeds (a final video carrying only the bed, or the silent clip returned), if the
+error doesn't mention audio, or if the control is refused too.
+cleanup: `delete_output(job_id=...)` if 2 ran.
+metrics: none.
+
+### C-F1716 — the sound-effect advice names `loop_audio`'s `rms_dbfs` and `templates/room-bed`, not `match_levels`, and `shot_dead_air` names `templates/room-bed`
+pending: #2077
+source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
+
+`match_levels` is an argument of the video joins, not a task, so "route it through `match_levels` before mixing"
+could not be followed for a standalone sound effect, and it sent a session to hand gain. Before #2077 (2026-12-20)
+`get_task("generate_sound_effects")`'s summary ends "Its output runs 7-25 dB hot: route it through match_levels
+before mixing." Free. Workspace `regression-complete` where a call takes one.
+1. `get_task(command="generate_sound_effects")`.
+2. `get_guide(name="tasks", section="generate_sound_effects")`.
+3. `get_workflow(name="templates/text-to-sound-effect")`: its description.
+4. `assess_output(name="asset:qa-cast/ep62-episode.mp4", workspace="regression-complete")`: its `shot_dead_air`
+   finding (C-F131's).
+5. C-F1640's storm cut, if this pass built it for that case: `assess_output` on it, its `shot_bed_drop` finding.
+6. Load the `dw:minimax-h3`, `dw:kandinsky-6` and `dw:series-episodes` skills and read each `SKILL.md`.
+expected:
+- 1–3: none of the three tells the reader to run, or route a sound effect through, `match_levels`. Where each speaks
+  of the hot output's level, it names `loop_audio`'s `rms_dbfs`, or `templates/room-bed` for a bed under one shot (at
+  least one of the two; `get_task` and the guide are expected to name `rms_dbfs`).
+- 4: the finding's `says` names `templates/room-bed`, and still names what C-F1640 pins (`text-to-sound-effect`,
+  `bed_audio`, `bed_dbfs`, `find_loop_bed`).
+- 5: the finding's `says` names `templates/room-bed` and keeps what C-F1640 pins. Skipped, not failed, when the storm
+  cut isn't at hand.
+- 6: no skill tells the reader to put a standalone sound effect or bed through `match_levels`; each names `rms_dbfs`
+  or `templates/room-bed` there. `dw:minimax-h3` names `templates/room-bed` where it describes `hold_audio` ("keep the
+  voice, make the room"). `dw:series-episodes` still uses `match_levels` as an `assemble-and-score` variable in its
+  own procedure: that use is correct and is not a finding. Any room-bed variable or default a skill states matches
+  C-F1712 step 2.
+It is a **finding** if any of 1–3 or a skill still gives the `match_levels` advice for a sound effect, or if
+`shot_dead_air`'s text doesn't name `templates/room-bed`.
+cleanup: none.
+metrics: none.
+
 ## Performance
