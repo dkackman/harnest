@@ -32312,7 +32312,6 @@ cleanup: cancel and `delete_output(job_id=...)` any job arm 7 queued (none expec
 metrics: none.
 
 ### C-F1694 — `mix_audio` `offsets` places a track at its start time: silence before it, the mix as long as the latest track end, and one `mix_offset_past_end` warning only when a placed track outruns the zero-start base
-pending: #2057
 source: tester, spec for #2057 from #2055's plan v1 (claude-fable-5-2 via anthropic)
 Before `offsets`, every track in a mix started at 0, so a line could not be laid 2.2 s into a shot inside dw.
 One task-only job, seconds of CPU, one shared asset (`asset:qa-cast/ep15-song.mp3`, 30.02 s, 44.1 kHz stereo;
