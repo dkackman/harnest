@@ -75,7 +75,7 @@ this directly, the implementer included (it has no suite files checked out
 to edit anyway), and so does the curator's audit (`run-curate.sh`). Leave
 the case exactly as written until it's ruled on.
 
-A curator review session (`run-loop.sh`) rules on each request:
+A curator review session (the loop, `harness/drivers/loop.py`) rules on each request:
 - it **applies** what the record settles: a stale reference, or an
   expectation that a verified or `breaking-change` issue changed on
   purpose;
@@ -123,6 +123,14 @@ nothing uses it anymore.
   C-F1522 cuts them with `templates/assemble-and-score` in a ~6 s utility job. Only their
   existence matters: any two same-size 24 fps clips with audio and a score substitute (with
   `total_frames` adjusted). Read-only, never deleted.
+- `asset:qa-cast/ep45-episode.mp4`: 348 frames, 24 fps, 32 kHz. S-F126 gains a region of it
+  and depends on its 348 f end (`end_sample: 464000`). Read-only, never deleted.
+- `asset:qa-cast/ep62-shot1-accuse.mp4` and `asset:qa-cast/ep62-shot2-deflect.mp4` (960x544),
+  plus `asset:qa-cast/ep75-shot-ltx2stage-hal.mp4` (1536x896): S-F132 joins them in
+  validate-only calls and depends on the two sizes. Read-only, never deleted.
+- `asset:qa-cast/priya-hal-two-shot.mp4`: 121 frames, 24 fps. S-F147 trims it and needs at
+  least 113 frames. C-F893 in the complete suite recreates it if missing. Read-only, never
+  deleted.
 
 ## Functional
 
@@ -561,8 +569,7 @@ at with `get_output_image` — but look, don't rely on the number alone, since a
 genuinely flat composition would also be small.
 It is a **finding** if (a) is a black frame with no warning anywhere in the MCP
 surface, and a *different* finding if (b) starts warning too.
-cleanup: delete both outputs. While #133 is open its own repro artifact is kept
-separately and named there — don't keep a second copy from this case.
+cleanup: delete both outputs.
 source: regression agent, found on 2026-09-13 running S-F009 as model `opus` via
 provider `anthropic` (filed as #133: the stock template returned an all-black
 image on a random seed and reported `succeeded`, `warnings: []`). At smoke level
