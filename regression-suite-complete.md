@@ -32738,7 +32738,6 @@ case with nothing queued or running (`list_jobs`, `get_health`); if the box is b
 host with one card, only the arms marked "one card too" run, with A as that card.
 
 ### C-F1706 — a pinned job shows its pin and runs on that card, whichever card it names and whichever is warm; `cuda` means `cuda:0`; an unpinned job shows no pin
-pending: #2072
 source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
 A few GPU seconds per arm. Each arm is `run_workflow(workflow=W, arguments={seed: …}, device=<value>,
 acknowledged_cost=<plan>, workspace="regression-complete", wait_seconds=55)`, run one after another with the
@@ -32767,7 +32766,6 @@ cleanup: `delete_output(job_id=…)` for every job.
 metrics: none.
 
 ### C-F1707 — a `device` the server has no worker on is refused at submit, naming its cards, and queues nothing
-pending: #2072
 source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
 Free: nothing should run. One card too. Validate W once and bind its cost, so the `device` is the only thing
 wrong with each call. Note `list_jobs(workspace="regression-complete")` before the arms and again after. Each
@@ -32795,7 +32793,6 @@ cleanup: none beyond arm 6's.
 metrics: none.
 
 ### C-F1708 — a job pinned to a busy card waits for it while the other card is idle, says why once, lets an unpinned job behind it take the idle card, and starts on its card when it frees
-pending: #2072
 source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
 Needs two workers; on a one-card host skip and say so. About 3 GPU minutes. All calls use
 `workspace="regression-complete"`, each run validated first with its cost bound.
@@ -32829,7 +32826,6 @@ cleanup: `delete_output(job_id=…)` for JL, JP, JU and JB.
 metrics: none.
 
 ### C-F1709 — a rerun of a pinned job keeps the pin, and waits for that card rather than taking the idle one; a rerun of an unpinned job has no pin
-pending: #2072
 source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
 About 3 GPU minutes. All calls use `workspace="regression-complete"`. C-F346 is the unpinned rule this
 case's arm 2 departs from: there a rerun whose card is busy may take the other one.
@@ -32853,7 +32849,6 @@ cleanup: `delete_output(job_id=…)` for J, R1, JL, R2, K and R3.
 metrics: none.
 
 ### C-F1710 — eight pinned task-only jobs queued back to back all run on the pinned card, in order, while the other card stays idle
-pending: #2072
 source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
 CPU only, about a minute. This is #2062's field report: a batch that must stay off one card, queued in one go
 instead of one job at a time with a `device` check after each. Needs two workers for the idle-card bullet; on
