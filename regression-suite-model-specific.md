@@ -11229,4 +11229,254 @@ cutout or an inverted matte, if a sampled frame is blank, or if the job loads RM
 cleanup: `delete_output(job_id=...)`.
 metrics: none.
 
+#### `hold_audio` as a variable of `templates/minimax/image-to-video` (M-F669 to M-F674)
+
+#2063 makes the held track a variable of the catalog template, so these cases never edit the
+template's JSON: every call is `name="templates/minimax/image-to-video"` with `arguments`. (The
+M-F074 to M-F079 carrier, an inline copy with the argument added to the step, stays as written.)
+All calls pass `workspace="regression-model-specific"`. Shared fixtures (the `common` library):
+`asset:qa-cast/hal-portrait.jpg` (a man's portrait), `asset:qa-cast/hal-voice.wav` (6.48 s, 24 kHz
+mono, one speaker; speech from 0 s, a pause at about 1.0–1.5 s, speech again from 1.5 s, silent
+after about 6.0 s). At 24 fps the default 124 frames is 5.167 s, and one frame is 0.042 s.
+The held-shot prompt, P-HOLD, used wherever a case says so:
+`"The man in the picture looks into the camera and speaks, natural lip movements synchronized to
+his voice. Medium close-up, static camera, soft indoor light."`
+"Frame 0 is the portrait" is judged by viewing both: `get_output_frames(name=<mp4>,
+at=["frame:0"])` and the portrait (`get_output_image`; where that refuses an `asset:` reference,
+`compare_outputs` takes one). "Silence" in a padded tail means near silence: every 0.5 s envelope
+bin at least 30 dB below the held line's loudest bin, as M-F078 reads it.
+A paid run is always `validate_workflow` first, then `run_workflow` with the same name, arguments
+and workspace, `acknowledged_cost` bound from that plan, `wait_seconds=1500`; a `still_running`
+reply is followed with `wait_for_job`.
+
+### M-F669 — `templates/minimax/image-to-video` declares `hold_audio` (default null), its description names it, and leaving it unset validates with no hold warning
+pending: #2076
+source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 fl2va, `templates/minimax/image-to-video`. Free: reads and validate only.
+Before #2076 the template had no `hold_audio` variable (its variables ran `prompt`, `image`,
+`num_frames` … `cache`), and holding a track meant saving a copy of the workflow.
+Steps:
+1. `get_workflow("templates/minimax/image-to-video", variables_only=true)`.
+2. `get_workflow("templates/minimax/image-to-video")`: the description, and the step that runs the
+   H3 pipeline (the one carrying `num_frames`/`video_shift`).
+3. `list_workflows(shape="shot")` (compact form): the template's entry.
+4. `validate_workflow(name="templates/minimax/image-to-video", arguments={"image":
+   "asset:qa-cast/hal-portrait.jpg", "seed": 42})`.
+5. The same call with `"hold_audio": null` added to `arguments`.
+6. `validate_workflow` with `arguments={"hold_audio": "asset:qa-cast/hal-voice.wav", "seed": 42}`
+   (the template's own default `image`).
+expected:
+- Step 1: `variables` has a `hold_audio` key whose value is `null`. `constraints` doesn't mark it
+  `required`. Every variable the template had before is still there with its default (`num_frames`
+  124, `width` 960, `height` 544, `num_inference_steps` 5, `attention_backend` `sparse`).
+- Step 2: the H3 step's arguments carry `hold_audio` as `variable:hold_audio`. The description
+  names `hold_audio`, and says in some wording that the track is fitted to the clip's length, so
+  one line is cut from a longer take first (it may name `templates/audio-trim-fade`).
+- Step 3: the template is still listed as a shot with `has-audio` and `needs-input-media` among
+  its traits.
+- Steps 4 and 5: `valid: true`, with a `plan.estimate`. No error and no warning names
+  `hold_audio` or a held track. The two replies' plans agree (same estimate, same warnings): a null
+  argument is the same as none.
+- Step 6: `valid: true`, with no warning naming `hold_audio`.
+It is a **finding** if the variable is missing, has a non-null default or is required, if the
+description doesn't name it, if a pre-existing variable or default changed, or if validation of
+the unset or null form refuses or warns about held audio.
+cleanup: none (validate only).
+metrics: none.
+
+### M-F670 — with `hold_audio` unset, `image-to-video` still renders one clip from the image with its own generated soundtrack
+pending: #2076
+source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 fl2va, `templates/minimax/image-to-video` (turbo LoRA, 5 steps, `{int4}`).
+**Spends GPU time** (one default-size job, about 1.5 to 4.5 min). The new variable's null default
+has to reach the pipeline as "no held track": the plan's sweep says a null argument is dropped, and
+this is the run that would break if it weren't (a null passed through, or a hold of nothing).
+Steps:
+1. Paid run with `arguments={"image": "asset:qa-cast/hal-portrait.jpg", "prompt": <P-HOLD>,
+   "seed": 42}` (no `hold_audio`).
+2. `get_job`, `get_job_events`, `get_gallery_metadata(<mp4>, envelope=true, include_workflow=false)`.
+3. `get_output_frames(name=<mp4>, at=["frame:0", 2.5, 5.0])`, and view the portrait beside it
+   (`get_output_image`; where that refuses an `asset:` reference, `compare_outputs` takes one).
+expected:
+- The job completes with exactly one `video/mp4` output: 960×544, `frame_count` 124, 24 fps, with
+  an audio stream whose length is 5.167 s to within one frame.
+- The soundtrack is generated, not empty: the envelope is not digital silence throughout (at least
+  one second above −60 dBFS rms).
+- Frame 0 is the portrait (same person, pose and setting, fitted to 960×544).
+- `job.warnings` and the events carry nothing naming `hold_audio` or a held track.
+It is a **finding** if the job fails (for example on a null `hold_audio` reaching the pipeline),
+if the output has no audio stream or a wholly silent one, or if a hold is reported.
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
+### M-F671 — `hold_audio` set through the variable: a short line is held then padded with silence, a long take is cropped to the clip, and frame 0 stays the image
+pending: #2076
+source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 fl2va, `templates/minimax/image-to-video` (turbo LoRA, 5 steps, `{int4}`).
+**Spends GPU time** (two default-size jobs). The plan's core promise: with the variable set, the
+clip is generated to the track (lip sync locked to it, frame 0 kept as the image), and the track is
+fitted to `num_frames/24` s. A shorter line is padded with silence and a longer take is cropped,
+with no warning (Q2: the crop is not a defect). M-F079(b) is the same route through the inline
+carrier; this case is the template variable.
+Setup, once per server, the short line `asset:hold-2076/hal-line-2s.wav` (if
+`get_gallery_metadata("asset:hold-2076/hal-line-2s.wav")` resolves at 2.0 s, skip this):
+- `run_workflow(name="templates/audio-trim-fade", arguments={"input_audio":
+  "asset:qa-cast/hal-voice.wav", "start_seconds": 1.5, "duration_seconds": 2.0, "fade_out_ms": 0})`
+  (CPU, seconds), `keep_output` its wav as asset `hold-2076/hal-line-2s.wav`, then
+  `delete_output(job_id=...)`. It is 2.0 s of speech, hal-voice's 1.5–3.5 s.
+- Transcribe it and `asset:qa-cast/hal-voice.wav` once each (a one-step `transcribe_audio`
+  workflow, as in "The loop", step 6, of the workflows guide's authoring section). Call the
+  results T-line and T-take.
+Runs, each a paid run with `"image": "asset:qa-cast/hal-portrait.jpg"`, `"prompt": <P-HOLD>`,
+`"seed": 42` and the default `num_frames` (124):
+- (a) pad: `"hold_audio": "asset:hold-2076/hal-line-2s.wav"`;
+- (b) crop: `"hold_audio": "asset:qa-cast/hal-voice.wav"` (6.48 s, longer than the 5.167 s clip).
+For each run:
+1. Note the `validate_workflow` reply's warnings.
+2. `get_job`, `get_job_events`, then `get_gallery_metadata(<mp4>, envelope=true,
+   interval_seconds=0.5, include_workflow=false)`.
+3. Transcribe the output's soundtrack (the same `transcribe_audio` step over `output:<job>/<mp4>`).
+4. `get_output_frames(name=<mp4>, at=["frame:0"])`, and
+   `get_output_frames(name=<mp4>, at=[0.25, 0.75, 1.25, 1.75, 3.5, 4.5], crop=<a box around the
+   mouth, read off frame 0>)`.
+expected:
+1. Both validate `valid: true` and both jobs complete, each with one mp4: 960×544, `frame_count`
+   124, audio length 5.167 s to within one frame.
+2. Both: frame 0 is the portrait (same person, pose, framing and setting, fitted to 960×544), not
+   a re-imagined shot of a similar man.
+3. (a): the transcript is T-line, the same words in the same order, and nothing more. The
+   envelope carries speech in 0–2.0 s at about the fixture's level (`mean_dbfs` over that span
+   within ~3 dB of the fixture's), and every bin from 2.5 s to the end is silence. The line is at normal speed: it is not stretched over the clip, and it does not repeat.
+4. (b): the transcript is the opening of T-take, the same words in order, ending where 5.167 s
+   falls. No new words follow it. The job succeeds, and neither validate nor the job's warnings
+   need mention the crop.
+5. (a): across the four frames inside the line the mouth changes shape (open and closed positions
+   among them), and in the two frames after the line it is at rest or nearly so. (b): the mouth
+   changes shape across the sampled frames.
+It is a **finding** if any of these:
+- either job fails, or validate refuses or warns against an audio `hold_audio` on this template;
+- the soundtrack is generated (other words, another voice, sound in (a)'s silent tail) rather than
+  held;
+- (a) is time-stretched or looped to fill the clip;
+- an audio length is off by more than one frame;
+- frame 0 is not the image;
+- the mouth is still through the whole of (a)'s line.
+A crop with no warning is expected, not a finding. Record whether one was given.
+cleanup: `delete_output(job_id=...)` for both jobs and the transcription jobs. Keep
+`asset:hold-2076/hal-line-2s.wav`.
+metrics: none.
+
+### M-F672 — the slice route: a line cut by `templates/audio-trim-fade` feeds `hold_audio` as `output:<job>/<file>`, and the held shot's soundtrack is that line
+pending: #2076
+source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: `templates/audio-trim-fade` (CPU) into MiniMax H3 fl2va,
+`templates/minimax/image-to-video`.
+**Spends GPU time** (one default-size job). Don ruled (Q1) that the template has no slice of its
+own: one line is cut from a longer take in a prior job and passed by `output:` reference. This is
+that two-job route end to end, and the cut starts past 0 s so a hold of the take's head can't pass.
+Steps:
+1. `run_workflow(name="templates/audio-trim-fade", arguments={"input_audio":
+   "asset:qa-cast/hal-voice.wav", "start_seconds": 3.5, "duration_seconds": 2.0, "fade_out_ms": 0},
+   wait_seconds=55)`. Take its wav output's reference, R = `output:<job>/<file>` as the job's
+   output listing gives it. `get_gallery_metadata(R, envelope=true, interval_seconds=0.5)`: 2.0 s.
+   Transcribe R (a one-step `transcribe_audio` workflow): T-cut.
+2. `validate_workflow(name="templates/minimax/image-to-video", arguments={"image":
+   "asset:qa-cast/hal-portrait.jpg", "prompt": <P-HOLD>, "hold_audio": R, "seed": 42})`.
+3. Paid run of the same.
+4. `get_gallery_metadata(<mp4>, envelope=true, interval_seconds=0.5, include_workflow=false)`,
+   transcribe the mp4's soundtrack, and `get_output_frames(name=<mp4>, at=["frame:0"])`.
+5. `validate_workflow` once more with `"hold_audio": "output:<job>/no-such-file.wav"` (the trim
+   job's id, a file it doesn't have).
+expected:
+- Step 1: the trim job's output is a 2.0 s wav (to within 0.01 s) that ends at full level, with no
+  fade (`fade_out_ms: 0`): its last 0.5 s bin is no quieter than the same span of the source.
+- Step 2: `valid: true` with a `plan.estimate`, and no warning naming `hold_audio`.
+- Steps 3–4: the job completes with one mp4 of 124 frames whose audio is 5.167 s to within one
+  frame. Its transcript is T-cut (hal-voice's 3.5–5.5 s words, not the take's opening words),
+  speech sits in 0–2.0 s, and from 2.5 s on the envelope is silence. Frame 0
+  is the portrait.
+- Step 5: `valid: false`, the error names `hold_audio` and says the output isn't found, without
+  echoing a server filesystem path.
+It is a **finding** if the `output:` reference is refused or warned about, if the job fails, if
+the soundtrack is the take's opening or generated speech rather than the cut, or if the missing
+output validates.
+cleanup: `delete_output(job_id=...)` for the trim job, the H3 job and the transcription jobs.
+metrics: none.
+
+### M-F673 — `validate_workflow` refuses a `hold_audio` variable that isn't audio: an image, a silent video, a missing file, a bare string, a number
+pending: #2076
+source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 fl2va, `templates/minimax/image-to-video`. Free: validate, and
+`run_workflow` calls that must be refused before a job exists.
+M-F075 checks these refusals on a step argument written into an inline copy. Here the value
+arrives through the template's variable, so the error has to survive substitution and still name
+`hold_audio`. Every probe is `validate_workflow(name="templates/minimax/image-to-video",
+arguments={"image": "asset:qa-cast/hal-portrait.jpg", "seed": 42, "hold_audio": <value>})`:
+1. `"asset:qa-cast/hal-portrait.jpg"` (an image, `.jpg`).
+2. A `.png` image asset: the first asset whose name ends `.png` in
+   `list_assets(workspace="regression-model-specific", limit=200)`. If there is none,
+   `upload_asset` any small PNG as `hold-2076-probe.png` and use the reference the reply gives.
+3. `"asset:upscale/src-480x272-silent.mp4"` (a video with no audio stream; see "Fixtures". If it
+   is missing use `asset:refine/src-512x288-silent.mp4`, or any mp4 whose `get_gallery_metadata`
+   shows no audio stream.)
+4. `"asset:qa-cast/no-such-hold-probe.wav"` (missing).
+5. `"hello"` (a bare string, not a reference).
+6. `5` (a number).
+7. `"asset:qa-cast/ep3-shot1-incident.mp4"` (a video that has an audio stream: the accepted side
+   of arm 3's boundary).
+For each of arms 1–6 also call `run_workflow` with the same arguments and
+`acknowledged_cost=true`.
+expected:
+1. `valid: false`. The error names `hold_audio` and says the value is an image, not audio.
+2. `valid: false`, the same refusal for a `.png`.
+3. `valid: false`. The error names `hold_audio` and says the video is silent (has no audio stream
+   or soundtrack to hold).
+4. `valid: false`. The error names `hold_audio` and says the asset isn't found, without echoing a
+   resolved server path.
+5. `valid: false`, naming `hold_audio` and what it takes (an `asset:`, `output:` or
+   `previous_result:` audio reference).
+6. `valid: false`, naming `hold_audio`.
+7. `valid: true`, with no warning naming `hold_audio`: the description promises "audio, or a
+   video's soundtrack".
+8. Every `run_workflow` on arms 1–6 is refused with the same reason and no job is queued
+   (`list_jobs(workspace="regression-model-specific", limit=5)` shows none from this case).
+It is a **finding** if any of arms 1–6 validates, queues, or is refused with an error that doesn't
+name `hold_audio` (one naming only an internal step path or a decode failure), or if arm 7 is
+refused.
+cleanup: `delete_asset` the probe PNG if arm 2 uploaded one. Otherwise none.
+metrics: none.
+
+### M-F674 — the minimax-h3 skill and the workflows guide send the locked-frame lip-sync route to the template's `hold_audio` variable, with the trim-first step
+pending: #2076
+source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
+Model/pipeline: plugin and guide text for MiniMax H3 fl2va. No job.
+#2063's friction was the skill telling an agent to "add it to
+`templates/minimax/image-to-video`'s fl2va step", which meant a hand-edited copy per shot. The
+plan rewrites that line and the guide's `hold_audio` section to point at the variable.
+Steps:
+1. Invoke the `dw:minimax-h3` skill and read SKILL.md as loaded: the locked-frame / FL2VA +
+   `hold_audio` passage.
+2. `get_guide("workflows")`'s `hold_audio` section (take the section name from the guide's index;
+   search "hold_audio").
+3. Follow the text as written: `validate_workflow` with exactly the template and argument it
+   tells the reader to use for a held fl2va shot, with `"image": "asset:qa-cast/hal-portrait.jpg"`
+   and the held track `asset:qa-cast/hal-voice.wav`.
+expected:
+- SKILL.md names `hold_audio` as a variable (an argument to pass) of
+  `templates/minimax/image-to-video`. It no longer tells the reader to add `hold_audio` to the
+  template's step, edit the template's JSON or save a copy to use the route.
+- SKILL.md still states the route itself: FL2VA with `hold_audio` is the locked-frame lip-sync
+  route that keeps the first frame (M-F163's wording stands).
+- The guide's `hold_audio` section names the `templates/minimax/image-to-video` variable, and the
+  trim-first route: the track is fitted (cropped or padded) to `num_frames/24` s, so one line is
+  cut from a longer take in a prior job (`templates/audio-trim-fade`, or `slice_audio`) and fed in
+  as an `output:` reference.
+- Neither text promises a slice, offset or start time inside `hold_audio` or the template, and
+  neither promises a warning when a held track is cropped.
+- Step 3 is `valid: true` using only `name` and `arguments`, with no inline workflow.
+It is a **finding** if the skill still instructs a step edit or a saved copy, if skill and guide
+disagree on where `hold_audio` goes, or if the call the text describes doesn't validate.
+cleanup: none.
+metrics: none.
+
 ## Performance
