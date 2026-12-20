@@ -33125,4 +33125,315 @@ other than the template in `inherited_from`, or if step 6 stops answering `inher
 cleanup: `delete_workspace` the throwaway workspace (`acknowledged_cost=true`).
 metrics: none.
 
+### C-F1718 — `compare_outputs` over stills only lays them out as one near-square grid in input order, locates each name in the text, and still measures each against the baseline
+pending: #2080
+source: tester, spec for #2080 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+CPU only. **Fixture for C-F1718–C-F1720**: C-F454's workflow W in workspace `regression-complete`, `workspace=` on
+every call. Run **A** (defaults), **D** (`contents: "a different payload entirely"`) and **E** (`contents: "a third
+payload, unlike both"`); each yields a 512×512 still, written below as `A.png`, `D.png`, `E.png` (the gallery name
+`get_job` reports), and a clip `A.mp4` etc. `keep_output` A's still as the asset `c-f1718-still.png`.
+Plan intent: when every name is a still, the reply is one image whose tiles sit in a grid of `ceil(sqrt(n))` columns,
+filled row by row in the order of `names`, each tile labelled with its row/column position and its name; the text
+says where each name's tile sits; PSNR, SSIM and mean abs diff against `baseline` (default the first) are computed
+as for videos.
+1. `compare_outputs(names=[A.png, D.png, E.png, A.png, A.png, D.png, E.png, E.png, D.png, A.png])` (10 stills).
+2. `compare_outputs(names=[A.png, D.png])` (n = 2).
+3. `compare_outputs(names=[A.png, D.png, E.png, D.png, A.png])` (n = 5).
+4. `compare_outputs(names=[A.png, D.png, E.png, D.png, E.png, A.png, E.png, A.png, D.png])` (n = 9).
+5. Call 3 again with `baseline=E.png`.
+6. `compare_outputs(names=["asset:c-f1718-still.png", A.png, D.png])`.
+7. Call 3 again with `at=["frame:10", "frame:60"]`.
+expected:
+- Call 1: exactly **one** image part. It is a grid of 4 columns and 3 rows: 10 tiles, the last row holding 2. The
+  image's own proportions agree (about 4 tiles wide by 3 tall for square tiles), not one tall column of 10.
+- Call 1: the text gives each of the 10 entries a position, and the positions follow input order row by row: entry 1
+  at row 1 column 1, entry 4 at row 1 column 4, entry 5 at row 2 column 1, entry 10 at row 3 column 2 (whichever
+  origin the server counts from, stated or evident from the first entry). Each position line names the output it is
+  for, and each tile in the image carries the same position and name.
+- Call 1: a metrics entry for each of the 9 non-baseline entries, each with `psnr_db`, `ssim` and `mean_abs_diff`.
+  The entries that are `A.png` again read `identical` (`ssim` 1.0, `mean_abs_diff` 0); the `D.png` and `E.png`
+  entries read finite, lower numbers. None for the baseline itself.
+- Calls 2, 3, 4: one image each, in 2, 3 and 3 columns: 1 row of 2; 2 rows (3 then 2); 3 rows of 3. Positions in the
+  text follow input order as in call 1. Metrics for every non-baseline entry.
+- Call 5: the same tile order and positions as call 3 (the baseline does not move to the front). Metrics for the
+  four entries that are not `E.png`, each measured against E: all four read finite numbers, none `identical`, and
+  the two `A.png` entries read the same as each other. No metrics entry for the `E.png` tile.
+- Call 6: accepted; the asset's tile is first and labelled as the asset; `A.png` reads `identical` against it.
+- Call 7: not a refusal. Every name is still shown and located, and the metrics equal call 3's (`at` does not apply
+  to a still; whether the moments are ignored or repeat the image is not part of this case).
+It is a **finding** if any all-stills call returns more than one image or a single column, the tiles are out of
+input order, a name has no position in the text or the text's position disagrees with the tile's label, a
+non-baseline entry has no metrics, or a duplicate name is refused.
+cleanup: `delete_asset` `c-f1718-still.png`; `delete_output(job_id=…, acknowledged_cost=true)` for A, D and E unless
+C-F1719 runs next in the same pass.
+metrics: none.
+
+### C-F1719 — `compare_outputs` takes 16 stills and refuses 17 naming 16; one video in the set keeps the cap at 8, saying why, and keeps the row-per-output layout
+pending: #2080
+source: tester, spec for #2080 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+CPU only. Setup: C-F1718's fixture (A, D, E; stills `*.png` and clips `*.mp4`), `workspace="regression-complete"` on
+every call. `S16` = `[A.png, D.png, E.png, A.png]` four times over; `S17` = `S16` + `[D.png]`.
+1. `compare_outputs(names=S16)`.
+2. `compare_outputs(names=S17)`.
+3. `compare_outputs(names=[A.png, D.png, E.png, A.png, D.png, E.png, A.png, D.png, A.mp4])` (8 stills and one video).
+4. The same nine with the video first: `[A.mp4, A.png, D.png, E.png, A.png, D.png, E.png, A.png, D.png]`.
+5. `compare_outputs(names=[A.png, D.png, E.png, A.png, D.png, E.png, A.png, A.mp4], at=["frame:0", "frame:60"])`
+   (8 names, one a video).
+6. `compare_outputs(names=[A.png, A.mp4, D.mp4], at=["frame:0", "frame:60"])`.
+7. `compare_outputs(names=[A.mp4] * 9)` (nine videos).
+8. `compare_outputs(names=[A.png])` (one still, no `texture_bands`).
+9. `compare_outputs(names=S16 with its last entry replaced by "regression-complete/no-such-run/still.png")`.
+expected:
+- Call 1: one image, a 4×4 grid of 16 tiles in input order, each located in the text; 15 metrics entries.
+- Call 2: refused, no image part. The message names the limit **16** (and that it is the limit for stills).
+- Calls 3 and 4: refused, no image part. Each message names the limit **8** and says why it applies: the set
+  includes a video (naming it, or saying that 16 is for stills only). The order of the names makes no difference.
+- Call 5: accepted, laid out as before this stage: 8 rows, one per name in order, and 2 columns labelled frame 0 and
+  frame 60. Not a 3×3 grid.
+- Call 6: accepted: 3 rows × 2 columns, the still's row showing its one image; D.mp4's metrics lower than A.mp4's.
+- Call 7: refused naming 8, as C-F463 call 2 has it (the cap for videos did not move).
+- Call 8: refused naming the 2-name minimum (the floor did not move).
+- Call 9: refused naming the unknown name as sent; the count is not what the message complains of.
+It is a **finding** if 16 stills are refused, 17 are accepted or refused with a message naming 8, a set of nine
+with a video is accepted or refused without naming 8 or without saying a video is why, or a set with a video comes
+back as a tile grid instead of rows and `at` columns.
+cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for A, D and E.
+metrics: none.
+
+### C-F1720 — a 16-still grid at a large `max_dimension` arrives within the inline budget, every tile shrunk alike, and says `downscaled_to` when it shrank
+pending: #2080
+source: tester, spec for #2080 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+CPU only. Setup: C-F454's workflow W in `regression-complete`, run as C-F464's **B1** (`width: 1344, height: 768`) and
+**B2** (the same with `contents: "a different payload entirely"`); their stills are `B1.png`, `B2.png`. `S16` =
+`[B1.png, B2.png]` eight times over.
+1. `compare_outputs(names=S16, max_dimension=1344)`.
+2. `compare_outputs(names=S16)` (default `max_dimension` 384).
+expected:
+- Call 1: arrives (no refusal, no transport error) as one 4×4 grid within the 4 MiB inline budget. If the full-size
+  grid would exceed the budget, the reply carries `downscaled_to` (the delivered size) and all 16 tiles are shrunk
+  alike, labels still present; if there is no `downscaled_to`, the tiles are delivered at 1344 px on the long side.
+  Note the delivered size in the run report.
+- Call 2: tiles at most 384 px on the long side.
+- The metrics of calls 1 and 2 are equal entry for entry (computed at source size): the `B1.png` repeats read
+  `identical`, the `B2.png` entries one same finite figure.
+It is a **finding** if call 1 fails, exceeds the budget or is refused for its cell count, the grid shrinks without
+`downscaled_to`, only some tiles shrink, tiles are dropped to fit, or the metrics move with `max_dimension`.
+cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for B1 and B2.
+metrics: none.
+
+### C-F1721 — the `compare_outputs` description, the guide and the two stills skills say a set of stills is judged with one `compare_outputs`
+pending: #2080
+source: tester, spec for #2080 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+Free, no job. (1) The client's tool list: `compare_outputs`' description. (2) `get_guide("workflows",
+section="Comparing outputs")`. (3) The `dw:minimax-h3-image` and `dw:storyboard` skills' `SKILL.md`, read from the
+loaded plugin's path.
+expected:
+- (1) the description says stills are laid out as a grid and that up to 16 are taken when every name is a still;
+  it still states the 2–8 range for sets with a video, `at`, the three metrics and `baseline`.
+- (2) the section gives the stills rule: all stills → a near-square grid in input order, up to 16; any video → 2–8
+  names, a row each. It does not still say stills are stacked in a column or capped at 8.
+- (3) each skill tells the agent to judge a set of boards (stills) with one `compare_outputs` call, not one
+  `get_output_image` per board.
+A description or guide that still gives 8 as the only cap, or a skill with no such line, is a **finding**.
+cleanup: none.
+metrics: none.
+
+### C-F1722 — a `check-script` job carries a `check` summary on its step's manifest entry, in `get_job` and in `wait_for_job`, whose rows match the JSON file; a line never heard has null times and its finding; no other task's entry has the key
+pending: #2082
+source: tester, spec for #2082 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+Cheap (Whisper, about 10 s a run; three runs). `workspace="regression-complete"` on every call. Input: the shared
+asset `asset:qa-cast/ep244-episode.mp4` (C-F503 arm B: four shots, lines "Hal, the kettle froze." in `kettle`, "Then
+wear socks." in `socks`, "The kettle is whistling, Hal." in `steam`, "I taught it a song." in `whistle`). If the
+asset is gone, record the case as not run. That is not a pass.
+Plan intent: the check step's manifest entry gains `check`, beside `selected` and `timing`: verdict counts plus
+`lines`, one row per expected line with `line`, `shot`, `start`, `end` (seconds, null when unmatched), `score` and
+`finding` (the line's first finding kind, or null). The JSON file is unchanged.
+1. `validate_workflow(name="templates/check-script", arguments={"input_audio": "asset:qa-cast/ep244-episode.mp4",
+   "lines": [{"text": "Hal, the kettle froze.", "shot": "kettle"}, {"text": "Then wear socks.", "shot": "socks"},
+   {"text": "The orchestra will rehearse on the rooftop tonight.", "shot": "socks"}, {"text": "The kettle is
+   whistling, Hal.", "shot": "steam"}, {"text": "I taught it a song.", "shot": "whistle"}]})`, bind the plan, then
+   `run_workflow(..., wait_seconds=55)` → J1. Keep the **`run_workflow` reply** (it waited like `wait_for_job`).
+2. `wait_for_job(J1)` (already finished), `get_job(J1)`, and `get_output_text` on J1's JSON → file F.
+3. An inline two-step workflow, run the same way → J2: step `heard`, task `transcribe_audio` with `{"audio":
+   "asset:qa-cast/ep244-episode.mp4"}`, result `application/json`; step `check`, task `check_script` with the same
+   `audio`, `lines` as in 1 and `model_name`/`similarity` as the template's defaults, result `application/json`.
+   `get_job(J2)`.
+4. A job of another workflow: `templates/split-takes` with `{"text": "One. Two.", "max_seconds": 8}`, validated,
+   bound and run → J3; `get_job(J3)` and its `wait_for_job` reply.
+expected:
+- (2) `get_job(J1)`'s manifest entry for the `check` step carries `check`, an object with the verdict counts and
+  `lines`. `lines` has exactly 5 rows in script order, each with `line`, `shot`, `start`, `end`, `score` and
+  `finding` (all six keys present, null where they have no value). No `lines_truncated`, or it is false.
+- (2) row for row against F's `lines`: `shot` equals F's `shot`; `start` and `end` equal F's `start` and `end`, in
+  seconds; `score` equals F's `similarity`; `line` identifies the same line (its number or its text) and the same
+  way in every row. The four spoken lines have numeric `start < end`.
+- (2) each row's `finding` is the `rule` of the first entry of F's `findings` that is about that line, or null when
+  F has none for it. The counts agree with the rows and with F: the lines with a finding and the lines without add
+  up to 5 (whatever the count keys are called; quote them in the run report).
+- (2) the orchestra line (row 3) has `start: null` and `end: null` and a non-null `finding` (F's `line_mismatch`
+  on it, `heard: ""`); it does not borrow a neighbour's times.
+- (1), (2) the `run_workflow(wait_seconds=55)` reply and the `wait_for_job` reply each carry the same `check`
+  object as `get_job`, equal value for value.
+- (2) F still has `findings`, `lines`, `discarded`, `transcript`, `rules_applied` and `rules_skipped`, its `lines`
+  entries still `expected`, `heard`, `similarity`, `start`, `end` and `shot` (the file did not change shape).
+- (3) J2's `check` step entry carries `check` with the same 5 rows as J1's; its `heard` step entry has **no**
+  `check` key.
+- (4) no manifest entry of J3 has a `check` key, in `get_job` or in the wait reply.
+It is a **finding** if `check` is missing from any of the three replies for J1, a row disagrees with the file, the
+unheard line has times or a null `finding`, a spoken clean line has a non-null `finding` the file does not hold, or
+`check` appears on a step that is not `check_script`.
+cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for J1, J2 and J3.
+metrics: none.
+
+### C-F1723 — the `check` summary holds at most 40 line rows: 40 lines come back whole, 41 come back as counts with `lines_truncated: true`, and `[]` gives an empty summary; the file keeps every line
+pending: #2082
+source: tester, spec for #2082 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+Cheap (Whisper; three runs). `workspace="regression-complete"` on every call. Input: the shared asset
+`asset:qa-cast/ep345-shot2-breadbin.mp4` (C-F503 arm C: one shot, no manifest; "Rolling pins are unreliable
+witnesses." is spoken). If the asset is gone, record the case as not run. `L1` = that line. Filler line k, for k =
+2…41: `"Pelican number <k in words> stayed home."` ("Pelican number two stayed home." … "Pelican number forty-one
+stayed home."); none is spoken. Each run: `validate_workflow(name="templates/check-script", arguments={"input_audio":
+<the asset>, "lines": …})`, bind, `run_workflow(..., wait_seconds=55)`, `get_job`, `get_output_text` on its JSON.
+1. `lines` = `[L1, filler 2 … filler 40]` (40 lines) → J40.
+2. `lines` = `[L1, filler 2 … filler 41]` (41 lines) → J41.
+3. `lines` = `[]` → J0.
+expected:
+- J40: `check.lines` has exactly 40 rows in script order; `lines_truncated` is absent or false. Row 1 has numeric
+  times; rows 2–40 have `start: null`, `end: null` and a non-null `finding`.
+- J41: `check` carries `lines_truncated: true` and the verdict counts, and the counts cover all 41 lines (40 with a
+  finding, or however the keys split them; the same keys as J40's, each count J40's or one more). `check.lines` is
+  absent or empty; at most, it holds no more than 40 rows. Record which in the run report.
+- J41: the `wait_for_job`/`run_workflow` reply is no larger than J40's by more than a few hundred bytes (the cap is
+  what bounds it).
+- J41's JSON file still holds all 41 `lines` entries.
+- J0: the run succeeds; `check` is present with `lines: []` and every count 0 for lines (a finding about speech
+  where none was expected is the file's business, and does not make `check` absent); `lines_truncated` absent or
+  false.
+It is a **finding** if J41's summary holds more than 40 rows, has no `lines_truncated: true`, or loses its counts;
+if J40 is truncated; if the file is cut to match the summary; or if `[]` fails the job or drops `check`.
+cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for J40, J41 and J0.
+metrics: none.
+
+### C-F1724 — the tasks guide and the series-episodes check-script reference describe the `check` summary and where to read it
+pending: #2082
+source: tester, spec for #2082 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+Free, no job. (1) `list_guides`, then the tasks guide's `check_script` section (`get_guide` on the guide the index
+names for tasks, section `check_script`). (2) The `dw:series-episodes` skill's `references/check-script.md`, read
+from the loaded plugin's path.
+expected:
+- (1) the section says a `check_script` step's manifest entry carries `check`, names its row fields (`line`,
+  `shot`, `start`, `end`, `score`, `finding`), says `start`/`end` are seconds and null when the line was not
+  matched, and states the 40-row cap with `lines_truncated`.
+- (2) the reference tells the agent to read each line's start and end from the job (`get_job` / `wait_for_job`'s
+  `check`) and keeps `get_output_text` for the full answer; it does not still say the JSON must be fetched to get
+  the times.
+A guide or reference that never names `check`, or that still sends the agent to `get_output_text` for every line's
+times, is a **finding**.
+cleanup: none.
+metrics: none.
+
+### C-F1725 — `set_request(item=[…])` appends every item in one call at one revision, in order, with one history entry; a one-element list and a single object each append one; a linked job's wall minutes show on the item and the request
+pending: #2084
+source: tester, spec for #2084 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+One CPU `templates/split-takes` run. Setup: `create_workspace(name="cf1725-req")`, `workspace="cf1725-req"` on every
+call. `set_request(request="demo", revision=0, title="Demo", goal="batch add", why="plan", items=[{"key":"a",
+"title":"A"}])`; `get_request(request="demo")` → snapshot S, revision N.
+(1) `set_request(request="demo", revision=N, why="add three", item=[{"key":"b1","title":"B1","estimate_minutes":1,
+"workflow":"templates/split-takes","arguments":{"text":"One. Two.","max_seconds":8}}, {"key":"b2","title":"B2",
+"estimate_minutes":2}, {"key":"b3","title":"B3","estimate_minutes":3}])`: no `title`, `goal` or `items`.
+(2) `get_request(request="demo")`.
+(3) `set_request(request="demo", revision=N+1, why="add one in a list", item=[{"key":"c","title":"C"}])`;
+`get_request`.
+(4) `set_request(request="demo", revision=N+2, why="add one", item={"key":"d","title":"D"})`; `get_request`.
+(5) `validate_workflow("templates/split-takes", arguments={"text":"One. Two.","max_seconds":8})`, bind, then
+`run_workflow` over the same with `request="demo/b1"`, `wait_seconds=55` → J1; `get_job(J1)`;
+`get_request(request="demo")`.
+expected:
+- (1) accepted, answering the request view at `revision` exactly N+1 (not N+3).
+- (2) the items read `a`, `b1`, `b2`, `b3` in that order. `a` equals S's `a` field for field. Each new item reads
+  `planned` with the title, estimate, workflow and arguments sent. `remaining_minutes` is S's plus 6.
+- (2) exactly one new history entry: revision N+1, `by: "agent"`, `why: "add three"`, its `changed` exactly
+  `{"b1": ["added"], "b2": ["added"], "b3": ["added"]}`. The earlier entries are unchanged.
+- (3) accepted at N+2; `c` is last. (4) accepted at N+3; `d` is last, the history entry's `changed` is
+  `{"d": ["added"]}`: a single object behaves as C-F1647 has it.
+- (5) J1 queues with no `unknown_item` and succeeds; `b1` reads `done` with J1 as its result. `b1.spent_minutes`
+  equals J1's `finished_at − started_at` in minutes (to the view's rounding), and the request's `spent_minutes`
+  equals `b1`'s (the only linked job). Both are above 0 unless J1's own duration rounds to 0 at the view's
+  precision; in that case say so in the run report and do not pass or fail the non-zero check on it. Every other
+  item's `spent_minutes` is 0.
+It is a **finding** if the list add bumps the revision by more than one, writes one history entry per item, stores
+the items out of order or drops one, changes `a`, or a one-element list or a single object is refused.
+cleanup: `delete_workspace(name="cf1725-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1726 — a list-valued `item` is refused whole, naming the key, when a key repeats in the list or already exists, and for a bad entry, an empty list, a stale revision or the item cap; nothing is written
+pending: #2084
+source: tester, spec for #2084 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+One CPU `templates/split-takes` run. Setup: `create_workspace(name="cf1726-req")`, `workspace=` on every call.
+`set_request(request="demo", revision=0, title="Demo", goal="refusals", why="plan", items=[{"key":"a","title":"A"},
+{"key":"c","title":"C","workflow":"templates/split-takes","arguments":{"text":"One.","max_seconds":8}}])`; validate
+and run `c`'s workflow and arguments with `request="demo/c"`, wait → J1; then a whole-plan write leaving `c` out,
+`why="drop c"`, so `c` reads `dropped`. Read: revision N. `X` = `{"key":"x","title":"X"}`, `Y` = `{"key":"y",
+"title":"Y"}`. Each step a `set_request(request="demo", revision=N, why="probe", item=…)` unless stated, followed
+by `get_request(request="demo")`:
+(1) `item=[X, Y, {"key":"x","title":"X again"}]` (a key repeated in the list);
+(2) `item=[X, {"key":"a","title":"A2"}, Y]` (a live key);
+(3) `item=[X, {"key":"c","title":"C2"}]` (a dropped key);
+(4) `item=[X, {"key":"Bad_Key","title":"Bad"}]`; (5) `item=[X, {"key":"z","title":"Z","colour":"red"}]`;
+(6) `item=[X, "y"]` (an entry that is not an object); (7) `item=[X, {"key":"z","title":"Z","depends_on":["nosuch"]}]`;
+(8) `item=[]`;
+(9) `item=[X, Y]` at `revision=N-1`;
+(10) `item=[X, Y]` together with, one per call: `title="Demo"`, `items=[…the plan as read…]`, `purge=["c"]`;
+(11) `request="nosuch"`, `revision=0`, `item=[X, Y]`.
+**Cap arm.** (12) `set_request(request="cap", revision=0, title="Cap", goal="cap", why="plan", items=[k001 … k198])`
+(198 items `{"key":"k001","title":"K"}` …), then `item=[k199, k200, k201]` at revision 1, then `item=[k199, k200]`
+at revision 1.
+expected:
+- (1): refused naming `x` and saying it is repeated (or already exists). (2): refused naming `a`. (3): refused
+  naming `c`. In (2), `a` keeps title "A"; in (3), `c` stays `dropped` with J1 in its attempts.
+- (4)–(7): each refused naming what is wrong with the bad entry (the key rule; the unknown field; not an item
+  object; the unknown dependency).
+- (8): refused (an empty list appends nothing); the message says an item is needed. (9): `stale_revision` with
+  `current_revision` N. (10): each refused naming the field sent beside `item`. (11): refused as an unknown
+  request; `get_request()` lists no `nosuch`.
+- After **every** refused step the request's `revision`, items and history are exactly as before it: neither `x`
+  nor `y` nor any other entry of the refused list is stored, and there is no new history entry. The good entries
+  ahead of a bad one are not written.
+- (12): the three-item list is refused naming the item cap, the revision stays 1 and `cap` holds 198 items; the
+  two-item list is then accepted at revision 2 with 200 live items.
+A refused list that stores any of its entries or bumps the revision, an existing key overwritten, a dropped key
+restored, a refusal that does not name the offending key in (1)–(3), or a 500 anywhere is a **finding**.
+cleanup: `delete_workspace(name="cf1726-req", acknowledged_cost=true)`.
+metrics: none.
+
+### C-F1727 — the request tools' schema and descriptions, the REST PUT and the two request skills carry the batch append and the totals: `item` takes one or a list, `get_request` names `spent_minutes` as wall minutes, and the skills point at `prompt:`
+pending: #2084
+source: tester, spec for #2084 from #2068's plan v1 (claude-fable-5-2 via anthropic)
+Free, no job. Setup: `create_workspace(name="cf1727-req")`, `workspace=` on every call; create `demo` as in
+C-F1121 step (2). (1) The client's tool list: `set_request`'s schema and description, and `get_request`'s
+description. (2) The `dw:script-to-video` skill's `references/request.md` and the `dw:storyboard` skill's
+`SKILL.md`, read from the loaded plugin's path. (3) `ui-check` `fetch {path: "/openapi.json"}`: the body schema of
+`PUT /api/workspaces/{name}/requests/{id}`. (4) `get_request(request="demo")` → revision N; `ui-check` `fetch {path:
+"/api/workspaces/cf1727-req/requests/demo", method: "PUT", json: {"revision": N, "why": "user add two", "by":
+"user", "item": [{"key": "u1", "title": "U1"}, {"key": "u2", "title": "U2"}]}}`; `get_request(request="demo")`.
+(5) The same PUT at the new revision with `item: [{"key": "u3", "title": "U3"}, {"key": "u1", "title": "Again"}]`;
+`get_request(request="demo")`.
+expected:
+- (1) `set_request`'s `item` accepts an object or an array of objects (or null); the description says `item` appends
+  one item or a list of them and keeps the rest. `get_request`'s description names `spent_minutes` and
+  `remaining_minutes`, on the request and on each item, and calls them wall minutes; it does not call them GPU
+  minutes or GPU time.
+- (2) each file tells the agent (a) to append many items in one `set_request(item=[…])` call, (b) to read the total
+  from `get_request` (`spent_minutes`), and (c) to save a long prompt with `save_prompt` and pass `prompt:<name>` to
+  both `validate_workflow` and `run_workflow`.
+- (3) the body schema's `item` accepts an object or an array of objects.
+- (4) status 200; `u1` then `u2` are last, the revision is N+1, and the one new history entry has `by: "user"`,
+  `why: "user add two"` and `changed` `{"u1": ["added"], "u2": ["added"]}`.
+- (5) status 422 naming `u1`; the revision stays N+1 and there is no `u3`.
+A session that cannot send the PUT reports (4) and (5) as **not run**, never passed. A schema whose `item` is still
+an object only, a `get_request` description with no `spent_minutes` or one that calls it GPU time, or a skill
+missing any of (a)–(c) is a **finding**.
+cleanup: `delete_workspace(name="cf1727-req", acknowledged_cost=true)`.
+metrics: none.
+
 ## Performance
