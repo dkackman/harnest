@@ -33290,7 +33290,6 @@ cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for J40, J41 and J0
 metrics: none.
 
 ### C-F1724 — the tasks guide and the series-episodes check-script reference describe the `check` summary and where to read it
-pending: #2082
 source: tester, spec for #2082 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 Free, no job. (1) `list_guides`, then the tasks guide's `check_script` section (`get_guide` on the guide the index
 names for tasks, section `check_script`). (2) The `dw:series-episodes` skill's `references/check-script.md`, read
