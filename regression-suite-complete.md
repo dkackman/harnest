@@ -32344,8 +32344,8 @@ expected:
 1. Validate is `valid: true` and the job is `succeeded`.
 2. **Default unchanged** (`plain`): 3.000 ± 0.002 s at 44100 Hz. Bins 0–4 carry the clip (each `rms_dbfs`
    above −40) and bins 5–29 are silent. Its `mix_audio` log event's `message` is exactly
-   `mix_audio: 2 tracks, gains [0.0, 0.5]`: the line an offsets-free mix wrote before this stage, with no
-   mention of offsets.
+   `mix_audio: 2 tracks, gains [0.0, 0.5], track seconds [3.0, 0.5] - shorter tracks are padded with silence to 3.00 s`:
+   the line an offsets-free mix wrote before this stage, with no mention of offsets.
 3. **All-zero offsets are the default** (`zeros`): its `media.pcm_sha256` equals `plain`'s.
 4. **Placement** (`placed`): 3.000 ± 0.002 s, as long as the base. Bins 0–21 are silent, bins 22–26 carry
    the clip, bins 27–29 are silent. Each of bins 22–26 reads within 0.1 dB of `plain`'s bins 0–4 in order,
