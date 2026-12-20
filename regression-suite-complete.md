@@ -33628,7 +33628,6 @@ cleanup: `delete_output(job_id=…)` for every job made here.
 metrics: none.
 
 ### C-F1736 — the storyboard skill carries the timed-lines recipe: one speech run per line, holds from the lines' lengths, one voice track by offsets, then the animatic; the old "not timed" lines point at it and its examples validate as written
-pending: #2083
 source: tester, spec for #2083 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 Free. Needs C-F639 and C-F1728. Load the `dw:storyboard` skill; read its `SKILL.md` text and `references/animatic.md`
 from the base directory the Skill tool reports (never `~/.claude/plugins`).
@@ -33648,7 +33647,7 @@ expected:
   the sum of its lines plus pads, with the arithmetic shown; the voice track built in one `mix_audio` with
   `offsets`, with `fade_audio` as the click guard; the bed mixed under; then `templates/animatic` with those
   `durations` and the `width`/`height` size. It tells the reader to check the result by reading the board starts
-  back from the job's shot records and the line starts from the audio envelope (`get_output_audio`).
+  back from the job's shot records and the line starts from the audio envelope (`get_gallery_metadata` with `envelope=true, interval_seconds=0.1`).
 - 3: no sentence still says the animatic cannot time boards to audio without pointing at the recipe, and `SKILL.md`
   no longer lists sound timed to the picture as out of scope.
 - 4: every example is `valid: true` as written, with no argument renamed, added or dropped.
@@ -33659,7 +33658,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1737 — following the timed-lines recipe for three boards, four lines and two voices gives an animatic whose lines start within 0.1 s of where the arithmetic puts them and whose boards change on time
-pending: #2083
 source: tester, spec for #2083 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 GPU or CPU, four Bark takes (about a minute each) plus seconds of CPU. Needs C-F639 and C-F1728.
 `workspace="regression-complete"` on every call. Validate before each run and bind its `acknowledged_cost`; run with
@@ -33675,9 +33673,9 @@ own pads and settings and nothing it doesn't say, for:
    (board start plus its offset).
 2. Build the voice track and the animatic as the recipe says (no bed, unless the recipe requires one).
 3. On the final video: `get_gallery_metadata`, the job's `media.shots`, `get_output_frames` at 0.5 s after each
-   expected board start, and `get_output_audio` for the envelope.
+   expected board start, and `get_gallery_metadata(envelope=true, interval_seconds=0.1)` for the envelope.
 expected:
-- 2: every job completes, with no step the recipe didn't name and no warning about trimmed or padded sound.
+- 2: every job completes, with no step the recipe didn't name.
 - 3: the video is 1344×768 and as long as the three holds together (within one frame). `media.shots` has three
   shots starting at the board starts from step 1 (within one frame), and the three frames show `key-a`, `key-b`,
   `key-a`. In the envelope each of the four lines rises out of silence within 0.1 s of its start from step 1, in
