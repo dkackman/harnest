@@ -33410,7 +33410,6 @@ an object only, a `get_request` description with no `spent_minutes` or one that 
 missing any of (a)–(c) is a **finding**.
 cleanup: `delete_workspace(name="cf1727-req", acknowledged_cost=true)`.
 ### C-F1728 — setup: the `qa-2065/` boards exist at keyframe size, animatic size and the off-aspect sizes the resize cases need
-pending: #2079
 source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 CPU. Needs C-F639 (the `qa-1141/` stills). `workspace="regression-complete"` on every call. Run this first; it costs
 nothing when the boards are already there. Run `list_assets(prefix="qa-2065/")`, and for each missing name below make
@@ -33428,7 +33427,6 @@ cleanup: none. These are fixtures; keep them. `delete_output(job_id=…)` the jo
 metrics: none.
 
 ### C-F1729 — `stills_to_video` with `width` and `height` writes the animatic at that size from larger boards, whole and on time; mixed board sizes are accepted with a size; without a size nothing changes
-pending: #2079
 source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 A board drawn at keyframe size (2688×1536 for H3) used to make an animatic at that size, which the 4 GiB frame budget
 cut to about 14 s. With a size the boards are resized first (#2065). CPU. Needs C-F639 and C-F1728.
@@ -33463,7 +33461,6 @@ cleanup: `delete_output(job_id=…)` for every job made here.
 metrics: none.
 
 ### C-F1730 — the frame budget is counted at the stated size, at validate: 30 s of keyframe-size boards passes with a size and is refused without, 70 s at animatic size is refused either way, and each refusal names an fps that fits
-pending: #2079
 source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 Free: `validate_workflow` only, nothing runs. Needs C-F1728. `workspace="regression-complete"` on every call. Each
 call validates a one-step `stills_to_video` task workflow, result `video/mp4`, `fps: 24` unless the arm says
@@ -33489,7 +33486,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1731 — `stills_to_video` refuses half a size, an odd or non-positive size, and a board whose aspect is more than 1% off the target, naming both sizes; a board within 1% is resized; mixed sizes without a size are refused as before
-pending: #2079
 source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 The resize never crops or stretches a board: an off-aspect board is refused (#2065, Q3). CPU; only arms 9 and 10 run
 a job. Needs C-F639 and C-F1728. `workspace="regression-complete"` on every call. Each arm is a one-step
@@ -33526,7 +33522,6 @@ cleanup: `delete_output(job_id=…)` for arms 9 and 10.
 metrics: none.
 
 ### C-F1732 — `templates/animatic` has `width` and `height` variables, default null: with them, keyframe-size boards make a 1344×768 animatic with its soundtrack; without them it answers as before
-pending: #2079
 source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 CPU. Needs C-F639 and C-F1728. `workspace="regression-complete"` on every call. Validate before each run and bind
 its `acknowledged_cost`; run with `wait_seconds=55`.
@@ -33556,7 +33551,6 @@ cleanup: `delete_output(job_id=…)` for every job made here.
 metrics: none.
 
 ### C-F1733 — the storyboard skill's animatic reference tells a reader with keyframe-size boards to give the animatic a size, and its examples validate as written
-pending: #2079
 source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 Free. Needs C-F1728. Load the `dw:storyboard` skill and read `references/animatic.md` from the base directory the
 Skill tool reports (never `~/.claude/plugins`).
