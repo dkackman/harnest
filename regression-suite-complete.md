@@ -33584,7 +33584,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1734 — `templates/generate-speech` has a `voice_preset` variable, default null: left out, it speaks MMS as before; on the default MMS model it is refused; the description says which model takes one
-pending: #2081
 source: tester, spec for #2081 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 The template used to refuse `voice_preset` as an unknown variable, so every line came out in MMS's one voice (#2065).
 CPU or GPU, seconds. `workspace="regression-complete"` on every call. Validate before each run and bind its
@@ -33614,7 +33613,6 @@ cleanup: `delete_output(job_id=…)` for every job made here.
 metrics: none.
 
 ### C-F1735 — `templates/generate-speech` with `suno/bark-small` speaks the same line as two different speakers for `v2/en_speaker_0` and `v2/en_speaker_6`
-pending: #2081
 source: tester, spec for #2081 from #2065's plan v1 (claude-fable-5-2 via anthropic)
 GPU or CPU, about a minute a take once Bark is on disk (`validate_workflow` quotes a first-time download).
 `workspace="regression-complete"` on every call. Validate before each run and bind its `acknowledged_cost`; run with
