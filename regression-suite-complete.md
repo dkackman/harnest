@@ -33213,7 +33213,7 @@ A description or guide that still gives 8 as the only cap, or a skill with no su
 cleanup: none.
 metrics: none.
 
-### C-F1722 — a `check-script` job carries a `check` summary on its step's manifest entry, in `get_job` and in `wait_for_job`, whose rows match the JSON file; a line never heard has null times and its finding; no other task's entry has the key
+### C-F1722 — a `check-script` job carries a `check` summary on its step's manifest entry, in `get_job` and in `wait_for_job`, whose rows match the JSON file; the mismatched line carries its finding; no other task's entry has the key
 pending: #2082
 source: tester, spec for #2082 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 Cheap (Whisper, about 10 s a run; three runs). `workspace="regression-complete"` on every call. Input: the shared
@@ -33245,8 +33245,9 @@ expected:
 - (2) each row's `finding` is the `rule` of the first entry of F's `findings` that is about that line, or null when
   F has none for it. The counts agree with the rows and with F: the lines with a finding and the lines without add
   up to 5 (whatever the count keys are called; quote them in the run report).
-- (2) the orchestra line (row 3) has `start: null` and `end: null` and a non-null `finding` (F's `line_mismatch`
-  on it, `heard: ""`); it does not borrow a neighbour's times.
+- (2) the orchestra line (row 3) has `finding: "line_mismatch"`, `score: 0.0`, and `start`/`end` equal to F's
+  entry for that line, whatever it holds (the take says "Wear socks." twice, so the file may give it the second
+  one). The null-times check for a line never heard is C-F1723's.
 - (1), (2) the `run_workflow(wait_seconds=55)` reply and the `wait_for_job` reply each carry the same `check`
   object as `get_job`, equal value for value.
 - (2) F still has `findings`, `lines`, `discarded`, `transcript`, `rules_applied` and `rules_skipped`, its `lines`
@@ -33255,7 +33256,7 @@ expected:
   `check` key.
 - (4) no manifest entry of J3 has a `check` key, in `get_job` or in the wait reply.
 It is a **finding** if `check` is missing from any of the three replies for J1, a row disagrees with the file, the
-unheard line has times or a null `finding`, a spoken clean line has a non-null `finding` the file does not hold, or
+orchestra row has a null `finding`, a spoken clean line has a non-null `finding` the file does not hold, or
 `check` appears on a step that is not `check_script`.
 cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for J1, J2 and J3.
 metrics: none.
@@ -33274,7 +33275,8 @@ stayed home."); none is spoken. Each run: `validate_workflow(name="templates/che
 3. `lines` = `[]` → J0.
 expected:
 - J40: `check.lines` has exactly 40 rows in script order; `lines_truncated` is absent or false. Row 1 has numeric
-  times; rows 2–40 have `start: null`, `end: null` and a non-null `finding`.
+  times; every row after the first has a non-null `finding`. Every row whose file entry has `heard: ""` has
+  `start: null` and `end: null`, there are at least 30 such rows, and `lines_unheard` equals their count.
 - J41: `check` carries `lines_truncated: true` and the verdict counts, and the counts cover all 41 lines (40 with a
   finding, or however the keys split them; the same keys as J40's, each count J40's or one more). `check.lines` is
   absent or empty; at most, it holds no more than 40 rows. Record which in the run report.
