@@ -32742,4 +32742,186 @@ or the `timeline_export` statement is absent.
 cleanup: none.
 metrics: none.
 
+**Card pin (#2062): shared setup for C-F1706–C-F1711.** Read this note before any of those cases. They
+describe the per-job card pin from #2062's plan v1: `run_workflow(device=…)` and `validate_workflow(device=…)`.
+Read the cards from `get_health().workers` first: **A** is the first card listed and **B** the second (on lem,
+`cuda:0` and `cuda:1`). **W** is the pool note's W (above C-F337): the cheapest `shape="image"` catalog
+template, in workspace `regression-complete`, validated first with its cost bound. Give every W run in one
+case a different `seed` (42, 43, …) so no run is a reuse of another. **L** is a job that runs at least 2.5
+minutes on this host; `templates/flux3/upsample-then-generate` at its defaults is one (C-F1294). Start each
+case with nothing queued or running (`list_jobs`, `get_health`); if the box is busy, skip and say so. On a
+host with one card, only the arms marked "one card too" run, with A as that card.
+
+### C-F1706 — a pinned job shows its pin and runs on that card, whichever card it names and whichever is warm; `cuda` means `cuda:0`; an unpinned job shows no pin
+pending: #2072
+source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
+A few GPU seconds per arm. Each arm is `run_workflow(workflow=W, arguments={seed: …}, device=<value>,
+acknowledged_cost=<plan>, workspace="regression-complete", wait_seconds=55)`, run one after another with the
+queue idle in between. Read `get_job` right after each finishes, and `list_jobs` once at the end.
+1. `device=B`. An idle queue would not send a first job to the second card by habit, so this arm tells a pin
+   from luck.
+2. `device=A`. B is now the card warm for W, so warm affinity alone would pick B.
+3. `device=B` again, then `device=A` again (two runs: the pin holds in both directions once both are warm).
+4. CUDA hosts only: `device="cuda"`.
+5. One card too: no `device` argument at all.
+6. One card too: `device=A`.
+expected:
+1. The reply (or `get_job`) carries `requested_device` equal to B, and the finished job's `device` is B.
+2. `requested_device` is A and `device` is A, not the warm card B.
+3. Each run's `device` equals its `requested_device`.
+4. Accepted. `requested_device` reads `cuda:0` (the normalized name, not `cuda`), and `device` is `cuda:0`.
+5. `requested_device` is null (the field is there and null, per the plan; a missing key meets the intent only
+   if pinned jobs carry it). The job runs on some card and succeeds, as before the feature.
+6. `requested_device` is A and `device` is A.
+- `list_jobs` shows the same `requested_device` on each job's summary as `get_job` did.
+- No pinned job has `waiting_for` or a `queue_wait` event: its card was free.
+It is a **finding** if any pinned job's `device` differs from its `requested_device`, if `requested_device`
+is missing from `get_job` or `list_jobs` for a pinned job, if arm 4 shows `cuda` unnormalized or is refused,
+or if arm 5 carries a pin it never asked for.
+cleanup: `delete_output(job_id=…)` for every job.
+metrics: none.
+
+### C-F1707 — a `device` the server has no worker on is refused at submit, naming its cards, and queues nothing
+pending: #2072
+source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
+Free: nothing should run. One card too. Validate W once and bind its cost, so the `device` is the only thing
+wrong with each call. Note `list_jobs(workspace="regression-complete")` before the arms and again after. Each
+arm is `run_workflow(workflow=W, arguments={seed: 42}, device=<value>, acknowledged_cost=<plan>,
+workspace="regression-complete")`.
+1. `"cuda:7"`.
+2. The first index past the server's last card (`"cuda:2"` on lem; `"cuda:1"` on a one-card CUDA host).
+3. A non-device string: `"loud"`.
+4. A real device kind this server has no worker on: `"cpu"`, and `"mps"` on a CUDA host (`"cuda:0"` on an
+   MPS host).
+5. Malformed: `"cuda:-1"`, `"cuda:0,cuda:1"`, `"cuda:0 "` with a trailing space, and `"cuda:x"`.
+6. The empty string `""`.
+expected:
+1. to 5. Each call is refused with one message that names the bad value and lists the server's cards (the
+   names `get_health` and `get_memory(device=…)`'s refusal use). The reply holds no `job_id`.
+6. Refused the same way, or accepted as an unpinned job (`requested_device` null). Either meets the plan;
+   say which. If it queued, wait for it and delete its output.
+- The second `list_jobs` holds no job the first did not (bar arm 6's, if it was accepted): no refusal left a
+  queued, failed or cancelled job behind.
+- No refusal is a traceback, a bare "invalid device", or a message that names no card.
+It is a **finding** if any of arms 1 to 5 queues a job (pinned to nothing, to another card, or waiting for a
+card that does not exist), if a refusal does not name the server's cards, or if arm 6 is accepted with a
+`requested_device` other than null.
+cleanup: none beyond arm 6's.
+metrics: none.
+
+### C-F1708 — a job pinned to a busy card waits for it while the other card is idle, says why once, lets an unpinned job behind it take the idle card, and starts on its card when it frees
+pending: #2072
+source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
+Needs two workers; on a one-card host skip and say so. About 3 GPU minutes. All calls use
+`workspace="regression-complete"`, each run validated first with its cost bound.
+1. Queue L with `device=A`, no wait → JL. When `get_health` shows A's worker busy with JL and B's idle, go on.
+2. Queue W (seed 42) with `device=A`, no wait → JP. Right away queue W (seed 43) with no `device` → JU.
+3. At once: `get_health`, `get_job(JP)`, `list_jobs(status="queued")`, `get_job_events(JP)`.
+4. `wait_for_job(JU)` (55 s cap). Then `get_job(JP)` and `get_job_events(JP)` again.
+5. While JL still runs, queue W (seed 44) with `device=B`, `wait_seconds=55` → JB.
+6. `wait_for_job(JL)` to its end, then `wait_for_job(JP)`, then `get_job(JP)` and `get_job_events(JP)`.
+expected:
+- Step 3:
+  - JP is `queued` while B's worker is idle (`current_job` null). That shows the pin held it, not a full pool.
+  - `get_job(JP)` and JP's `list_jobs` summary both carry `waiting_for`: one string that names card A, says
+    the job is pinned, and names the running job (JL's id) with its minutes in. The plan's example is
+    `waiting for cuda:0 (pinned): running job <id>, N min in`. It does not read "the queue runs in order" or
+    "every card".
+  - JP's events hold exactly one `queue_wait`, with `reason: "card_busy"` and a message naming card A.
+  - JP's `requested_device` is A and its `device` is null.
+- Step 4:
+  - JU ran on B and `succeeded` while JP was still `queued`. JU has `requested_device` null and neither
+    `waiting_for` nor a `queue_wait` event.
+  - JP still holds exactly one `queue_wait`, and the minutes in its `waiting_for` have not gone down.
+- Step 5: JB runs on B and finishes while JP still waits. A pin to the idle card is no wait.
+- Step 6: JP started only after JL finished (`started_at` not before JL's `finished_at`), ran with `device`
+  A and `succeeded`. It no longer carries `waiting_for`, and its events still hold exactly one `queue_wait`.
+- None of the jobs has a `queue_wait` entry in `warnings`.
+It is a **finding** if JP starts on B, if JP is queued with no `waiting_for` while B is idle, if the text or
+the event reason is the unpinned `gpu_busy` one or names the wrong card or no job, if `queue_wait` repeats or
+is absent, if JU waits behind JP, or if JP is still queued a minute after JL finished with A idle.
+cleanup: `delete_output(job_id=…)` for JL, JP, JU and JB.
+metrics: none.
+
+### C-F1709 — a rerun of a pinned job keeps the pin, and waits for that card rather than taking the idle one; a rerun of an unpinned job has no pin
+pending: #2072
+source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
+About 3 GPU minutes. All calls use `workspace="regression-complete"`. C-F346 is the unpinned rule this
+case's arm 2 departs from: there a rerun whose card is busy may take the other one.
+1. One card too (with A for B). Run W (seed 42) with `device=B` to its end → J. Then `rerun_job(J,
+   acknowledged_cost=true)` with the queue idle → R1. Read `get_job(R1)` when it finishes.
+2. Two workers only. Queue L with `device=B`, no wait → JL. When `get_health` shows B busy and A idle,
+   `rerun_job(J, acknowledged_cost=true)` → R2. Read `get_job(R2)` and `get_job_events(R2)` at once, then
+   `wait_for_job(JL)` and `wait_for_job(R2)` to their ends and read `get_job(R2)` again.
+3. One card too. Run W (seed 43) with no `device` to its end → K, then `rerun_job(K, acknowledged_cost=true)`
+   → R3.
+expected:
+1. R1's `requested_device` is B, the same as J's, though `rerun_job` was given no device. Its `device` is B.
+2. R2 is `queued` while A is idle, with `requested_device` B, a `waiting_for` naming B and JL, and one
+   `queue_wait` with `reason: "card_busy"`. After JL finishes, R2 runs with `device` B. It never runs on A.
+3. R3's `requested_device` is null, like K's.
+It is a **finding** if a rerun of a pinned job shows `requested_device` null or another card, if R2 runs on
+A, or if the rerun of an unpinned job gains a pin (to the card K happened to run on, say).
+The plan also refuses a rerun whose pinned card is no longer on the server. That takes a restart with other
+`--devices`, so it is not a step here.
+cleanup: `delete_output(job_id=…)` for J, R1, JL, R2, K and R3.
+metrics: none.
+
+### C-F1710 — eight pinned task-only jobs queued back to back all run on the pinned card, in order, while the other card stays idle
+pending: #2072
+source: tester, spec for #2072 from #2062's plan v1 (claude-fable-5-2 via anthropic)
+CPU only, about a minute. This is #2062's field report: a batch that must stay off one card, queued in one go
+instead of one job at a time with a `device` check after each. Needs two workers for the idle-card bullet; on
+a one-card host run it with A and skip that bullet. All calls use `workspace="regression-complete"`.
+The job is an inline workflow `rc1710batch` with one `trim_video` step: `video:
+asset:qa-cast/ep6-cold-open.mp4` (124 frames), `num_frames: 8`, `start_frame: <s>`, and `result:
+{content_type: "video/mp4", file_base_name: "cut"}` (C-F1295's inline form). Validate it once per
+`start_frame` and bind each cost.
+1. Queue eight of them back to back, `start_frame` 0, 8, 16, 24, 32, 40, 48 and 56, each with `device=B` and
+   no wait. Do not read `get_health` or any job between the eight calls.
+2. `get_health` once, right after the eighth call.
+3. `wait_for_job` on the eighth job to its end, then `list_jobs` and read all eight.
+expected:
+- All eight calls are accepted with no step in between, and each job's `requested_device` is B.
+- All eight `succeeded` with `device` B. None ran on A.
+- They started in the order they were queued (`started_at` rises with queue order).
+- Step 2, if any of the eight is still queued or running: A's worker is idle (`current_job` null). A queued
+  one has a `waiting_for` naming B, not "every card".
+- Each job wrote its own 8-frame `cut` file.
+It is a **finding** if any of the eight has `device` A or null, if one is refused or fails because another
+pinned job holds the card, or if a job waiting for B shows no `waiting_for`.
+cleanup: `delete_output(job_id=…)` for all eight.
+metrics: none.
+
+### C-F1711 — `validate_workflow(device=…)` prices for the card named, refuses a card the server lacks, and with no `device` answers as before; its plan binds a run pinned to the same card
+pending: #2073
+source: tester, spec for #2073 from #2062's plan v1 (claude-fable-5-2 via anthropic)
+Free but for arm 7's few GPU seconds. Each arm is `validate_workflow(workflow=W, arguments={seed: 42},
+workspace="regression-complete", device=<value>)`, with the queue idle.
+1. No `device`. Note `valid`, the whole `plan.estimate` and `acknowledged_cost`.
+2. `device=B`.
+3. `device=A`.
+4. CUDA hosts only: `device="cuda"`.
+5. `device="cuda:7"`, then `device="loud"`, then the first index past the last card (`"cuda:2"` on lem).
+6. No `device` again, after the arms above.
+7. `run_workflow(workflow=W, arguments={seed: 42}, device=B, acknowledged_cost=<arm 2's>,
+   workspace="regression-complete", wait_seconds=55)`.
+On a one-card host run arms 1, 3, 5, 6, and 7 with A.
+expected:
+1. `valid: true`, with a `plan.estimate.priced_for` naming one of the server's cards.
+2. `valid: true`, and `plan.estimate.priced_for` names B (the string holds B's name, `cuda:1` on lem).
+3. `valid: true`, and `priced_for` names A. Arms 2 and 3 differ in the card named, whichever card arm 1 named.
+4. `priced_for` names `cuda:0`.
+5. Each is refused with a message that names the bad value and lists the server's cards, as C-F1707's are.
+   No `plan` priced for some other card comes back, and no usable `acknowledged_cost`.
+6. The same answer as arm 1: the same keys in `plan.estimate`, and the same `basis` and `priced_for`. An
+   earlier pinned validate leaves nothing behind. `minutes` may move only as a new observed run moves it.
+7. The run is accepted on arm 2's cost with no stale-cost refusal, and the job has `requested_device` B and
+   `device` B.
+It is a **finding** if `priced_for` names the same card in arms 2 and 3, if an unknown card is priced rather
+than refused, if arm 1 or 6 loses `priced_for` or gains an error, or if arm 7 refuses the cost that the
+pinned validate just quoted.
+cleanup: `delete_output(job_id=…)` for arm 7's job.
+metrics: none.
+
 ## Performance
