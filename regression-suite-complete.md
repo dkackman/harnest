@@ -33309,7 +33309,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1725 — `set_request(item=[…])` appends every item in one call at one revision, in order, with one history entry; a one-element list and a single object each append one; a linked job's wall minutes show on the item and the request
-pending: #2084
 source: tester, spec for #2084 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 One CPU `templates/split-takes` run. Setup: `create_workspace(name="cf1725-req")`, `workspace="cf1725-req"` on every
 call. `set_request(request="demo", revision=0, title="Demo", goal="batch add", why="plan", items=[{"key":"a",
@@ -33343,7 +33342,6 @@ cleanup: `delete_workspace(name="cf1725-req", acknowledged_cost=true)`.
 metrics: none.
 
 ### C-F1726 — a list-valued `item` is refused whole, naming the key, when a key repeats in the list or already exists, and for a bad entry, an empty list, a stale revision or the item cap; nothing is written
-pending: #2084
 source: tester, spec for #2084 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 One CPU `templates/split-takes` run. Setup: `create_workspace(name="cf1726-req")`, `workspace=` on every call.
 `set_request(request="demo", revision=0, title="Demo", goal="refusals", why="plan", items=[{"key":"a","title":"A"},
@@ -33383,7 +33381,6 @@ cleanup: `delete_workspace(name="cf1726-req", acknowledged_cost=true)`.
 metrics: none.
 
 ### C-F1727 — the request tools' schema and descriptions, the REST PUT and the two request skills carry the batch append and the totals: `item` takes one or a list, `get_request` names `spent_minutes` as wall minutes, and the skills point at `prompt:`
-pending: #2084
 source: tester, spec for #2084 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 Free, no job. Setup: `create_workspace(name="cf1727-req")`, `workspace=` on every call; create `demo` as in
 C-F1121 step (2). (1) The client's tool list: `set_request`'s schema and description, and `get_request`'s
