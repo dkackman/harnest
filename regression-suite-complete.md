@@ -33034,7 +33034,7 @@ Clip: `asset:qa-fit/src-640x480-50f-silent.mp4` (Fixtures; C-F238's setup makes 
    Validate only.
 expected:
 - Either 1 is `valid: false` with an error that names the clip's missing audio (no audio stream), or 2's job ends
-  `failed` at the mix, pair or an audio-extract step with an error that says the clip has no audio. Record which.
+  `failed` at the bed (`loop_audio` `length_of`), mix, pair or an audio-extract step with an error that says the clip has no audio. Record which.
 - In the failed-job form: the job has no final video among its outputs, and its error is the missing audio, not a
   traceback about an unrelated shape or type.
 - 3: `valid: true`. The refusal is about the audio stream, not the clip's size or length.
@@ -33051,7 +33051,7 @@ could not be followed for a standalone sound effect, and it sent a session to ha
 `get_task("generate_sound_effects")`'s summary ends "Its output runs 7-25 dB hot: route it through match_levels
 before mixing." Free. Workspace `regression-complete` where a call takes one.
 1. `get_task(command="generate_sound_effects")`.
-2. `get_guide(name="tasks", section="generate_sound_effects")`.
+2. `get_guide(name="tasks", section="Sound Effects Generation")`.
 3. `get_workflow(name="templates/text-to-sound-effect")`: its description.
 4. `assess_output(name="asset:qa-cast/ep62-episode.mp4", workspace="regression-complete")`: its `shot_dead_air`
    finding (C-F131's).
