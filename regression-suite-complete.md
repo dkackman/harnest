@@ -32270,13 +32270,14 @@ expected:
    `model_name` parameter.
 2. `list_tasks` lists `matte_video`.
 3. The catalog entry exists with `shape` `utility`, `needs-input-media` among its `traits`, `video` among its
-   `variable_names`, and either a `cost` or an `unpriced_reason`. Its summary says it writes a matte of a clip.
+   `variable_names`, and its summary says it writes a matte of a clip.
 4. Step 5 is `valid: true`, and the plan's output is a video named `matte`. When step 4 showed BEN3 not
    cached, the plan's downloads hold one `PramaLLC/BEN3` entry (the file `ben3.onnx`, not gated); when cached,
-   they are empty. No entry and no warning names `briaai/RMBG-2.0` in either state.
+   they are empty. No entry and no warning names `briaai/RMBG-2.0` in either state. When step 5's
+   `plan.estimate.minutes` is null, `plan.estimate` carries a non-empty `unpriced_reason`.
 5. Step 6 is refused (`valid: false`), and the error names the missing `video`.
-It is a **finding** if the task or the template is missing, the entry carries neither a cost nor an
-`unpriced_reason`, `matte_video` offers `model_name`, step 5 is refused, or its plan names RMBG-2.0.
+It is a **finding** if the task or the template is missing, step 5's `plan.estimate` has neither `minutes`
+nor an `unpriced_reason`, `matte_video` offers `model_name`, step 5 is refused, or its plan names RMBG-2.0.
 cleanup: none.
 metrics: none.
 
