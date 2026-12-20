@@ -32873,7 +32873,6 @@ cleanup: `delete_output(job_id=…)` for all eight.
 metrics: none.
 
 ### C-F1711 — `validate_workflow(device=…)` prices for the card named, refuses a card the server lacks, and with no `device` answers as before; its plan binds a run pinned to the same card
-pending: #2073
 source: tester, spec for #2073 from #2062's plan v1 (claude-fable-5-2 via anthropic)
 Free but for arm 7's few GPU seconds. Each arm is `validate_workflow(workflow=W, arguments={seed: 42},
 workspace="regression-complete", device=<value>)`, with the queue idle.
