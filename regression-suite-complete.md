@@ -33434,6 +33434,293 @@ A session that cannot send the PUT reports (4) and (5) as **not run**, never pas
 an object only, a `get_request` description with no `spent_minutes` or one that calls it GPU time, or a skill
 missing any of (a)–(c) is a **finding**.
 cleanup: `delete_workspace(name="cf1727-req", acknowledged_cost=true)`.
+### C-F1728 — setup: the `qa-2065/` boards exist at keyframe size, animatic size and the off-aspect sizes the resize cases need
+pending: #2079
+source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+CPU. Needs C-F639 (the `qa-1141/` stills). `workspace="regression-complete"` on every call. Run this first; it costs
+nothing when the boards are already there. Run `list_assets(prefix="qa-2065/")`, and for each missing name below make
+it with a one-step `resize_rescale` task workflow (`image`, `width`, `height`; result `image/png`), check the size in
+the job's output listing, then `keep_output` it to that name:
+- `key-a-2688x1536.png`: `asset:qa-1141/street-960x544.png` to 2688×1536.
+- `key-b-2688x1536.png`: `asset:qa-1141/board-wide.png` to 2688×1536 (a different picture from `key-a`).
+- `vid-a-1344x768.png`: `asset:qa-1141/street-960x544.png` to 1344×768 (the same picture as `key-a`, at animatic
+  size: the reference for "content whole").
+- `near-1920x1088.png`: `asset:qa-1141/street-960x544.png` to 1920×1088 (0.7% off 16:9).
+- `over-1920x1104.png`: `asset:qa-1141/street-960x544.png` to 1920×1104 (2.2% off 16:9).
+expected: `list_assets(prefix="qa-2065/")` lists all five, each with the stated size.
+It is a **finding** (against the processors, not this feature) if a resize isn't the size asked for.
+cleanup: none. These are fixtures; keep them. `delete_output(job_id=…)` the jobs that made them, after the keep.
+metrics: none.
+
+### C-F1729 — `stills_to_video` with `width` and `height` writes the animatic at that size from larger boards, whole and on time; mixed board sizes are accepted with a size; without a size nothing changes
+pending: #2079
+source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+A board drawn at keyframe size (2688×1536 for H3) used to make an animatic at that size, which the 4 GiB frame budget
+cut to about 14 s. With a size the boards are resized first (#2065). CPU. Needs C-F639 and C-F1728.
+`workspace="regression-complete"` on every call. Each run is a one-step `stills_to_video` task workflow, result
+`video/mp4`: validate first, then run with `wait_seconds=55`; read the size, `fps`, `duration_seconds` and
+`frame_count` with `get_gallery_metadata` and the cuts from the job's `media.shots`.
+1. `get_task("stills_to_video")`.
+2. `images: ["asset:qa-2065/key-a-2688x1536.png","asset:qa-2065/key-b-2688x1536.png"]`, `durations: [15, 15]`,
+   `fps: 24`, `width: 1344`, `height: 768`. Then `get_output_frames` at 1 s and at 16 s.
+3. `images: ["asset:qa-2065/vid-a-1344x768.png","asset:qa-2065/key-b-2688x1536.png"]`, `durations: [1, 1]`,
+   `fps: 24`, `width: 1344`, `height: 768`.
+4. `images: ["asset:qa-1141/board-1.png","asset:qa-1141/board-2.png"]`, `durations: [1, 1]`, `fps: 24`, no `width`
+   or `height`.
+5. Step 4's arguments plus `width: 512`, `height: 512` (the boards' own size).
+6. Step 4's arguments plus `width: 256`, `height: 256`.
+expected:
+- 1: `width` and `height` are listed, both optional with default `null`; their descriptions say they go together and
+  that the boards are resized. `images` and `durations` stay required.
+- 2: validate is `valid: true` and the job completes (30 s of 2688×1536 frames is over the budget, so this passing
+  shows the budget is counted at the stated size at validate and at run). The video is 1344×768, 24 fps, 720 frames,
+  30.0 s (within one frame); `media.shots` has two shots, the second starting at frame 360 (15.0 s). The frame at 1 s
+  shows `key-a`'s whole picture, the frame at 16 s `key-b`'s: compared with `asset:qa-2065/vid-a-1344x768.png` the
+  1 s frame has the same framing edge to edge, with no crop, no bars and no stretch.
+- 3: `valid: true`, completes, 1344×768, 48 frames, 2.0 s, two shots.
+- 4: completes at 512×512, 48 frames, 2.0 s: as before the feature.
+- 5: the same as 4: 512×512, 48 frames, 2.0 s.
+- 6: completes at 256×256, 48 frames, 2.0 s.
+It is a **finding** if `get_task` doesn't list both arguments, if step 2 is refused for memory or fails at run, if any
+output's frame size isn't the size asked for (or, in 4, the boards' own), if a duration or cut moved, or if step 2's
+frame is cropped, barred or stretched against the reference.
+cleanup: `delete_output(job_id=…)` for every job made here.
+metrics: none.
+
+### C-F1730 — the frame budget is counted at the stated size, at validate: 30 s of keyframe-size boards passes with a size and is refused without, 70 s at animatic size is refused either way, and each refusal names an fps that fits
+pending: #2079
+source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+Free: `validate_workflow` only, nothing runs. Needs C-F1728. `workspace="regression-complete"` on every call. Each
+call validates a one-step `stills_to_video` task workflow, result `video/mp4`, `fps: 24` unless the arm says
+otherwise, `images: ["asset:qa-2065/key-a-2688x1536.png","asset:qa-2065/key-b-2688x1536.png"]`.
+1. `durations: [15, 15]`, `width: 1344`, `height: 768`.
+2. `durations: [15, 15]`, no size.
+3. Step 2 again with `fps` set to the fps step 2's refusal names.
+4. `durations: [35, 35]`, `width: 1344`, `height: 768`.
+5. `durations: [35, 35]`, no size.
+6. Step 4 again with `fps` set to the fps step 4's refusal names.
+7. `images: ["asset:qa-2065/vid-a-1344x768.png","asset:qa-2065/vid-a-1344x768.png"]`, `durations: [35, 35]`, no
+   size (boards already at animatic size).
+expected:
+- 1: `valid: true`, with no memory error or warning.
+- 2: `valid: false`; the error names the frame memory (the 4 GiB budget) and an fps that fits.
+- 3: `valid: true`.
+- 4, 5 and 7: `valid: false`, the same kind of error, each naming an fps that fits. Step 4's figure is counted at
+  1344×768: it is the figure step 7 names, and is higher than the one step 5 names.
+- 6: `valid: true`.
+It is a **finding** if step 1 is refused, if step 2, 4, 5 or 7 validates, if a refusal names no fps or an fps that is
+itself refused (3, 6), or if step 4's refusal is counted at the boards' own size (the same fps as step 5).
+cleanup: none.
+metrics: none.
+
+### C-F1731 — `stills_to_video` refuses half a size, an odd or non-positive size, and a board whose aspect is more than 1% off the target, naming both sizes; a board within 1% is resized; mixed sizes without a size are refused as before
+pending: #2079
+source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+The resize never crops or stretches a board: an off-aspect board is refused (#2065, Q3). CPU; only arms 9 and 10 run
+a job. Needs C-F639 and C-F1728. `workspace="regression-complete"` on every call. Each arm is a one-step
+`stills_to_video` task workflow, result `video/mp4`, `durations` of 1 s per board, `fps: 24`, with `images:
+["asset:qa-2065/key-a-2688x1536.png","asset:qa-2065/key-b-2688x1536.png"]` unless the arm names others. Arms 1 to 8:
+`validate_workflow`, then `run_workflow` with the same document.
+1. `width: 1344`, no `height`.
+2. `height: 768`, no `width`.
+3. `width: 1343`, `height: 768`.
+4. `width: 1344`, `height: 767`.
+5. `width: 0`, `height: 0`; then `width: -1344`, `height: -768`.
+6. `images: ["asset:qa-2065/key-a-2688x1536.png","asset:qa-1141/big-1024.png"]`, `width: 1344`, `height: 768`.
+7. `images: ["asset:qa-2065/over-1920x1104.png"]`, `durations: [1]`, `width: 1920`, `height: 1080`.
+8. `images: ["asset:qa-2065/vid-a-1344x768.png","asset:qa-2065/key-b-2688x1536.png"]`, no size.
+9. `images: ["asset:qa-2065/near-1920x1088.png"]`, `durations: [1]`, `width: 1920`, `height: 1080`: validate, run
+   with `wait_seconds=55`, then `get_gallery_metadata` on the output.
+10. A two-step workflow: step `sq` is `resize_rescale` of `asset:qa-1141/board-1.png` to 1024×1024; the
+    `stills_to_video` step takes `images: ["previous_result:sq"]`, `durations: [1]`, `width: 1344`, `height: 768`.
+    Validate, run with `wait_seconds=55`, then `get_job`.
+expected:
+- 1 and 2: refused at validate (`valid: false`) and at run (no job queued); the error names `width` and `height` and
+  says they go together.
+- 3 and 4: refused at validate and at run; the error names the odd value and says the size must be even.
+- 5: both refused at validate and at run, naming the argument.
+- 6: refused at validate and at run; the error names the board's size (1024x1024) and the target (1344x768).
+- 7: refused at validate and at run, naming 1920x1104 and 1920x1080.
+- 8: refused as before the feature: the error names `images` and both sizes (C-F642 arm 1's refusal).
+- 9: `valid: true`; the job completes; the video is 1920×1080 (1088 against 1080 is within the 1%).
+- 10: the board's size isn't known before the run, so validate may pass; if it does, the job ends `failed` with an
+  error naming 1024x1024 and 1344x768 and writes no video. A validate refusal naming both sizes also passes.
+It is a **finding** if any of arms 1 to 8 validates or queues a job, if a refusal doesn't name what the arm says, if
+arm 6, 7 or 10 produces a video (cropped, stretched or barred), or if arm 9 is refused.
+cleanup: `delete_output(job_id=…)` for arms 9 and 10.
+metrics: none.
+
+### C-F1732 — `templates/animatic` has `width` and `height` variables, default null: with them, keyframe-size boards make a 1344×768 animatic with its soundtrack; without them it answers as before
+pending: #2079
+source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+CPU. Needs C-F639 and C-F1728. `workspace="regression-complete"` on every call. Validate before each run and bind
+its `acknowledged_cost`; run with `wait_seconds=55`.
+1. `get_workflow(name="templates/animatic")`.
+2. `run_workflow(name="templates/animatic", arguments={"boards": ["asset:qa-2065/key-a-2688x1536.png",
+   "asset:qa-2065/key-b-2688x1536.png"], "durations": [4, 4], "width": 1344, "height": 768, "soundtrack":
+   "asset:qa-cast/priya-voice.wav"})`, then `get_gallery_metadata` on the final video and `get_output_frames` at 1 s
+   and 5 s.
+3. `run_workflow(name="templates/animatic", arguments={"boards": ["asset:qa-1141/board-1.png",
+   "asset:qa-1141/board-2.png"], "durations": [1, 1], "soundtrack": "asset:qa-cast/priya-voice.wav"})`, then
+   `get_gallery_metadata`.
+4. Step 3 with `"width": null, "height": null` added.
+5. `validate_workflow(name="templates/animatic", arguments=<step 2's with `height` left out>)`.
+6. `validate_workflow(name="templates/animatic", arguments=<step 2's with `"durations": [15, 15]`>)`, then the same
+   with `width` and `height` left out.
+expected:
+- 1: the variables include `width` and `height`, both defaulting to `null`, beside `boards`, `durations`, `fps` and
+  `soundtrack`. The description names the H3 case: boards at 2688x1536, animatic at 1344x768.
+- 2: completes. The final video is 1344×768, 24 fps, 8.0 s (within one frame), with an audio stream; the 1 s frame
+  shows `key-a` whole and the 5 s frame `key-b` whole, neither cropped, barred nor stretched.
+- 3 and 4: complete with the same result as each other: 512×512, 2.0 s, with audio. No size means no resize.
+- 5: `valid: false`, naming `width` and `height` together.
+- 6: with the size, `valid: true`; without it, `valid: false` for frame memory, naming an fps that fits.
+It is a **finding** if either variable is missing or has a default other than null, if step 2's video isn't 1344×768
+or lost its sound, if steps 3 and 4 differ or aren't 512×512, or if step 5 validates.
+cleanup: `delete_output(job_id=…)` for every job made here.
+metrics: none.
+
+### C-F1733 — the storyboard skill's animatic reference tells a reader with keyframe-size boards to give the animatic a size, and its examples validate as written
+pending: #2079
+source: tester, spec for #2079 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+Free. Needs C-F1728. Load the `dw:storyboard` skill and read `references/animatic.md` from the base directory the
+Skill tool reports (never `~/.claude/plugins`).
+1. Read what it says about board size and about how long an animatic can be.
+2. For each `templates/animatic` or `stills_to_video` example in it that passes a size, write the example out as it
+   stands, with `asset:qa-2065/key-a-2688x1536.png` and `asset:qa-2065/key-b-2688x1536.png` standing in for its
+   boards (repeated or cut to the example's board count) and `asset:qa-cast/priya-voice.wav` for its soundtrack, and
+   `validate_workflow` it with `workspace="regression-complete"`.
+3. `get_workflow(name="templates/animatic")` and `get_task("stills_to_video")`.
+expected:
+- 1: it says boards drawn at keyframe size (2688x1536 for H3) go in as they are with `width` and `height` (1344x768
+  for H3), that both are given together, and that a board of another aspect is refused rather than cropped. Any
+  length ceiling it quotes is for the animatic's size, not the boards'. It does not tell the reader to resize or
+  redraw the boards first, and nowhere says an animatic of keyframe-size boards is limited to about 14 s.
+- 2: every example is `valid: true` with no argument renamed or added.
+- 3: every variable and argument name the reference uses for the size exists there under that name.
+It is a **finding** if the reference still describes the old limit, names an argument the server doesn't have, or
+carries an example that fails validation as written.
+cleanup: none.
+metrics: none.
+
+### C-F1734 — `templates/generate-speech` has a `voice_preset` variable, default null: left out, it speaks MMS as before; on the default MMS model it is refused; the description says which model takes one
+pending: #2081
+source: tester, spec for #2081 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+The template used to refuse `voice_preset` as an unknown variable, so every line came out in MMS's one voice (#2065).
+CPU or GPU, seconds. `workspace="regression-complete"` on every call. Validate before each run and bind its
+`acknowledged_cost`; run with `wait_seconds=55`.
+1. `get_workflow(name="templates/generate-speech")`.
+2. `run_workflow(name="templates/generate-speech", arguments={"text": "Nobody touched the pistachio, and yet the jar
+   is empty again."})`, then `get_job` and `get_job_workflow`.
+3. Step 2 with `"voice_preset": null` added.
+4. `validate_workflow`, then `run_workflow`, of `templates/generate-speech` with step 2's `text` and
+   `"voice_preset": "v2/en_speaker_6"` (model left at its default). If the run queues, `wait_for_job` and `get_job`.
+5. `validate_workflow(name="templates/generate-speech", arguments={"text": <step 2's>, "model_name":
+   "suno/bark-small", "voice_preset": "v2/en_speaker_6"})`.
+expected:
+- 1: the variables are `text`, `model_name` (default `facebook/mms-tts-eng`) and `voice_preset` (default `null`). The
+  description says MMS has one voice, and that distinct speakers need `model_name: "suno/bark-small"` with a
+  `voice_preset` of `v2/en_speaker_0` to `v2/en_speaker_9`.
+- 2 and 3: complete with one wav, 16 kHz mono (MMS), the same duration as each other within 0.1 s. The job's
+  resolved step carries no `voice_preset` value other than null.
+- 4: refused: either `valid: false` and no job, or a job that ends `failed`. Either way the error names
+  `voice_preset` (or says the model has one voice or no presets), no wav is written, and nothing reports success in
+  the default voice.
+- 5: `valid: true`, with no `Unknown variable` error.
+It is a **finding** if `voice_preset` is still an unknown variable, if its default isn't null, if the default model
+changed, if step 4 completes with a wav (the preset silently dropped), or if step 2's output is no longer 16 kHz
+mono MMS.
+cleanup: `delete_output(job_id=…)` for every job made here.
+metrics: none.
+
+### C-F1735 — `templates/generate-speech` with `suno/bark-small` speaks the same line as two different speakers for `v2/en_speaker_0` and `v2/en_speaker_6`
+pending: #2081
+source: tester, spec for #2081 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+GPU or CPU, about a minute a take once Bark is on disk (`validate_workflow` quotes a first-time download).
+`workspace="regression-complete"` on every call. Validate before each run and bind its `acknowledged_cost`; run with
+`wait_seconds=55`. LINE is "Nobody touched the pistachio, and yet the jar is empty again."
+1. `run_workflow(name="templates/generate-speech", arguments={"text": LINE, "model_name": "suno/bark-small",
+   "voice_preset": "v2/en_speaker_0"})`: take A. Then `get_job_workflow`.
+2. The same with `"voice_preset": "v2/en_speaker_6"`: take B. Then `get_job_workflow`.
+3. Two references, each an inline one-step `generate_speech` task (result `audio/wav`) with `model_name:
+   "suno/bark-small"`, `text: "The kettle is on, the window is open, and somebody has moved every chair in the
+   room."`, `seed: 2081`: R0 with `voice_preset: "v2/en_speaker_0"`, R6 with `"v2/en_speaker_6"`. A reference under
+   3 s is re-made with seed 2082, 2083… (note the seed in the run's `note`).
+4. A one-step `attribute_voices` task with `audio: <take A>`, `voices: {"s0": <R0>, "s6": <R6>}`, `separate: false`,
+   no `lines`. Then the same over take B. (`output:` references to the earlier jobs' wavs.)
+5. `validate_workflow(name="templates/generate-speech", arguments={"text": LINE, "model_name": "suno/bark-small",
+   "voice_preset": "v2/en_speaker_99"})`; if it is valid, run it and `get_job`.
+expected:
+- 1 and 2: both complete with one wav each, 24 kHz mono (Bark), 2 to 15 s long. Each job's resolved `generate_speech`
+  step carries the preset asked for.
+- 4: take A's voiced time goes mostly (over half) to `s0`, take B's mostly to `s6`: the two takes are different
+  speakers, and each is the speaker its preset names.
+- 5: refused at validate, or the job fails naming the preset. It does not complete in some other voice.
+It is a **finding** if either take fails, if the resolved step lacks the preset, if both takes attribute to the same
+reference, or if an unknown preset completes. A take that Bark garbles (no speech in it) is re-run once before
+judging arm 4; say so in the report.
+cleanup: `delete_output(job_id=…)` for every job made here.
+metrics: none.
+
+### C-F1736 — the storyboard skill carries the timed-lines recipe: one speech run per line, holds from the lines' lengths, one voice track by offsets, then the animatic; the old "not timed" lines point at it and its examples validate as written
+pending: #2083
+source: tester, spec for #2083 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+Free. Needs C-F639 and C-F1728. Load the `dw:storyboard` skill; read its `SKILL.md` text and `references/animatic.md`
+from the base directory the Skill tool reports (never `~/.claude/plugins`).
+1. Find the section on timing lines to boards, starting from the skill's own text (a reader who loaded the skill
+   must be pointed at it without knowing the file).
+2. Read the recipe.
+3. Search both files for "does not time" and for "Not in scope".
+4. Write out every workflow and call in the recipe as it stands, with fixtures for its placeholders
+   (`asset:qa-1141/board-1.png` to `board-3.png` or the `qa-2065/key-*` boards for boards,
+   `asset:qa-cast/priya-voice.wav` for a line's wav, `asset:qa-cast/ep11-bed.wav` for the bed) and
+   `validate_workflow` each with `workspace="regression-complete"`.
+5. `get_task` each task the recipe names and `get_workflow` each template it names.
+expected:
+- 1: the skill's text names the recipe and where it is.
+- 2: it gives, in order: one `templates/generate-speech` run per line, with `model_name: "suno/bark-small"` and one
+  `voice_preset` per speaker; each line's length read with `get_gallery_metadata`; each board's hold worked out as
+  the sum of its lines plus pads, with the arithmetic shown; the voice track built in one `mix_audio` with
+  `offsets`, with `fade_audio` as the click guard; the bed mixed under; then `templates/animatic` with those
+  `durations` and the `width`/`height` size. It tells the reader to check the result by reading the board starts
+  back from the job's shot records and the line starts from the audio envelope (`get_output_audio`).
+- 3: no sentence still says the animatic cannot time boards to audio without pointing at the recipe, and `SKILL.md`
+  no longer lists sound timed to the picture as out of scope.
+- 4: every example is `valid: true` as written, with no argument renamed, added or dropped.
+- 5: every task, template, variable and argument the recipe names exists under that name.
+It is a **finding** if the recipe is missing or unreachable from the skill's text, if a step above is absent, if
+either old line still stands, or if an example fails validation as written.
+cleanup: none.
+metrics: none.
+
+### C-F1737 — following the timed-lines recipe for three boards, four lines and two voices gives an animatic whose lines start within 0.1 s of where the arithmetic puts them and whose boards change on time
+pending: #2083
+source: tester, spec for #2083 from #2065's plan v1 (claude-fable-5-2 via anthropic)
+GPU or CPU, four Bark takes (about a minute each) plus seconds of CPU. Needs C-F639 and C-F1728.
+`workspace="regression-complete"` on every call. Validate before each run and bind its `acknowledged_cost`; run with
+`wait_seconds=55`. Follow the recipe in the `dw:storyboard` skill's `references/animatic.md` step by step, with its
+own pads and settings and nothing it doesn't say, for:
+- boards: `asset:qa-2065/key-a-2688x1536.png`, `asset:qa-2065/key-b-2688x1536.png`,
+  `asset:qa-2065/key-a-2688x1536.png`, at `width: 1344`, `height: 768`;
+- voices: P is `v2/en_speaker_0`, Q is `v2/en_speaker_6`;
+- lines: board 1, P: "Somebody finished the pistachio." Board 2, Q: "It was not me." then P: "Then who was it?"
+  Board 3, Q: "Ask the cat."
+1. Make the four lines and read each one's `duration_seconds` (`get_gallery_metadata`). Before building anything,
+   write down, from the recipe's arithmetic alone: each board's hold, each board's start, and each line's start
+   (board start plus its offset).
+2. Build the voice track and the animatic as the recipe says (no bed, unless the recipe requires one).
+3. On the final video: `get_gallery_metadata`, the job's `media.shots`, `get_output_frames` at 0.5 s after each
+   expected board start, and `get_output_audio` for the envelope.
+expected:
+- 2: every job completes, with no step the recipe didn't name and no warning about trimmed or padded sound.
+- 3: the video is 1344×768 and as long as the three holds together (within one frame). `media.shots` has three
+  shots starting at the board starts from step 1 (within one frame), and the three frames show `key-a`, `key-b`,
+  `key-a`. In the envelope each of the four lines rises out of silence within 0.1 s of its start from step 1, in
+  order, with silence between lines where the recipe's pads put it and no line running past its board's end.
+It is a **finding** if a recipe step can't be followed as written, if a line starts more than 0.1 s from its
+computed start, if a board changes anywhere but its computed start, if two lines overlap, or if the film's length
+isn't the sum of the holds. A Bark take with no speech in it is re-made once before judging; say so in the report.
+cleanup: `delete_output(job_id=…)` for every job made here.
 metrics: none.
 
 ## Performance
