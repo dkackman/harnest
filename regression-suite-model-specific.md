@@ -11099,7 +11099,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F665 — flag on: the pinned `swap-pineapple-mascot` runs and shows the painted character at the pinned frames; with `keyframe_until: 1` the pins are never held and the output matches the unpinned run at the same seed
-pending: #2033
 source: tester, spec for #2033 from #2017's plan v6 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va` + the Viggle `swap` LoRA (or the merged GGUF, whichever base stage A's gate
 passed), probe P_swap as in M-F658, seed 0, 124 frames. GPU: three H3 runs on lem (cuda, RTX 3090 24 GB), about
