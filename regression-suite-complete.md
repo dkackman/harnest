@@ -33106,7 +33106,6 @@ cleanup: `delete_workspace` the throwaway workspace (`acknowledged_cost=true`).
 metrics: none.
 
 ### C-F1718 — `compare_outputs` over stills only lays them out as one near-square grid in input order, locates each name in the text, and still measures each against the baseline
-pending: #2080
 source: tester, spec for #2080 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 CPU only. **Fixture for C-F1718–C-F1720**: C-F454's workflow W in workspace `regression-complete`, `workspace=` on
 every call. Run **A** (defaults), **D** (`contents: "a different payload entirely"`) and **E** (`contents: "a third
@@ -33149,7 +33148,6 @@ C-F1719 runs next in the same pass.
 metrics: none.
 
 ### C-F1719 — `compare_outputs` takes 16 stills and refuses 17 naming 16; one video in the set keeps the cap at 8, saying why, and keeps the row-per-output layout
-pending: #2080
 source: tester, spec for #2080 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 CPU only. Setup: C-F1718's fixture (A, D, E; stills `*.png` and clips `*.mp4`), `workspace="regression-complete"` on
 every call. `S16` = `[A.png, D.png, E.png, A.png]` four times over; `S17` = `S16` + `[D.png]`.
@@ -33181,7 +33179,6 @@ cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for A, D and E.
 metrics: none.
 
 ### C-F1720 — a 16-still grid at a large `max_dimension` arrives within the inline budget, every tile shrunk alike, and says `downscaled_to` when it shrank
-pending: #2080
 source: tester, spec for #2080 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 CPU only. Setup: C-F454's workflow W in `regression-complete`, run as C-F464's **B1** (`width: 1344, height: 768`) and
 **B2** (the same with `contents: "a different payload entirely"`); their stills are `B1.png`, `B2.png`. `S16` =
@@ -33202,7 +33199,6 @@ cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for B1 and B2.
 metrics: none.
 
 ### C-F1721 — the `compare_outputs` description, the guide and the two stills skills say a set of stills is judged with one `compare_outputs`
-pending: #2080
 source: tester, spec for #2080 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 Free, no job. (1) The client's tool list: `compare_outputs`' description. (2) `get_guide("workflows",
 section="Comparing outputs")`. (3) The `dw:minimax-h3-image` and `dw:storyboard` skills' `SKILL.md`, read from the
