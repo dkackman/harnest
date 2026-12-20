@@ -6,9 +6,10 @@ session that calls them loads this; the bible keeps only episode state.
 
 **Waiting**
 - `wait_seconds` per family ("Working the MCP" gives the call): `55` by
-  default (images, audio, LTX, utility chains); `1500` for MiniMax H3
-  video, in one call (the cap is 1800). A `still_running: true` reply is
-  followed by `wait_for_job`, never by a second run.
+  default (images, audio, LTX, utility chains); `600` for MiniMax H3
+  video (the cap is 600 since dw#2061, so a longer job comes back
+  `still_running: true`). A `still_running: true` reply is followed by
+  `wait_for_job`, never by a second run.
 - Don't `cancel_job` a video job under 15 minutes of silence: H3 passes go
   quiet for long stretches and finish. Read `get_job_events` first; a
   cancel throws away the GPU time already spent.
