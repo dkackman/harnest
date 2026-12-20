@@ -11220,7 +11220,6 @@ cleanup: `delete_output(job_id=...)` for both jobs.
 metrics: none.
 
 ### M-F668 — `templates/matte-video` returns a grey BEN3 matte of a clip with the source's frame count, size and rate
-pending: #2052
 source: tester, spec for #2052 from #2050's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: `PramaLLC/BEN3` (`ben3.onnx`, onnxruntime), through the `matte_video` task and
 `templates/matte-video`.

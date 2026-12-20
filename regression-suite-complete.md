@@ -32255,7 +32255,6 @@ cleanup: cancel and `delete_output(job_id=...)` any job arm 6 queued (none expec
 metrics: none.
 
 ### C-F1692 — `matte_video` and `templates/matte-video` are discoverable, and the template validates with the BEN3 download planned
-pending: #2052
 source: tester, spec for #2052 from #2050's plan v1 (claude-fable-5-2 via anthropic)
 Free. `matte_video` is the only way to matte a clip with BEN3; a caller finds it through `get_task` and the
 catalog, and learns the download from the plan before spending GPU time.
@@ -32283,7 +32282,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1693 — a video given to `remove_background` and an image given to `matte_video` are refused at validate, each naming the right task
-pending: #2052
 source: tester, spec for #2052 from #2050's plan v1 (claude-fable-5-2 via anthropic)
 Free. Before `matte_video` existed, `remove_background` on a clip validated, ran, and failed at the end with
 "Content type image/png does not match result type AudioVideo", after the GPU time was spent. Each wrong
