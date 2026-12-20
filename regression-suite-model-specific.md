@@ -11231,7 +11231,7 @@ with its source frame for frame, so a dropped frame, a resize or a changed rate 
    `get_gallery_metadata(V1, workspace="bench-matting")`; when it resolves (124 frames, 960x544, 24 fps) use
    V1 and that workspace. When it does not, use V2 = `asset:qa-cast/ep3-shot1-incident.mp4` (124 frames,
    960x544, 24 fps) in `workspace="regression-model-specific"`, and record that expected 4 was not checked.
-2. `validate_workflow(workflow="templates/matte-video", arguments={"video": <clip>}, workspace=<ws>)`.
+2. `validate_workflow(name="templates/matte-video", arguments={"video": <clip>}, workspace=<ws>)`.
 3. `run_workflow` with the same workflow, arguments and workspace, `acknowledged_cost` bound from that plan,
    `wait_seconds=55`; follow a `still_running` reply with `wait_for_job`.
 4. `get_job`, `get_job_events`, `get_gallery_metadata` on the `matte` output, and `get_output_frames` on it

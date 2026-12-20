@@ -32263,9 +32263,9 @@ catalog, and learns the download from the plan before spending GPU time.
 2. `list_tasks()` (compact form); find `matte_video`.
 3. `list_workflows(shape="utility", traits="needs-input-media")`; find `templates/matte-video`.
 4. `list_models()` (summary form): note whether `PramaLLC/BEN3` is cached.
-5. `validate_workflow(workflow="templates/matte-video", arguments={"video":
+5. `validate_workflow(name="templates/matte-video", arguments={"video":
    "asset:qa-cast/ep3-shot1-incident.mp4"}, workspace="regression-complete")`.
-6. `validate_workflow(workflow="templates/matte-video", workspace="regression-complete")` (no `video`).
+6. `validate_workflow(name="templates/matte-video", workspace="regression-complete")` (no `video`).
 expected:
 1. `get_task` answers with a summary that says the task makes a matte (white subject, black background, or
    words to that effect) from a video, frame by frame, with BEN3. It has a required `video` parameter and no
