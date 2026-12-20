@@ -5839,9 +5839,9 @@ cleanup: none (read-only).
 metrics: none.
 amended: 2026-11-26, suite review: the `dw:minimax-h3` hand-off is the `bed_*` variables, the hand-built chain a fallback only; #1719 (#1620 plan v4, verified 2026-11-26), C-F1453.
 
-### C-F170 — `wait_for_job` advertises lem's 1800 s cap, and the clamp holds at the boundary
+### C-F170 — `wait_for_job` advertises lem's 600 s cap, and the clamp holds at the boundary
 source: tester, spec for #546 from #377's plan v1 (claude-opus-5-5 via anthropic)
-lem's deploy sets `DW_MCP_MAX_WAIT_SECONDS=1800`. The code default stays 55 and
+lem's deploy sets `DW_MCP_MAX_WAIT_SECONDS=600`. The code default stays 55 and
 `timeout_seconds` still defaults to 20, so a caller only gets a long call by asking for one.
 C-F1504 checks that the description and the clamp agree on whatever the cap is. This case
 pins lem's value and the edges around it. No model, and nothing queued: every call runs
@@ -5852,25 +5852,25 @@ against an already-finished job, which returns at once but still fills the timeo
 **Calls:**
 - the `wait_for_job` and `run_workflow` tool descriptions, as the MCP client loads them;
 - `wait_for_job(job_id=<finished>, timeout_seconds=5000)`;
-- `wait_for_job(job_id=<finished>, timeout_seconds=1800)`;
-- `wait_for_job(job_id=<finished>, timeout_seconds=1801)`;
+- `wait_for_job(job_id=<finished>, timeout_seconds=600)`;
+- `wait_for_job(job_id=<finished>, timeout_seconds=601)`;
 - `wait_for_job(job_id=<finished>)`, with no `timeout_seconds`.
 
 expected:
-- The `wait_for_job` description says one call blocks for at most 1800 seconds (`1800` or
-  `1800.0`). `run_workflow`'s description names the same cap for its folded `wait_seconds`
+- The `wait_for_job` description says one call blocks for at most 600 seconds (`600` or
+  `600.0`). `run_workflow`'s description names the same cap for its folded `wait_seconds`
   wait. Neither says 55 anywhere.
-- `5000` → `timeout_requested_seconds: 5000`, `timeout_applied_seconds: 1800`,
+- `5000` → `timeout_requested_seconds: 5000`, `timeout_applied_seconds: 600`,
   `timeout_capped: true`, `still_running: false`, and a terminal `status`.
-- `1800` → `timeout_applied_seconds: 1800`, `timeout_capped: false`. The cap itself is
+- `600` → `timeout_applied_seconds: 600`, `timeout_capped: false`. The cap itself is
   honoured, not clamped.
-- `1801` → `timeout_applied_seconds: 1800`, `timeout_capped: true`.
+- `601` → `timeout_applied_seconds: 600`, `timeout_capped: true`.
 - No `timeout_seconds` → `timeout_applied_seconds: 20`, `timeout_capped: false`. The
   default did not move with the cap.
 - Every reply returns at once (a finished job), with `waited_seconds` under 2.
 
 It is a **finding** if:
-- either description states a cap other than 1800, or the two disagree;
+- either description states a cap other than 600, or the two disagree;
 - any arm's `timeout_applied_seconds` or `timeout_capped` differs from the above;
 - or the default is no longer 20.
 
