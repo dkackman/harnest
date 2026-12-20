@@ -32488,7 +32488,6 @@ or milliseconds, or names an argument `mix_audio` doesn't have (`offset`, `at_se
 `offset_frames`, `lines`); if it doesn't name `fade_audio`; if the workflow as written doesn't validate; or
 if `dialogue-mix.md` doesn't mention `offsets`.
 ### C-F1702 — `trim_video` with no `num_frames` keeps from `start_frame` to the clip's end, audio cut to match; `start_frame` 0 is the whole clip
-pending: #2069
 source: tester, spec for #2069 from #2056's plan v1 (claude-fable-5-2 via anthropic)
 CPU only, seconds. `asset:qa-cast/ep6-cold-open.mp4` is 124 frames at 24 fps, 960×544, with 32 kHz stereo audio
 (Fixtures). Before this stage `num_frames` was required, so a per-entry trim could not keep a whole clip. All
@@ -32522,7 +32521,6 @@ cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
 ### C-F1703 — `trim_video` with no `num_frames` still refuses a `start_frame` at or past the clip's end, naming the frame count; `pad_to` without `num_frames` is refused or does what `get_task` says
-pending: #2069
 source: tester, spec for #2069 from #2056's plan v1 (claude-fable-5-2 via anthropic)
 CPU only. `asset:qa-cast/ep6-cold-open.mp4` (124 frames, Fixtures), `workspace="regression-complete"`. One
 one-step inline workflow per arm (`qa-c-f1695-<arm>`, `trim_video`, result `video/mp4`), with no `num_frames`.
