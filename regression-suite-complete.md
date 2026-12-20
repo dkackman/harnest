@@ -32496,6 +32496,254 @@ length rule; if the animatic reference still says only to mix from the start, or
 or milliseconds, or names an argument `mix_audio` doesn't have (`offset`, `at_seconds`, `start_seconds`,
 `offset_frames`, `lines`); if it doesn't name `fade_audio`; if the workflow as written doesn't validate; or
 if `dialogue-mix.md` doesn't mention `offsets`.
+### C-F1702 — `trim_video` with no `num_frames` keeps from `start_frame` to the clip's end, audio cut to match; `start_frame` 0 is the whole clip
+pending: #2069
+source: tester, spec for #2069 from #2056's plan v1 (claude-fable-5-2 via anthropic)
+CPU only, seconds. `asset:qa-cast/ep6-cold-open.mp4` is 124 frames at 24 fps, 960×544, with 32 kHz stereo audio
+(Fixtures). Before this stage `num_frames` was required, so a per-entry trim could not keep a whole clip. All
+calls use `workspace="regression-complete"`.
+1. `get_task(command="trim_video")`.
+2. `validate_workflow` on the inline workflow `qa-c-f1694`: four `trim_video` steps on the fixture, each with
+   `"result": {"content_type": "video/mp4"}` and no `fps`:
+   - `tail`: `{"video": "asset:qa-cast/ep6-cold-open.mp4", "start_frame": 24}`
+   - `whole`: `{"video": …, "start_frame": 0}`
+   - `last`: `{"video": …, "start_frame": 123}`
+   - `explicit`: `{"video": …, "start_frame": 24, "num_frames": 100}`
+3. `run_workflow` with the same workflow, `acknowledged_cost` bound from the plan, `wait_seconds=55`.
+4. `get_gallery_metadata` on each of the four outputs and on `asset:qa-cast/ep6-cold-open.mp4`.
+5. `get_output_frames` on `tail` at frames 0 and 99, on `explicit` at frames 0 and 99, and on the source at
+   frames 24 and 123.
+expected:
+1. `num_frames` is listed with `required: false`, and its description (or the summary) says that omitted it
+   keeps to the clip's end. `start_frame` is still required.
+2. `valid: true` with no error at any step's `num_frames`.
+3. The job `succeeded`.
+4. `tail` is exactly 100 frames (124 − 24) at 24 fps, 960×544; its audio is still 32 kHz stereo and runs
+   100/24 s (4.167 s) within one frame (±42 ms). `whole` has the source's frame count (124) and the source's
+   video and audio durations as step 4 reads them from the asset, within one frame. `last` is 1 frame.
+   `explicit` is 100 frames, with an audio duration within one frame of `tail`'s.
+5. `tail` frame 0 is the source's frame 24 and `tail` frame 99 is the source's frame 123, by eye; `tail` and
+   `explicit` show the same pictures at 0 and 99. That rules out a span kept from the head, or shortened by one.
+It is a **finding** if validate refuses a step for its missing `num_frames`, if `tail` is not 100 frames, if
+its audio is the source's full length or missing or resampled, if `whole` differs from the source in frame
+count, or if `explicit` differs from `tail` in frame count.
+cleanup: `delete_output(job_id=…)`.
+metrics: none.
+
+### C-F1703 — `trim_video` with no `num_frames` still refuses a `start_frame` at or past the clip's end, naming the frame count; `pad_to` without `num_frames` is refused or does what `get_task` says
+pending: #2069
+source: tester, spec for #2069 from #2056's plan v1 (claude-fable-5-2 via anthropic)
+CPU only. `asset:qa-cast/ep6-cold-open.mp4` (124 frames, Fixtures), `workspace="regression-complete"`. One
+one-step inline workflow per arm (`qa-c-f1695-<arm>`, `trim_video`, result `video/mp4`), with no `num_frames`.
+`validate_workflow` each. When validate is clean on arms 1 to 3, run it (bound cost, `wait_seconds=55`) and
+read the job's `error`: the static pass can't know a clip's length.
+1. `start_frame: 124` (the first frame past the end).
+2. `start_frame: 200`.
+3. `start_frame: -1`.
+4. `start_frame: 0, pad_to: 150`. First `get_task(command="trim_video")` and read what `pad_to` and
+   `num_frames` say about `pad_to` with `num_frames` omitted. If validate is clean, run it and read
+   `get_gallery_metadata` on the output.
+expected:
+1. Refused, at validate or as a failed job. The message names `start_frame` and the clip's frame count (124).
+   No file is written.
+2. The same refusal as arm 1.
+3. Refused at validate (a negative start needs no clip), naming `start_frame`.
+4. One of two outcomes, and `get_task` says which. (a) `valid: false` with an error that names `pad_to` and
+   `num_frames`, and nothing queued. (b) `valid: true`, the description states what `pad_to` means when
+   `num_frames` is omitted, and the run's output has exactly the frame count that statement gives (for "held
+   to `pad_to`": 150 frames, with the audio padded to 150/24 s).
+It is a **finding** if arm 1 or 2 writes a file (a silently empty or clamped clip), if either fails with a
+traceback or a decode error in place of a refusal, if either message does not carry the number 124, or if
+arm 4 validates clean with `get_task` silent on the combination, or fails at run time after validating clean.
+cleanup: `delete_output(job_id=…)` for every job that was queued.
+metrics: none.
+
+### C-F1704 — `templates/assemble-and-score` with a flat list of clip references still joins whole clips: summed frames, shots named after their files, one `cut@` member per entry
+pending: #2070
+source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
+CPU only, seconds. The template gains a per-entry `cut` step (`trim_video` over `shots`) ahead of the join. A
+bare reference has to keep meaning "the whole clip", and the film's shot records must not pick up the new
+step's member names (the #680 class). Fixtures: `asset:qa-cast/ep6-cold-open.mp4` and
+`asset:qa-cast/ep3-shot2-reply.mp4` (124 frames each, 24 fps, 960×544, 32 kHz stereo) and
+`asset:qa-cast/ep15-song.mp3` (30 s). All calls use `workspace="regression-complete"`.
+1. `validate_workflow(name="templates/assemble-and-score", arguments=A)` with A = `{"shots":
+   ["asset:qa-cast/ep6-cold-open.mp4", "asset:qa-cast/ep3-shot2-reply.mp4"], "score":
+   "asset:qa-cast/ep15-song.mp3", "total_frames": 248}`.
+2. `run_workflow` with the same name and arguments, bound cost, `wait_seconds=55`.
+3. `get_job` and `get_job_events` on the job.
+4. `get_gallery_metadata` on the `film` output.
+expected:
+1. `valid: true` with no errors, and no warning at `arguments.shots` or any `arguments.shots[n]`.
+   `plan.list_entries.shots` is 2.
+2. The job `succeeded`.
+3. The job's steps (and its events) show exactly two members of the `cut` step, one per entry, each named
+   `cut@<key>` with a different key, and one `edit` after them.
+4. The film is exactly 248 frames at 24 fps, 960×544, with a 44100 Hz audio track of the same length within
+   one frame. `media.shots` holds two shots, `start_frame` 0 and 124, `num_frames` 124 each, named for their
+   source files (`ep6-cold-open.mp4`, `ep3-shot2-reply.mp4`, as this same call named them before the `cut`
+   step existed). No shot name starts with `cut@`.
+It is a **finding** if validate warns about or refuses a string entry, if the film is not 248 frames, if a
+shot's name is a step member name, or if the two shots collapse into one record.
+cleanup: `delete_output(job_id=…)`.
+metrics: none.
+
+### C-F1705 — an object entry in `assemble-and-score`'s `shots` trims that shot: the film is the sum of the kept frames, and the trimmed shot's picture and sound are the span asked for, not the clip's head
+pending: #2070
+source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
+CPU only, a few short jobs. Fixtures as C-F1704. All calls use `workspace="regression-complete"`, bound cost
+and `wait_seconds=55`. The sound check needs a clip whose head is silent and whose later frames are not, so
+setup makes one from `ep3-shot2-reply.mp4` (called B below; A is `asset:qa-cast/ep6-cold-open.mp4`).
+
+Setup: run the inline workflow `qa-c-f1697-b`:
+- `mute`: `gain_audio(audio="asset:qa-cast/ep3-shot2-reply.mp4", gain_db=-120, start_seconds=0.0,
+  duration_seconds=1.0)`;
+- `b`: `pair_audio(video="asset:qa-cast/ep3-shot2-reply.mp4", audio="previous_result:mute", fit="video")`,
+  result `video/mp4`.
+
+B is `output:<the b file, as the job lists it>`: 124 frames, silent for its first 24 frames (1.0 s). Then run
+`qa-c-f1697-ref`, one step `slice_audio(audio=B, start_seconds=1.083, duration_seconds=0.8)` saved as
+`audio/wav`, and read its mean level in dBFS as R (from the job's output listing, else `assess_output` or
+`get_output_audio` on the file). R must be above −60 dBFS. If it is
+not, the reply clip is silent there too: make B from another shared clip with sound and say so in the report.
+
+**Arm 1, the plan's mixed list.**
+1. `validate_workflow(name="templates/assemble-and-score", arguments=M)` with M = `{"shots":
+   ["asset:qa-cast/ep6-cold-open.mp4", {"video": B, "start_frame": 24, "num_frames": 31}], "score":
+   "asset:qa-cast/ep15-song.mp3", "total_frames": 155, "score_gain": 0.0, "world_gain": 1.0}`. `score_gain`
+   0 leaves only the shots' own sound in the mix.
+2. `run_workflow` with the same arguments. `get_job`, and `get_gallery_metadata` on the film.
+3. `get_output_frames` on the film at frames 124 and 154, and on B at frames 24 and 54.
+4. Run `qa-c-f1697-win`: `slice_audio(audio="output:<film>", start_seconds=5.25, duration_seconds=0.8)` saved
+   as `audio/wav`. Read its mean level the way R was read. The window is film frames 126 to 145: B's frames 26 to 45 when the
+   trim is right, and B's muted frames 2 to 21 when the join took B's head.
+
+**Arm 2, the other object forms.**
+5. Validate and run with `shots` = `[{"video": "asset:qa-cast/ep6-cold-open.mp4"}, {"video": B, "start_frame":
+   100}, {"video": "asset:qa-cast/ep6-cold-open.mp4", "num_frames": 10}]` and `total_frames` 158, the rest as M.
+   `get_gallery_metadata` on the film.
+expected:
+1. `valid: true`, no errors, no warning at `arguments.shots[1]`. `plan.list_entries.shots` is 2.
+2. The job `succeeded`, with two `cut@…` members. The film is exactly 155 frames (124 + 31). `media.shots`
+   holds two shots: frames 0 to 123, then `start_frame` 124 with `num_frames` 31. The second is named for B's
+   file, not `cut@…`.
+3. Film frame 124 is B's frame 24 and film frame 154 is B's frame 54, by eye.
+4. The window is not silent: its mean level is above −60 dBFS. (The final normalize moves the level, so it
+   need not equal R; a head-of-clip join reads near −120.)
+5. `valid: true`. The film is exactly 158 frames, with shots of 124, 24 and 10 frames at `start_frame` 0, 124
+   and 148: an object with only `video` is the whole clip, one with only `start_frame` runs to the clip's end,
+   and one with only `num_frames` starts at frame 0.
+It is a **finding** if the film's frame count is 248 (the trim skipped) or anything but 155, if the window in
+step 4 is silent (the picture was trimmed and the sound was not, or the trim started at frame 0), if film
+frame 124 shows B's frame 0, or if arm 2's entries are refused or give other lengths.
+cleanup: `delete_output(job_id=…)` for the setup jobs, the two slice jobs and both films.
+metrics: none.
+
+### C-F1698 — retiming one `assemble-and-score` entry gives a film with the new span and nothing stale, in seconds; reordering named entries moves each trim with its entry
+pending: #2070
+source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
+CPU only. Retiming a cut is the reason the template exists, and each entry's trim may be served from the step
+cache, so the failure to catch is a retimed or reordered run that reuses the wrong member's trim. Fixtures as
+C-F1704: A = `asset:qa-cast/ep6-cold-open.mp4`, B = `asset:qa-cast/ep3-shot2-reply.mp4`. All calls use
+`workspace="regression-complete"`, bound cost, `wait_seconds=55`. Common arguments: `"score":
+"asset:qa-cast/ep15-song.mp3"`.
+1. Run `templates/assemble-and-score` with `shots` = `[{"name": "a", "video": A, "start_frame": 0,
+   "num_frames": 40}, {"name": "b", "video": B, "start_frame": 24, "num_frames": 31}]`, `total_frames` 71.
+2. Validate, then run, the same call with only b's `start_frame` changed to 60. Note the plan's
+   `cached_steps`, the job's wall time from `get_job`, and its events.
+3. `get_output_frames` on run 2's film at frame 40, on run 1's film at frame 40, and on B at frames 24 and 60.
+4. Run with the two entries of step 1 in the other order (b first, then a), `total_frames` 71.
+   `get_gallery_metadata` on the film, `get_output_frames` at frames 0 and 31, and on A at frame 0.
+expected:
+1. `succeeded`: 71 frames, members `cut@a` and `cut@b` (the entry's `name` is the member key).
+2. `valid: true`. The job `succeeded` inside the one 55 s wait, with no model loaded and no generation step
+   in its events. The film is 71 frames. Where the plan or the events mark cached steps, `cut@a` may be one,
+   and `cut@b` and the steps from `edit` on are not.
+3. Run 2's film frame 40 is B's frame 60. Run 1's film frame 40 is B's frame 24. The two differ.
+4. `succeeded`: 71 frames, with shots of 31 frames at `start_frame` 0 and 40 frames at `start_frame` 31,
+   named for B's and A's files in that order. Film frame 0 is B's frame 24, and film frame 31 is A's frame 0.
+It is a **finding** if run 2's film still shows B from frame 24 (a stale trim served for a changed entry), if
+run 2 does not finish in the one wait, if the reordered film keeps the old order, or if either entry carries
+the other's span.
+cleanup: `delete_output(job_id=…)` for the three jobs.
+metrics: none.
+
+### C-F1699 — `assemble-and-score` checks its `shots` entries at validate: a misspelt key warns at its entry, 33 entries are refused and 32 accepted, and an empty list or an object with no `video` never validates into a film
+pending: #2070
+source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
+Free unless arm 5 or 6 validates clean. `validate_workflow(name="templates/assemble-and-score",
+workspace="regression-complete", arguments={"shots": S, "score": "asset:qa-cast/ep15-song.mp3",
+"total_frames": T})` per arm. A = `asset:qa-cast/ep6-cold-open.mp4`, B = `asset:qa-cast/ep3-shot2-reply.mp4`
+(Fixtures, 124 frames each).
+1. Typo: S = `[A, {"video": B, "start_frmae": 24, "num_frames": 31}]`, T = 155.
+2. Control: arm 1 with the key spelt `start_frame`.
+3. 33 entries: S = A repeated 33 times as bare strings, T = 4092.
+4. 32 entries: S = A repeated 32 times, T = 3968. Validate only: do not run it.
+5. Empty: S = `[]`, T = 124.
+6. No `video`: S = `[A, {"start_frame": 24, "num_frames": 31}]`, T = 155.
+7. An entry that is neither a string nor an object: S = `[A, 5]`, T = 248.
+8. `list_jobs(workspace="regression-complete", limit=1)` before arm 1 and after arm 7.
+expected:
+1. A warning whose path is `arguments.shots[1]` (or a path under it) and whose message names `start_frmae`.
+   The call is not silently clean.
+2. `valid: true` with no warning at `arguments.shots[1]`.
+3. `valid: false`. The error names `shots` and the limit of 32.
+4. `valid: true`, `plan.list_entries.shots` 32.
+5. `valid: false`, naming `shots`. If it validates clean instead, run it: the job must fail with a message
+   that names `shots` or the empty list, and write no film.
+6. `valid: false`, or a warning or error at `arguments.shots[1]` that names `video`. If it validates clean,
+   run it: the job must fail naming that entry or `video`, with no traceback and no film.
+7. `valid: false` at `arguments.shots[1]`, or a failed job naming that entry when run. Never a film.
+8. No arm that was `valid: false` queued a job.
+It is a **finding** if arm 1 validates with no warning naming the misspelt key (the list is being read as
+plain values again), if arm 2 warns, if 33 entries validate, if 32 are refused, or if arm 5, 6 or 7 ends in
+a `succeeded` job.
+cleanup: `delete_output(job_id=…)` for any job arm 5, 6 or 7 queued.
+metrics: none.
+
+### C-F1700 — an `assemble-and-score` entry whose span passes its clip's end fails the run naming that entry, and writes no film
+pending: #2070
+source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
+CPU only, seconds. `trim_video` refuses a span past the clip's end and never shortens it (C-F221). Through
+the template that refusal has to say which entry is wrong: a cut has a dozen. A =
+`asset:qa-cast/ep6-cold-open.mp4`, B = `asset:qa-cast/ep3-shot2-reply.mp4` (124 frames each). All calls use
+`workspace="regression-complete"`. One arm per `shots` value, with `"score": "asset:qa-cast/ep15-song.mp3"`.
+`validate_workflow` first. If it is `valid: true`, `run_workflow` (bound cost, `wait_seconds=55`) and read
+`get_job`'s `error` and steps.
+1. `[A, {"video": B, "start_frame": 100, "num_frames": 48}]`, `total_frames` 172 (the span ends at 148).
+2. `[A, {"video": B, "start_frame": 124}]`, `total_frames` 124 (a start at the end, with no `num_frames`).
+3. Boundary: `[A, {"video": B, "start_frame": 100, "num_frames": 24}]`, `total_frames` 148 (ends exactly at
+   the clip's end).
+expected:
+1. Refused: `valid: false` at `arguments.shots[1]`, or a `failed` job. Either way the message names the
+   entry (`shots[1]`, or its `cut@…` member) and the clip's frame count (124). No `film` output exists.
+2. The same as arm 1.
+3. `valid: true` and the job `succeeded`, with a film of exactly 148 frames.
+It is a **finding** if arm 1 gives a film (a clamped 24-frame shot, or any other), if the failure names no
+entry or member (only a bare `trim_video` message, or a traceback), or if arm 3 is refused.
+cleanup: `delete_output(job_id=…)` for every job that was queued.
+metrics: none.
+
+### C-F1701 — the catalog shows `assemble-and-score`'s `shots` as a list of entries with fields, and its description states the kept-frames rule, what `name` does and that `timeline_export` does not follow the trims
+pending: #2070
+source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
+Free, read-only. A caller learns the object form from the catalog and the description, since no tool schema
+carries it.
+1. `list_workflows(shape="sequence")`, and find `templates/assemble-and-score`.
+2. `get_workflow("templates/assemble-and-score")`.
+expected:
+1. The entry has a `lists.shots` block. Its `fields` name `video`, `start_frame`, `num_frames` and `name`,
+   its `steps` include `cut`, and it shows the default's length (3). The block does not describe the list as
+   plain values with no fields. The entry still lists `shots` and `total_frames` among its variables.
+2. The default `shots` is still a list of three bare `asset:` references. The steps hold a `cut` step with
+   `for_each` over `variable:shots` running `trim_video`, and `edit` joins its gathered results. The
+   description says all of these:
+   - an entry is a clip reference or an object with `video`, `start_frame` and `num_frames`;
+   - `total_frames` is the sum of the kept frames (not of the clips' full lengths);
+   - an entry's `name` keeps its trim cached when the list is reordered;
+   - `timeline_export` with `sources` does not follow the trims.
+It is a **finding** if `lists.shots` is missing or names no fields, if the description still says only that
+`total_frames` equals the shots' summed frame count with no word about kept frames, or if either the `name`
+or the `timeline_export` statement is absent.
 cleanup: none.
 metrics: none.
 
