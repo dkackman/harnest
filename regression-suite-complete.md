@@ -32548,7 +32548,6 @@ cleanup: `delete_output(job_id=…)` for every job that was queued.
 metrics: none.
 
 ### C-F1704 — `templates/assemble-and-score` with a flat list of clip references still joins whole clips: summed frames, shots named after their files, one `cut@` member per entry
-pending: #2070
 source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
 CPU only, seconds. The template gains a per-entry `cut` step (`trim_video` over `shots`) ahead of the join. A
 bare reference has to keep meaning "the whole clip", and the film's shot records must not pick up the new
@@ -32577,7 +32576,6 @@ cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
 ### C-F1705 — an object entry in `assemble-and-score`'s `shots` trims that shot: the film is the sum of the kept frames, and the trimmed shot's picture and sound are the span asked for, not the clip's head
-pending: #2070
 source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
 CPU only, a few short jobs. Fixtures as C-F1704. All calls use `workspace="regression-complete"`, bound cost
 and `wait_seconds=55`. The sound check needs a clip whose head is silent and whose later frames are not, so
@@ -32628,7 +32626,6 @@ cleanup: `delete_output(job_id=…)` for the setup jobs, the two slice jobs and 
 metrics: none.
 
 ### C-F1698 — retiming one `assemble-and-score` entry gives a film with the new span and nothing stale, in seconds; reordering named entries moves each trim with its entry
-pending: #2070
 source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
 CPU only. Retiming a cut is the reason the template exists, and each entry's trim may be served from the step
 cache, so the failure to catch is a retimed or reordered run that reuses the wrong member's trim. Fixtures as
@@ -32657,7 +32654,6 @@ cleanup: `delete_output(job_id=…)` for the three jobs.
 metrics: none.
 
 ### C-F1699 — `assemble-and-score` checks its `shots` entries at validate: a misspelt key warns at its entry, 33 entries are refused and 32 accepted, and an empty list or an object with no `video` never validates into a film
-pending: #2070
 source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
 Free unless arm 5 or 6 validates clean. `validate_workflow(name="templates/assemble-and-score",
 workspace="regression-complete", arguments={"shots": S, "score": "asset:qa-cast/ep15-song.mp3",
@@ -32690,7 +32686,6 @@ cleanup: `delete_output(job_id=…)` for any job arm 5, 6 or 7 queued.
 metrics: none.
 
 ### C-F1700 — an `assemble-and-score` entry whose span passes its clip's end fails the run naming that entry, and writes no film
-pending: #2070
 source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
 CPU only, seconds. `trim_video` refuses a span past the clip's end and never shortens it (C-F221). Through
 the template that refusal has to say which entry is wrong: a cut has a dozen. A =
@@ -32713,7 +32708,6 @@ cleanup: `delete_output(job_id=…)` for every job that was queued.
 metrics: none.
 
 ### C-F1701 — the catalog shows `assemble-and-score`'s `shots` as a list of entries with fields, and its description states the kept-frames rule, what `name` does and that `timeline_export` does not follow the trims
-pending: #2070
 source: tester, spec for #2070 from #2056's plan v1 (claude-fable-5-2 via anthropic)
 Free, read-only. A caller learns the object form from the catalog and the description, since no tool schema
 carries it.
