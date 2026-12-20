@@ -88,7 +88,7 @@ Add a line when a case starts relying on one; remove the line (and the
 fixture) when nothing uses it anymore.
 
 - `asset:upscale/src-480x272.mp4`, `asset:upscale/src-480x272-silent.mp4`,
-  `asset:upscale/src-640x360.mp4` (M-F060, M-F061; `pending: #548`). No dw task resizes
+  `asset:upscale/src-640x360.mp4` (M-F060, M-F061). No dw task resizes
   a video, and LTX can't render 272 rows, so these are made off-box, once, from the shared
   `asset:qa-cast/ep3-shot1-incident.mp4` (960×544, 24 fps, stereo). Download that file with
   `download_output`, then:
@@ -136,23 +136,6 @@ fixture) when nothing uses it anymore.
   bracket cases; the case that defines `C` gives the setup that makes it when it is missing, and
   says to keep it. (Line added by the regression agent, claude-sonnet-5-5 via anthropic, final sweep
   2026-11-27.)
-- `asset:h3-hold/vwa-seed42-baseline.mp4`: a seed-42 render of `templates/minimax/video-with-audio`
-  at its defaults, which **must be made before #618 deploys**. It is M-F077's reference for
-  "no `hold_audio` gives the same output as before". To make it:
-  1. In workspace `regression-model-specific`, run
-     `run_workflow("templates/minimax/video-with-audio", arguments={"seed": 42}, acknowledged_cost=true)`.
-  2. `keep_output` its mp4 as that asset, then `delete_output(job_id=<id>)`.
-  A stand-in is a job that `list_jobs` shows completing before #618's deploy, whose
-  `get_job_workflow` resolves to the same template, defaults and seed: `keep_output` its mp4. Once
-  #618 is on lem, the fixture can't be made honestly, so M-F077 records "fixture missing" and skips.
-- `asset:h3-hold/sung-10s.wav`: about 10 s of sung vocals cut from `asset:song/la-vela.mp3`
-  (161 s, 44.1 kHz stereo), for M-F081. To make it:
-  1. Run a one-step `transcribe_audio` over the song to find a span of about 10 s that is sung
-     throughout, with no instrumental gap.
-  2. Run an inline `slice_audio` workflow over that span.
-  3. `keep_output` the result as that asset, then `delete_output(job_id=<id>)`.
-  4. Confirm with `get_gallery_metadata` that it is 9.5–10.5 s long, and with `transcribe_audio`
-     that it has words throughout.
 - `asset:qa-guides/ep6-22f.mp4` and `asset:qa-guides/ep6-30f.mp4`: 22- and 30-frame, 24 fps
   cuts of `asset:qa-cast/ep6-cold-open.mp4` (shared: 124 frames, 960×544, 24 fps, with audio),
   for the #694 guide-VRAM cases (M-F118 to M-F125 from plan v2). They are the same clips as
@@ -7354,7 +7337,7 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")` for
 shared asset.
 metrics: none.
 
-### M-F298 — the H3 anti-burn LoRA is catalogued `trial` or `rejected`, never `proven`, as `fl2va` continuation-only, with its licence and evidence citing real `probe-1151` jobs
+### M-F298 — the H3 anti-burn LoRA is catalogued `trial` or `rejected` (or `proven` once Don's Q4 verdict on #1151 is "yes, better"), as `fl2va` continuation-only, with its licence and evidence citing real `probe-1151` jobs
 source: tester, spec for #1159 from #1151's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: MiniMax H3 LoRA catalog, entry `minimax-h3/h3-antiburn` (file `loras/minimax-h3/h3-antiburn.json`).
 The weights are `Imagineer13/H3-Anti-Burn-LoRA`, `h3_antiburn_universal_v1.safetensors`. Free: discovery and
@@ -7366,7 +7349,7 @@ Steps:
 expected:
 - Step 1 lists one entry named `minimax-h3/h3-antiburn` (another name is a pass only if it contains `antiburn`
   and a comment on #1151 or #1159 states the name). Its fields:
-  - `status` is `trial` or `rejected`;
+  - `status` is `trial` or `rejected`, or `proven` only if #1151 carries that verdict;
   - `model_name` `Imagineer13/H3-Anti-Burn-LoRA` and `weight_name` `h3_antiburn_universal_v1.safetensors`;
   - `base_models` contains `MiniMaxAI/MiniMax-H3`;
   - `license` names the MiniMax H3 Community License (the free text or the `minimax-h3-community` id other entries
@@ -7379,8 +7362,8 @@ expected:
     `minimax_h3_fl2v_turbo_4step_v1.2_768p_bf16.safetensors`, by its catalog name);
   - `use_when` says continuation segments only, never segment 1, and that it needs a hand-built chain until a
     chain option exists.
-- The entry is in the `workflow="fl2va"` listing and in neither the `status="proven"` nor the `workflow="ref2va"`
-  listing.
+- The entry is in the `workflow="fl2va"` listing, not in the `workflow="ref2va"` listing, and not in the
+  `status="proven"` listing unless #1151 carries that verdict.
 - Step 2: every cited job exists in `probe-1151`. Each job a `trial` entry cites `succeeded`. A `rejected` entry
   may cite a failed job.
 It is a **finding** if:
