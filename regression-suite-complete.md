@@ -11108,7 +11108,7 @@ expected:
   skin and hair.
 - **Judging:** the section names `get_output_frames` face crops, a contact sheet, `check-script`, and a `set_note`
   1-5 score. It says what Claude can't judge: audio by ear, and motion.
-- **Cost:** the section says to quote `validate_workflow`'s `plan.estimate`, or until #866 lands, the ladder. It
+- **Cost:** the section says to quote `validate_workflow`'s `plan.estimate` (per variant since #866, verified). It
   states no absolute timing as a promise for every server.
 - **Wiring:** the `minimax-h3` SKILL.md's "Smeary faces" line now covers quality tiers and points at the section.
   The `script-to-video` skill has a one-line pointer to the section for H3 shots.
@@ -22606,10 +22606,9 @@ Arm B: it is a **finding** if the guide still leaves the reader to assemble the 
 cleanup: none.
 metrics: none.
 
-### C-F1182 — after #1548 lands, lem's web UI still answers at `/` and its pages load
+### C-F1182 — lem's web UI answers at `/` and its pages load (#1548, verified)
 source: tester, spec for #1548 from #1525's plan v1 (claude-opus-5-5 via anthropic)
-Free. **Web UI, black-box** (`ui-check`). Run it once lem is serving the stage's commit (`get_server_info` / `get_health`
-`version` agree with the hand-off). This is a consumer-side backstop for the plan's "dw-serve serves the UI at /".
+Free. **Web UI, black-box** (`ui-check`). Run it against the server under test. This is a consumer-side backstop for the plan's "dw-serve serves the UI at /".
 lem isn't a fresh install, so the box-side check (a fresh `install.sh` leaves a built `ui/dist`) is not this case.
 Spec: `goto {path: "/"}`; `wait_text` on any visible text (`regex: "\\w"`, 15000 ms); `screenshot {name: "root"}`;
 then `goto` one more page the root links to (its first nav link) and `wait_text` again.
