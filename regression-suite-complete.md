@@ -5880,8 +5880,8 @@ metrics: none.
 ### C-F171 — a long `wait_for_job` on a job id that does not exist fails at once
 source: tester, spec for #546 from #377's plan v1 (claude-opus-5-5 via anthropic)
 The #300 edge. A server restart drops a queued or running job, and its id then answers
-"Unknown job". With an 1800 s cap, a wait that blocked on a vanished id would hang the
-caller for half an hour. Nothing is queued.
+"Unknown job". With a 600 s cap, a wait that blocked on a vanished id would hang the
+caller for ten minutes. Nothing is queued.
 
 **Calls:** time each call from your side.
 - `wait_for_job(job_id="000000000000", timeout_seconds=1800)` (well-formed, never issued);
@@ -5901,12 +5901,13 @@ or answers with anything that reads like a live job.
 cleanup: none (read-only).
 metrics: none.
 
-### C-F172 — one `wait_for_job` call covers a job longer than ten minutes, and the default wait still returns at about 20 s
+### C-F172 — a job longer than ten minutes takes a capped first `wait_for_job` and a second to finish it, and the default wait still returns at about 20 s
 source: tester, spec for #546 from #377's plan v1 (claude-opus-5-5 via anthropic)
-The field report behind #377: a 41-minute render needed about 45 polls at a 55 s cap. With
-the cap at 1800, one call should cover the whole job. The HTTP mount answers a call with no
+The field report behind #377: a 41-minute render needed about 45 polls at a 55 s cap. Since
+#2061 the cap is 600, so a 10-plus-minute job needs two calls: the first is clamped to 600 s
+and comes back still running, and a second finishes it. The HTTP mount answers a call with no
 bytes until it returns. So this case is also the measurement of whether an intermediary or
-the client cuts a silent 10-plus-minute request. **This spends GPU time: about 12 minutes of
+the client cuts a silent 600 s request. **This spends GPU time: about 12 minutes of
 H3 on lem.**
 
 **Setup:** `validate_workflow(name="templates/minimax/shots-batch", arguments={"seed": 377,
@@ -5919,34 +5920,29 @@ with no `wait_seconds`, giving `<job>`.
 **Calls:**
 1. `wait_for_job(job_id=<job>)` with no `timeout_seconds`. Time it from your side.
 2. `get_job(job_id=<job>)` to confirm the job is running or queued.
-3. One call, `wait_for_job(job_id=<job>, timeout_seconds=T)`, where
-   `T = min(1800, ceil(<est> × 60 × 1.5))`. That is the documented rule: the plan estimate,
-   plus margin. Note the wall-clock second you sent it and the second it came back.
+3. `wait_for_job(job_id=<job>, timeout_seconds=1500)`. Note the wall-clock second you sent
+   it and the second it came back.
+4. `wait_for_job(job_id=<job>, timeout_seconds=600)`, repeated until the job is terminal.
 
 expected:
 - Call 1 returns within about 20 s: `still_running: true`, `timeout_applied_seconds: 20`,
   `timeout_capped: false`, and `waited_seconds` between 18 and 25.
 - Call 3 returns with:
-  - `still_running: false` and a terminal `status` (`succeeded` expected);
-  - `timeout_requested_seconds: T`, `timeout_applied_seconds: T`, `timeout_capped: false`;
-  - `waited_seconds` above 55, and above 600 when the job ran ten minutes or more.
-
-  One call covered the whole job.
+  - `still_running: true`, `waited_seconds` between 595 and 610, and the job id;
+  - `timeout_requested_seconds: 1500`, `timeout_applied_seconds: 600`, `timeout_capped: true`;
+  - a `next` that says to call `wait_for_job` again.
+- Call 4 ends with a terminal `status` (`succeeded` expected).
 - A slim job, and the manifest once finished.
 
 **The transport cut is recorded, not failed.** Call 3 may instead end in a transport or
 client error (a timeout, a closed connection, an HTTP error) before the job finishes. Record
 the exact error text and the second it came, counted from sending the call. Then confirm with
 `get_job` that the job itself was unaffected, and let it finish with 55 s waits.
-- While #547 (stage 2, the heartbeat) is open, that cut is the stage-2 trigger: comment it
-  on #547, and file nothing.
-- Once #547 is verified or closed `not planned`, a cut is a **finding**. Reference #377 and
-  C-F174.
+- A cut is a **finding**. Reference #377 and #2061.
 
 It is a **finding** if:
 - call 1 blocks well past 20 s or reports a different applied timeout;
-- call 3 returns `still_running: true` before `T` elapsed;
-- call 3 reports `timeout_capped: true` for a `T` at or under 1800;
+- call 3 returns `still_running: true` well before 600 s, or reports `timeout_capped: false`;
 - or `waited_seconds` disagrees with your own wall-clock by more than 10 s.
 
 metrics: `long_wait_seconds`, call 3's `waited_seconds`, recorded on success;
@@ -30194,7 +30190,7 @@ Free, read-only.
 2. `get_guide("mcp", section="Client time limits")`.
 
 expected:
-1. The `wait_for_job` description still says one call blocks for at most this deployment's cap (`1800` or `1800.0`
+1. The `wait_for_job` description still says one call blocks for at most this deployment's cap (`600` or `600.0`
    on lem, as C-F170 pins), and still names `timeout_capped` and the reply's other timeout fields.
 2. It names the "Client time limits" section and the `mcp` guide in a form a caller can turn into call 2 (e.g.
    `get_guide("mcp", section="Client time limits")`). It says a call cut client-side means the client's own limit
