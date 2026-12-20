@@ -32172,7 +32172,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1689 — `get_task("remove_background")` documents `model_name`, its two choices, the default and each licence
-pending: #2051
 source: tester, spec for #2051 from #2050's plan v1 (claude-fable-5-2 via anthropic)
 Free. `remove_background` was a bare preprocessor entry with only `image` and `device`, so a caller could not
 learn which matting model runs or under what licence. The task now has two models, one MIT and one
@@ -32194,7 +32193,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1690 — `validate_workflow` plans `remove_background`'s download by `model_name`: BEN3's one file by default, gated RMBG-2.0 only when asked
-pending: #2051
 source: tester, spec for #2051 from #2050's plan v1 (claude-fable-5-2 via anthropic)
 Free. The default cutout model changed from the gated, non-commercial RMBG-2.0 to BEN3, one ungated ONNX file.
 A plan that still listed RMBG-2.0 at defaults would quote the wrong download and raise a gate warning for a
@@ -32223,7 +32221,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1691 — `remove_background` refuses an unknown `model_name`, an unknown argument and `trust_remote_code` at validate, and queues nothing
-pending: #2051
 source: tester, spec for #2051 from #2050's plan v1 (claude-fable-5-2 via anthropic)
 Free. The task used to take any keyword and pass it on, so a typo ran silently and `model_name` could name any
 repo. It now has a fixed argument list; each bad value has to stop at `validate_workflow`, never at run time

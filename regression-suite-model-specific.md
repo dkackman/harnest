@@ -11181,7 +11181,6 @@ cleanup: cancel any job (h) queued (none expected).
 metrics: none.
 
 ### M-F667 — `remove_background` cuts a still with BEN3 by default and with RMBG-2.0 on request, and says when it ran on the CPU
-pending: #2051
 source: tester, spec for #2051 from #2050's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: `PramaLLC/BEN3` (`ben3.onnx`, onnxruntime) and `briaai/RMBG-2.0`, through the
 `remove_background` task.
