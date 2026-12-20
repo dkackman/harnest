@@ -68,7 +68,7 @@ this directly, the implementer included (it has no suite files checked out
 to edit anyway), and so does the curator's audit (`run-curate.sh`). Leave
 the case exactly as written until it's ruled on.
 
-A curator review session (`run-loop.sh`) rules on each request:
+A curator review session (the loop, `harness/drivers/loop.py`) rules on each request:
 - it **applies** what the record settles: a stale reference, or an
   expectation that a verified or `breaking-change` issue changed on
   purpose;
@@ -126,12 +126,12 @@ fixture) when nothing uses it anymore.
   3. Confirm with `get_gallery_metadata` that the asset is the stated size, has 121 frames at
      24 fps, and has an audio stream.
 
-  M-F066 also needs a source with **no** audio stream. It uses `asset:refine/src-512x288-silent.mp4`,
+  M-F094 (and the complete-suite case that absorbed M-F066) also needs a source with **no** audio stream. It uses `asset:refine/src-512x288-silent.mp4`,
   made on-box with an inline `loop_frames` workflow (as in #549's verify) in workspace
   `regression-model-specific`, then `keep_output` of its mp4 as that asset. Confirm with
   `get_gallery_metadata` that it is 512×288, has 121 frames and has no audio stream. The M-F061
   fixture `asset:upscale/src-480x272-silent.mp4`, or any mp4 whose `get_gallery_metadata` shows no
-  audio stream, will also do. If none exists, M-F066 records "fixture missing" and skips.
+  audio stream, will also do. If none exists, C-F249 (complete suite, which absorbed M-F066) records "fixture missing" and skips its arm B.
 - `asset:ic-alpha/priya-cutfree-145f.mp4`: the cut-free 145-frame source `C` of the alpha-matte
   bracket cases; the case that defines `C` gives the setup that makes it when it is missing, and
   says to keep it. (Line added by the regression agent, claude-sonnet-5-5 via anthropic, final sweep
@@ -579,9 +579,8 @@ per approval on 2026-09-16 (#173, item 7) once AAC mux measurements showed it un
 against dw 0.4.0-beta.4 on `lem`. Job `66f9db65a603` (`templates/minimax/music`,
 `audio_duration: 30`, workspace `qa-ep15`, 91.1 s) covered the first three bullets:
 warning at +0.0 dBFS on the written mp3, `peak_dbfs: 0.758` / `mean_dbfs: -18.24`
-decoded, hint carrying both ends. The fourth bullet — the muxed mp4 — is **written from
-the implementer's description and not yet confirmed over MCP**; it costs a ~25 min
-render and the next `music-video` run should be the one to settle it. No `metrics:`
+decoded, hint carrying both ends. The fourth bullet — the muxed mp4 — was confirmed over
+MCP in job `089b1e2945d2` (see that bullet). No `metrics:`
 line deliberately: a dBFS figure hovering around zero is not something the
 median-and-50% rule in `regression-perf/` can say anything useful about.
 amended: 2026-11-26, suite review: the unwarned-reads-below-0 bullet excepts an intermediate a normalizer consumes; #286 (verified 2026-09-21), M-F021.
@@ -5034,7 +5033,7 @@ expected:
   canvas; the job's wall time is quoted.
 - No visible seam line or tile-shaped brightness step at the band edges in step 4's crops;
   `assess_output` raises no seam flag.
-- A face crossing a blend band is no softer than one inside a tile (noted for the gate).
+- A face crossing a blend band is no softer than one inside a tile.
 It is a **finding** if the run fails (an OOM at the 1080p decode is a finding for the plan, filed
 against #1043, not a stage bounce), the size, frame count, fps or audio differ, more than one audio
 track comes out, the events show a decode per tile, or a seam shows.
@@ -7656,7 +7655,7 @@ absorbs: M-F319 (merged 2026-11-26, suite review)
 ### M-F321 — an inline H3 `width` or `height` that isn't a multiple of 32 is refused at its own path; each bad value gets its own error
 source: tester, spec for #1364 from #1361's plan v1 (claude-opus-5-5 via anthropic)
 Model/pipeline: `MiniMaxAI/MiniMax-H3`, ref2va and t2va. **Free**: validate only. Workspace `regression-model-specific`.
-M-F127 covers the templates' declared rule. This case covers inline JSON, which declares none.
+M-F056 (arm H3) covers the templates' declared rule. This case covers inline JSON, which declares none.
 All calls are `validate_workflow(workspace="regression-model-specific", workflow=...)` on W_ref (M-F320 (absorbed M-F319)) with
 `num_frames: 124` and the sizes below.
 expected:
@@ -9363,7 +9362,7 @@ checkout). **Free**:
 reading the skill and the record's quote.
 Steps: load the skill (`Skill dw:minimax-h3-image`); read its *Before anything*, *Cost* and *Quote, then wait*
 sections; compare with the record.
-expected, **if the probe ran**:
+expected:
 - *Before anything* no longer says "on mps, stop". It says an mps host under ~70 GB runs H3-Image only from
   pre-quantized folders, through the bench workflow copied into the workspace (`copy_to_workspace` or the bench
   name), and **never** the catalog template.
@@ -9372,11 +9371,9 @@ expected, **if the probe ran**:
   record doesn't hold (helmstudio's 38.9 GB or 112-145 s may appear only marked as theirs).
 - *Cost* and *Quote, then wait* give the mps numbers from the record, separately from the CUDA ones, which are
   unchanged.
-expected, **if it didn't**: the skill keeps "CUDA only" and adds one line with the measured reason, matching the
-record's failure (and its issue number where the record gives one).
-Both branches: an agent following the skill on mps is never sent to `templates/minimax-h3-image/*` (which M-F503
+Also: an agent following the skill on mps is never sent to `templates/minimax-h3-image/*` (which M-F503
 shows refused there).
-It is a **finding** if a number disagrees with the record, the branch taken disagrees with the record's outcome, or
+It is a **finding** if a number disagrees with the record, or
 the skill routes an mps host to the catalog template.
 cleanup: none.
 metrics: none.
