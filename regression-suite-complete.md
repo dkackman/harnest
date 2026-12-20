@@ -32320,4 +32320,183 @@ It is a **finding** if any of arms 1 to 6 is `valid: true`, if arm 1's or arm 2'
 cleanup: cancel and `delete_output(job_id=...)` any job arm 7 queued (none expected).
 metrics: none.
 
+### C-F1694 — `mix_audio` `offsets` places a track at its start time: silence before it, the mix as long as the latest track end, and one `mix_offset_past_end` warning only when a placed track outruns the zero-start base
+pending: #2057
+source: tester, spec for #2057 from #2055's plan v1 (claude-fable-5-2 via anthropic)
+Before `offsets`, every track in a mix started at 0, so a line could not be laid 2.2 s into a shot inside dw.
+One task-only job, seconds of CPU, one shared asset (`asset:qa-cast/ep15-song.mp3`, 30.02 s, 44.1 kHz stereo;
+its 5.0–5.5 s span is loud, about −17 dBFS RMS). All calls use `workspace="regression-complete"`. The base is
+mixed at gain 0, so everything outside the placed clip must be digital silence and the clip's position reads
+straight off the envelope.
+M(name, audios, extra) stands for the step `{"name": <name>, "task": {"command": "mix_audio", "arguments":
+{"audios": <audios>, "gains": [0.0, 0.5], ...extra}}, "result": {"content_type": "audio/wav", "file_base_name":
+<name>}}`, and BC for `["previous_result:base", "previous_result:clip"]`.
+1. `validate_workflow`, then `run_workflow(..., wait_seconds=55)` with the bound acknowledgement, on
+   `{"id": "c-f1694-mix-offsets", "seed": 1, "steps": [
+   {"name": "base", "task": {"command": "slice_audio", "arguments": {"audio": "asset:qa-cast/ep15-song.mp3",
+   "start_seconds": 0, "duration_seconds": 3.0}}, "result": {"content_type": "audio/wav", "save": false}},
+   {"name": "clip", "task": {"command": "slice_audio", "arguments": {"audio": "asset:qa-cast/ep15-song.mp3",
+   "start_seconds": 5.0, "duration_seconds": 0.5}}, "result": {"content_type": "audio/wav", "save": false}},
+   M("plain", BC, {}),
+   M("zeros", BC, {"offsets": [0, 0]}),
+   M("placed", BC, {"offsets": [0, 2.2]}),
+   M("edge", BC, {"offsets": [0, 2.5]}),
+   M("over", BC, {"offsets": [0, 2.8]}),
+   M("late", BC, {"offsets": [1.0, 1.0]}),
+   {"name": "solo", "task": {"command": "mix_audio", "arguments": {"audios": ["previous_result:clip"],
+   "gains": [0.5], "offsets": [1.5]}}, "result": {"content_type": "audio/wav", "file_base_name": "solo"}}]}`.
+2. `get_job` and `get_job_events` on the job.
+3. `get_gallery_metadata(name=<file>, envelope=true, interval_seconds=0.1, include_workflow=false)` on each
+   of the seven outputs. Bin *k* of the envelope covers `[k/10, (k+1)/10)` s. "Silent" below means the
+   envelope's digital-silence reading: whatever `plain`'s bins 5–29 read (null, or at or below −90 dBFS).
+expected:
+1. Validate is `valid: true` and the job is `succeeded`.
+2. **Default unchanged** (`plain`): 3.000 ± 0.002 s at 44100 Hz. Bins 0–4 carry the clip (each `rms_dbfs`
+   above −40) and bins 5–29 are silent. Its `mix_audio` log event's `message` is exactly
+   `mix_audio: 2 tracks, gains [0.0, 0.5]`: the line an offsets-free mix wrote before this stage, with no
+   mention of offsets.
+3. **All-zero offsets are the default** (`zeros`): its `media.pcm_sha256` equals `plain`'s.
+4. **Placement** (`placed`): 3.000 ± 0.002 s, as long as the base. Bins 0–21 are silent, bins 22–26 carry
+   the clip, bins 27–29 are silent. Each of bins 22–26 reads within 0.1 dB of `plain`'s bins 0–4 in order,
+   and the file's `peak_dbfs` is within 0.01 dB of `plain`'s: the clip is moved, not altered. The step's
+   `mix_audio` log event carries `offsets: [0.0, 2.2]` next to its `gains` and `seconds` fields, and its
+   message states the offsets.
+5. **Ending exactly at the base's end is not an overrun** (`edge`): 3.000 ± 0.002 s, bins 25–29 carry the
+   clip, bins 0–24 are silent, and the step draws no `mix_offset_past_end` warning.
+6. **Overrun** (`over`): 3.300 ± 0.002 s (`max(offset + length)`), bins 28–32 carry the clip and bins 0–27
+   are silent. The job carries exactly one `mix_offset_past_end` warning in all, on step `over`: one
+   `warning` event with `kind: mix_offset_past_end` and one `over:` entry in `job.warnings`. It names
+   track 1 (the second track, by index), its 2.8 s offset, and that it runs about 0.3 s (0.30 ± 0.01) past
+   the end of the zero-start track.
+7. **No zero-start track, no warning** (`late`): 4.000 ± 0.002 s (1.0 + 3.0), bins 0–9 silent, bins 10–14
+   carry the clip, bins 15–39 silent, and no `mix_offset_past_end` warning.
+8. **One track, delayed** (`solo`): 2.000 ± 0.002 s, bins 0–14 silent, bins 15–19 carry the clip, and no
+   `mix_offset_past_end` warning.
+A warning about the slices, or a level warning on these mostly silent files (`audio_near_silent` or the
+like), is not part of this case.
+It is a **finding** if the job fails or `offsets` is refused; if any duration is outside its tolerance (a
+mix still padded only "to the longest" gives 3.0 s for `over` and `late`); if the clip's energy starts in
+any bin other than the one named, or any "silent" bin is not silent; if `zeros` differs from `plain`; if
+`plain`'s log line changed; if `placed`'s event has no `offsets`; if `over` has no `mix_offset_past_end`
+warning, more than one, or one that omits the track, the offset or the overrun; or if `plain`, `zeros`,
+`placed`, `edge`, `late` or `solo` draws that warning.
+cleanup: `delete_output(job_id=<the job>)`.
+metrics: none.
+
+### C-F1695 — a negative `mix_audio` offset, and a literal `offsets` or `gains` list that isn't one entry per track, are refused by the free pre-flight
+pending: #2057
+source: tester, spec for #2057 from #2055's plan v1 (claude-fable-5-2 via anthropic)
+Free, no job. Before this stage `mix_audio` had no static check: a `gains` list of the wrong length
+validated and only failed once the job ran. `offsets` gets the element-wise `non_negative` domain C-F060
+pins for `gains`, and both lists get a length check against a literal `audios` list. All calls use
+`workspace="regression-complete"`. WV(extra) is `{"id": "c-f1695-mix", "variables": {"at": 2.2}, "steps":
+[{"name": "mix", "task": {"command": "mix_audio", "arguments": {"audios": ["asset:qa-cast/ep11-bed.wav",
+"asset:qa-cast/priya-voice.wav"], ...extra}}, "result": {"content_type": "audio/wav"}}]}`.
+1. `get_task("mix_audio")`.
+2. Controls, `validate_workflow` on each: (a) WV(`{"offsets": [0, 2.2]}`); (b) WV(`{"gains": [1.0, 0.5],
+   "offsets": [0, 0]}`); (c) WV(`{"offsets": [0, "variable:at"]}`) with no `arguments`.
+3. Arm 1, negative: WV(`{"offsets": [0, -1]}`).
+4. Arm 2, negative through a variable: WV(`{"offsets": [0, "variable:at"]}`) with `arguments={"at": -0.5}`.
+5. Arm 3, too few offsets: WV(`{"offsets": [0]}`).
+6. Arm 4, too many offsets: WV(`{"offsets": [0, 1, 2]}`).
+7. Arm 5, an empty offsets list: WV(`{"offsets": []}`).
+8. Arm 6, too few gains (validated clean and failed at run before this stage): WV(`{"gains": [1.0]}`).
+9. Arm 7, too many gains: WV(`{"gains": [1.0, 1.0, 1.0]}`).
+10. Arm 8, no job: `list_jobs(workspace="regression-complete", limit=1)`; `run_workflow` with arm 3's
+    workflow and `acknowledged_cost={"fingerprint": "none", "minutes": null, "downloads": []}`; `list_jobs`
+    again.
+expected:
+1. `get_task`: a parameter `offsets`, `required: false`, `default: null`, with `"domain": "non_negative"`
+   and a description that says it is one start time in seconds per track, in the same order as `audios`,
+   and that a track with none starts at 0. `gains` and `sample_rate` are as before (`non_negative`,
+   `positive`).
+2. Controls: all three are `valid: true`. An offset of 0 is accepted.
+3. Arm 1: `valid: false`, exactly one error, at `steps[0].task.arguments.offsets[1]`; its message names
+   `mix_audio`, `offsets[1]`, "zero or above" and `got -1`.
+4. Arm 2: the same refusal at the same path, with `got -0.5`: the value that arrived through `variable:` +
+   `arguments` is what was checked.
+5. Arm 3: `valid: false`; the error is on step `mix` (its path is inside `steps[0]`) and says one offset
+   per track, got 1 for 2 tracks.
+6. Arm 4: `valid: false`, as arm 3, with 3 for 2.
+7. Arm 5: `valid: false`, as arm 3, with 0 for 2. An empty list is not read as "omitted".
+8. Arm 6: `valid: false`; the error says one gain per track, got 1 for 2 tracks.
+9. Arm 7: `valid: false`, as arm 6, with 3 for 2.
+10. Arm 8: `run_workflow` returns an error and no job id; the newest job is unchanged.
+It is a **finding** if any of arms 1 to 7 is `valid: true`; if arm 1 or 2 reports its error at another path
+or without the offending value; if a length refusal doesn't say which list is wrong and both counts; if a
+control is refused; if `get_task` doesn't list `offsets` with the `non_negative` domain and seconds in its
+description; or if arm 8 queues a job.
+cleanup: cancel and `delete_output(job_id=...)` any job arm 8 queued (none expected).
+metrics: none.
+
+### C-F1696 — a `mix_audio` `offsets` or `gains` list that arrives through a variable is counted at run time: the right length is applied, the wrong length fails the job with the one-per-track message
+pending: #2057
+source: tester, spec for #2057 from #2055's plan v1 (claude-fable-5-2 via anthropic)
+The pre-flight of C-F1695 can only count literal lists. A list behind `variable:` is counted when the step
+runs, which is the only thing that catches a parallel `offsets` list drifting from its `audios`. Three
+task-only jobs, seconds each, two shared assets (`ep11-bed.wav`, 472 frames at 24 fps = 19.667 s;
+`priya-voice.wav`, 7.453 s). All calls use `workspace="regression-complete"`.
+WO is `{"id": "c-f1696-mix-var", "variables": {"at": [0, 0], "g": [1.0, 1.0]}, "steps": [{"name": "mix",
+"task": {"command": "mix_audio", "arguments": {"audios": ["asset:qa-cast/ep11-bed.wav",
+"asset:qa-cast/priya-voice.wav"], "gains": "variable:g", "offsets": "variable:at"}}, "result":
+{"content_type": "audio/wav", "file_base_name": "mix"}}]}`.
+Each arm is `validate_workflow(workflow=WO, arguments=A)`, then `run_workflow(inline_workflow=WO,
+arguments=A, acknowledged_cost=<bound from that validate>, wait_seconds=55)`, then `get_job`.
+1. Arm 1, the right length: A = `{"at": [0, 15.0]}`. Then `get_gallery_metadata(name=<the mix>,
+   include_workflow=false)`.
+2. Arm 2, too few offsets: A = `{"at": [0.0]}`.
+3. Arm 3, too few gains: A = `{"g": [1.0]}`.
+expected:
+1. Arm 1: `valid: true`, `succeeded`. The mix is 22.45 ± 0.02 s (15.0 + 7.453: the offset is in seconds at
+   the mix's rate, whatever rates the two files carry), not 19.67 s. The job carries one
+   `mix_offset_past_end` warning naming track 1, its 15 s offset and about 2.8 s past the end. A
+   sample-rate-mismatch warning from the mix, if the two files differ, is not part of this case.
+2. Arm 2: validate is `valid: true` (a variable's list is not counted before the run). The job is `failed`,
+   and its error says one offset per track, got 1 for 2 tracks: the same wording as C-F1695 arm 3. No
+   output file is written.
+3. Arm 3: validate is `valid: true`. The job is `failed`, and its error says one gain per track, got 1 for
+   2 tracks.
+It is a **finding** if arm 1 is refused or its mix is 19.67 s (the offset dropped); if arm 2 or arm 3
+succeeds (a short list silently padded or ignored), or fails with a message that doesn't name the list and
+both counts (an `IndexError` or the like). Arm 2 or arm 3 being refused at validate with that same message
+is stricter than the plan promised and is not a finding: note it on the issue.
+cleanup: `delete_output(job_id=...)` for each of the three jobs.
+metrics: none.
+
+### C-F1697 — the tasks guide and the `dw:storyboard` and `dw:series-episodes` skills teach `mix_audio` `offsets`: the argument row, the latest-track-end length rule, and a scratch voice placed on its board with `fade_audio` as the click guard
+pending: #2057
+source: tester, spec for #2057 from #2055's plan v1 (claude-fable-5-2 via anthropic)
+Free, validate only. The guide said tracks "are padded with silence to the longest", which is wrong once a
+track can start late, and the storyboard skill's animatic could only say "mix them first with `mix_audio`",
+which starts every track at 0.
+1. `get_guide("tasks", section="mix_audio")`.
+2. Load the `dw:storyboard` skill and read its `references/animatic.md` (from the base directory the Skill
+   tool reports): find where it lays a scratch voice line against a board.
+3. `get_task("mix_audio")` and `get_task("fade_audio")`.
+4. Write out the mix the animatic reference describes for a placed voice line as an inline workflow, with
+   its own command and argument names, `asset:qa-cast/priya-voice.wav` standing in for the voice line and
+   `asset:qa-cast/ep11-bed.wav` for the track it is laid over. `validate_workflow(workspace=
+   "regression-complete", ...)` on it.
+5. Load the `dw:series-episodes` skill and read its `references/dialogue-mix.md`.
+expected:
+1. The guide's `mix_audio` argument table has an `offsets` row: not required, one start time in seconds per
+   track, 0 by default, not negative. The prose states the mix's length as the latest track end (the
+   furthest `offset + length`), with silence before a late track and after a short one. It no longer says
+   only that tracks are padded "to the longest". It says that a list coming from a `variable:` or
+   `gather:` is counted against the tracks only at run time.
+2. The animatic reference places a scratch voice line on its board with `mix_audio`'s `offsets`, with the
+   offset in seconds, and names `fade_audio` (a short fade-in) as the guard against a click where the
+   clip starts.
+3. Every command and argument name the reference uses for this exists in the live `get_task` answers
+   (`offsets`, `audios`, `gains`; `fade_audio`'s fade-in argument as `get_task` spells it).
+4. The written-out workflow is `valid: true`.
+5. `dialogue-mix.md` has a short pointer to `offsets` for an off-screen line placed inside a shot.
+It is a **finding** if the guide has no `offsets` row, or still gives "padded to the longest" as the whole
+length rule; if the animatic reference still says only to mix from the start, or gives the offset in frames
+or milliseconds, or names an argument `mix_audio` doesn't have (`offset`, `at_seconds`, `start_seconds`,
+`offset_frames`, `lines`); if it doesn't name `fade_audio`; if the workflow as written doesn't validate; or
+if `dialogue-mix.md` doesn't mention `offsets`.
+cleanup: none.
+metrics: none.
+
 ## Performance
