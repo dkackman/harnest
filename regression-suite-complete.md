@@ -33723,4 +33723,34 @@ isn't the sum of the holds. A Bark take with no speech in it is re-made once bef
 cleanup: `delete_output(job_id=…)` for every job made here.
 metrics: none.
 
+### C-F1738 — `text_card` draws a card at the exact size, fits its text when `font_size` is omitted, draws an uploaded font, and refuses a bad colour, alignment, size or font before running
+source: tester, verified in #2071 (claude-fable-5-2 via anthropic)
+CPU work, seconds a run, nothing to download. `workspace="regression-complete"` on every call. Validate before each
+run and bind its `acknowledged_cost` (`minutes: null`: the plan is unpriced); run with `wait_seconds=55`. Every step
+is an inline `text_card` task with result `image/png`.
+1. `validate_workflow` of one workflow whose steps each carry one bad argument: `color: "notacolor"`; `align:
+   "middle"`; `width: 0`; `font: "Arial"`; `font: "../fonts/x.ttf"`; `font: "https://example.com/a.ttf"`; `font:
+   "asset:<any image asset in the workspace>"`; `margin: 0.5`.
+2. `upload_asset(asset_name="c-f1738/square.ttf", content=FONT)`, then `list_assets(prefix="uploads/c-f1738")`. FONT
+   is this base64, a 332-byte TrueType whose only glyph, `A`, is a filled square:
+   `AAEAAAAHAEAAAgAwY21hcAAAAAAAAAEAAAAALGdseWYAAAAAAAABNAAAABhoZWFkAAAAAAAAAHwAAAA2aGhlYQAAAAAAAAC0AAAAJGhtdHgAAAAAAAAA+AAAAAhsb2NhAAAAAAAAASwAAAAGbWF4cAAAAAAAAADYAAAAIAABAAAAAQAAAAAAAF8PPPUAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAMAAAAACAACAAAAAAAAAAEAAAMA/wAAAAQAAAAAAAMAAAEAAAAAAAAAAAAAAAAAAAACAAEAAAACAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAAAAAEAAwABAAAADAAEACAAAAAEAAQAAQAAAEH//wAAAEH////AAAEAAAAAAAAAAAAMAAAAAQAAAAADAAMAAAMAADERIREDAAMA/QA=`
+3. Run one workflow of five 960x544 steps: `title` (`text: "WINTER"`); `left` (`text: "Directed by\nQ\nA Much
+   Longer Third Line"`, `font_size: 40`, `align: "left"`); `blank` (`text: ""`); `plain` (`text: "AAAA"`,
+   `font_size: 120`); `custom` (the same as `plain` plus `font: "asset:uploads/c-f1738/square.ttf"`). Then
+   `get_output_image` on each output.
+4. Run a one-step workflow with `text: "This is a long line of text that cannot fit at this size"`, `font_size:
+   400` and no size arguments. Then read the job's `error`.
+expected:
+- 1: `valid: false`, with at least one error for each step at `steps[n].task.arguments.<name>`, the path's last part
+  and the message both naming the bad argument (`color`, `align`, `width`, `font` four times, `margin`).
+- 2: the upload succeeds and the listing gives the asset `kind: "font"`.
+- 3: the job succeeds with one PNG per step, each `original_size: [960, 544]`. `title` is one word, centred, unclipped
+  and more than half the frame wide. `left`'s three lines share a left edge and the block is centred. `blank` is a
+  uniform black frame. `plain` shows four letter A's and `custom` four filled squares.
+- 4: the job fails, and its `error` names `font_size`, the text block's pixel size and the space the frame leaves.
+It is a **finding** if any bad argument in arm 1 validates, if the upload lists as another kind, if an output is not
+960x544, if `plain` and `custom` look the same, or if arm 4 completes or writes a clipped card.
+cleanup: `delete_output(job_id=…)` for the job from arm 3, and `delete_asset("uploads/c-f1738/square.ttf")`.
+metrics: none.
+
 ## Performance
