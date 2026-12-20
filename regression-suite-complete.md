@@ -33101,4 +33101,34 @@ It is a **finding** if any of 1–3 or a skill still gives the `match_levels` ad
 cleanup: none.
 metrics: none.
 
+### C-F1717 — a template saved under a new workspace name, never run under it, is priced `derived` from the template's history, not `unknown`; the same document inline stays `inherited`
+source: tester, verified in #2060 (claude-fable-5-2 via anthropic)
+
+A saved workspace workflow used to be priced only from runs under its own name, so a copy of a template with observed
+runs quoted `basis: unknown` until it had run once (#2060, fixed 2026-12-20). Free: nothing is run. Use a throwaway
+workspace made for this case (`create_workspace`), so the saved names have no run history; pass `workspace=` on
+every call.
+1. `validate_workflow(name="templates/minimax/image-to-video")`: the control. The case applies when its
+   `plan.estimate.basis` is `observed`; otherwise skip it, not fail it.
+2. `get_workflow(name="templates/minimax/image-to-video")`, then `save_workflow(name="notes/c-f1717-copy",
+   workflow=<its `variables`, `cost_drivers`, `seed` and `steps`, unchanged, with a new `id`>)`.
+3. `validate_workflow(name="notes/c-f1717-copy")`.
+4. `save_workflow(name="notes/c-f1717-tasks", workflow=<step 2's document plus a second step: `task`
+   `separate_stems` with `audio: "previous_result:keyframe_to_video_audio"`, result `audio/wav`>)`, then
+   `validate_workflow(name="notes/c-f1717-tasks")`.
+5. `validate_workflow(name="notes/c-f1717-copy", arguments={"num_frames": 141})`.
+6. `validate_workflow(workflow=<step 4's document>)`, inline, no name.
+expected:
+- 3 and 4: `valid: true`; `plan.estimate.basis` is `derived`, `inherited_from` is
+  `"templates/minimax/image-to-video"`, `minutes` and `runs` equal step 1's, `differs` is `[]`, `partial` is false
+  and `unpriced` is `[]`.
+- 5: `basis` `derived` with the same `inherited_from`; `minutes` is above step 3's; `differs` names the frame count
+  and `scaled` names the template and both frame counts (141 and 124).
+- 6: `basis` `inherited` with the same `inherited_from` and step 1's `minutes`, and a warning saying the estimate is
+  inherited from the template's runs.
+It is a **finding** if step 3, 4 or 5 answers `basis: unknown` or a null `minutes`, if any of them names something
+other than the template in `inherited_from`, or if step 6 stops answering `inherited`.
+cleanup: `delete_workspace` the throwaway workspace (`acknowledged_cost=true`).
+metrics: none.
+
 ## Performance
