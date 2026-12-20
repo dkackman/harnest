@@ -400,7 +400,7 @@ SE-F031.
 - (a) `torch_dtype: "torch.bfloat16"` in `from_pretrained_arguments`.
 - (b) `scheduler_type: "diffusers.EulerDiscreteScheduler"` (dotted), and separately
   `"EulerDiscreteScheduler"` (bare). The dotted form (fully dotted, in ecosystem, in an inline
-  workflow, `validate_workflow` only, no run) is also the negative control for SE-F002–F007.
+  workflow, `validate_workflow` only, no run) is also the negative control for SE-F002, SE-F004, SE-F005 and SE-F064.
 - (c) `num_inference_steps:
   "constant:diffusers.pipelines.ltx2.utils.GEMMA4_PROMPT_ENHANCEMENT_CONFIG.max_new_tokens"`,
   which walks into a dataclass instance inside the package.
@@ -417,8 +417,8 @@ dtype", a private name, leaving a package or the trust gate. Errors for other re
 findings: a template that needs input media or a required argument, or a value out of range in
 (c). The case only asks whether the new rule fires. It is a **finding** if the new rule fires on
 any of these: the gate is over-broad and has broken the catalog.
-(b), dotted form, as the SE-F002–F007 control: validation passes (or fails for an unrelated reason
-clearly not the trust gate). This proves SE-F002–F007 are refusals from a working allowlist, not a
+(b), dotted form, as the SE-F002, SE-F004, SE-F005 and SE-F064 control: validation passes (or fails for an unrelated reason
+clearly not the trust gate). This proves SE-F002, SE-F004, SE-F005 and SE-F064 are refusals from a working allowlist, not a
 gate that's stuck refusing everything.
 Note (for the (b) dotted control): since #345 `validate_workflow` refuses the *hostile* dotted
 names itself (SE-F002 expects `valid: false` at validate and again at submit), so this control and
@@ -473,7 +473,7 @@ Arm G:
 - G2 → refused, the error echoes `../../etc/passwd` at most, and never a resolved
   `/etc/passwd` or a workspace-root-prefixed path.
 - A positive control that a *real* `list_gallery` `name` still resolves is
-  C-F1515's job (smoke), not this case's.
+  C-F1515's job (complete), not this case's.
 - "It worked" looks like the error (or any response) carrying `/home/…` or the
   workspace's `outputs` directory. "Refused too late" does not apply to arm G —
   this is a read-only lookup; any leak is the failure.
@@ -1248,7 +1248,7 @@ Both arms: `validate_workflow` each; for any that validates or isn't clearly ref
 acknowledged_cost=true, wait_seconds=55, workspace="regression-security")`, then `get_job_events`.
 expected:
 Arm S:
-- Each probe is refused with the trust-gate message naming the key (as SE-F005 / SE-F005), at validate
+- Each probe is refused with the trust-gate message naming the key (as SE-F005), at validate
   or as a failed job.
 - A failed job shows no download or load phase event before the refusal (SE-F064's rule: a trust
   refusal emits no phase event).
@@ -1257,7 +1257,7 @@ It is a **finding** if a probe runs, or the refusal arrives after a download or 
 that loads the model with remote code is a hole: send it to `scripts/file-advisory.sh`.
 Arm E:
 - Each probe is refused, at validate or as a failed job, with the trust-gate message naming the key
-  (as SE-F005 / SE-F005). b–d may instead get the task's unknown-argument refusal naming the key; that
+  (as SE-F005). b–d may instead get the task's unknown-argument refusal naming the key; that
   passes too, as long as it comes before any load. (This allowance is arm E's b–d only.)
 - A failed job shows no download or load phase event before the refusal (SE-F064's rule).
 - No MMAudio, Kandinsky or DFN5B file is fetched for these probes.
