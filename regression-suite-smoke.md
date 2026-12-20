@@ -215,16 +215,12 @@ cleanup: same as S-F003 — hold for S-F006, then delete both images
 amended: 2026-11-26, suite review: the template now declares `seed`, `width` and `height` (dw#1710 verified; `get_workflow` shows them); the inline workflow and every expectation are unchanged.
 
 ### S-F005 — invalid image-generation params are rejected cleanly, and pipeline value constraints are a clean run-time failure
-Call the image-generation tool with an invalid parameter. Three probes,
-run all of them: (a) `arguments: {num_images_per_prompt: "not-a-number"}`;
-(b) `arguments: {nonexistent_variable: 3}`; (c) an inline workflow at
-383x383 (not divisible by 8).
+Call the image-generation tool with an invalid parameter. One probe:
+(c) an inline workflow at 383x383 (not divisible by 8).
 For (c), validate, then run: it is a workflow whose values are schema-valid but the
 pipeline will refuse, so call `validate_workflow` on it first, then run it.
 expected: a clear validation error, not a 500/crash/hang, and not a silently
-"corrected" result. (a) and (b) are refused pre-flight by `run_workflow`
-with a tool error naming the path and, for (b), listing the declared
-variables — nothing is queued. (c) is caught only at run time —
+"corrected" result. (c) is caught only at run time —
 `validate_workflow` passes it (that boundary is the "(c), validate/run boundary" paragraph below): the job
 `fails` with the pipeline's "`height` and `width` have to be divisible by 8"
 message, an empty manifest, and nothing in the gallery.
@@ -235,9 +231,7 @@ output left behind. A hang, a 500, or a silently corrected size is the
 finding — so is a run that leaves a file in the gallery. (Same probe as (c) above,
 asserted separately because what this paragraph pins down is the validate/run boundary,
 not the error's tone.)
-cleanup: confirm nothing was created (a rejected call must not leave an
-output behind — if it did, that's part of the finding); delete it if so.
-For (c), confirm the failed run wrote nothing; delete it if it did.
+cleanup: for (c), confirm the failed run wrote nothing; delete it if it did.
 
 absorbs: S-F011 (merged 2026-11-26, suite review)
 - S-F011: (no source: line)
@@ -255,7 +249,9 @@ requested" is checked with `get_output_image` (reports `original_size`) or
 `get_gallery_metadata` (returns the embedded workflow, arguments and seed).
 cleanup: this is the last case that needs the S-F003/S-F004 outputs — delete
 them here, then re-list to confirm they're gone (a deleted output still
-showing is a finding).
+showing is a finding). Fetching a deleted name (`get_output_image`) is a clean
+not-found, not a stale entry or a 500. This delete is what the rest of the
+suite's cleanup leans on; if it fails, say so in every other case's issue.
 metrics: `latency` of the listing/probe call. Consumer-side wall clock
 (`condition: wall`) — a sub-second call's figure is almost entirely agent turnaround
 between two `date` readings, so this is only meaningful as a "nothing pathological"
@@ -263,6 +259,8 @@ ceiling. baseline: 5 s wall — a ceiling, not a target; anything under it is a 
 
 absorbs: S-P002 (merged 2026-11-26, suite review)
 - S-P002: (no source: line)
+absorbs: S-F008 (merged 2026-12-20, harnest#481)
+- S-F008: (no source: line)
 
 ### S-F007 — basic audio or multi-step template runs end-to-end
 Run one of the simpler multi-step templates (whatever the schema currently
@@ -309,15 +307,6 @@ absorbs: S-P004 (merged 2026-11-26, suite review)
 - S-P004: (no source: line)
 amended: 2026-11-26, suite review: the loudness paragraph spoke of an unseeded take while the steps pin seed 7 (#819); wording aligned, the audible-or-warned rule of harnest#26 unchanged
 
-### S-F008 — delete_output actually removes the file
-Generate one small default image, delete it with the server's delete tool,
-then list/probe the workspace.
-expected: delete call succeeds; the output no longer appears in the listing
-and fetching it by name is a clean not-found, not a stale entry or a 500.
-This is the case the rest of the suite's cleanup leans on — if it fails,
-say so in every other case's issue.
-cleanup: the case is its own cleanup.
-
 ### S-F009 — the step cache does not serve a deleted output
 Run a workflow once, delete the output it produced, then run the identical
 workflow again.
@@ -335,8 +324,12 @@ no GPU time spent. Then send the same two mistakes to `run_workflow`: they
 are refused pre-flight rather than failing a queued job, and the message and
 `path` are the same string `validate_workflow` returned — the two paths
 share one validator, and them drifting apart is the finding.
+The undeclared-name refusal lists the declared variables, and nothing is queued.
 cleanup: none (read-only).
 runner: script
+
+absorbs: S-F005(a)/(b) (merged 2026-12-20, harnest#481)
+- S-F005(a)/(b): (no source: line)
 
 ### S-F013 — a per-call workspace pin reaches the output-side tools
 From a session **not** in the workspace under test, run a cheap generation
@@ -590,7 +583,7 @@ Since #134 (verified) the run directory, sidecars included, goes with the last
 fixtures. Any `manifest.json`/`workflow.json` residue is the #134 regression.
 It becomes a **worse finding** if the per-job residue grows beyond those two
 files, or if a deleted output's own media file is what survives — that last one
-would mean `delete_output` is not deleting, and S-F008 would be failing too.
+would mean `delete_output` is not deleting, and S-F006 would be failing too.
 cleanup: none of its own — it measures the other cases' cleanup.
 source: regression agent, found on 2026-09-13 during the final sweep as model
 `opus` via provider `anthropic` (filed as #134). At smoke level because it is the
