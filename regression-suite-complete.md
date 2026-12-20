@@ -32904,7 +32904,6 @@ cleanup: `delete_output(job_id=…)` for arm 7's job.
 metrics: none.
 
 ### C-F1712 — `templates/room-bed` is listed with has-audio and needs-input-media, shows the planned variables and the level guide, validates clean with an estimate, and refuses a missing `clip` and a `bed_dbfs` above 0
-pending: #2077
 source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
 
 #2064 adds one catalog template, "keep the voice, make the room": a generated bed (`generate_sound_effects`, text only)
@@ -32947,7 +32946,6 @@ cleanup: none (cancel and delete a job if 6 queued one; that is a finding).
 metrics: none.
 
 ### C-F1713 — `templates/room-bed` puts a bed at `bed_dbfs` under a voiced shot's dead air and leaves the voice and the length alone; at −50 the bed sits 10 dB lower
-pending: #2077
 source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
 
 This is #2064's acceptance: one finished shot with a voice and no room between the lines gets a levelled world bed,
@@ -32994,7 +32992,6 @@ cleanup: `delete_output(job_id=...)` for both jobs.
 metrics: none.
 
 ### C-F1714 — `templates/room-bed` at `bed_dbfs` −3 warns `bed_level_capped` naming the level reached, and a bed shorter than the clip is looped to the clip's end
-pending: #2077
 source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
 
 `loop_audio` holds a levelled bed's peak at −1 dBFS and says so (C-F1643); the template has to carry that warning to
@@ -33022,7 +33019,6 @@ cleanup: `delete_output(job_id=...)` for the job.
 metrics: none.
 
 ### C-F1715 — `templates/room-bed` refuses a clip with no audio stream, naming the missing audio, and writes no final video
-pending: #2077
 source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
 
 A voiceless clip is a non-goal: it is refused, not passed through with only the bed on it. The plan allows the
@@ -33048,7 +33044,6 @@ cleanup: `delete_output(job_id=...)` if 2 ran.
 metrics: none.
 
 ### C-F1716 — the sound-effect advice names `loop_audio`'s `rms_dbfs` and `templates/room-bed`, not `match_levels`, and `shot_dead_air` names `templates/room-bed`
-pending: #2077
 source: tester, spec for #2077 from #2064's plan v1 (claude-fable-5-2 via anthropic)
 
 `match_levels` is an argument of the video joins, not a task, so "route it through `match_levels` before mixing"
