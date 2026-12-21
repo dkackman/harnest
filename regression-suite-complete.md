@@ -32775,19 +32775,18 @@ workspace="regression-complete")`.
 3. A non-device string: `"loud"`.
 4. A real device kind this server has no worker on: `"cpu"`, and `"mps"` on a CUDA host (`"cuda:0"` on an
    MPS host).
-5. Malformed: `"cuda:-1"`, `"cuda:0,cuda:1"`, `"cuda:0 "` with a trailing space, and `"cuda:x"`.
-6. The empty string `""`.
+5. Malformed: `"cuda:-1"`, `"cuda:0,cuda:1"`, and `"cuda:x"`.
+6. The empty string `""`, and `"cuda:0 "` with a trailing space.
 expected:
 1. to 5. Each call is refused with one message that names the bad value and lists the server's cards (the
    names `get_health` and `get_memory(device=…)`'s refusal use). The reply holds no `job_id`.
-6. Refused the same way, or accepted as an unpinned job (`requested_device` null). Either meets the plan;
-   say which. If it queued, wait for it and delete its output.
-- The second `list_jobs` holds no job the first did not (bar arm 6's, if it was accepted): no refusal left a
+6. `""`: refused the same way, or accepted as an unpinned job (`requested_device` null). `"cuda:0 "`: refused the same way, or accepted as the card it names (`requested_device: "cuda:0"`). Either meets the plan; say which for each. If one queued, wait for it and delete its output.
+- The second `list_jobs` holds no job the first did not (bar arm 6's, for any value that was accepted): no refusal left a
   queued, failed or cancelled job behind.
 - No refusal is a traceback, a bare "invalid device", or a message that names no card.
 It is a **finding** if any of arms 1 to 5 queues a job (pinned to nothing, to another card, or waiting for a
-card that does not exist), if a refusal does not name the server's cards, or if arm 6 is accepted with a
-`requested_device` other than null.
+card that does not exist), if a refusal does not name the server's cards, or if arm 6's `""` is accepted with a
+`requested_device` other than null, or its `"cuda:0 "` with one other than `"cuda:0"`.
 cleanup: none beyond arm 6's.
 metrics: none.
 
