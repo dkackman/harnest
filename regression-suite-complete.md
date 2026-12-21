@@ -33714,4 +33714,87 @@ It is a **finding** if any bad argument in arm 1 validates, if the upload lists 
 cleanup: `delete_output(job_id=…)` for the job from arm 3, and `delete_asset("uploads/c-f1738/square.ttf")`.
 metrics: none.
 
+### C-F1739 — `fit_to_model` lists `grey` among the `fill` choices and says what it is for
+pending: #2095
+source: tester, spec for #2095 from #2087's plan v2 (claude-fable-5-2 via anthropic)
+Free, read-only. (1) `get_task("fit_to_model")`.
+expected:
+- (1) `fill` is optional, its default is still `"black"`, and its choices are exactly `black`, `edge`, `blur` and
+  `grey` (four, in any order; no `gray` alias and no free colour value).
+- Its description names `grey` and says both what it paints and what it is for: flat mid-grey bars (RGB 128, or
+  words to that effect), as the plate for a model that reads flat grey as an area to fill. A description that only
+  adds the word to a list, with neither the colour nor the purpose, does not meet it.
+- The description still says `fill` is letterbox only and that the box, `mask` and `align` are the same for every
+  fill, and it keeps its `edge` and `blur` text. It names no reframe template and no LoRA.
+A default other than `black`, a missing `grey`, a fifth choice, or `grey` listed with no description is a **finding**.
+cleanup: none.
+metrics: none.
+
+### C-F1740 — `fill: "grey"` paints flat RGB-128 bars and changes nothing else: box, mask and the picture are those of `black`
+pending: #2095
+source: tester, spec for #2095 from #2087's plan v2 (claude-fable-5-2 via anthropic)
+CPU tasks only. Fixture `asset:qa-cast/ep3-shot1-incident.mp4` (960x544, 124 frames). One inline `run_workflow`
+(validate first and bind its `acknowledged_cost`, `wait_seconds=55`) in `workspace="regression-complete"`, every step
+saved with a `video/mp4` result, each a letterbox `fit_to_model` of the fixture with `num_frames=124` unless said:
+1. `black` and `grey`: 544x960 with `fill="black"` and `fill="grey"` (bars above and below; the box is about
+   `[0, 326, 544, 308]`).
+2. `black32` and `grey32`: as 1 with `align=32`.
+3. `wblack` and `wgrey`: 1344x544 (bars left and right; the box is about `[192, 0, 960, 544]`) with each fill.
+4. `same`: 960x544 with `fill="grey"`: the source's own size, so there are no bars.
+5. `held`: as `grey` with `num_frames=141`: the source's last frame is held for 17 frames.
+Read each step's `content_box`, each `mask` with `get_output_image`, and `grey`, `wgrey` and `held` with
+`get_output_frames` at frames 0, 62 and the last. Then `compare_outputs` at `["frame:0", "frame:62", "frame:123"]`,
+each time with `baseline` the black step: (a) `black` vs `grey` with a `crop` wholly inside the top bar (rows 16 to
+300); (b) the same pair with a `crop` wholly inside the box (rows 350 to 610); (c) `black32` vs `grey32` and `wblack`
+vs `wgrey`, each with one crop inside a bar and one inside the box, read from that step's `content_box`; (d) the masks
+of each pair; (e) `same` vs the fixture, uncropped; (f) `black` vs `held` at `frame:140` with the bar crop of (a) (use
+a 141-frame black step if the tool refuses the index on the 124-frame one).
+expected:
+- The job succeeds. `grey`, `grey32`, `wgrey` and `held` report exactly the `content_box` of their black counterpart
+  (`held` that of `grey`), and each mask is identical to the black one (white over the bars, black over the picture):
+  (d) reports no difference.
+- (a): in the bar the mean absolute difference from `black` is 128 on a 0-255 scale (0.502 on a 0-1 scale), within
+  ±1, and the same at all three frames. Black bars are 0, so this is the bars' own level.
+- The frames show the source picture in the box, and bars that are one flat mid-grey: no texture, gradient, picture
+  content, streak or noise, and no darker or lighter line where a bar meets the box. The bars look the same at
+  every frame read. They do not follow the picture as `edge` and `blur` do.
+- (b): inside the box `grey` matches `black` (no difference beyond what two encodes of the same frames give; no
+  tint, shift or softening of the box edge).
+- (c): `grey32` and `wgrey` show the same two results as (a) and (b), in their own bars and box. `grey32`'s box is on
+  the 32 px grid, as `black32`'s is.
+- (e): `same` has no grey anywhere and matches the fixture frame for frame, as a `fill="black"` fit at the source's
+  own size would. Its mask is all black.
+- (f): `held`'s bars are still the same flat grey on the held frames (the same 128 difference at frame 140).
+A bar level off 128 by more than 1, bars that differ between frames, any change inside the box, a box or mask that
+differs from the black run, or grey in `same` is a **finding**. If `compare_outputs` reports no value that gives the
+bar level, say that the exact-128 half is unverified by number and judge the frames alone. Don't pass it.
+cleanup: `delete_output(job_id=<job>)`.
+metrics: none.
+
+### C-F1741 — `fill: "grey"` is refused at validate outside letterbox, naming letterbox; a near-miss value is refused, naming the four choices
+pending: #2095
+source: tester, spec for #2095 from #2087's plan v2 (claude-fable-5-2 via anthropic)
+Free (validate only, but for arm 10). An inline one-step workflow: `fit_to_model(video=
+"asset:qa-cast/ep3-shot1-incident.mp4", width=544, height=960, num_frames=124, ...)`, `workspace=
+"regression-complete"`. Vary the tail:
+(1) `mode="crop", fill="grey"`. (2) `mode="stretch", fill="grey"`. (3) `mode="letterbox", fill="grey"`.
+(4) `fill="grey"` with `mode` omitted (letterbox by default). (5) `fill="gray"`. (6) `fill="teal"`.
+(7) `fill="Grey"`. (8) `fill="128"`, then `fill="#808080"`, then `fill=[128, 128, 128]`. (9) `fill=""`.
+(10) `mode="crop", fill="variable:f"` with the workflow declaring `variables: {"f": "grey"}`.
+expected:
+- (1) and (2): `valid: false`, with a message naming `fill`, the mode given, and that only letterbox takes it, as
+  `edge` and `blur` are refused there (C-F1263).
+- (3) and (4): clean.
+- (5) and (6): `valid: false`, naming `fill` and all four choices (`black`, `edge`, `blur`, `grey`). `gray` is not
+  an alias.
+- (7), (8) and (9): `valid: false`, naming `fill`. There is no colour argument: a number, a hex string or a triple is
+  not read as a colour.
+- (10): either refused at validate (the variable resolved) or, if validate leaves `variable:` values unchecked,
+  refused at run before any output is written, naming `fill`. A run that silently ignores it, or that writes a
+  cropped clip, is a **finding**.
+A clean validate for (1), (2) or any of (5) to (9), a refusal of (3) or (4), or a choices list in (5) or (6) that
+leaves `grey` out is a **finding**.
+cleanup: `delete_output(job_id=<job>)` for any run from (10).
+metrics: none.
+
 ## Performance
