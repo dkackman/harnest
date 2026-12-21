@@ -33725,7 +33725,7 @@ expected:
   words to that effect), as the plate for a model that reads flat grey as an area to fill. A description that only
   adds the word to a list, with neither the colour nor the purpose, does not meet it.
 - The description still says `fill` is letterbox only and that the box, `mask` and `align` are the same for every
-  fill, and it keeps its `edge` and `blur` text. It names no reframe template and no LoRA.
+  fill, and it keeps its `edge` and `blur` text. It names no reframe template, and no LoRA repo id, file or catalog entry (naming the kind of LoRA the plate is for, as an example, is fine).
 A default other than `black`, a missing `grey`, a fifth choice, or `grey` listed with no description is a **finding**.
 cleanup: none.
 metrics: none.
