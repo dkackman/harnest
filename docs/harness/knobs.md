@@ -18,7 +18,7 @@ Every environment variable a driver reads is named here or elsewhere under `docs
 | `FLEET_MIN_BATCH` | `3` | the fleet's fewest cases per session and per steal, since every session pays a fixed setup (system prompt, suite header, tool schemas): a steal must move at least this many, from an equally fast lane only when it keeps a full batch |
 | `FLEET_PREFLIGHT` | `1` | the fleet's check, before it starts any session, that this machine reaches each server the way a session would (`ssh <host> true`, and a `claude -p` with the lane's MCP config, stopped at its init event): a failure stops the run with a local-side error and no tickets (harnest#419); `0` skips it |
 | `FLEET_SERVERS` / `HARNEST_REQUIREMENTS` | every server in `targets/dw/profile.toml` / `regression-requirements.json` | `python3 -m harness.drivers.fleet --plan <level>`: which servers take part, and the requirements file it dispatches by (`docs/superpowers/specs/2026-10-18-regression-fleet.md`) |
-| `REQUIREMENTS_MODEL` / `REQUIREMENTS_PROVIDER` / `REQUIREMENTS_EFFORT` / `REQUIREMENTS_BUDGET_USD` / `REQUIREMENTS_CASES_PER_SESSION` | `claude-sonnet-5-5` / `PROVIDER` / `EFFORT` / `2` / `12` | `python3 -m harness.drivers.requirements [level\|all] [--force] [--cases …] [--dry-run]`: generates `regression-requirements.json` with read-only sessions against the primary, only for cases without a current entry, and commits it |
+| `REQUIREMENTS_MODEL` / `REQUIREMENTS_PROVIDER` / `REQUIREMENTS_EFFORT` / `REQUIREMENTS_BUDGET_USD` / `REQUIREMENTS_CASES_PER_SESSION` | `claude-sonnet-5-6` / `PROVIDER` / `EFFORT` / `2` / `12` | `python3 -m harness.drivers.requirements [level\|all] [--force] [--cases …] [--dry-run]`: generates `regression-requirements.json` with read-only sessions against the primary, only for cases without a current entry, and commits it |
 | `SESSION_STALL_SECS` / `SESSION_TOOL_STALL_SECS` / `SESSION_REJECTED_STALL_SECS` | `900` / `2400` / `120` | the Python drivers' session watchdog: a session with no output this long (on the model's turn / with a tool call in flight / after a rejected rate limit) is stopped, so the rate-limit sleep and the retry run; `0` turns one off |
 | `HARNEST_ENV_FILE` | `.env` at the harness root | the secrets file `resolve_token` reads (`load_env_file` in `providers.sh` and `harness/profile.py`): `KEY=value` lines, never sourced, and only `DW_TOKEN`/`DW_TOKEN_*` keys; anything else is ignored with a warning |
 | `MCP_TOOL_TIMEOUT` / `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | `1900000` / `1900000` | Claude Code's per-call MCP limits in ms (wall clock / no progress), exported for every agent session: a little over dw's 1800 s `wait_for_job` cap, so the server's clamp answers first (#546). Unset, the idle limit is 5 min for an HTTP server |
@@ -26,10 +26,10 @@ Every environment variable a driver reads is named here or elsewhere under `docs
 | `SHARED_PASSES` | unset | `1`/`0` forces whether this loop runs the server-free passes (feature design, docs and architecture review, curator review). Unset: lem's loop always does, and another target's loop only while lem's isn't running. The design, decompose or review of an issue a loop has claimed runs in that loop either way |
 | `DW_TARGET_WORKSPACE` / `DW_ORIGIN_URL` | asked of the server / the dw repo on GitHub | the test bed's `--workspace` root, for `scripts/sync-fixtures.sh`; what `scripts/setup-mac-loop.sh` clones |
 | `PROVIDER` | `anthropic` | `anthropic`, `ollama` or `gateway`; see "Models and providers" below |
-| `IMPLEMENTER_MODEL` / `TESTER_MODEL` | `claude-sonnet-5-5` / `claude-opus-5-5` | per-role models (tester pinned to the exact id, not the `opus` alias); each has a `*_PROVIDER` defaulting to `$PROVIDER` |
+| `IMPLEMENTER_MODEL` / `TESTER_MODEL` | `claude-sonnet-5-6` / `claude-opus-5-6` | per-role models (tester pinned to the exact id, not the `opus` alias); each has a `*_PROVIDER` defaulting to `$PROVIDER` |
 | `TRIAGE_MODEL` / `TRIAGE_PROVIDER` | the tester's | triage is strong by default: a wrong `wontfix`/`duplicate` never bounces back |
-| `REGRESSION_MODEL` | `claude-sonnet-5-5` | `run-regression.sh`; same `*_PROVIDER` pattern |
-| `LEAD_MODEL` / `LEAD_PROVIDER` | the tester's | the feature lead, in both drivers; `LEAD_WORKER_MODEL` (`claude-sonnet-5-5`) runs its code subagents |
+| `REGRESSION_MODEL` | `claude-sonnet-5-6` | `run-regression.sh`; same `*_PROVIDER` pattern |
+| `LEAD_MODEL` / `LEAD_PROVIDER` | the tester's | the feature lead, in both drivers; `LEAD_WORKER_MODEL` (`claude-sonnet-5-6`) runs its code subagents |
 | `LEAD_STAGE_BUDGET_USD` / `LEAD_CLOSEOUT_BUDGET_USD` / `TESTER_SPEC_BUDGET_USD` | `15` / `3` / `8` | per-session caps in `run-loop.sh`; `lib/features-pass.sh` has `LEAD_DESIGN_BUDGET_USD` (6) and `LEAD_DECOMPOSE_BUDGET_USD` (2) |
 | `EFFORT` | `medium` | `--effort` for every role; override per role with `IMPLEMENTER_`/`TESTER_`/`TRIAGE_`/`REGRESSION_`/`LEAD_`/`CURATOR_EFFORT` and `REVIEWER_EFFORT` (triage and the docs reviewer follow the tester's) |
 | `IMPLEMENTER_BUDGET_USD` / `TESTER_BUDGET_USD` / `TRIAGE_BUDGET_USD` | `8` / `5` (`8` on a non-lem target) / `3` | `--max-budget-usd` per session; `0` = uncapped |
@@ -66,7 +66,7 @@ Every environment variable a driver reads is named here or elsewhere under `docs
 | `DELEGATE_IN_LOOP` | `1` | R19's escalation delegate, on by default (Don, 2026-11-25): `lib/classify.jq` routes an `owner:don` ask (`needs-approval`, `plan-review`, `needs-info`) to `delegate:rule` instead of `don`, harnest suite escalations go to `delegate:suite`, and the loop runs them. `0` leaves every ask Don's, as before R19 |
 | `DELEGATE_QUIET_HOURS` | `2` | the delegate leaves an ask alone for this many hours after a comment from Don's own session on it ("in Don's session"): he may be working it |
 | `DELEGATE_REPLAY_BUDGET_USD` | `100` | R19's replay (`scripts/delegate-replay.py run`): stop before the session that would take the replay's total (every run on disk) past this many dollars |
-| `DELEGATE_MODEL` | `claude-opus-5-5` | the escalation delegate's model (R19), by exact id: the replay picked Opus 5.5 over Fable 5.2 (`docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`) |
+| `DELEGATE_MODEL` | `claude-opus-5-6` | the escalation delegate's model (R19), by exact id: the replay picked Opus 5.5 over Fable 5.2, and the pin moved to 5.6 on 2026-12-21 without a new replay (`docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`) |
 | `DELEGATE_PROVIDER` | `$TESTER_PROVIDER` | the delegate's provider |
 | `DELEGATE_BUDGET_USD` | `2` | per-session `--max-budget-usd` for a delegate ruling (the replay's median was $0.16, p90 $0.26) |
 | `DELEGATE_EFFORT` | `high` | the delegate's `--effort`, live and in the R19 replay |
@@ -109,16 +109,16 @@ The standalone drivers have their own knobs:
 
 | var | default | what |
 |---|---|---|
-| `CURATE_MODEL` / `CURATE_PROVIDER` / `CURATE_EFFORT` | `claude-opus-5-5` / `$PROVIDER` / `$EFFORT` | `run-curate.sh` audit sessions |
+| `CURATE_MODEL` / `CURATE_PROVIDER` / `CURATE_EFFORT` | `claude-opus-5-6` / `$PROVIDER` / `$EFFORT` | `run-curate.sh` audit sessions |
 | `CURATE_BUDGET_USD` | `6` | per audit session |
 | `CURATE_EVERY_DAYS` / `CURATE_FORCE` | `7` / `0` | how often a level is due; `1` audits even if it was curated recently |
 | `CURATE_RUNS` | `3` | recent runs of a level in the audit's cost table |
 | `COST_PER_CASE_USD` | `0.20` | `scripts/rank-cases.py`: a case run's estimated cost (`est_cost` = runs × this), the measured chunk median per case |
 | `MIN_RUNS` / `MIN_SECS` | `4` / `300` | `rank-cases.py --candidates` (the audit's per-case evidence): a case listed has run at least this often, never failed, at a median of at least this many seconds |
 | `CURATE_BUDGET_SMOKE` / `_COMPLETE` / `_MODEL_SPECIFIC` / `_SECURITY` | `65 16` / `60 20` / `60 12` / `70 22` | a level's target for one full run: minutes, then USD. `fleet --rotate` fills a slice of an over-budget level up to its minutes |
-| `RETRO_MODEL` / `RETRO_PROVIDER` / `RETRO_EFFORT` / `RETRO_BUDGET_USD` | `claude-opus-5-5` / `$PROVIDER` / `$EFFORT` / `5` | `run-retro.sh` |
+| `RETRO_MODEL` / `RETRO_PROVIDER` / `RETRO_EFFORT` / `RETRO_BUDGET_USD` | `claude-opus-5-6` / `$PROVIDER` / `$EFFORT` / `5` | `run-retro.sh` |
 | `RETRO_OUTCOME_MIN_DAYS` / `RETRO_OUTCOME_DAYS` | `5` / `60` | `run-retro.sh`: an applied `retro:` proposal (closed as completed, no `retro-outcome:` comment yet) is put in front of the retro for a verdict once it has been closed at least this many days, and no longer after this many |
-| `DIGEST_MODEL` / `DIGEST_PROVIDER` / `DIGEST_BUDGET_USD` | `claude-sonnet-5-5` / `$PROVIDER` / `1` | `run-digest.sh` |
+| `DIGEST_MODEL` / `DIGEST_PROVIDER` / `DIGEST_BUDGET_USD` | `claude-sonnet-5-6` / `$PROVIDER` / `1` | `run-digest.sh` |
 | `DIGEST_CURATOR_DAYS` | `7` | how far back the digest lists the curator's rulings |
 | `BENCH_BUDGET_USD` / `BENCH_JOBS` | `4` / `1` | `run-bench.sh`: per replayed session, and cases run in parallel |
 | `TESTER_BENCH_RUNS` / `TESTER_BENCH_MAX_USD` | `3` / `100` | the tester replay bench (`python3 -m harness.drivers.tester_bench`, harnest#432): sessions per case, and a whole-run cap checked before each session against the label's rows |
@@ -127,11 +127,11 @@ The standalone drivers have their own knobs:
 | `TESTER_BENCH_GH_TIMEOUT_SECS` | `120` | `bench/tester_snapshot.py` (harnest#438): the seconds each `gh` or `git fetch` call of `propose`, `candidates` and `freeze` may take; a hang fails the call instead of holding `logs/.bench-weekly.pid` |
 | `TESTER_BENCH_GOOD_MAX` / `TESTER_BENCH_GOOD_EVERY_DAYS` | `3` / `28` | `bench/tester_snapshot.py propose --good` (harnest#438): the most known-good cases one intake proposal adds, and the days between known-good proposals |
 | `HARNEST_BENCH_DENY` | unset (set by the tester bench) | a tester bench replay session's deny list: a read-only copy of `bench/tester-deny.tsv` in the session's work dir, outside the harness copy it works in: `guard.py` refuses a `run_workflow` matching a pattern listed for the session's server (raw arguments and every path in them normalized) or a `save_workflow` of one, and any `rerun_job` there (harnest#438) |
-| `TESTER_BENCH_JUDGE_MODEL` / `TESTER_BENCH_JUDGE_BUDGET_USD` | `claude-opus-5-5` / `1` | the tester bench's judge: does a replayed bounce name any defect the real one did; its reason and version (`judge`) go in the row |
+| `TESTER_BENCH_JUDGE_MODEL` / `TESTER_BENCH_JUDGE_BUDGET_USD` | `claude-opus-5-6` / `1` | the tester bench's judge: does a replayed bounce name any defect the real one did; its reason and version (`judge`) go in the row |
 | `BENCH_RUN_MAX_USD` | `0` (none); `40` under `scripts/bench-if-stale.sh` | `run-bench.sh`: stop starting cases once the run's label has recorded this much implementer cost. Needs `BENCH_JOBS=1` |
 | `BENCH_LABEL` | `<provider>/<model>@<prompt commit>` | the label a run's results are grouped under in `--summary` |
 | `BENCH_WORK` / `BENCH_RESCORE` | `$TMPDIR/harnest-bench` / `0` | where replays run; `1` re-scores a kept session without a new one, `judge` re-judges only |
-| `JUDGE_MODEL` / `JUDGE_PROVIDER` / `JUDGE_EFFORT` / `JUDGE_BUDGET_USD` | `claude-opus-5-5` / `anthropic` / `high` / `1` | the bench's judge |
+| `JUDGE_MODEL` / `JUDGE_PROVIDER` / `JUDGE_EFFORT` / `JUDGE_BUDGET_USD` | `claude-opus-5-6` / `anthropic` / `high` / `1` | the bench's judge |
 | `JUDGE_TIMEOUT_SECS` / `JUDGE_TRIES` | `150` / `3` | bound on each judge try, and how many tries |
 | `ADVISORY_PACKAGE` | `diffusers-workflow` | `scripts/file-advisory.sh`: the package a draft security advisory names |
 | `DW_PORT` | `8765` | `scripts/testbed.sh stop`: the port whose listener it stops; read on the target host, so set it in that host's environment |

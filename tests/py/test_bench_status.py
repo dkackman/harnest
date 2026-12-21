@@ -243,15 +243,15 @@ class PromptFilesMatchRolePrompt(unittest.TestCase):
             with mock.patch.dict(os.environ, env, clear=True):
                 self.assertEqual(bs.model_now(root, "tester"), "claude-fable-5-2")
                 # a value that is not a plain word is not a model: the default stands
-                self.assertEqual(bs.model_now(root, "implementer"), "claude-sonnet-5-5")
+                self.assertEqual(bs.model_now(root, "implementer"), "claude-sonnet-5-6")
                 self.assertEqual(bs.remembered_models(root), {"TESTER_MODEL": "claude-fable-5-2"})
             with mock.patch.dict(os.environ, {**env, "TESTER_MODEL": "claude-opus-5-5"}, clear=True):
                 self.assertEqual(bs.model_now(root, "tester"), "claude-opus-5-5")
             with mock.patch.dict(os.environ, {**env, "TESTER_MODEL": ""}, clear=True):
                 # set empty drops the remembered one, as in loop.zsh
-                self.assertEqual(bs.model_now(root, "tester"), "claude-opus-5-5")
+                self.assertEqual(bs.model_now(root, "tester"), "claude-opus-5-6")
             with mock.patch.dict(os.environ, env, clear=True):
-                self.assertEqual(bs.model_now(root / "none", "tester"), "claude-opus-5-5")
+                self.assertEqual(bs.model_now(root / "none", "tester"), "claude-opus-5-6")
 
     def test_each_bench_matches_providers_role_prompt(self):
         src = (ROOT / "providers.sh").read_text()

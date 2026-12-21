@@ -10,7 +10,7 @@
 #   ./run-features.sh                       # every feature waiting on the lead
 #   ONLY_ISSUES=378 ./run-features.sh       # just these
 #   DW_TARGET=mini-ai ./run-features.sh     # the Mac's
-#   LEAD_MODEL=claude-opus-5-5 LEAD_EFFORT=high ./run-features.sh
+#   LEAD_MODEL=claude-opus-5-6 LEAD_EFFORT=high ./run-features.sh
 #   tail -f logs/loop.log                   # prefixed [lead:#378] / [lead:#378 decompose]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

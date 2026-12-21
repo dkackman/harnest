@@ -54,7 +54,7 @@ PROVIDER="${PROVIDER:-anthropic}"
 # A wrong plan is the costliest error in the feature flow and the least
 # likely to be caught (the tester writes its cases from the plan), so the
 # lead runs on the tester's strong model by default. Exact id, not an alias.
-LEAD_MODEL="${LEAD_MODEL:-${TESTER_MODEL:-claude-opus-5-5}}"
+LEAD_MODEL="${LEAD_MODEL:-${TESTER_MODEL:-claude-opus-5-6}}"
 LEAD_PROVIDER="${LEAD_PROVIDER:-${TESTER_PROVIDER:-$PROVIDER}}"
 FALLBACK_MODEL="${FALLBACK_MODEL:-}"
 # Per-session caps (0 = none). A design reads the proposal, runs one Explore

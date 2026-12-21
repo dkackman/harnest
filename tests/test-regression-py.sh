@@ -129,7 +129,7 @@ for impl in bash py; do
   has "$impl lem: the run's edit is committed" "regression: update smoke suite from " "$(git -C "$T/h" log -1 --format=%s)"
   has "  under the model the session resolved to" "Co-Authored-By: Claude (claude-fake) <noreply@anthropic.com>" \
       "$(git -C "$T/h" log -1 --format=%b)"
-  has "  naming the model label" "run (anthropic/claude-sonnet-5-5)" "$(git -C "$T/h" log -1 --format=%s)"
+  has "  naming the model label" "run (anthropic/claude-sonnet-5-6)" "$(git -C "$T/h" log -1 --format=%s)"
 
   # --- REGRESSION_CASES: only the named cases (and their groups) run
   : > "$FAKE_CLAUDE_LOG"; : > "$T/h/logs/loop.log"

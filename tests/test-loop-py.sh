@@ -825,7 +825,7 @@ evil plan' >/dev/null
   has "plan text: the owner's plan is what the build sees" "<!-- harnest:plan v1 -->" "$(cat "$FAKE_CLAUDE_LOG.argv")"
   fails "plan text: a stranger's marker never reaches a session" grep -q 'harnest:plan v9' "$FAKE_CLAUDE_LOG.argv"
   eq  "build: the feature is claimed, then the stage" "feature,owner:lead,status:plan-approved,target:lem feature,owner:lead,stage,target:lem" "$(labels_of 10) $(labels_of 11)"
-  has "build: the lead's prompt names its workers' model" 'subagents on model "claude-sonnet-5-5"' "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  has "build: the lead's prompt names its workers' model" 'subagents on model "claude-sonnet-5-6"' "$(cat "$FAKE_CLAUDE_LOG.argv")"
   has "build: with the implementer's settings" "agent-settings/implementer.json --permission-mode auto" "$(cat "$FAKE_CLAUDE_LOG.argv")"
 }
 scenario code-build s_code_build

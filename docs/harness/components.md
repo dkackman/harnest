@@ -50,9 +50,9 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   at while it was inherited from user settings; per-role `*_EFFORT` knobs in each driver).
   `measure-base-ctx.sh` is how a flag set's turn-1 context is measured before and after a
   change like this.
-  Model choice is one knob per role: `IMPLEMENTER_MODEL` (default `claude-sonnet-5-5`), `TESTER_MODEL`
-  (`claude-opus-5-5` — the exact id, not the `opus` alias, since an alias moves on the next
-  release and a verification is only worth the model behind it), `REGRESSION_MODEL` (`claude-sonnet-5-5`),
+  Model choice is one knob per role: `IMPLEMENTER_MODEL` (default `claude-sonnet-5-6`), `TESTER_MODEL`
+  (`claude-opus-5-6` — the exact id, not the `opus` alias, since an alias moves on the next
+  release and a verification is only worth the model behind it), `REGRESSION_MODEL` (`claude-sonnet-5-6`),
   `LEAD_MODEL` (the tester's), each with a `*_PROVIDER`
   that defaults to `PROVIDER` (`anthropic`). The implementer's triage session is the one
   exception: `TRIAGE_MODEL`/`TRIAGE_PROVIDER` default to the *tester's*, not the
@@ -154,7 +154,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
     His escalation delegate rules on those first (R19, below).
 - **The escalation delegate** (R19): `agents/delegate/` (core + `rule`), run by
   `run-loop.sh`'s `delegate_pass` (dw: the `delegate:rule` queue) and `delegate_suite_pass`
-  (harnest suite escalations, `delegate_suite_requests`) on `DELEGATE_MODEL` (Opus 5.5 by
+  (harnest suite escalations, `delegate_suite_requests`) on `DELEGATE_MODEL` (Opus 5.6 by
   default), in a merged tree of its own, under `DELEGATE_PERMISSION_FLAGS` and the guard's
   `delegate` role. Every ruling goes to `logs/delegate.jsonl` (`delegate_record`) and the
   digest's Delegate rulings section. `scripts/delegate-replay.py` replays Don's closed rulings

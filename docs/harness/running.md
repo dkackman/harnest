@@ -6,7 +6,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
 ./run-loop.sh                          # forever; SOURCE_DIR defaults to ~/src/dkackman/dw-agent
 MAX_CYCLES=3 SLEEP_SECS=60 ./run-loop.sh                # three cycles, then stop
 DRAIN=1 ./run-loop.sh                  # work the board, exit once only deferred issues are left
-TESTER_MODEL=opus IMPLEMENTER_MODEL=haiku ./run-loop.sh # per-role models (defaults claude-opus-5-5 / claude-sonnet-5-5)
+TESTER_MODEL=opus IMPLEMENTER_MODEL=haiku ./run-loop.sh # per-role models (defaults claude-opus-5-6 / claude-sonnet-5-6)
 PROVIDER=ollama IMPLEMENTER_MODEL=qwen2.5:32b TESTER_MODEL=qwen2.5:32b ./run-loop.sh   # non-Anthropic: name every role
 IMPLEMENTER_BUDGET_USD=0 TESTER_TASK_EVERY=1 ./run-loop.sh   # no implementer cap; standing task every cycle
 tail -f logs/loop.log                  # combined stream, prefixed [implementer:#145] / [tester:task] etc.
@@ -117,7 +117,7 @@ vary the implementer (its mistakes show up in its patches) and keep the tester o
 The regression agent is the measured exception: its work is executing written cases, not judging,
 and a same-day smoke run on each (2026-09-21) cost $32.64 on Opus vs $17.85 on Sonnet with no loss
 in what was filed (#310–#312, one of them a wrong literal the Opus run had committed an hour
-earlier) — so it defaults to Sonnet (`claude-sonnet-5-5` since 2026-09-28). Each agent's prompt now states the model and provider it is running as,
+earlier) — so it defaults to Sonnet (`claude-sonnet-5-6` since 2026-12-21). Each agent's prompt now states the model and provider it is running as,
 and each role prompt requires the agent to name them in the comments it writes — a fresh session
 is otherwise unidentifiable afterwards, and a verification is only worth what the model behind it
 was. An alias (`opus`) moves when a new model ships, so the runtime note tells the agent to use

@@ -232,15 +232,15 @@ def knob(name, default):
 
 
 def role_model(role):
-    tester = os.environ.get("TESTER_MODEL") or "claude-opus-5-5"
+    tester = os.environ.get("TESTER_MODEL") or "claude-opus-5-6"
     return {
-        "implementer": os.environ.get("IMPLEMENTER_MODEL") or "claude-sonnet-5-5",
+        "implementer": os.environ.get("IMPLEMENTER_MODEL") or "claude-sonnet-5-6",
         "tester": tester,
         "lead": os.environ.get("LEAD_MODEL") or tester,
         "reviewer": os.environ.get("REVIEWER_MODEL") or tester,
         "curator": os.environ.get("CURATOR_MODEL") or tester,
-        "delegate": os.environ.get("DELEGATE_MODEL") or "claude-opus-5-5",
-        "regression": os.environ.get("REGRESSION_MODEL") or "claude-sonnet-5-5",
+        "delegate": os.environ.get("DELEGATE_MODEL") or "claude-opus-5-6",
+        "regression": os.environ.get("REGRESSION_MODEL") or "claude-sonnet-5-6",
     }.get(role, "")
 
 

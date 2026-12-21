@@ -20,7 +20,7 @@ single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
    the plan, before any code, as `pending: #<stage>` suite cases. The regression agent
    skips them.
 5. **Build** (`run-loop.sh`, lead pass). One stage per cycle, once it has no open blocker.
-   The lead fans code-only work out to `claude-sonnet-5-5` subagents, then integrates, merges to
+   The lead fans code-only work out to `claude-sonnet-5-6` subagents, then integrates, merges to
    `develop`, deploys once, and hands off.
 6. **Verify** (`run-loop.sh`, tester). The tester checks the stage's repro plus its
    pending cases. A pass removes the `pending:` lines; a bounce goes back to the lead.

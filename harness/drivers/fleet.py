@@ -406,7 +406,7 @@ class Fleet:
         self.logs = REPO / "logs"
         self.results_root = REPO / profile.get("suite.results_dir", "regression-results")
         self.ticket_repo = env("TICKET_REPO", profile.get("ticket_repo"))
-        self.model = env("REGRESSION_MODEL", "claude-sonnet-5-5")
+        self.model = env("REGRESSION_MODEL", "claude-sonnet-5-6")
         self.provider = env("REGRESSION_PROVIDER", env("PROVIDER", "anthropic"))
         self.per = int(env("CASES_PER_SESSION", "8"))
         self.min_batch = max(1, int(env("FLEET_MIN_BATCH", "3")))

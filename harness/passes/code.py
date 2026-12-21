@@ -97,15 +97,15 @@ class Ctx:
         self.ticket_repo = g("TICKET_REPO", "dkackman/diffusers-workflow")
         self.owner = g("TICKET_OWNER", "dkackman")
         provider = g("PROVIDER", "anthropic")
-        self.impl_model = g("IMPLEMENTER_MODEL", "claude-sonnet-5-5")
-        self.tester_model = g("TESTER_MODEL", "claude-opus-5-5")
+        self.impl_model = g("IMPLEMENTER_MODEL", "claude-sonnet-5-6")
+        self.tester_model = g("TESTER_MODEL", "claude-opus-5-6")
         self.impl_provider = g("IMPLEMENTER_PROVIDER", provider)
         self.tester_provider = g("TESTER_PROVIDER", provider)
         self.triage_model = g("TRIAGE_MODEL", self.tester_model)
         self.triage_provider = g("TRIAGE_PROVIDER", self.tester_provider)
         self.lead_model = g("LEAD_MODEL", self.tester_model)
         self.lead_provider = g("LEAD_PROVIDER", self.tester_provider)
-        self.lead_worker = g("LEAD_WORKER_MODEL", "claude-sonnet-5-5")
+        self.lead_worker = g("LEAD_WORKER_MODEL", "claude-sonnet-5-6")
         self.escalate_after, _ = _int(e, "IMPLEMENTER_ESCALATE_AFTER", "2")
         # The escalated fix session's model. It follows the tester's unless set,
         # so a tester trial on a costlier model need not move escalations with it.

@@ -50,7 +50,7 @@ LOGS="$REPO/logs"
 PROVIDER="${PROVIDER:-anthropic}"
 # Review and notes are judgment on the whole release, so they run on the
 # tester's strong model by default, as the lead and curator do.
-RELEASE_MODEL="${RELEASE_MODEL:-${TESTER_MODEL:-claude-opus-5-5}}"
+RELEASE_MODEL="${RELEASE_MODEL:-${TESTER_MODEL:-claude-opus-5-6}}"
 RELEASE_PROVIDER="${RELEASE_PROVIDER:-${TESTER_PROVIDER:-$PROVIDER}}"
 # Per area; the 0.4.0 review ran four areas at about 630k subagent tokens.
 RELEASE_REVIEW_BUDGET_USD="${RELEASE_REVIEW_BUDGET_USD:-8}"

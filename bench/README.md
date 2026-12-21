@@ -5,7 +5,7 @@ and verified. Each case starts from the `develop` commit just before the real
 fix and is scored against that fix. See `HARNESS-ROADMAP.md` R1 for why.
 
 ```sh
-./run-bench.sh                              # all cases, default config (claude-sonnet-5-5, working-tree prompt)
+./run-bench.sh                              # all cases, default config (claude-sonnet-5-6, working-tree prompt)
 IMPLEMENTER_MODEL=opus ./run-bench.sh       # compare a model
 BENCH_PROMPT_REV=<commit> ./run-bench.sh    # compare a prompt revision
 BENCH_JOBS=3 ./run-bench.sh 289 74 238      # a subset, in parallel
@@ -38,7 +38,7 @@ has uncommitted edits). Set it yourself to name an experiment.
 
 | field | meaning |
 |---|---|
-| `verdict` | `pass`/`partial`/`fail` from a fresh `JUDGE_MODEL` session (default `claude-opus-5-5`, no tools) that sees the issue, the real fix, the tester's last comment, the candidate diff, `HANDOFF.md` and the signals below |
+| `verdict` | `pass`/`partial`/`fail` from a fresh `JUDGE_MODEL` session (default `claude-opus-5-6`, no tools) that sees the issue, the real fix, the tester's last comment, the candidate diff, `HANDOFF.md` and the signals below |
 | `new_failures` | full-suite pytest failures not already failing at the pre-fix commit (this Mac fails ~18 worker tests at every commit; baselines are cached per commit in `logs/bench/`) |
 | `hidden` | the real fix's test changes applied to the candidate tree: `pass`, `fail`, `conflict` or `none`. A candidate that implements the same behavior under other names fails this without being wrong, so it informs the judge rather than deciding the verdict |
 | `file_recall` | share of the real fix's non-test files the candidate touched |

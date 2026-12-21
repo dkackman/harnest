@@ -18,7 +18,9 @@ import os
 # prices; a model missing here prices as None, never as a guess.
 PRICES = {
     "claude-fable-5-2": (8.0, 40.0, 0.20),
+    "claude-opus-5-6": (4.0, 20.0, 0.20),
     "claude-opus-5-5": (4.0, 20.0, 0.20),
+    "claude-sonnet-5-6": (2.0, 10.0, 0.10),
     "claude-sonnet-5-5": (2.0, 10.0, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
 }

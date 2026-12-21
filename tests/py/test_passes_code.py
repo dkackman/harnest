@@ -280,7 +280,7 @@ class Item(InProcess):
         self.assertIn("#12: owner:implementer with status:fixed-pending-verify", p)
         self.assertIn("only the stranded ones below", p)
         self.assertEqual(self.calls[0]["session_env"]["HARNEST_ISSUE"], "")
-        self.assertEqual(self.calls[0]["model_env"].label, "anthropic/claude-opus-5-5")
+        self.assertEqual(self.calls[0]["model_env"].label, "anthropic/claude-opus-5-6")
 
     def test_a_ready_fix_claims_and_runs_no_triage(self):
         self.write_board([issue(5, ["owner:implementer"])])

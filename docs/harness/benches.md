@@ -12,7 +12,7 @@ just before the real fix. The clone holds no later history and has no remote, an
 - a verdict (`pass`/`partial`/`fail`) from a separate Opus judge.
 
 ```sh
-./run-bench.sh                              # all cases: claude-sonnet-5-5, the working-tree prompt
+./run-bench.sh                              # all cases: claude-sonnet-5-6, the working-tree prompt
 IMPLEMENTER_MODEL=opus ./run-bench.sh       # a different model
 BENCH_PROMPT_REV=<commit> ./run-bench.sh    # the implementer prompt as of a commit
 ./run-bench.sh --summary                    # pass rate, cost and turns per configuration

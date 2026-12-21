@@ -196,7 +196,7 @@ def run(args) -> int:
     model = args.model or role_model("tester")
     runs = args.runs or int(env("TESTER_BENCH_RUNS", "3"))
     cap = float(env("TESTER_BENCH_MAX_USD", "100"))
-    judge_model = env("TESTER_BENCH_JUDGE_MODEL", "claude-opus-5-5")
+    judge_model = env("TESTER_BENCH_JUDGE_MODEL", "claude-opus-5-6")
     judge_budget = float(env("TESTER_BENCH_JUDGE_BUDGET_USD", "1"))
     watch_secs = float(env("TESTER_BENCH_WATCH_SECS", "60"))
     watch_fails = int(env("TESTER_BENCH_WATCH_FAILS", "3"))

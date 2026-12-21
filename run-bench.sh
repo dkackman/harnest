@@ -43,11 +43,11 @@ LOGS="$REPO/logs/bench"
 RESULTS="$BENCH/results/results.jsonl"
 WORK="${BENCH_WORK:-${TMPDIR:-/tmp}/harnest-bench}"
 PROVIDER="${PROVIDER:-anthropic}"
-IMPLEMENTER_MODEL="${IMPLEMENTER_MODEL:-claude-sonnet-5-5}"
+IMPLEMENTER_MODEL="${IMPLEMENTER_MODEL:-claude-sonnet-5-6}"
 IMPLEMENTER_PROVIDER="${IMPLEMENTER_PROVIDER:-$PROVIDER}"
 # The judge must be strong and fixed across the configurations it compares;
 # an exact id, not an alias, for the same reason TESTER_MODEL is one.
-JUDGE_MODEL="${JUDGE_MODEL:-claude-opus-5-5}"
+JUDGE_MODEL="${JUDGE_MODEL:-claude-opus-5-6}"
 JUDGE_PROVIDER="${JUDGE_PROVIDER:-anthropic}"
 # Live implementer sessions ran $1.29 median, $3.28 p90 including deploys,
 # which a replay skips.

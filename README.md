@@ -177,6 +177,7 @@ Figures as of 2026-12-14 unless dated otherwise; the roadmap has their sources.
 | Features: design, approval, stages | [docs/harness/features.md](docs/harness/features.md) |
 | Cut a release | [docs/harness/releasing.md](docs/harness/releasing.md) |
 | The implementer and tester replay benches | [docs/harness/benches.md](docs/harness/benches.md) |
+| When the models changed, with the numbers before each change | [docs/harness/model-changes.md](docs/harness/model-changes.md) |
 | Curation, retro, digest, script cases | [docs/harness/curation.md](docs/harness/curation.md) |
 | Logs and the dashboard | [docs/harness/watching.md](docs/harness/watching.md) |
 | Every environment variable; models and providers | [docs/harness/knobs.md](docs/harness/knobs.md) |

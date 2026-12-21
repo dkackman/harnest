@@ -128,7 +128,7 @@ class Regression:
         self.ticket_repo = env("TICKET_REPO", self.profile.get("ticket_repo"))
         self.logs = REPO / "logs"
         self.provider = env("PROVIDER", "anthropic")
-        self.model = env("REGRESSION_MODEL", "claude-sonnet-5-5")
+        self.model = env("REGRESSION_MODEL", "claude-sonnet-5-6")
         self.model_provider = env("REGRESSION_PROVIDER", self.provider)
         self.fallback = env("FALLBACK_MODEL")
         self.cases_per_session = env("CASES_PER_SESSION")

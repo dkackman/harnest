@@ -63,5 +63,5 @@ Read the matching file before changing that area.
 Which roles may run a weak model is a design decision, not a config detail: the tester's
 independence is the whole point, and a weak tester degrades that silently by rubber-stamping.
 Vary the implementer (its mistakes show up in its patches) and keep the tester on a strong
-model, by exact id (`claude-opus-5-5`), not an alias. The regression agent is the measured
+model, by exact id (`claude-opus-5-6`), not an alias. The regression agent is the measured
 exception and defaults to Sonnet. Commands and multi-server details: [docs/harness/running.md](docs/harness/running.md).

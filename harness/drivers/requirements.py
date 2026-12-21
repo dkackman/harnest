@@ -13,7 +13,7 @@ default only cases without a current entry are asked about, so a rerun
 after a suite edit costs only what changed. An answer of `unknown`, or no
 answer, leaves the case without an entry: it then runs on the primary only.
 
-Knobs: REQUIREMENTS_MODEL (claude-sonnet-5-5), REQUIREMENTS_PROVIDER
+Knobs: REQUIREMENTS_MODEL (claude-sonnet-5-6), REQUIREMENTS_PROVIDER
 (PROVIDER), REQUIREMENTS_EFFORT (EFFORT), REQUIREMENTS_BUDGET_USD (2 per
 session, 0 = none), REQUIREMENTS_CASES_PER_SESSION (12), AUTOCOMPACT_TOKENS.
 It takes no driver lock: every call it makes is read-only.
@@ -167,7 +167,7 @@ def main(argv=None):
     logs = REPO / "logs"
     logs.mkdir(exist_ok=True)
     log = Log(logs / "loop.log")
-    model = env("REQUIREMENTS_MODEL", "claude-sonnet-5-5")
+    model = env("REQUIREMENTS_MODEL", "claude-sonnet-5-6")
     provider = env("REQUIREMENTS_PROVIDER", env("PROVIDER", "anthropic"))
     try:
         url = resolve_url(server, env("DW_URL"))

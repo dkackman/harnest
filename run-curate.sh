@@ -32,7 +32,7 @@ LOGS="$REPO/logs"
 PROVIDER="${PROVIDER:-anthropic}"
 # Judgment work over a 50-240 KB file: overlap and contradiction are what a
 # weak model misses, and a session runs weekly at most.
-CURATE_MODEL="${CURATE_MODEL:-claude-opus-5-5}"
+CURATE_MODEL="${CURATE_MODEL:-claude-opus-5-6}"
 CURATE_PROVIDER="${CURATE_PROVIDER:-$PROVIDER}"
 CURATE_BUDGET_USD="${CURATE_BUDGET_USD:-6}"
 CURATE_EVERY_DAYS="${CURATE_EVERY_DAYS:-7}"
