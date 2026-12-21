@@ -33214,7 +33214,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1722 — a `check-script` job carries a `check` summary on its step's manifest entry, in `get_job` and in `wait_for_job`, whose rows match the JSON file; the mismatched line carries its finding; no other task's entry has the key
-pending: #2082
 source: tester, spec for #2082 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 Cheap (Whisper, about 10 s a run; three runs). `workspace="regression-complete"` on every call. Input: the shared
 asset `asset:qa-cast/ep244-episode.mp4` (C-F503 arm B: four shots, lines "Hal, the kettle froze." in `kettle`, "Then
@@ -33262,7 +33261,6 @@ cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for J1, J2 and J3.
 metrics: none.
 
 ### C-F1723 — the `check` summary holds at most 40 line rows: 40 lines come back whole, 41 come back as counts with `lines_truncated: true`, and `[]` gives an empty summary; the file keeps every line
-pending: #2082
 source: tester, spec for #2082 from #2068's plan v1 (claude-fable-5-2 via anthropic)
 Cheap (Whisper; three runs). `workspace="regression-complete"` on every call. Input: the shared asset
 `asset:qa-cast/ep345-shot2-breadbin.mp4` (C-F503 arm C: one shot, no manifest; "Rolling pins are unreliable
