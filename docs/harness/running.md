@@ -219,7 +219,8 @@ After every per-issue session (and on each triaged issue after triage) `audit_is
 the invariants the prompts state — an open issue has exactly one `owner:*` label; only the
 tester (or the docs reviewer) closes as `completed` — and `commit_suite_changes` flags a suite commit that removed
 lines (cases and `regression-perf/` readings are add-only unless a human approved it; a
-curator review whose request closed as `completed` commits as `curator: applied`, which is
+curator review whose request closed as `completed`, or was left open with `owner:don` (applied in
+part, the rest escalated), commits as `curator: applied`, which is
 logged, not warned; any other ruling that changed a suite still warns). Both log
 `[audit] WARNING` to `loop.log` and repair nothing: `grep '\[audit\]' logs/loop.log` after a
 model change is how drift from the prompts shows up.

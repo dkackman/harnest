@@ -1243,13 +1243,18 @@ The request as of $(ts):
 $(TICKET_REPO="$HARNESS_REPO" issue_context "$n")" \
       "${MCP_FLAGS[@]}" "${ISOLATION_FLAGS[@]}" --tools "$CURATOR_REVIEW_TOOLS" "${CURATOR_REVIEW_PERMISSION_FLAGS[@]}"
     co_author_for "$CURATOR_PROVIDER" "$(resolved_model "curator${PROMPT_TAG:+$TARGET_SUFFIX$PROMPT_TAG}" "$CURATOR_MODEL")"
-    # Only a request the ruling closed as completed was applied: its
-    # removals are the approved route and are logged, not warned. Any other
-    # outcome (denied, escalated, unreadable) that still changed the suite
-    # is overreach, so it commits under a plain subject and still warns.
+    # A request the ruling closed as completed was applied, and one it left
+    # open with owner:don was applied in part (review.md step 4: apply the
+    # approved items, escalate the rest). Both are the approved route: their
+    # removals are logged, not warned. Any other outcome (denied, open
+    # without owner:don, unreadable) that still changed the suite is
+    # overreach, so it commits under a plain subject and still warns.
     local verdict subj="suite: curator session on $HARNESS_REPO#$n" kind=""
-    verdict="$(gh issue view "$n" --repo "$HARNESS_REPO" --json state,stateReason --jq '.state + " " + .stateReason' 2>/dev/null || true)"
-    [ "$verdict" = "CLOSED COMPLETED" ] && { subj="curator: applied $HARNESS_REPO#$n"; kind=curator:review; }
+    verdict="$(gh issue view "$n" --repo "$HARNESS_REPO" --json state,stateReason,labels --jq 'if .state == "OPEN" and any(.labels[]; .name == "owner:don") then "ESCALATED" else .state + " " + .stateReason end' 2>/dev/null || true)"
+    case "$verdict" in
+      "CLOSED COMPLETED") subj="curator: applied $HARNESS_REPO#$n"; kind=curator:review ;;
+      ESCALATED)          subj="curator: applied $HARNESS_REPO#$n in part"; kind=curator:review ;;
+    esac
     if [ "$HARNEST_ITEM" = 1 ]; then
       item_land_note "$subj" "$kind"
     else

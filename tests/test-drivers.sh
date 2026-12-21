@@ -307,6 +307,14 @@ eq  "curator removal: the ruling ran" 1 "$(grep -c 'suite-change request #8' "$F
 has "curator removal: committed as the curator's" "curator: applied h/r#8" "$(git -C "$T/h" log -1 --format=%s)"
 has "curator removal: logged at info level" "[audit] curator removed lines from regression-suite-smoke.md(-1)" "$(cat "$T/loop.out")"
 eq  "curator removal: no audit warning" "" "$(grep '\[audit\] WARNING' "$T/loop.out" || true)"
+# approved in part: the rest went to Don, so the issue is open with owner:don
+: > "$FAKE_CLAUDE_LOG"
+printf '%s\n' '{"o/r": [], "h/r": [{"number": 8, "state": "OPEN", "labels": [{"name": "suite"}, {"name": "status:needs-approval"}]}]}' > "$T/board.json"
+FAKE_CLAUDE_DO='case "$*" in *"suite-change request #8"*) f="$T/h/regression-suite-smoke.md"; sed "\$d" "$f" > "$f.t" && mv "$f.t" "$f"; gh issue edit 8 --repo h/r --add-label owner:don ;; esac' T="$T" loop 1
+eq  "curator in part: the ruling ran" 1 "$(grep -c 'suite-change request #8' "$FAKE_CLAUDE_LOG")"
+has "curator in part: the subject says so" "curator: applied h/r#8 in part" "$(git -C "$T/h" log -1 --format=%s)"
+has "curator in part: logged at info level" "[audit] curator removed lines from regression-suite-smoke.md(-1)" "$(cat "$T/loop.out")"
+eq  "curator in part: no audit warning" "" "$(grep '\[audit\] WARNING' "$T/loop.out" || true)"
 # a ruling that did not apply the request (left open, or closed not planned)
 # but whose session removed lines anyway is overreach: plain subject, WARNING
 for how in open "not planned"; do

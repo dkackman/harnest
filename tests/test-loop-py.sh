@@ -539,6 +539,20 @@ s_curator() {
 }
 scenario curator s_curator
 
+# --- J2. a ruling that applies some items and escalates the rest leaves the
+# request open with owner:don: the removal still lands at info level, under
+# a subject that says "in part"
+s_curator_part() {
+  board "[]" '[{"number": 5, "state": "OPEN", "title": "drop a case", "author": {"login": "dkackman"}, "labels": [{"name": "suite"}]}]'
+  run FAKE_CLAUDE_DO='case "$*" in *"REVIEW session for suite-change request #5"*) sed -i "" "\$d" regression-suite-smoke.md; gh issue edit 5 --repo h/r --add-label owner:don ;; esac' -- --once
+  eq  "curator in part: exits cleanly" 0 $?
+  eq  "curator in part: its change landed on main" "curator: applied h/r#5 in part" "$(git -C "$T/h" log -1 --format=%s main)"
+  has "curator in part: the removal is logged as approved" "[audit] curator removed lines from regression-suite-smoke.md" "$(cat "$T/h/logs/loop.log")"
+  eq  "curator in part: no warning" "" "$(grep '\[audit\] WARNING' "$T/h/logs/loop.log")"
+  eq  "curator in part: the request is still open, with Don" "OPEN owner:don" "$(jq -r '.["h/r"][] | select(.number == 5) | .state + " " + ([.labels[].name | select(startswith("owner:"))] | join(","))' "$T/board.json")"
+}
+scenario curator-part s_curator_part
+
 # --- K. the nightly regression: once due, it waits for the gpu slot, runs as
 # a child under the loop's own lock, once a day
 s_nightly() {
