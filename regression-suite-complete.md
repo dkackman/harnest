@@ -33008,7 +33008,8 @@ expected:
   reached, a figure below −3 dBFS RMS. No `bed_silent` warning.
 - 3: the final video has 124 frames at 24 fps and the source's `duration_seconds` (within one frame). Every 0.05 s
   bin from 4.0 s to the end of the clip reads above −55 dBFS: the 4 s bed was looped to the clip's length, not left
-  to run out. The GAP bins' mean is at least 20 dB above C-F1713's R40 figure of about −40 (a hot bed, as asked).
+  to run out. The GAP bins' mean is within 3 dB of the level the `bed_level_capped` warning reports, and at least
+  8 dB above C-F1713's R40 figure (a hot bed, held by the peak cap).
 - A clipping warning on this job is recorded, not a finding: a bed at −1 dBFS peak under a voice may sum past full
   scale, and the plan leaves a peak ceiling to the builder. If the final's peak reads at or above 0 dBFS with no
   warning of any kind, that is a finding (silent clipping).
