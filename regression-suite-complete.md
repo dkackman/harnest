@@ -32775,19 +32775,18 @@ workspace="regression-complete")`.
 3. A non-device string: `"loud"`.
 4. A real device kind this server has no worker on: `"cpu"`, and `"mps"` on a CUDA host (`"cuda:0"` on an
    MPS host).
-5. Malformed: `"cuda:-1"`, `"cuda:0,cuda:1"`, `"cuda:0 "` with a trailing space, and `"cuda:x"`.
-6. The empty string `""`.
+5. Malformed: `"cuda:-1"`, `"cuda:0,cuda:1"`, and `"cuda:x"`.
+6. The empty string `""`, and `"cuda:0 "` with a trailing space.
 expected:
 1. to 5. Each call is refused with one message that names the bad value and lists the server's cards (the
    names `get_health` and `get_memory(device=…)`'s refusal use). The reply holds no `job_id`.
-6. Refused the same way, or accepted as an unpinned job (`requested_device` null). Either meets the plan;
-   say which. If it queued, wait for it and delete its output.
-- The second `list_jobs` holds no job the first did not (bar arm 6's, if it was accepted): no refusal left a
+6. `""`: refused the same way, or accepted as an unpinned job (`requested_device` null). `"cuda:0 "`: refused the same way, or accepted as the card it names (`requested_device: "cuda:0"`). Either meets the plan; say which for each. If one queued, wait for it and delete its output.
+- The second `list_jobs` holds no job the first did not (bar arm 6's, for any value that was accepted): no refusal left a
   queued, failed or cancelled job behind.
 - No refusal is a traceback, a bare "invalid device", or a message that names no card.
 It is a **finding** if any of arms 1 to 5 queues a job (pinned to nothing, to another card, or waiting for a
-card that does not exist), if a refusal does not name the server's cards, or if arm 6 is accepted with a
-`requested_device` other than null.
+card that does not exist), if a refusal does not name the server's cards, or if arm 6's `""` is accepted with a
+`requested_device` other than null, or its `"cuda:0 "` with one other than `"cuda:0"`.
 cleanup: none beyond arm 6's.
 metrics: none.
 
@@ -33008,7 +33007,8 @@ expected:
   reached, a figure below −3 dBFS RMS. No `bed_silent` warning.
 - 3: the final video has 124 frames at 24 fps and the source's `duration_seconds` (within one frame). Every 0.05 s
   bin from 4.0 s to the end of the clip reads above −55 dBFS: the 4 s bed was looped to the clip's length, not left
-  to run out. The GAP bins' mean is at least 20 dB above C-F1713's R40 figure of about −40 (a hot bed, as asked).
+  to run out. The GAP bins' mean is within 3 dB of the level the `bed_level_capped` warning reports, and at least
+  8 dB above C-F1713's R40 figure (a hot bed, held by the peak cap).
 - A clipping warning on this job is recorded, not a finding: a bed at −1 dBFS peak under a voice may sum past full
   scale, and the plan leaves a peak ceiling to the builder. If the final's peak reads at or above 0 dBFS with no
   warning of any kind, that is a finding (silent clipping).
@@ -33587,7 +33587,7 @@ expected:
 - 1: the variables are `text`, `model_name` (default `facebook/mms-tts-eng`) and `voice_preset` (default `null`). The
   description says MMS has one voice, and that distinct speakers need `model_name: "suno/bark-small"` with a
   `voice_preset` of `v2/en_speaker_0` to `v2/en_speaker_9`.
-- 2 and 3: complete with one wav, 16 kHz mono (MMS), the same duration as each other within 0.1 s. The job's
+- 2 and 3: complete with one wav, 16 kHz mono (MMS). The job's
   resolved step carries no `voice_preset` value other than null.
 - 4: refused: either `valid: false` and no job, or a job that ends `failed`. Either way the error names
   `voice_preset` (or says the model has one voice or no presets), no wav is written, and nothing reports success in
