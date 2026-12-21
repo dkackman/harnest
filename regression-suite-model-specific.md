@@ -11250,7 +11250,6 @@ and workspace, `acknowledged_cost` bound from that plan, `wait_seconds=1500`; a 
 reply is followed with `wait_for_job`.
 
 ### M-F669 — `templates/minimax/image-to-video` declares `hold_audio` (default null), its description names it, and leaving it unset validates with no hold warning
-pending: #2076
 source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 fl2va, `templates/minimax/image-to-video`. Free: reads and validate only.
 Before #2076 the template had no `hold_audio` variable (its variables ran `prompt`, `image`,
@@ -11285,7 +11284,6 @@ cleanup: none (validate only).
 metrics: none.
 
 ### M-F670 — with `hold_audio` unset, `image-to-video` still renders one clip from the image with its own generated soundtrack
-pending: #2076
 source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 fl2va, `templates/minimax/image-to-video` (turbo LoRA, 5 steps, `{int4}`).
 **Spends GPU time** (one default-size job, about 1.5 to 4.5 min). The new variable's null default
@@ -11310,7 +11308,6 @@ cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
 ### M-F671 — `hold_audio` set through the variable: a short line is held then padded with silence, a long take is cropped to the clip, and frame 0 stays the image
-pending: #2076
 source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 fl2va, `templates/minimax/image-to-video` (turbo LoRA, 5 steps, `{int4}`).
 **Spends GPU time** (two default-size jobs). The plan's core promise: with the variable set, the
@@ -11367,7 +11364,6 @@ cleanup: `delete_output(job_id=...)` for both jobs and the transcription jobs. K
 metrics: none.
 
 ### M-F672 — the slice route: a line cut by `templates/audio-trim-fade` feeds `hold_audio` as `output:<job>/<file>`, and the held shot's soundtrack is that line
-pending: #2076
 source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: `templates/audio-trim-fade` (CPU) into MiniMax H3 fl2va,
 `templates/minimax/image-to-video`.
@@ -11404,7 +11400,6 @@ cleanup: `delete_output(job_id=...)` for the trim job, the H3 job and the transc
 metrics: none.
 
 ### M-F673 — `validate_workflow` refuses a `hold_audio` variable that isn't audio: an image, a silent video, a missing file, a bare string, a number
-pending: #2076
 source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 fl2va, `templates/minimax/image-to-video`. Free: validate, and
 `run_workflow` calls that must be refused before a job exists.
@@ -11447,7 +11442,6 @@ cleanup: `delete_asset` the probe PNG if arm 2 uploaded one. Otherwise none.
 metrics: none.
 
 ### M-F674 — the minimax-h3 skill and the workflows guide send the locked-frame lip-sync route to the template's `hold_audio` variable, with the trim-first step
-pending: #2076
 source: tester, spec for #2076 from #2063's plan v1 (claude-fable-5-2 via anthropic)
 Model/pipeline: plugin and guide text for MiniMax H3 fl2va. No job.
 #2063's friction was the skill telling an agent to "add it to
