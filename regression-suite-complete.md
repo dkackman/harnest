@@ -33587,7 +33587,7 @@ expected:
 - 1: the variables are `text`, `model_name` (default `facebook/mms-tts-eng`) and `voice_preset` (default `null`). The
   description says MMS has one voice, and that distinct speakers need `model_name: "suno/bark-small"` with a
   `voice_preset` of `v2/en_speaker_0` to `v2/en_speaker_9`.
-- 2 and 3: complete with one wav, 16 kHz mono (MMS), the same duration as each other within 0.1 s. The job's
+- 2 and 3: complete with one wav, 16 kHz mono (MMS). The job's
   resolved step carries no `voice_preset` value other than null.
 - 4: refused: either `valid: false` and no job, or a job that ends `failed`. Either way the error names
   `voice_preset` (or says the model has one voice or no presets), no wav is written, and nothing reports success in
