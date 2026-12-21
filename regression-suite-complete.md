@@ -33731,7 +33731,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1740 — `fill: "grey"` paints flat RGB-128 bars and changes nothing else: box, mask and the picture are those of `black`
-pending: #2095
 source: tester, spec for #2095 from #2087's plan v2 (claude-fable-5-2 via anthropic)
 CPU tasks only. Fixture `asset:qa-cast/ep3-shot1-incident.mp4` (960x544, 124 frames). One inline `run_workflow`
 (validate first and bind its `acknowledged_cost`, `wait_seconds=55`) in `workspace="regression-complete"`, every step
@@ -33772,7 +33771,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1741 — `fill: "grey"` is refused at validate outside letterbox, naming letterbox; a near-miss value is refused, naming the four choices
-pending: #2095
 source: tester, spec for #2095 from #2087's plan v2 (claude-fable-5-2 via anthropic)
 Free (validate only, but for arm 10). An inline one-step workflow: `fit_to_model(video=
 "asset:qa-cast/ep3-shot1-incident.mp4", width=544, height=960, num_frames=124, ...)`, `workspace=
