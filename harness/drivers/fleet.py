@@ -609,8 +609,9 @@ class Fleet:
             "health check: a problem on this machine (its network or macOS Local Network privacy for "
             "the process that started the fleet), not a server outage. No session was started."
         )
-        if not deploy.ssh_ok(s.server):
-            return local + f" (ssh {s.server.host} true failed)"
+        why = deploy.ssh_error(s.server)
+        if why:
+            return local + f" (ssh {s.server.host} true failed: {why})"
         env_ = self.model_env.apply(session.base_env())
         env_.update(s.session_env)
         status = session.mcp_status(

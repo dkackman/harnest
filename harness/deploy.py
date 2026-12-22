@@ -13,21 +13,36 @@ import subprocess
 from .profile import short_host
 
 SSH_OPTS = ["-o", "ConnectTimeout=8", "-o", "BatchMode=yes"]
+SSH_TIMEOUT = 20
+
+
+def ssh_error(server):
+    """Why `ssh <host> true` fails from a child process, the way a session's
+    deploy and the agents' own ssh would run it (harnest#419), or None when the
+    server answers. A local server needs no ssh."""
+    if server.local:
+        return None
+    try:
+        p = subprocess.run(
+            ["ssh", *SSH_OPTS, server.host, "true"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=SSH_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return f"no answer in {SSH_TIMEOUT}s"
+    except OSError as e:
+        return str(e)
+    if p.returncode == 0:
+        return None
+    # One line, and its end: ssh prints the cause after any warnings.
+    return f"exit {p.returncode}: {' '.join(p.stderr.split())[-300:] or 'no error output'}"
 
 
 def ssh_ok(server) -> bool:
-    """The server answers `ssh <host> true` from a child process, as a
-    session's deploy and the agents' own ssh would (harnest#419). A local
-    server needs no ssh."""
-    if server.local:
-        return True
-    try:
-        p = subprocess.run(
-            ["ssh", *SSH_OPTS, server.host, "true"], stdin=subprocess.DEVNULL, capture_output=True, timeout=20
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return p.returncode == 0
+    return ssh_error(server) is None
 
 
 def deployed_head(server):
