@@ -47,7 +47,7 @@ case "\$*" in
     [ ! -e "$T/deploy-fails" ] || { echo "deploy: health check timed out"; exit 1; }
     git -C "$T/src" fetch -q origin develop; git -C "$T/src" rev-parse --short origin/develop > "$T/\$srv-head"
     [ ! -e "$T/deploy-moves-fails" ] || { touch "$T/health-down"; echo "deploy: health check timed out"; exit 1; }
-    [ ! -e "$T/deploy-false-fails" ] || { echo "dw.serve exited during startup"; exit 1; }
+    [ ! -e "$T/deploy-false-fails" ] || { echo "[deploy] restarting via systemd user unit dw-serve"; echo "dw.serve exited during startup"; exit 1; }
     [ ! -e "$T/deploy-refuses" ] || { rm "$T/deploy-refuses"; echo "[deploy] still running; not restarting"; exit 1; }
     echo "\$(python3 -c 'import time; print(time.time())') \$srv deploy.sh ended" >> "$T/deploy-ends"
     echo "deployed develop" ;;

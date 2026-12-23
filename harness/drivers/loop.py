@@ -177,6 +177,11 @@ DEPLOY_VERIFY_POLL_SECS = 5
 DEPLOY_BUSY_POLL_SECS = 5
 # What deploy.sh prints when it pulled but left the old process running (a job was on it).
 NOT_RESTARTED = re.compile(r"not restarting")
+# What it prints once it restarts the server (systemd or launchd; its own screen window), and
+# when the old process would not stop. Without the first, or with the second, a deploy that
+# failed left the old process running over whatever it had pulled (harnest#502).
+RESTARTED = re.compile(r"restarting via|started; log:")
+NOT_STOPPED = re.compile(r"did not exit within")
 # One closures-seen ledger per server: never both at once (task-5 report).
 CLOSURE_KINDS = frozenset({"tester:closures", "tester:task"})
 # A per-issue item that ended waits this long before it may run again (its
@@ -2126,14 +2131,19 @@ class Loop:
                 # harnest#444: deploy.sh pulled, then left the old process running (a job was
                 # on it): healthy, at develop on disk, and still the old code
                 srv.busy_end = "refused"
-                mark = self.unrestarted(srv)
-                if not mark.exists():
-                    mark.write_text(srv.deployed + "\n")
+                self._keep_old_head(srv)
                 srv.log.say(
                     f"[loop:deploy] {srv.name} was busy again and deploy.sh did not restart it: it still runs "
                     f"{self.running_head(srv)}; waiting for the job"
                 )
+            elif not ok and not self._restarted(srv):
+                if deploy.health(srv.url, srv.token) is None:
+                    self.unrestarted(srv).unlink(missing_ok=True)  # it is down: what starts next is the checkout
+                else:
+                    self._keep_old_head(srv)
+                srv.log.say(f"[loop:deploy] deploy.sh failed before it restarted {srv.name}: not deployed")
             elif not ok:
+                self.unrestarted(srv).unlink(missing_ok=True)  # the old process is gone
                 ok, head = self._healthy_anyway(srv, target, head)
             if ok and not head_sha(head):
                 # what it runs can't be told: not a success (and adopting
@@ -2175,7 +2185,8 @@ class Loop:
 
     def unrestarted(self, srv):
         """The file that holds what S runs while its checkout is ahead of it: deploy.sh
-        pulled and then did not restart. On disk, so a loop restart still knows."""
+        pulled and then did not restart (a job, or a step that failed). On disk, so a loop
+        restart still knows."""
         return self.logs / f".deploy-unrestarted{srv.sfx}"
 
     def running_head(self, srv):
@@ -2185,24 +2196,36 @@ class Loop:
         except OSError:
             return deploy.deployed_head(srv.server)
 
-    def _not_restarted(self, srv):
-        """Whether the deploy's own output (logs/.deploy<sfx>.out, run_deploy) says it left
-        the server running without a restart."""
+    def _keep_old_head(self, srv):
+        """Notes that S still runs srv.deployed. An earlier note stands: S has not restarted
+        since. An unknown head is no note."""
+        mark = self.unrestarted(srv)
+        if not mark.exists() and head_sha(srv.deployed):
+            mark.write_text(srv.deployed + "\n")
+
+    def _deploy_out(self, srv):
+        """The last deploy's own output (logs/.deploy<sfx>.out, run_deploy)."""
         try:
-            out = (self.logs / f".deploy{srv.server.suffix}.out").read_text(errors="replace")
+            return (self.logs / f".deploy{srv.server.suffix}.out").read_text(errors="replace")
         except OSError:
-            return False
-        return NOT_RESTARTED.search(out) is not None
+            return ""
+
+    def _not_restarted(self, srv):
+        """Whether deploy.sh says it left the server running without a restart, for a job."""
+        return NOT_RESTARTED.search(self._deploy_out(srv)) is not None
+
+    def _restarted(self, srv):
+        """Whether deploy.sh got as far as restarting the server."""
+        out = self._deploy_out(srv)
+        return RESTARTED.search(out) is not None and NOT_STOPPED.search(out) is None
 
     def _healthy_anyway(self, srv, target, head):
-        """deploy.sh failed: for up to DEPLOY_VERIFY_SECS, every
+        """deploy.sh failed after it restarted S: for up to DEPLOY_VERIFY_SECS, every
         DEPLOY_VERIFY_POLL_SECS, see whether the server passes its preflight
         at the develop sha the deploy was for (deploy.sh's health loop can
         race the restart). (True, head) if so, else (False, head) as it was."""
         if not self.verify_secs or not target:
             return False, head
-        if self.unrestarted(srv).exists():
-            return False, head  # the old process may be what answers, over a checkout at develop
         deadline = time.monotonic() + self.verify_secs
         while True:
             try:

@@ -420,7 +420,9 @@ class FailedDeployTest(unittest.TestCase):
         self.assertIn("deploy", srv.holds)
         self.assertEqual(srv.gate.state, "failed")
 
-    def false_failure(self, heads, preflights, develop="def5678", out="", **env):
+    RESTARTED = "[deploy] restarting via systemd user unit dw-serve\n"
+
+    def false_failure(self, heads, preflights, develop="def5678", out=RESTARTED, **env):
         """_deploy with a deploy.sh that exits non-zero, printing <out>; heads and
         preflights are what each re-read returns (a preflight item that is an
         exception is raised). Returns (event, log text)."""
@@ -554,6 +556,35 @@ class FailedDeployTest(unittest.TestCase):
     def test_a_real_failure_still_takes_two_tries_then_parks(self):
         lp, srv, ran, parks, said = self.busy_deploy([self.IDLE], [(False, "no")] * 2, DEPLOY_VERIFY_SECS=0)
         self.assertEqual((ran, srv.gate.state, srv.gate.fails), ([False], "failed", 1))
+
+    # harnest#502: deploy.sh pulls first and restarts last; a step between them can fail
+    def test_a_failure_before_the_restart_is_never_counted_deployed(self):
+        for out in (
+            "[deploy] on develop at def5678\nnpm error\n",
+            "",
+            self.RESTARTED + "dw.serve did not exit within 30 s",
+        ):
+            lp, srv, ev, said = self.false_failure(
+                ["develop @ def5678"], ["cuda on lem"], out=out, DEPLOY_VERIFY_SECS=1
+            )
+            self.assertFalse(ev[2], out)
+            self.assertNotIn("counting it deployed", said)
+
+    def test_a_failure_before_the_restart_keeps_the_old_head(self):
+        lp, srv, ran, parks, said = self.busy_deploy([self.IDLE], [(False, "npm error")], DEPLOY_VERIFY_SECS=1)
+        self.assertEqual((srv.gate.state, srv.deployed, self.head), ("failed", "unknown", "develop @ abc1234"))
+
+    def test_a_server_that_is_down_after_the_failure_keeps_no_old_head(self):
+        # what starts next, by hand or by systemd, is the checkout
+        lp, srv, ran, parks, said = self.busy_deploy([None], [(False, "npm error")], DEPLOY_VERIFY_SECS=1)
+        self.assertEqual((srv.gate.state, self.head), ("failed", "develop @ def5678"))
+
+    def test_a_restart_that_was_reached_clears_the_old_head(self):
+        out = self.RESTARTED + "no healthy answer within 120 s"
+        lp, srv, ran, parks, said = self.busy_deploy(
+            [self.IDLE], [(False, self.REFUSED), (False, out)], DEPLOY_VERIFY_SECS=0
+        )
+        self.assertEqual((srv.gate.state, self.head), ("failed", "develop @ def5678"))
 
     def test_an_old_process_is_not_healthy_at_develop_after_a_refused_restart(self):
         # the retry fails outright: the old process still answers, over a checkout at develop
