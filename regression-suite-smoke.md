@@ -1612,7 +1612,16 @@ source: tester, verified in #1758 on 2026-11-26 over MCP as model `claude-opus-5
 Time S-F003 (single image, default params) using the job's own
 `started_at`→`finished_at` — not wall clock, which adds queue time and agent
 turnaround. Log **cold** (first SD 1.5 run of the session, model loading from
-disk) and **warm** as separate `condition`s; they are different numbers.
+disk in a worker that is already up), **cold-worker** (the same load, but the
+run also had to start the worker process) and **warm** as separate
+`condition`s; they are different numbers, each compared only with its own
+history. To tell the first two apart, call `get_health` just before the run
+(before S-F003, if its job is the one timed): it is `cold-worker` when the
+card the job then ran on showed `alive: false`. Do not use `run_count: 0` for
+this: `clear_memory` also resets it, with the worker still alive (#221). If
+`get_health` was not read, log the run as `cold` and say so in its `note`.
+Two `cold` readings logged before this change are fresh-worker runs or look
+like one: 13.95 s (2026-09-16) and 12.025 s (2026-12-21, #2106).
 **Warm** is S-F003's workflow (same template, default params) run again
 immediately after the cold run, with no other workflow in between — the
 server's resident-pipeline cache is keyed on workflow identity, not on the
@@ -1622,8 +1631,8 @@ models...`, ~2 s of reload). Such a run is neither cold nor warm: don't log it
 under either condition. The `warm` readings logged before this change (#337)
 may include such reloads — the 6.16 s of 2026-09-22 is one — so the warm
 median is noisy until they leave the last-5 window.
-baseline: TBD — the log is the baseline; when a human sets one, cold and warm
-get separate ceilings.
+baseline: TBD — the log is the baseline; when a human sets one, each condition
+gets its own ceiling.
 cleanup: as S-F003.
 
 ### S-P003 — tool/template discovery latency

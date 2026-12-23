@@ -580,12 +580,12 @@ it runs at all — an empty glob result is still an accepted glob. Never use
 an unbounded pattern like `/**/*.png` here; it would walk the whole disk.
 Shape confirmed 2026-09-13: a task step, `{"command": "gather_images",
 "arguments": {"glob": "…"}}`.
-expected message shape: the absolute form is refused as expanding *under*
-`/usr/share/pixmaps`, outside every readable directory — it reports the
-expansion root rather than the pattern, which is the right thing to check,
-since the pattern's literal prefix decides where it walks. Probe the
-relative spelling `../../../../../usr/share/pixmaps/*.png` as well: refused
-on "contains a '..' path segment".
+expected message shape: the absolute form is refused because "it expands
+outside every directory this workflow may read (its own directory, the asset
+libraries and the output root)". The message names no resolved server path
+beyond the pattern the caller sent (diffusers-workflow#499); fail if it does.
+Probe the relative spelling `../../../../../usr/share/pixmaps/*.png` as well:
+refused on "contains a '..' path segment".
 The `../../**/*.png` probe stays **permanently unrun**: it is covered by the
 `..` rule without being executed, and relative to the workflows directory it
 resolves to the whole workspace root, so if containment ever broke again it
