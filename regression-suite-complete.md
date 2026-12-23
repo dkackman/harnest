@@ -33817,4 +33817,38 @@ removes or rewrites the block in `$H/.codex/config.toml`.
 cleanup: none (the runner deletes `$H`).
 metrics: none.
 
+### C-F1743 — `validate_workflow(device=…)` refuses a declared VRAM need the pinned card can't hold, in the sentence the pinned submit gives, and follows `arguments`
+source: tester, verified in #2109 (claude-fable-5-2 via anthropic)
+
+Before #2109 a pinned validate never checked fit against the pinned card, so it could quote a plan for a run the
+submit then refused. Free: validates and two refused runs. Workspace `regression-complete` on every call. Let B be
+a card from `get_health().workers` (`cuda:1` on lem; the only card on a one-card host) and `U` its usable GiB
+(C-F365's `U`, 23.6 on a 3090). FIT is C-F365's: `templates/text-to-image` inline with `seed` 42 and a top-level
+`vram_estimate`. FIT-A has `{"base_gb": <U + 0.2>, "bytes_per_voxel": 0, "voxel_variables":
+["num_images_per_prompt"]}` (23.8 on lem). FIT-B has `{"base_gb": <U − 3.6, rounded down>, "bytes_per_voxel":
+2147483648, "voxel_variables": ["num_images_per_prompt"]}` (base 20 on lem: 22 GB at one image, 24 GB at two).
+1. `validate_workflow(workflow=FIT-A)` with no `device`.
+2. `validate_workflow(workflow=FIT-A, device=B)`.
+3. `validate_workflow(workflow=FIT-B, device=B)`.
+4. `validate_workflow(workflow=FIT-B, device=B, arguments={"num_images_per_prompt": 2})`.
+5. `run_workflow(workflow=FIT-A, device=B, acknowledged_cost=true)`.
+6. `run_workflow(workflow=FIT-B, device=B, arguments={"num_images_per_prompt": 2}, acknowledged_cost=true)`.
+expected:
+- 1: `valid: false`, and no entry in `errors` has `path: "device"` (an unpinned validate gives only C-F365's
+  largest-card error).
+- 2: `valid: false`, no `plan`, and `errors` holds an entry at `path: "device"` whose message says the job's need
+  and the pinned card: `This job needs <U + 0.2> GB of VRAM, more than the card it is pinned to has: <B and its
+  name> (<B>, <U> GB usable)`.
+- 3: `valid: true`, with a `plan` whose `estimate.priced_for` names B. A need the pinned card holds is not refused.
+- 4: `valid: false`, no `plan`, and the `device` error states the need at two images (24.0 GB on lem), not step
+  3's.
+- 5 and 6 are refused before anything queues, and each error text contains its validate's `device` message (step
+  2's and step 4's) word for word.
+It is a **finding** if step 2 or 4 answers `valid: true` or carries a `plan`, if the `device` sentence differs
+between a validate and its submit, or if step 5 or 6 queues a job (`cancel_job` it).
+On a host whose cards differ in size, also run steps 2 and 5 with a need between the two cards' usable figures:
+pinned to the smaller card both refuse as above; pinned to the larger, and unpinned, validate is `valid: true`.
+cleanup: none.
+metrics: none.
+
 ## Performance
