@@ -957,6 +957,7 @@ mkdir -p "$T/sbin2"
 cat > "$T/sbin2/sudo" <<EOS
 #!/usr/bin/env bash
 printf '%s\\n' "\$*" >> "$T/sudo2.log"
+export FAKE_CLAUDE_LOG="$FAKE_CLAUDE_LOG"  # the agent env filter drops it
 while [ \$# -gt 0 ]; do case "\$1" in */agent-exec) shift; break ;; esac; shift; done
 exec "\$@"
 EOS
@@ -965,6 +966,17 @@ board '[{"number": 4, "state": "OPEN", "labels": [{"name": "owner:tester"}, {"na
 item reviewer-docs reviewer:docs 4 -- AGENT_USERS=all AGENT_ROOT="$T/agent-root2" PATH="$T/sbin2:$PATH" >/dev/null 2>&1
 has "agent users: the reviewer prompt's git runs through sudo as harnest-agent" "-n -u harnest-agent" "$(cat "$T/sudo2.log" 2>/dev/null)"
 has "  and it is git, in the plugin tree" "git rev-parse --short HEAD" "$(cat "$T/sudo2.log" 2>/dev/null)"
+# the delegate's --mcp-config is inline JSON, not a file to hand over: its session starts
+# (from 2026-12-17 to 12-23 none did). hand_over needs the real account, as above.
+if id harnest-agent >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-code; then
+  : > "$FAKE_CLAUDE_LOG"; rm -f "$FAKE_CLAUDE_LOG.argv"
+  board '[{"number": 5, "state": "OPEN", "labels": [{"name": "owner:don"}, {"name": "status:needs-approval"}]}]'
+  item delegate delegate:rule 5 -- DELEGATE_IN_LOOP=1 AGENT_USERS=all AGENT_ROOT="$T/agent-root2" PATH="$T/sbin2:$PATH" > "$T/item-dg.out" 2>&1
+  eq  "agent users: the delegate's session starts at all" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
+  has "  its inline MCP config passed as it is" '{"mcpServers":{}}' "$(cat "$FAKE_CLAUDE_LOG.argv" 2>/dev/null)"
+else
+  echo "  (skipped: R18 delegate item check, no harnest-agent account here)"
+fi
 # the hand-run tools refuse all
 (cd "$T/h" && AGENT_USERS=all SOURCE_DIR="$T/src" ./run-release.sh 0.9.0 status) > "$T/rel-all.out" 2>&1; rc=$?
 eq  "agent users: run-release.sh refuses all" 1 "$rc"

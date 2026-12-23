@@ -434,7 +434,7 @@ class Sessions(unittest.TestCase):
         sudo.write_text(FAKE_SUDO.format(log=self.sudo_log, fail=fail))
         sudo.chmod(0o755)
 
-    def run_session(self, label="tester:verify", role=None, cwd=None, model_set=None):
+    def run_session(self, label="tester:verify", role=None, cwd=None, model_set=None, mcp=None):
         me = self.providers.ModelEnv(label="m", set=model_set or {"ANTHROPIC_MODEL": "x"})
         self.last = self.d / "last"
         kw = {"role": role} if role else {}
@@ -444,7 +444,7 @@ class Sessions(unittest.TestCase):
             cwd or str(self.d),
             self.prompt,
             "x",
-            ["--mcp-config", str(self.mcp)],
+            ["--mcp-config", mcp or str(self.mcp)],
             model_env=me,
             session_env={"HARNEST_ROLE": "tester"},
             logs=str(self.d),
@@ -487,6 +487,13 @@ class Sessions(unittest.TestCase):
         self.assertEqual((self.d / "claude-mcp").read_text(), '{"token":"t"}')
         self.assertEqual(list(handed.iterdir()), [])  # copies gone once the session ends
         self.assertTrue(self.mcp.exists())  # the shared original stays
+
+    def test_an_inline_mcp_config_is_passed_as_it_is(self):
+        # claude takes JSON there as well as a path; the delegate has no server at all
+        self.run_session(label="delegate:rule", mcp='{"mcpServers":{}}')
+        self.assertTrue(self.outcome.ok(str(self.last)), self.said)
+        args = (self.d / "claude-args").read_text().splitlines()
+        self.assertEqual(args[args.index("--mcp-config") + 1], '{"mcpServers":{}}')
 
     def test_a_cwd_in_dons_home_starts_from_agent_root(self):
         self.root.mkdir()

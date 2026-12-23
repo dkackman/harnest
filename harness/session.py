@@ -189,6 +189,11 @@ def _kill_group(proc):
 HANDED_FLAGS = ("--append-system-prompt-file", "--mcp-config")
 
 
+def _inline_json(flag, value):
+    """--mcp-config also takes the JSON itself, not a file: nothing to hand over."""
+    return flag == "--mcp-config" and value.lstrip().startswith("{")
+
+
 def as_agent(argv, env, cwd, role, secrets=()):
     """(argv, env, cwd, user, handed) for one session of <role> (R18). Off,
     or for a role that runs as don: everything as given, user None. Else:
@@ -205,7 +210,7 @@ def as_agent(argv, env, cwd, role, secrets=()):
     out, handed = list(argv), []
     try:
         for i in range(len(out) - 1):
-            if out[i] in HANDED_FLAGS:
+            if out[i] in HANDED_FLAGS and not _inline_json(out[i], out[i + 1]):
                 h = agent_user.hand_over(out[i + 1], user)
                 handed.append(h)
                 out[i + 1] = str(h)

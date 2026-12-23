@@ -1572,6 +1572,18 @@ agent_kill() {
   PYTHONPATH="$HARNEST_ROOT" python3 -m harness.agent_user kill "$1" "$2" "$3" 2>/dev/null || true
 }
 
+# mcp_config_is_file <i> <word...>: word <i> is --mcp-config and the next word
+# names a file, which an agent user needs handed over. The flag also takes the
+# JSON itself (DELEGATE_PERMISSION_FLAGS: no server at all), passed as it is.
+mcp_config_is_file() {
+  local i="$1"
+  shift
+  [ $((i + 1)) -lt "$#" ] || return 1
+  shift "$i"
+  [ "$1" = --mcp-config ] || return 1
+  case "$2" in "{"*) return 1 ;; esac
+}
+
 # One fresh `claude -p` session, the way every driver runs one:
 # - the environment is MODEL_ENV (resolve_model_env for this session's pair
 #   first) plus SESSION_ENV, an optional array of VAR=value words;
@@ -1597,7 +1609,7 @@ run_claude_session() {
   senv=(${SESSION_ENV[@]+"${SESSION_ENV[@]}"})
   i=0
   while [ "$i" -lt "${#args[@]}" ]; do
-    [ "${args[$i]}" = --mcp-config ] && [ $((i + 1)) -lt "${#args[@]}" ] && files+=("${args[$((i + 1))]}")
+    mcp_config_is_file "$i" ${args[@]+"${args[@]}"} && files+=("${args[$((i + 1))]}")
     i=$((i + 1))
   done
   if ! agent_prepare "${SESSION_ROLE:-$label}" "$dir" "${files[@]}" 2>"$LOGS/.agent-prepare.$$"; then
@@ -1612,7 +1624,7 @@ run_claude_session() {
     local k=1 orig
     i=0
     while [ "$i" -lt "${#args[@]}" ]; do
-      if [ "${args[$i]}" = --mcp-config ] && [ $((i + 1)) -lt "${#args[@]}" ]; then
+      if mcp_config_is_file "$i" "${args[@]}"; then
         orig="${args[$((i + 1))]}"; args[$((i + 1))]="${AGENT_FILES[$k]}"
         # the tester's UI runner reads the token from the config named here
         [ "${#senv[@]}" -eq 0 ] || for w in "${!senv[@]}"; do
