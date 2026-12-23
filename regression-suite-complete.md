@@ -33715,7 +33715,6 @@ cleanup: `delete_output(job_id=…)` for the job from arm 3, and `delete_asset("
 metrics: none.
 
 ### C-F1739 — `fit_to_model` lists `grey` among the `fill` choices and says what it is for
-pending: #2095
 source: tester, spec for #2095 from #2087's plan v2 (claude-fable-5-2 via anthropic)
 Free, read-only. (1) `get_task("fit_to_model")`.
 expected:
