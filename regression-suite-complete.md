@@ -33882,4 +33882,40 @@ It is a **finding** if call 5 returns less than call 3, if any call returns `min
 cleanup: none.
 metrics: none.
 
+### C-F1745 — An export lands in the job's own workspace, counts in its usage, and goes with `delete_workspace`
+source: tester, verified in #2128 (claude-fable-5-2 via anthropic)
+About 3 s of a task-only job. Before #2128, `export_job` wrote into the session's workspace, so a
+named-workspace job exported from a `default` session left its copy in the workspace root: no usage counted
+it, `delete_workspace` left it behind, and no MCP tool could remove it. This case makes and deletes its own
+workspace, `c-f1745`. Leave the session pin on `default` throughout; never `use_workspace("c-f1745")`.
+
+1. `create_workspace(name="c-f1745")`. Then `list_workspaces` and note `c-f1745`'s and `default`'s `usage`.
+2. `run_workflow(workspace="c-f1745", wait_seconds=55, inline_workflow=<a one-step `qr_code` task:
+   `qr_code_contents: "c-f1745"`, `width: 256`, `height: 256`, `result: {content_type: "image/png"}`>)`,
+   acknowledged per its `validate_workflow(workspace="c-f1745")` plan.
+3. `export_job(job_id=<step 2's job>)`.
+4. `list_workspaces`.
+5. `delete_workspace(name="c-f1745")`, with no acknowledgement.
+6. `delete_workspace(name="c-f1745", acknowledged_cost=true)`.
+7. `export_job(job_id=<step 2's job>)`, then again with `overwrite=true`.
+
+expected:
+- Step 3: `directory` is `<workspace_root>/c-f1745/exports/<job id>`, under the workspace's own folder and
+  not `<workspace_root>/exports/<job id>`.
+- Step 4: `c-f1745`'s usage grew since step 1 by the run's files plus the export's: its `bytes` is at least
+  step 3's `total_bytes` more than the run alone accounts for (10 files and 21190 bytes on 2026-12-23, of
+  which the export was 6 and 11706). `default`'s usage is what step 1 read, unless another client wrote
+  there meanwhile.
+- Step 5 is refused, and its message lists `exports` with step 3's file count and `total_bytes`.
+- Step 6 returns `deleted: true`, and its `contents.exports` carries the same count and bytes.
+- Step 7: both calls are refused, saying the job's workspace has been deleted. Neither answers "already
+  exists", and neither succeeds.
+It is a **finding** if step 3's directory is outside `c-f1745`, if the dry run or the delete omits the
+export, or if step 7 reports an existing export or writes a new one.
+Not asserted: the zip at `zip_url` (the tester's HTTP runner can't fetch `/exports`), or the export of a
+`default`-workspace job, which no MCP call lists or removes.
+cleanup: none past step 6. If the case stops before it, `delete_workspace(name="c-f1745",
+acknowledged_cost=true)`.
+metrics: none.
+
 ## Performance
