@@ -33918,4 +33918,48 @@ cleanup: none past step 6. If the case stops before it, `delete_workspace(name="
 acknowledged_cost=true)`.
 metrics: none.
 
+### C-F1746 — A review hold its item already ran under does not come back when the item is revised
+source: tester, verified in #2130 (claude-fable-5-2 via anthropic)
+Two `split-takes` runs, a few seconds, and one 70 s deadline to outlast. Before #2130 a hold stayed on its
+item after the item ran: once the item read `revised`, the old hold showed again as `holding`, then `due`,
+and the notes channel's `review_due` told the agent to run a version the user was never offered a hold on.
+C-F1211 covers the other side (a hold written after the take holds a revised item); this case is the hold
+written before it. It makes and deletes its own workspace, `c-f1746`, and its own saved prompt,
+`c-f1746-p`. Pass `workspace="c-f1746"` on every call.
+
+1. `create_workspace(name="c-f1746")`; `save_prompt(name="c-f1746-p", prompt={"text": "The tide comes in at
+   dawn. The boats go out an hour later."})`.
+2. `set_request(request="hold", revision=0, title, goal, prompt, items=[a, b, c])`, each item
+   `workflow: "templates/split-takes"` with `review_until` one value about 150 s ahead (ISO with offset; far
+   enough that steps 3 and 4 finish before it). Arguments: `a` `{"text": "prompt:c-f1746-p"}`, `b` `{"text":
+   "One sentence here. Another sentence there."}`, `c` `{"text": "Control sentence one. Control sentence
+   two."}`.
+3. Run `a`'s and `b`'s arguments, linked (`request="hold/a"`, `request="hold/b"`, `wait_seconds=55`), each
+   acknowledged per its `validate_workflow` plan. `c` is never run.
+4. `save_prompt(name="c-f1746-p", prompt={"text": "The tide goes out at dusk. The boats come home an hour
+   before."})`. Then `set_request` writing the whole plan back with only `b`'s `text` changed ("A rewritten
+   sentence. And one more rewritten.") and every item's `review_until` sent back as read. Read the answer.
+5. Without sleeping, once `date` says the deadline has passed (run another case's setup meanwhile):
+   `get_request(request="hold")`.
+6. `set_request` writing the plan back with a new `a.review_until` 70 s ahead, the rest as read (a passed
+   `review_until` sent back unchanged is accepted). Read the answer.
+
+expected:
+- Step 2: all three items are `planned`, `ready`, and carry `review` with `state: "holding"`.
+- Step 4: `a` is `revised` with `revised_because: ["prompt:c-f1746-p"]` and `b` is `revised` with
+  `revised_because: ["arguments"]`. Both are `ready` and neither carries a `review` key, though both still
+  return the `review_until` and `review_set_at` step 2 stored. `c` is `planned` with `review.state:
+  "holding"`.
+- Step 5: `a` and `b` still carry no `review`. `c` reads `review.state: "due"`, `seconds_left: 0`: an unused
+  hold still comes due.
+- Step 6: `a` carries `review` with `state: "holding"` and `until` the new value, and its `review_set_at`
+  moved to this write. `b` still carries none.
+It is a **finding** if `a` or `b` carries `review` (`holding` or `due`) at step 4 or 5, if `c` loses its
+hold, or if step 6's new hold does not show.
+Not asserted: the `review_due` event itself. The notes channel is a stdio process beside a Claude Code
+session, out of an MCP client's reach; `review` is what it reads. Nor the lost-job-history arm, which
+`get_guide("workspaces", section="Requests")` documents as not fixed.
+cleanup: `delete_workspace(name="c-f1746", acknowledged_cost=true)`; `delete_prompt(name="c-f1746-p")`.
+metrics: none.
+
 ## Performance
