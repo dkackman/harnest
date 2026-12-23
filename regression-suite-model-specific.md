@@ -11473,4 +11473,39 @@ disagree on where `hold_audio` goes, or if the call the text describes doesn't v
 cleanup: none.
 metrics: none.
 
+### M-F675 — the minimax-h3 skill's voice-only 256x256 recipe validates as written, and stays scoped to a thrown-away picture
+source: tester, verified in #2126 (claude-fable-5-2 via anthropic)
+Model/pipeline: plugin text for MiniMax H3 `templates/minimax/video-with-audio`, and the
+server's validation of it. No job.
+#2126's probe (stage #2127) found that a voice-only H3 take at 256x256 with dense attention
+speaks as well as 960x544 `sparse` in under a third of the time, and the skill gained a bullet
+giving the settings. The server accepting that size and those settings is now something the
+skill promises. The scores and times are the probe's and are not re-measured here.
+Steps:
+1. Read the `dw:minimax-h3` skill's `references/dialogue.md`, section "Measured on lem", the
+   bullet on a voice-only take at 256x256; and `references/intents.md`'s row for a voice-only take
+   on a very small canvas.
+2. `validate_workflow(name="templates/minimax/video-with-audio", workspace="regression-model-specific",
+   arguments=...)` with exactly the settings the bullet states (as verified: `width` 256, `height`
+   256, `num_frames` 345, `num_inference_steps` 12, `video_shift` 12, `audio_shift` 3,
+   `weights_dtype` `"{int4}"`, `lora_model_name` null, `attention_backend` null), plus
+   `"seed": 2126` and a one-speaker prompt with one `<d>` block.
+expected:
+- The bullet names the template and every setting of step 2, says the recipe is only for a take
+  whose picture is thrown away (the canvas rule in SKILL.md holds for anything looked at), says
+  it is not a preview of the same seed at full size, and tells the reader to level the take
+  (`normalize_audio`).
+- The bullet states its limits: one speaker, a text-only prompt, not measured with a voice
+  reference or a face image.
+- `intents.md` has the row, pointing at `templates/minimax/video-with-audio` and at
+  `dialogue.md`'s "Measured on lem" section.
+- Step 2 is `valid: true` with empty `errors`, `plan.downloads_required` empty when the int4
+  H3 weights are cached, and no warning about the canvas size or about `attention_backend`.
+  (The host-RAM "runs one at a time" warning is expected.)
+It is a **finding** if the settings the bullet states don't validate, if validation warns that
+256x256 is rounded up or off the template's bounds without the skill saying so, or if the bullet
+loses its thrown-away-picture scope or its levelling note.
+cleanup: none.
+metrics: none.
+
 ## Performance
