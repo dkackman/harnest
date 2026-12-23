@@ -33794,4 +33794,27 @@ leaves `grey` out is a **finding**.
 cleanup: `delete_output(job_id=<job>)` for any run from (10).
 metrics: none.
 
+### C-F1742 — Codex: `CODEX_HOME` set on one run and not the next records both config files, and uninstall removes dw from each
+source: tester, verified in #2115 (claude-fable-5-2 via anthropic)
+
+Through the dw setup runner ("dw setup cases"). SETUP is `dw setup --yes --no-service --no-open --no-desktop
+--no-code --clients codex`. On a fresh `$H`:
+1. Write `$H/.codex/config.toml` = `model = "a"\n\n[mcp_servers.other]\ncommand = "/bin/true"\n` and
+   `$H/cx2/config.toml` = `model = "b"\n`. Run SETUP with `CODEX_HOME` unset.
+2. Run SETUP with `CODEX_HOME=$H/cx2` (the runner's `codex_home: "cx2"`).
+3. Run SETUP with `CODEX_HOME` unset again.
+4. Run `dw setup --uninstall --yes` with `CODEX_HOME=$H/cx2`.
+expected:
+- 1: exit 0. `$H/.codex/config.toml` gains the `[mcp_servers.dw]` block, and `$H/cx2/config.toml` is unchanged.
+- 2: exit 0. `$H/cx2/config.toml` gains the block, and `$H/.codex/config.toml` keeps its own. The `Codex CLI:`
+  line names the file it registered in and also the earlier file (`$H/.codex/config.toml`), and says uninstall
+  removes each.
+- 3: exit 0, already registered. Both files hash the same as after step 2.
+- 4: exit 0. The `Codex CLI:` line reports a removal for each of the two files. Both files are back to the text
+  written in step 1 (`[mcp_servers.other]` kept), and the manifest's `entries` is empty.
+It is a **finding** if either file still holds `[mcp_servers.dw]` after step 4 (an orphaned entry), or if step 2
+removes or rewrites the block in `$H/.codex/config.toml`.
+cleanup: none (the runner deletes `$H`).
+metrics: none.
+
 ## Performance
