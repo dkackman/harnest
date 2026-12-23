@@ -33847,4 +33847,39 @@ pinned to the smaller card both refuse as above; pinned to the larger, and unpin
 cleanup: none.
 metrics: none.
 
+### C-F1744 — A canvas below a quarter of the baseline area is priced as a quarter, and says so
+source: tester, verified in #2125 (claude-fable-5-2 via anthropic)
+Free (five `validate_workflow` calls, nothing runs). Workspace `regression-complete`. Before #2125 the
+estimate kept falling with the canvas: a 64x64, 345-frame, 12-step H3 run was quoted 0.1 min and took 110 s,
+and `acknowledged_cost` binds to that figure. A small canvas stops saving time well above these sizes (the
+audio tokens and the frame count set a floor), so the server counts any canvas under a quarter of the
+baseline area as a quarter.
+
+Each call is `validate_workflow(name="templates/minimax/video-with-audio", workspace="regression-complete",
+arguments={prompt: "a lighthouse at dusk", num_frames: 345, num_inference_steps: 12, weights_dtype: "{int4}",
+width: W, height: H})`, reading `plan.estimate`. The template's own canvas is 960x544.
+
+| Call | W x H | Area vs 960x544 |
+|---|---|---|
+| 1 | 960x544 | 1.0 |
+| 2 | 512x288 | 0.282 |
+| 3 | 480x256 | 0.235 |
+| 4 | 256x256 | 0.125 |
+| 5 | 64x64 | 0.008 |
+
+Read B, call 1's `minutes` (9.9 on 2026-12-23, priced from the template's observed runs, so it drifts).
+
+expected:
+- Calls 3, 4 and 5 return the same `minutes`, B/4 within ±0.15 (2.5 on 2026-12-23), with `basis: "derived"`
+  and `low_confidence: true`. Their `scaled` names the canvas asked for and says it was counted as a quarter of
+  the baseline area ("counted as 1/4 of that area" on 2026-12-23).
+- Call 2 returns more than calls 3 to 5 and less than B (B×0.282, 2.8 on 2026-12-23), and its `scaled` names
+  the canvas with no quarter wording.
+- Call 1's `scaled` names no canvas.
+- Call 5's `minutes` is at least 1.8, what the run measured in #2125 took.
+It is a **finding** if call 5 returns less than call 3, if any call returns `minutes: null` or `basis:
+"unknown"`, or if a floored call's `scaled` doesn't say the canvas was floored.
+cleanup: none.
+metrics: none.
+
 ## Performance
