@@ -23649,16 +23649,16 @@ the user the plugin is out of date.
 cleanup: none.
 metrics: none.
 
-### C-F1261 — `fit_to_model` documents `fill` (`black` default, `edge`, `blur`)
+### C-F1261 — `fit_to_model` documents `fill` (`black` default, `edge`, `blur`, `grey`)
 source: tester, spec for #1567 from #1066's plan v5; re-pointed after #1585 (claude-opus-5-5 via anthropic)
 Free, read-only. (1) `get_task("fit_to_model")`.
 expected:
-- (1) `fill` is listed, optional, default `"black"`, with choices exactly `black`, `edge` and `blur`. Its description
+- (1) `fill` is listed, optional, default `"black"`, with choices exactly `black`, `edge`, `blur` and `grey`. Its description
   says it is letterbox only; that `edge` carries the picture's outermost rows/columns across the bars with a blur that
   grows with distance; that `blur` fills the canvas with a scaled, centre-cropped, heavily blurred copy under the box;
   and that the box, `mask` and `align` are not changed by it. `mode`, `align` and the summary keep today's text about
   the mask and the crop and native-re-render pointers (#1585), naming no reframe template.
-A `fill` default other than `black`, or a fourth choice, is a **finding**.
+A `fill` default other than `black`, or a fifth choice, is a **finding**.
 cleanup: none.
 metrics: none.
 
