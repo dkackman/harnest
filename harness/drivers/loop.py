@@ -173,6 +173,8 @@ DEPLOY_WAIT_SECS = 1800 + 120
 # are read again (for up to DEPLOY_VERIFY_SECS): deploy.sh's own health loop
 # can race a systemd restart and fail a deploy that came up fine.
 DEPLOY_VERIFY_POLL_SECS = 5
+# How often a busy server is asked whether its job has ended, before deploy.sh runs.
+DEPLOY_BUSY_POLL_SECS = 5
 # What deploy.sh prints when it pulled but left the old process running (a job was on it).
 NOT_RESTARTED = re.compile(r"not restarting")
 # One closures-seen ledger per server: never both at once (task-5 report).
@@ -314,6 +316,11 @@ class Srv:
     nightly_said: bool = False  # "held by a release freeze" said once
     pf_said: str = ""  # the last preflight failure said for a parked deploy
     deploy_thread: object = None
+    # harnest#501: how the last deploy ended without a restart: "" (it did not), "refused" (a
+    # job came on after the wait), "capped" (a job outlasted DEPLOY_BUSY_SECS) or "stopped"
+    busy_end: str = ""
+    busy_job: str = ""  # the job last seen in the way
+    busy_since: float | None = None  # when this deploy first met a job (monotonic)
     regression: object = None
     deploy_gen: int = 0  # bumped at each deploy's start and end: an older head read is stale
     # R18 stage 2: Don's bare mirror of the clone's origin (profile.mirror_dir); None is the clone
@@ -512,6 +519,8 @@ class Loop:
         self.health_secs = max(1, knob("LOOP_HEALTH_SECS", 30))
         self.retry_secs = knob("DEPLOY_RETRY_SECS", 300)
         self.verify_secs = knob("DEPLOY_VERIFY_SECS", 90)
+        self.busy_secs = knob("DEPLOY_BUSY_SECS", 7200)
+        self.deploy_stop = threading.Event()  # set at exit: a deploy waiting for a job gives up
         # R18: push this checkout's main to GitHub once a poll (scripts/loop.zsh turns it on)
         self.push_main = knob("LOOP_PUSH_MAIN", 0) == 1
         self.sync_say = None
@@ -836,7 +845,7 @@ class Loop:
                     )
                 if srv.export and not plugin_export.ready(srv.export):
                     self.refresh_tree(srv, srv.export, "tester-gpu")
-                srv.deployed = deploy.deployed_head(srv.server)
+                srv.deployed = self.running_head(srv)
                 self.preflight(srv)  # a warning at most: a lockless run never deploys
                 continue
             lock.acquire(srv.lock, LOCK_NAME, srv.log.say, held="")
@@ -864,7 +873,7 @@ class Loop:
                 srv.log.say(
                     f"[loop] WARNING: run-item.sh labels exited {rc}: {' | '.join(out.strip().splitlines()[-3:])}"
                 )
-            srv.deployed = deploy.deployed_head(srv.server)
+            srv.deployed = self.running_head(srv)
             if not self.preflight(srv, startup=True):
                 self.release(srv, "its preflight failed")
         if not self.active():
@@ -936,7 +945,8 @@ class Loop:
         if why and startup and not srv.server.primary and deploy.health(srv.url, srv.token) is None:
             srv.log.say(f"[loop] no server answering at {srv.url}; deploying develop to {srv.server.host}")
             deploy.run_deploy(srv.server, srv.log.say, self.branch(), str(self.logs))
-            srv.deployed = deploy.deployed_head(srv.server)
+            self.unrestarted(srv).unlink(missing_ok=True)  # it was down: what starts is the checkout
+            srv.deployed = self.running_head(srv)
             why = self._preflight(srv)
         if not why:
             return True
@@ -1041,7 +1051,7 @@ class Loop:
                 if rows_now is not None:
                     open_now = {row[0] for row in rows_now}
                     res["closed_reasons"] = self.read_close_reasons(set(self.seen), open_now, self.board_env(srv))
-            r["deployed"] = None if srv.deploying else deploy.deployed_head(srv.server)
+            r["deployed"] = None if srv.deploying else self.running_head(srv)
             if srv.name in held_on:
                 r["develop"] = self.read_develop(srv)
             if srv.gate.parked and not srv.deploying:
@@ -2105,12 +2115,24 @@ class Loop:
     def _deploy(self, srv):
         t0 = time.time()
         target = srv.develop  # the develop sha this deploy is for
+        srv.busy_end = ""
         try:
+            srv.busy_end = self._wait_idle(srv)
+            if srv.busy_end:
+                self.q.put(("deploy", srv, False, srv.deployed, time.time() - t0))
+                return
             ok, head = deploy.run_deploy(srv.server, srv.log.say, self.branch(), str(self.logs))
             if not ok and self._not_restarted(srv):
                 # harnest#444: deploy.sh pulled, then left the old process running (a job was
                 # on it): healthy, at develop on disk, and still the old code
-                srv.log.say(f"[loop:deploy] deploy.sh did not restart {srv.name}: not deployed, it is tried again")
+                srv.busy_end = "refused"
+                mark = self.unrestarted(srv)
+                if not mark.exists():
+                    mark.write_text(srv.deployed + "\n")
+                srv.log.say(
+                    f"[loop:deploy] {srv.name} was busy again and deploy.sh did not restart it: it still runs "
+                    f"{self.running_head(srv)}; waiting for the job"
+                )
             elif not ok:
                 ok, head = self._healthy_anyway(srv, target, head)
             if ok and not head_sha(head):
@@ -2129,6 +2151,40 @@ class Loop:
             ok, head = False, "unknown"
         self.q.put(("deploy", srv, ok, head, time.time() - t0))
 
+    def _wait_idle(self, srv):
+        """Waits until no job runs on S, before deploy.sh pulls anything
+        (harnest#501). "" once it is idle or doesn't answer; "capped" when jobs
+        kept it busy for DEPLOY_BUSY_SECS, counted from the first one this
+        deploy met; "stopped" when the loop is stopping."""
+        said = ""
+        while True:
+            job = deploy.running_job(srv.url, srv.token)
+            if not job:
+                return ""
+            srv.busy_job = job
+            if srv.stopping or self.deploy_stop.is_set():
+                return "stopped"
+            if srv.busy_since is None:
+                srv.busy_since = time.monotonic()
+            if time.monotonic() - srv.busy_since >= self.busy_secs:
+                return "capped"
+            if job != said:
+                said = job
+                srv.log.say(f"[loop:deploy] {srv.name} is running job {job}: the deploy waits for it")
+            self.deploy_stop.wait(DEPLOY_BUSY_POLL_SECS)
+
+    def unrestarted(self, srv):
+        """The file that holds what S runs while its checkout is ahead of it: deploy.sh
+        pulled and then did not restart. On disk, so a loop restart still knows."""
+        return self.logs / f".deploy-unrestarted{srv.sfx}"
+
+    def running_head(self, srv):
+        """What S runs: its checkout's head, unless the last deploy left the old process up."""
+        try:
+            return self.unrestarted(srv).read_text().strip() or "unknown"
+        except OSError:
+            return deploy.deployed_head(srv.server)
+
     def _not_restarted(self, srv):
         """Whether the deploy's own output (logs/.deploy<sfx>.out, run_deploy) says it left
         the server running without a restart."""
@@ -2145,6 +2201,8 @@ class Loop:
         race the restart). (True, head) if so, else (False, head) as it was."""
         if not self.verify_secs or not target:
             return False, head
+        if self.unrestarted(srv).exists():
+            return False, head  # the old process may be what answers, over a checkout at develop
         deadline = time.monotonic() + self.verify_secs
         while True:
             try:
@@ -2169,10 +2227,15 @@ class Loop:
     def deployed(self, srv, ok, head, secs):
         srv.deploying = False
         srv.deploy_gen += 1
+        if srv.busy_end:
+            self._deploy_was_busy(srv)
+            return
+        srv.busy_since = None
         ok = bool(ok and head_sha(head))
         srv.last_deploy = {"at": time.time(), "head": head_sha(head) or head, "ok": ok, "secs": int(secs)}
         if ok:
             srv.deployed = head
+            self.unrestarted(srv).unlink(missing_ok=True)
             srv.parked_develop = ""
             srv.pf_said = ""
             self.unhold(srv, "deploy")
@@ -2194,17 +2257,42 @@ class Loop:
                     f"[loop:deploy] deploy to {srv.name} failed twice; parking the items that wait for it; "
                     f"gpu:{srv.name} stays held until {srv.name} passes a preflight"
                 )
-                for n in srv.waiting:
-                    rc, out = self.item_pass(
-                        srv,
-                        "park",
-                        str(n),
-                        f"environment: the driver's deploy of develop to {srv.name} failed twice",
-                        timeout=120,  # on the main loop: well inside the stall bound
-                    )
-                    if rc != 0:
-                        srv.log.say(f"[loop:deploy] could not park #{n}: {out.strip()[-200:]}")
-                srv.waiting = []
+                self._park_waiting(srv, f"environment: the driver's deploy of develop to {srv.name} failed twice")
+        self._deploy_state(srv)
+
+    def _deploy_was_busy(self, srv):
+        """The deploy ended with the old process still up: no failure, and S
+        runs what it ran (harnest#501). Refused: the hold stays and the next
+        wake waits again. Capped: what waits goes to Don, naming the job, and
+        the gpu is freed; handed back, it asks for the deploy afresh."""
+        if srv.busy_end == "refused":
+            srv.gate.set_state("draining")
+        else:
+            srv.gate.reset()
+            self.unhold(srv, "deploy")
+            srv.busy_since = None
+        if srv.busy_end == "capped":
+            mins = self.busy_secs // 60
+            srv.log.say(
+                f"[loop:deploy] {srv.name} was busy for {mins} min (now job {srv.busy_job}): no deploy; "
+                "parking the items that wait for it"
+            )
+            self._park_waiting(
+                srv,
+                f"environment: jobs kept {srv.name} busy for {mins} min, so develop could not be deployed; "
+                f"job {srv.busy_job} is running now",
+            )
+        self._deploy_state(srv)
+
+    def _park_waiting(self, srv, reason):
+        for n in srv.waiting:
+            # on the main loop: well inside the stall bound
+            rc, out = self.item_pass(srv, "park", str(n), reason, timeout=120)
+            if rc != 0:
+                srv.log.say(f"[loop:deploy] could not park #{n}: {out.strip()[-200:]}")
+        srv.waiting = []
+
+    def _deploy_state(self, srv):
         self.state.deploy(srv.name, srv.gate.state, srv.waiting, srv.last_deploy)
         self.state.heads(srv.name, head_sha(srv.deployed) or srv.deployed, srv.develop or None)
         self.need_snapshot = True
@@ -2572,7 +2660,9 @@ class Loop:
 
     def wait_deploys(self):
         """A deploy in flight is never cut: the server lock stays held until
-        it ends (bounded by run_deploy's own timeout)."""
+        it ends (bounded by run_deploy's own timeout). One still waiting for
+        a job has touched nothing, and gives up."""
+        self.deploy_stop.set()
         for srv in self.srv.values():
             t = srv.deploy_thread
             if srv.deploying and t is not None and t.is_alive():

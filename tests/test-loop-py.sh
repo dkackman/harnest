@@ -35,6 +35,7 @@ world() {
   # the time) and moves it to develop, or fails while $T/deploy-fails exists
   # ($T/deploy-moves-fails: moves it, takes /api/health down, then fails;
   # $T/deploy-false-fails: moves it, health stays up, and fails anyway;
+  # $T/deploy-refuses: moves it once, and leaves the old process up for a job;
   # $T/deploy-sleep: takes that many seconds first; a success records its end)
   cat > "$T/bin/ssh" <<EOS
 #!/usr/bin/env bash
@@ -47,19 +48,22 @@ case "\$*" in
     git -C "$T/src" fetch -q origin develop; git -C "$T/src" rev-parse --short origin/develop > "$T/\$srv-head"
     [ ! -e "$T/deploy-moves-fails" ] || { touch "$T/health-down"; echo "deploy: health check timed out"; exit 1; }
     [ ! -e "$T/deploy-false-fails" ] || { echo "dw.serve exited during startup"; exit 1; }
+    [ ! -e "$T/deploy-refuses" ] || { rm "$T/deploy-refuses"; echo "[deploy] still running; not restarting"; exit 1; }
     echo "\$(python3 -c 'import time; print(time.time())') \$srv deploy.sh ended" >> "$T/deploy-ends"
     echo "deployed develop" ;;
   *) echo "develop @ \$(cat "$T/\$srv-head" 2>/dev/null || echo 0000000)" ;;
 esac
 EOS
   # curl: /api/health names the server the URL is on; lem has two idle
-  # workers, and doesn't answer while $T/health-down exists
+  # workers (one runs job j7 while $T/lem-job exists), and doesn't answer
+  # while $T/health-down exists
   cat > "$T/bin/curl" <<EOS
 #!/usr/bin/env bash
 case "\$*" in *mini-ai*) ;; *) [ ! -e "$T/health-down" ] || exit 7 ;; esac
+job=null; [ ! -e "$T/lem-job" ] || job='"j7"'
 case "\$*" in
   *mini-ai*) echo '{"status":"ok","device":"mps","hostname":"mini-ai.lan","workers":[{"device":"mps","current_job":null}]}' ;;
-  *) echo '{"status":"ok","device":"cuda","hostname":"lem","workers":[{"device":"cuda:0","current_job":null},{"device":"cuda:1","current_job":null}]}' ;;
+  *) echo '{"status":"ok","device":"cuda","hostname":"lem","workers":[{"device":"cuda:0","current_job":null},{"device":"cuda:1","current_job":'"\$job"'}]}' ;;
 esac
 EOS
   # claude: logs "start|end <epoch> <kind> <cwd> <target>" around
@@ -320,6 +324,29 @@ s_deploy_false_fails() {
   eq  "  state.json: the deploy is ok" "true idle" "$(state '"\(.servers.lem.deploy.last.ok) \(.servers.lem.deploy.state)"')"
 }
 scenario deploy-false-fails s_deploy_false_fails
+
+# --- C1b. harnest#501: a job on lem holds the deploy off (deploy.sh is not even
+# run), then one that slips in makes deploy.sh leave the old process up: no
+# failure, no park, and the verify runs only after the restart
+s_deploy_busy() {
+  touch "$T/lem-job" "$T/deploy-refuses"
+  commit dw/core.py "fix six (#34)" >/dev/null
+  board "[$(issue 34 owner:tester status:fixed-pending-verify)]"
+  drv_start LOOP_POLL_SECS=1 DEPLOY_RETRY_SECS=600 FAKE_CLAUDE_DO="$close_it" -- --once
+  until_ 20 grep -q "running job j7: the deploy waits for it" "$T/h/logs/loop.log"
+  eq  "busy deploy: deploy.sh is not run while the job runs" "" "$(cat "$T/deploys")"
+  rm "$T/lem-job"
+  drv_wait
+  eq  "busy deploy: exits cleanly" 0 $?
+  eq  "  refused once, then deployed" 2 "$(grep -c 'lem deploy.sh' "$T/deploys")"
+  has "  a refused restart keeps the old head" "it still runs develop @ " "$(cat "$T/h/logs/loop.log")"
+  fails "  neither counts as a failure" grep -q "deploy to lem failed" "$T/h/logs/loop.log"
+  ok  "  the verify ran after the restart" lt "$(awk '{ print $1; exit }' "$T/deploy-ends")" "$(starts verify | head -1)"
+  eq  "  not parked" "CLOSED" "$(jq -r '.["o/r"][0].state' "$T/board.json")"
+  fails "  no old-head mark is left" test -e "$T/h/logs/.deploy-unrestarted"
+  eq  "  state.json: the deploy is ok" "true idle" "$(state '"\(.servers.lem.deploy.last.ok) \(.servers.lem.deploy.state)"')"
+}
+scenario deploy-busy s_deploy_busy
 
 # --- C2. a deploy that moves lem's head and then fails (lem stops answering):
 # gpu:lem stays held through the retry window and the retry, and after the

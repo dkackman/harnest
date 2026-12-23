@@ -456,6 +456,113 @@ class FailedDeployTest(unittest.TestCase):
         self.assertNotIn("counting it deployed", said)
         self.assertIn("did not restart", said)
 
+    # harnest#501: a server with a job on it is busy, not a failed deploy
+    BUSY = {"status": "ok", "workers": [{"current_job": None}, {"current_job": "j1"}]}
+    IDLE = {"status": "ok", "workers": [{"current_job": None}, {"current_job": None}]}
+    REFUSED = "[deploy] still running; not restarting\n"
+
+    def busy_deploy(self, healths, deploys, **env):
+        """_deploy and deployed() until the gate settles: <healths> are what
+        /api/health answers in turn (the last one repeats), <deploys> each
+        deploy.sh run as (ok, output). The checkout is at develop once
+        deploy.sh has run. Returns (loop, srv, deploy.sh runs, parks, log)."""
+        lp = mk(**env)
+        srv = lp.srv["lem"]
+        srv.deployed, srv.develop, srv.waiting = "develop @ abc1234", "def5678", [4]
+        lp.hold(srv, "deploy")
+        healths, deploys, ran, parks = list(healths), list(deploys), [], []
+
+        def run_deploy(server, say, branch="develop", logs=None):
+            ok, out = deploys.pop(0)
+            ran.append(ok)
+            Path(logs, f".deploy{server.suffix}.out").write_text(out)
+            return ok, "develop @ def5678"
+
+        lp.item_pass = lambda srv, *a, **k: parks.append(a) or (0, "")
+        with (
+            mock.patch.object(loop.deploy, "run_deploy", side_effect=run_deploy),
+            mock.patch.object(loop.deploy, "deployed_head", return_value="develop @ def5678"),
+            mock.patch.object(loop.deploy, "preflight", return_value="cuda on lem"),
+            mock.patch.object(
+                loop.deploy, "health_json", side_effect=lambda *a: healths.pop(0) if len(healths) > 1 else healths[0]
+            ),
+            mock.patch.object(loop, "DEPLOY_BUSY_POLL_SECS", 0.01),
+        ):
+            for _ in range(10):
+                srv.gate.set_state("deploying")
+                srv.deploying = True
+                lp._deploy(srv)
+                lp.deployed(*lp.q.get_nowait()[1:])
+                if srv.gate.state != "draining":
+                    break
+            self.head = lp.running_head(srv)
+        return lp, srv, ran, parks, Path(srv.log.path).read_text()
+
+    def test_a_busy_server_is_waited_for_before_deploy_sh_touches_it(self):
+        lp, srv, ran, parks, said = self.busy_deploy([self.BUSY, self.BUSY, self.IDLE], [(True, "")])
+        self.assertEqual((ran, parks), ([True], []))
+        self.assertEqual((srv.gate.state, srv.deployed), ("idle", "develop @ def5678"))
+        self.assertEqual(1, said.count("j1"))  # said once a job, not once a poll
+
+    def test_a_refused_restart_is_neither_a_failure_nor_a_deploy(self):
+        lp, srv, ran, parks, said = self.busy_deploy([self.IDLE], [(False, self.REFUSED)] * 3 + [(True, "")])
+        self.assertEqual((len(ran), parks, srv.gate.fails), (4, [], 0))
+        self.assertEqual((srv.gate.state, srv.deployed, self.head), ("idle", "develop @ def5678", "develop @ def5678"))
+        self.assertNotIn("failed", said)
+
+    def test_after_a_refused_restart_the_old_head_is_what_runs(self):
+        lp = mk()
+        srv = lp.srv["lem"]
+        srv.deployed, srv.develop = "develop @ abc1234", "def5678"
+        lp.hold(srv, "deploy")
+        with (
+            mock.patch.object(loop.deploy, "deployed_head", return_value="develop @ def5678"),
+            mock.patch.object(loop.deploy, "health_json", return_value=self.IDLE),
+            mock.patch.object(loop.deploy, "run_deploy", return_value=(False, "develop @ def5678")),
+        ):
+            (lp.logs / ".deploy.out").write_text(self.REFUSED)
+            lp._deploy(srv)
+            lp.deployed(*lp.q.get_nowait()[1:])
+            self.assertEqual(lp.running_head(srv), "develop @ abc1234")  # not the checkout's
+        self.assertEqual((srv.gate.state, srv.deployed), ("draining", "develop @ abc1234"))
+        self.assertIn("deploy", srv.holds)
+
+    def test_a_job_past_the_cap_parks_naming_it_and_frees_the_gpu(self):
+        lp, srv, ran, parks, said = self.busy_deploy([self.BUSY], [], DEPLOY_BUSY_SECS=0)
+        self.assertEqual(ran, [])
+        self.assertEqual([p[:2] for p in parks], [("park", "4")])
+        self.assertIn("j1", parks[0][2])
+        self.assertNotIn("failed", parks[0][2])
+        self.assertNotIn("deploy", srv.holds)
+        self.assertEqual((srv.gate.state, srv.gate.parked, srv.parked_develop), ("idle", False, ""))
+        self.assertEqual(srv.deployed, "develop @ abc1234")
+
+    def test_a_stop_ends_the_wait_without_a_deploy(self):
+        lp = mk()
+        srv = lp.srv["lem"]
+        srv.deployed, srv.stopping, srv.waiting = "develop @ abc1234", True, [4]
+        lp.hold(srv, "deploy")
+        lp.item_pass = lambda *a, **k: self.fail("parked on a stop")
+        with (
+            mock.patch.object(loop.deploy, "health_json", return_value=self.BUSY),
+            mock.patch.object(loop.deploy, "run_deploy", side_effect=lambda *a: self.fail("deployed on a stop")),
+        ):
+            lp._deploy(srv)
+        lp.deployed(*lp.q.get_nowait()[1:])
+        self.assertEqual((srv.gate.state, srv.deploying, srv.deployed), ("idle", False, "develop @ abc1234"))
+
+    def test_a_real_failure_still_takes_two_tries_then_parks(self):
+        lp, srv, ran, parks, said = self.busy_deploy([self.IDLE], [(False, "no")] * 2, DEPLOY_VERIFY_SECS=0)
+        self.assertEqual((ran, srv.gate.state, srv.gate.fails), ([False], "failed", 1))
+
+    def test_an_old_process_is_not_healthy_at_develop_after_a_refused_restart(self):
+        # the retry fails outright: the old process still answers, over a checkout at develop
+        lp, srv, ran, parks, said = self.busy_deploy(
+            [self.IDLE], [(False, self.REFUSED), (False, "checkout is dirty")], DEPLOY_VERIFY_SECS=1
+        )
+        self.assertEqual((srv.gate.state, srv.deployed), ("failed", "unknown"))
+        self.assertNotIn("counting it deployed", said)
+
     def test_a_false_failure_on_a_healthy_server_at_develop_counts_as_deployed(self):
         lp, srv, ev, said = self.false_failure(
             ["develop @ def5678", "develop @ def5678"], ["cuda on lem"], DEPLOY_VERIFY_SECS=1
