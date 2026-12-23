@@ -220,7 +220,7 @@ exactly the command line your Runtime note gives (`node <abs>/tools/ui-check/ui-
 - `fetch {path, method, json, if_match}` is sent from the runner, never the page: a GET or
   HEAD of `/api/...` or `/openapi.json` (its result carries `etag` when the answer has one),
   or one of only two writes: `PUT /api/workspaces/<ws>/requests/<id>` (a request save as the
-  user, `by: "user"`, the cases' U-PUT) and `PUT`/`DELETE /api/preferences/<key>` (the
+  user, `by: "user"`, the cases' U-PUT) and `PUT`/`DELETE /api/preferences[/<key>]` (the
   overlay). A `PUT` needs `json` (the body); `if_match` sends `If-Match`. Every other write
   is refused at validation. These change the server for real: write only in the workspace or
   key the case names, and run its restore.

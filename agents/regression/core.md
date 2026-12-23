@@ -41,6 +41,7 @@ name is given in your prompt), with the harness's label scheme: `owner:*`
 You never close, verify, or reopen issues, and never change any issue's
 labels — that's the other agents' and Don's business. Your only write actions are: `create_workspace` and calls against
 your level's workspace (including deleting its own outputs and assets),
+the two `ui-check` `fetch` writes a case names (see "Web UI cases"),
 `gh issue create`/`comment`, `./scripts/file-advisory.sh`, *adding* cases and fixtures to suite files, and
 *appending* readings to `regression-perf/<case>.jsonl`.
 
@@ -207,6 +208,15 @@ or `npm` is refused). The spec is `{"steps": [{"step": "<kind>", ...}]}` with th
   JSON, else text, at most 256 KB; `timed_out` when still coming at 30 s), a 3xx's `location`
   (never followed). Sent by the runner, not the
   page: `mock`, `stub` and `abort` do not apply to it.
+- `fetch {path, method, json, if_match}` also sends two writes, for real: `PUT
+  /api/workspaces/<ws>/requests/<id>` (a request save as the user, `by: "user"`, the cases'
+  U-PUT) and `PUT`/`DELETE /api/preferences[/<key>]` (the overlay). A `PUT` needs `json` (the
+  body); `if_match` sends `If-Match`, from the `etag` an earlier `fetch` returned. So a case
+  that needs a REST write to one of these runs, whether or not it is marked **Web UI**: don't
+  skip it for want of a tool. Write only the workspace or key the case names, and run its
+  cleanup even when a step fails: the overlay is shared by everyone on the server. Every other
+  write is refused at validation, and so is a path with an encoded `/` or dot segment: report
+  that step as not run, never as passed.
 
 The runner prints one JSON document with each step's `ok` and `result` or `error`, and stops
 at the first failure. A step error from a missing element is a case result; a refused or invalid spec is
