@@ -8268,7 +8268,7 @@ beats became six, the fragment fails validation as written, or it calls a task o
 cleanup: none.
 metrics: none.
 
-### C-F279 — `minimax-h3` links `references/dialogue.md` once, and it states only confirmed rules, each citing its row
+### C-F279 — `minimax-h3` links `references/dialogue.md` once, and each rule it states cites a confirmed row or names its evidence
 source: tester, spec for #642 from #608's plan v2 (claude-opus-5-5 via anthropic)
 Free. Load `dw:minimax-h3` with the `Skill` tool. Find its link to `references/dialogue.md`
 and read that file at the path the skill's base directory gives, as any skill consumer
@@ -8277,8 +8277,9 @@ results comment on #608, and the A2 results comment on #608 or failing that on #
 (`gh issue view <n> --repo dkackman/diffusers-workflow --comments`).
 expected:
 - SKILL.md links `references/dialogue.md` exactly once, in one line.
-- Every rule `dialogue.md` states (an instruction to do or avoid something) matches a row
-  marked **confirmed**, and cites that row.
+- Every rule `dialogue.md` states about how H3 behaves (an instruction to do or avoid
+  something) either cites a row marked **confirmed** (A1/A2, or #1184's pacing table), or
+  names its evidence, in the rule or its section, as an issue number or job ids.
 - No refuted or inconclusive row appears as a rule. Mentioning one as untested or refuted,
   with no instruction attached, is allowed.
 - Probe 1's measured words/s and tail are in it as prose, matching the A1 comment's
@@ -8290,7 +8291,7 @@ expected:
   didn't find honoured.
 - No rule elsewhere in SKILL.md contradicts `dialogue.md`. For example, SKILL.md must not
   keep advice that a refuted row overturned.
-It is a **finding** if the link is missing or repeated, any rule lacks a confirmed row, a
+It is a **finding** if the link is missing or repeated, any rule has neither a confirmed row nor named evidence, a
 refuted or inconclusive rule is given as a rule, the rate or the readable-text verdict is
 missing, the numbers disagree with A1's, or SKILL.md contradicts `dialogue.md`.
 cleanup: none.
