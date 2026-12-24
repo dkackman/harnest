@@ -10,6 +10,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from harness import agent_user
 
@@ -210,6 +211,43 @@ class HandOver(unittest.TestCase):
     def test_for_don_the_file_stays_put(self):
         self.assertEqual(self.hand(None), self.src)
         self.assertFalse((self.root / "handoff").exists())
+
+
+class OpenDrafts(unittest.TestCase):
+    """The testers' script-case drafts folder is writable by every session user (harnest#453)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = pathlib.Path(tmp.name) / "dw-contract"
+
+    def mode(self):
+        return stat.S_IMODE(self.d.stat().st_mode)
+
+    def test_makes_a_missing_folder_shared_and_sticky(self):
+        old = os.umask(0o077)
+        self.addCleanup(os.umask, old)
+        self.assertEqual(agent_user.open_drafts(self.d), "")
+        self.assertEqual(self.mode(), 0o1777)
+
+    def test_opens_a_folder_only_don_could_write(self):
+        self.d.mkdir(mode=0o755)
+        (self.d / "C-F1.json").write_text("{}")
+        self.assertEqual(agent_user.open_drafts(self.d), "")
+        self.assertEqual(self.mode(), 0o1777)
+        self.assertEqual((self.d / "C-F1.json").read_text(), "{}")
+
+    def test_never_follows_a_symlink(self):
+        there = self.d.parent / "private"
+        there.mkdir(mode=0o700)
+        self.d.symlink_to(there)
+        self.assertIn("not a real directory", agent_user.open_drafts(self.d))
+        self.assertEqual(stat.S_IMODE(there.stat().st_mode), 0o700)
+
+    def test_a_folder_it_cannot_open_is_said_not_raised(self):
+        self.d.mkdir(mode=0o755)
+        with mock.patch.object(agent_user.os, "chmod", side_effect=PermissionError("not yours")):
+            self.assertIn("not yours", agent_user.open_drafts(self.d))
 
 
 class FakePw:

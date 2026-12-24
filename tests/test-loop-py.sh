@@ -976,4 +976,6 @@ for s in $scenarios; do
   if read -r p f < "$T/$s/tally" 2>/dev/null; then _pass=$((_pass + p)); _fail=$((_fail + f))
   else _fail=$((_fail + 1)); echo "  FAIL: scenario $s did not finish"; fi
 done
+# every start above opened the real folder, where the testers' own user drafts script cases
+has "the driver opens the script-case drafts folder to every session user (harnest#453)" "drwxrwxrwt" "$(ls -ld /tmp/dw-contract)"
 finish

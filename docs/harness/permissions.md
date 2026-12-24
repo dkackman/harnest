@@ -102,7 +102,8 @@ something reads are data for a fixed runner, which executes no code from them:
   `DW_URL`, never sends a step that calls a tool the consumer is denied (`delete_model`,
   `update_diffusers`), and cancels a job a refusal step was handed. So a draft reaches nothing
   the tester's own MCP calls could not. The guard allows that one line to the tester only
-  (`HARNEST_ROLE`), the drafts a regular file in a real `/tmp/dw-contract`, and refuses every
+  (`HARNEST_ROLE`), the drafts a regular file in a real `/tmp/dw-contract` (which the loop
+  opens to every session user at start, mode 1777), and refuses every
   other `python` word on a consumer line. Under `contract/` it lets the tester write only
   `contract/cases/<ID>.json`, and only a case the add-only baseline does not hold (the
   session tree's `HARNEST_SESSION_BASE`, else `HEAD`): a committed case is never changed by a

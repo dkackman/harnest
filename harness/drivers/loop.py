@@ -856,6 +856,8 @@ class Loop:
             lock.acquire(srv.lock, LOCK_NAME, srv.log.say, held="")
         if not self.lockless:
             self.sweep_code_trees(self.primary_srv())
+            if shut := agent_user.open_drafts():
+                self.say(f"[loop] WARNING: a tester may not be able to draft script cases: {shut}")
         for srv in self.srv.values():
             if self.lockless:
                 break

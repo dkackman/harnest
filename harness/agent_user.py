@@ -12,6 +12,7 @@ on, so a new role is mapped on purpose, never by default. Spec:
 docs/superpowers/specs/2026-12-14-r18-agent-users.md.
 """
 
+import contextlib
 import grp
 import os
 import pwd
@@ -28,6 +29,8 @@ CLASSES = {
 }
 MODES = ("0", CONSUMER, "all")
 DEFAULT_ROOT = "/Users/Shared/harnest"
+# Where a tester drafts a script case (agents/tester/cases.md, guard.py's CONTRACT_DRAFTS).
+CONTRACT_DRAFTS = "/tmp/dw-contract"
 
 KEEP_PREFIXES = ("HARNEST_", "DW_", "CLAUDE_CODE_", "MCP_", "ANTHROPIC_", "GW_", "OLLAMA_")
 KEEP_NAMES = frozenset(
@@ -231,6 +234,24 @@ def hand_over(path, user, environ=None, gid_of=None):
     finally:
         os.close(fd)
     return dest
+
+
+def open_drafts(path=CONTRACT_DRAFTS):
+    """Make the script-case drafts folder one every session user can write, as
+    /tmp is (1777: nobody replaces another's draft). It is shared by don's runs
+    and harnest-tester's, and whoever came first made it 0755, so the other's
+    drafts failed with EACCES (harnest#453). Returns why not, or ""."""
+    try:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(path)
+        st = os.lstat(path)
+        if not stat.S_ISDIR(st.st_mode):
+            return f"{path} is not a real directory"
+        if stat.S_IMODE(st.st_mode) != 0o1777:
+            os.chmod(path, 0o1777, follow_symlinks=False)
+    except OSError as e:
+        return f"{path}: {e}"
+    return ""
 
 
 def wrap(argv, role, env, environ=None, secrets=()):

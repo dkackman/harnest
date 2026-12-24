@@ -1617,7 +1617,9 @@ rm -f "$uspec" "/tmp/dw-ui-guard-link-$$.json"
 # --- contract runner (R6): the tester runs python only as the contract runner on its drafts
 crun="$HARNEST/contract/run.py"
 cid="GT-G$$"
-mkdir -p /tmp/dw-contract   # the runner's one drafts dir; shared with live sessions, so only this run's files go
+# the runner's one drafts dir; shared with live sessions, so only this run's files go,
+# and open to the tester's own user, as the loop makes it (harnest#453)
+mkdir -p /tmp/dw-contract; chmod 1777 /tmp/dw-contract 2>/dev/null || true
 printf '{"id": "%s", "steps": []}\n' "$cid" > "/tmp/dw-contract/$cid.json"
 ln -sf "/tmp/dw-contract/$cid.json" "/tmp/dw-contract/GT-L$$.json"
 # crow <expect> <HARNEST_ROLE> <command>
