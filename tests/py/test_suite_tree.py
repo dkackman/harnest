@@ -168,6 +168,45 @@ class Tree(_Repo):
         self.assertNotIn("C-F003.json", g(self.h, "ls-tree", "-r", "--name-only", "main"))
         self.assertTrue(any("renumbered C-F003 -> C-F004" in s for s in self.said), self.said)
 
+    def test_an_id_the_base_already_held_is_renumbered(self):
+        # dw#2201: the session wrote its case under an id its own base already had, so the id was
+        # not new to the tree and the suite got a second C-F1773
+        b = suite_tree.make(self.h, "b")
+        self.eof(b, "\n### C-F002 — from b\nlike C-F002 above.\n")
+        renamed = {}
+        self.assertEqual("landed", self.land(b, renamed=renamed))
+        self.assertEqual({"C-F002": "C-F003"}, renamed)
+        text = self.main_suite()
+        self.assertEqual(1, text.count("### C-F002 "))
+        self.assertIn("### C-F002 — second", text)
+        self.assertIn("### C-F003 — from b\nlike C-F003 above.", text)
+        self.assertTrue(any("renumbered C-F002 -> C-F003" in s for s in self.said), self.said)
+
+    def test_a_second_copy_of_an_id_beside_an_edit_does_not_land(self):
+        # an edit rules out the renumbering (whose C-F002 a changed line means is not known)
+        b = suite_tree.make(self.h, "b")
+        self.edit(b, "expected: one.", "expected: one, edited.")
+        self.eof(b, "\n### C-F002 — from b\ncleanup: none.\n")
+        before = g(self.h, "rev-parse", "main")
+        self.assertEqual("conflict", self.land(b))
+        self.assertEqual(before, g(self.h, "rev-parse", "main"))
+        self.assertIn("C-F002 — from b", g(self.h, "show", "suite-conflict/b:regression-suite-complete.md"))
+        self.assertTrue(self.warned("C-F002", "suite-conflict/b"), self.said)
+
+    def test_one_new_id_used_twice_in_a_session_does_not_land(self):
+        b = suite_tree.make(self.h, "b")
+        self.eof(b, "\n### C-F003 — one\ncleanup: none.\n\n### C-F003 — two\ncleanup: none.\n")
+        self.assertEqual("conflict", self.land(b))
+        self.assertTrue(self.warned("C-F003"), self.said)
+
+    def test_a_duplicate_already_on_main_does_not_block_other_landings(self):
+        with open(os.path.join(self.h, "regression-suite-complete.md"), "a") as f:
+            f.write("\n### C-F002 — an old duplicate\ncleanup: none.\n")
+        g(self.h, "commit", "-qam", "old duplicate")
+        b = suite_tree.make(self.h, "b")
+        self.edit(b, "expected: one.", "expected: one, edited.")
+        self.assertEqual("landed", self.land(b))
+
     def test_an_edit_that_collides_is_still_a_conflict(self):
         a, b = suite_tree.make(self.h, "a"), suite_tree.make(self.h, "b")
         self.edit(a, "expected: one.", "expected: one, from a.")

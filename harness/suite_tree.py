@@ -19,6 +19,7 @@ on `suite-conflict/<session>` (never overwritten: -2, -3... when taken), and
 each says an `[audit] WARNING`.
 """
 
+import collections
 import difflib
 import fnmatch
 import os
@@ -407,8 +408,8 @@ def land(
 
 
 def _case_ids(path, rev):
-    """{prefix: {number, ...}} of the case headers in every suite file at <rev>, and the full ids."""
-    ids = set()
+    """How many case headers each id has, over every suite file at <rev>: {id: count}."""
+    ids = collections.Counter()
     names = git("-C", path, "ls-tree", "--name-only", rev).stdout.split("\n")
     for f in names:
         if fnmatch.fnmatchcase(f, SUITE_GLOB):
@@ -450,13 +451,14 @@ def _add_only(path, base, sha):
 def _renumber(path, base, sha, tip, name, email, say):
     """Moves each case id the commit <base>..<sha> added that <tip> already holds to the next free
     one, in the commit's added lines and added files (names and text); amends it. Returns
-    ({old: new}, the new sha); ({}, sha) when nothing collides."""
+    ({old: new}, the new sha); ({}, sha) when nothing collides. Added is by count: a session that
+    writes a case under an id its own base already held adds a second one (dw#2201's C-F1773)."""
     added = _case_ids(path, sha) - _case_ids(path, base)
     at_tip = _case_ids(path, tip)
-    clash = sorted(added & at_tip)
+    clash = sorted(added.keys() & at_tip.keys())
     if not clash:
         return {}, sha
-    taken = at_tip | _case_ids(path, sha)
+    taken = set(at_tip) | set(_case_ids(path, sha))
     mapping = {}
     for old in clash:
         new = _next_free(old, taken)
@@ -490,9 +492,7 @@ def _renumber(path, base, sha, tip, name, email, say):
         git("-C", path, "reset", "-q", "--hard", sha)
         return {}, sha
     for old, new in mapping.items():
-        say(
-            f"[audit] suite: renumbered {old} -> {new} in {_sid(path)}'s landing: another session's {old} reached {BASE_NAME} first"
-        )
+        say(f"[audit] suite: renumbered {old} -> {new} in {_sid(path)}'s landing: {BASE_NAME} already has a {old}")
     return mapping, git("-C", path, "rev-parse", "HEAD").stdout.strip()
 
 
@@ -590,6 +590,12 @@ def _land(harnest, path, base, msg, name, email, say, paths, logs, kind, renamed
             _strand(path, "suite-conflict", "rebase conflict", say, sha=sha)
             return "conflict"
         new = git("-C", path, "rev-parse", "HEAD").stdout.strip()
+        at_tip = _case_ids(path, tip)
+        twice = sorted(i for i, n in _case_ids(path, new).items() if n > max(1, at_tip[i]))
+        if twice:
+            # not renumbered: the commit also edits, or one session used a new id twice
+            _strand(path, "suite-conflict", f"it would give the suite a second {', '.join(twice)}", say, sha=new)
+            return "conflict"
         if _fast_forward(harnest, new, tip):
             return done
         if git("-C", path, "rev-parse", BASE).stdout.strip() == tip:
