@@ -24133,16 +24133,15 @@ the #1648 regression: each trigger drops the reply still out.
 cleanup: none (mocks only, nothing queued).
 metrics: none.
 
-### C-F1298 — a one-shot `dialogue-short` at a new frame count is priced from its own bucket's history, rescaled by frames; a different bucket borrows none of it, and a quote at the bucket's own frame counts stays `observed`, unscaled
+### C-F1298 — `dialogue-short` is priced per step from its declaration, never from observed history: the quote rises with frames, steps and shot count, and the template's own list is `derived` too
 source: tester, spec for #1696 from #1615's plan v2 (claude-opus-5-5 via anthropic)
 
 absorbs: C-F1300, C-F1301 (merged 2026-11-26, suite review)
 - C-F1300: tester, spec for #1696 from #1615's plan v2 (claude-opus-5-5 via anthropic)
 - C-F1301: tester, spec for #1696 from #1615's plan v2 (claude-opus-5-5 via anthropic)
 
-Free when the history exists: `validate_workflow` only. Workspace `regression-complete`. Before #1696, a caller's `shots`
-list with a `num_frames` outside the template's default entries (124, 141) threw away its bucket's history. On
-2026-11-25 this workspace held a one-shot bucket of 10 runs at 9.2 min, yet 260 frames quoted the curated 8.7 `derived`.
+Free: `validate_workflow` only. Workspace `regression-complete`. This template declares `per_step` since dw#1931, so the
+observed, frames-rescale, tempered and borrowed-bucket paths are skipped whatever history the workspace holds.
 
 Definitions (C-F1299 uses them too):
 - `<base>` = `{"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice": "asset:qa-cast/priya-voice.wav"}`.
@@ -24155,60 +24154,24 @@ Definitions (C-F1299 uses them too):
   arguments=<base> + {...})`. All other variables stay at their defaults (9 steps, turbo LoRA, `{int4}`, `sparse`,
   960x544).
 
-Setup (only if step 1 below doesn't answer `basis: "observed"`): build the bucket with one run.
-`run_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete", arguments=<base> + {"shots":
-[<shot(124)>]}, acknowledged_cost=<step 1's bound ack>, wait_seconds=55, note="C-F1298 one-shot bucket")`, then
-`wait_for_job` until it is done. It costs about 9 min of GPU. Delete its outputs (`delete_output(job_id=...)`), not the
-job: its history row is the fixture.
-
-Arm A (the bucket's own history, rescaled):
-1. `{"shots": [<shot(124)>]}`. Read `minutes` (call it X0), `basis` and `runs`.
+Steps:
+1. `{"shots": [<shot(124)>]}`.
 2. `{"shots": [<shot(175)>]}`.
 3. `{"shots": [<shot(260)>]}`.
-
-Arm B (a different bucket; X and N are step 2's):
-4. `{"num_inference_steps": 12, "shots": [<shot(175)>]}`. 12 steps is a bucket with no runs here.
-5. `{"shots": [<shot(124)>, <shot(124)>]}`, the second `<shot(124)>` with `name` set to `deflect2`. Two shots: another bucket, at frames the defaults hold.
-6. `{"shots": [<shot(175)>, <shot(124)>]}`, the `<shot(124)>` with `name` set to `deflect2`. Two shots, summed 299 frames.
-
-Arm C (the defaults' frame counts; its second quote is step 1's):
-7. `<base>` alone: the template's own five shots, 637 frames.
+4. `{"num_inference_steps": 12, "shots": [<shot(175)>]}`.
+5. `{"shots": [<shot(124)>, <shot(124)>]}`, the second `<shot(124)>` with `name` set to `deflect2`.
+6. `{"shots": [<shot(175)>, <shot(124)>]}`, the `<shot(124)>` with `name` set to `deflect2`.
+7. `<base>` alone: the template's own five shots.
 expected:
-- Step 1: `basis: "observed"`, `runs` ≥ 1. This is the bucket that steps 2 and 3 must use.
-- Steps 2 and 3: `basis: "derived"`. `scaled` names an observed figure, in minutes, and the frame count it was measured
-  at. For example, `scaled from the observed 9.2 min at 124 frames: num_frames`, optionally followed by #1764's
-  first-pass clause (`; plus 6 min first pass at 1 shape this card hasn't run (…)`, C-F1533's wording). Call the term's
-  minutes T (0 when there is no clause; 6 × the shapes the clause names). Call these X and N. N is the bucket's
-  median summed frames, so it can differ from 124 if the bucket holds runs at other counts. X is the bucket's own
-  figure, within 0.1 of X0 when `runs` ≥ 3.
-- With `runs` ≥ 3: `minutes` − T is within 5% of X × M / N, where M is 175 or 260. On the 2026-11-25 history that is about
-  13.0 and 19.3. This assumes the cost row has no `fixed_minutes` (none on 2026-11-25). If it ever gains one, F, the
-  figure is F + (X − F) × M / N.
-- With `runs` 1 or 2: the thin bucket is tempered toward the curated figure scaled to the same frames, so `tempered: true`
-  is present with `curated_minutes`. `minutes` − T is within 5% of (runs/3) × X × M / N + (1 − runs/3) × `curated_minutes`.
-- In neither case is `minutes` − T the curated-scaled figure: 21.2 × M / 637, which is 5.8 at 175 and 8.7 at 260.
-- Step 4: the curated-scaled quote, as before #1696. That is `basis: "derived"`, with `scaled` beginning
-  `scaled from the curated` and naming steps 12 vs 9, and `minutes` ≈ 21.2 × (12/9) × (175/637) ≈ 7.8 (7.8 on
-  2026-11-25). If this workspace has since run a 12-step one-shot bucket, step 4 instead rescales that bucket's own
-  figure (steps 2 and 3's rule). Either way, X from the 9-step bucket must not appear in `scaled`.
-- Step 5 sets the reference. If it answers `basis: "observed"` (a two-shot bucket exists), step 6 is that figure
-  rescaled by 299/N per steps 2 and 3's rule, where N is the two-shot bucket's median summed frames as its `scaled` names it. Otherwise (`catalog`, or `derived` from the curated figure), step 6 is the
-  curated-scaled quote: `derived`, ≈ 21.2 × 299/637 ≈ 10.0 (10.0 on 2026-11-25).
-- Step 7: `basis: "observed"`, `runs` ≥ 1, and `minutes` equal to `get_workflow("templates/minimax/dialogue-short")`'s
-  `observed.cold_minutes` rounded to one decimal, when the listing's `observed` is this workspace's. It was 38.6 over
-  5 runs on 2026-11-25. There is no `scaled` key and no `low_confidence` from the rescale.
-- Step 1, for arm C: `basis: "observed"`, the bucket's own figure, with no `scaled` key (9.2 over 10 runs on
-  2026-11-25).
-It is a **finding** if step 2 or 3:
-- answers `basis: "observed"` (an unscaled figure at a frame count nobody ran);
-- answers a `scaled` that begins `scaled from the curated` while step 1 is `observed`;
-- lands outside the 5% band;
-- has a `scaled` that doesn't name both the observed minutes and N.
-It is a **finding** if step 4 or 6's `scaled` names the one-shot 9-step bucket's observed X, or if its `minutes` is
-X × M / N for that bucket. That is history borrowed across a driver that differs.
-It is a **finding** if step 7 or step 1 answers `derived`, or carries a `scaled` naming frames. The rescale must apply
-only when a frame count moves off the bucket's runs, never to a quote that already matches them.
-cleanup: none if no setup run was needed. Otherwise only the setup job's outputs, removed in setup.
+- Every step: `valid: true`, `basis: "derived"`, with no `tempered` key and no `curated_minutes`.
+- Every step's `scaled` begins `priced per step over N shots`, N the call's shot count (5 at step 7), and names the step
+  count (12 at step 4, 9 elsewhere), each shot's frames, each shot's reference count and the canvas (960x544). A shot's
+  voice entry isn't counted (dw#1959), so `<shot(F)>` counts 1 reference.
+- `minutes` rises with frames (step 1 < 2 < 3), with steps (4 > 2) and with shot count (5 > 1, and 6 > 5).
+  On 2026-12-24, steps 1 to 7 quoted 6.0, 7.6, 10.3, 8.8, 10.4, 12.0 and 31.7.
+It is a **finding** if any step answers `basis: "observed"` or `"catalog"`, if `scaled` begins `scaled from the observed`
+or `scaled from the curated`, or if a quote stays flat or falls where it should rise.
+cleanup: none.
 metrics: none.
 
 ### C-F1299 — the rescale is `low_confidence` only past a 2x reach from its runs, at either side of the edge
