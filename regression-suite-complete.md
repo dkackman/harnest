@@ -29314,6 +29314,7 @@ It is a **finding** if the job fails at save, the file goes untagged (`metadata:
 altered, or the tagged file no longer decodes or reports its fps and frame count.
 cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
+runner: script
 
 ### C-F1589 — `templates/minimax/turn-away-reset` is in the shot catalog, describes its three media inputs, and defaults to a left turn at −31 LUFS
 source: tester, spec for #1888 from #1645's plan v11 (claude-opus-5-5 via anthropic)
