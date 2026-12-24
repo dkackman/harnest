@@ -20233,7 +20233,7 @@ Arm B:
 A plan hidden while one is present, or a plan shown when `plan` is null, is a **finding**.
 
 Arm C:
-- The plan shows its steps line, a `~0.2 min` figure with its basis, and the download line with no tag. No
+- The plan shows its steps line, an `under 1 min` figure with its basis, and the download line with no tag. No
   line says `host RAM`, `low confidence`, `withheld`, `inherited`, `blended`, `gated` or `not found`, and no line other than the download line is
   styled as a warning (the download line's `warn` tone predates #1467). (Exact-text equality with the old lines is `plan.test.ts`'s job; this is the black-box half.)
 Any new tag or warning tone appearing here is a **finding**.
