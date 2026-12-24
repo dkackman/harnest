@@ -75,7 +75,7 @@ the tester verified it, not what the code currently does.
 
 ## Written so far
 
-22 cases, every one marked `runner: script` in its suite block.
+23 cases, every one marked `runner: script` in its suite block (C-F1588 by harnest#547).
 
 - 17 smoke cases, all passing on lem on 2026-11-22 (dw 0.23.0-alpha.1) in 3.5 s together:
   S-F002, S-F010, S-F018, S-F026, S-F028, S-F032, S-F035, S-F036, S-F085, S-F108, S-F110,
@@ -87,6 +87,10 @@ the tester verified it, not what the code currently does.
   (dw 0.23.0-alpha.3) in 7.2 s together, including the steps S-F145 gained the same day (the
   job total before and after its `run_workflow`). The five new ones were mutation-checked
   only offline, against the answers the pilot recorded, with one answer changed per case.
+- C-F1588 (complete), added on 2026-12-24: the one case here that runs a real job, an exception
+  Don approved on harnest#547 because no session can type its 30,008-character prompt. It passed
+  twice in a row on lem (dw 0.28.0-alpha.1, about 1.6 s each) and failed when one character of
+  the expected prompt was changed.
 
 Things a case author should know:
 
@@ -104,7 +108,9 @@ Things a case author should know:
   scope between the two calls fails the case, and the report shows the two totals.
 - **No starts-with, ends-with, pattern, number or either-or assertion, and no following a
   job.** S-F060 and S-F116 stay with the agent for that reason, and S-F147 because it needs
-  a paid run. Two cases here approximate: S-F032 asserts a warning *containing* `shots[0]:`
+  a paid run. C-F1588 is the one approved exception for a job: it waits with `wait_for_job`,
+  and a step that fails before its last one leaves its run in `regression-complete`. Two cases here
+  approximate: S-F032 asserts a warning *containing* `shots[0]:`
   where its prose says *beginning*, and S-F124 an error *containing* the suggestion where
   its prose says *ending*.
 - **Fixtures.** The cases use the common `qa-cast` assets, the stored prompt
