@@ -24153,7 +24153,7 @@ absorbs: C-F1300, C-F1301 (merged 2026-11-26, suite review)
 Free: `validate_workflow` only. Workspace `regression-complete`. This template declares `per_step` since dw#1931, so the
 observed, frames-rescale, tempered and borrowed-bucket paths are skipped whatever history the workspace holds.
 
-Definitions (C-F1299 uses them too):
+Definitions:
 - `<base>` = `{"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice": "asset:qa-cast/priya-voice.wav"}`.
 - `<shot(F)>` = `{"name": "deflect", "num_frames": F, "prompt": "subject_definitions:\n<Subject 1> is the heavyset man in
   <Picture 1>, mid 40s, shaved head, open gray flannel shirt over a dark t-shirt.\n\nsummary:\n[reference generation]
@@ -24186,21 +24186,35 @@ metrics: none.
 
 ### C-F1299 — the rescale is `low_confidence` only past a 2x reach from its runs, at either side of the edge
 source: tester, spec for #1696 from #1615's plan v2 (claude-opus-5-5 via anthropic)
-Free. The same workspace, definitions and setup as C-F1298, run first. Read N from C-F1298 step 2's `scaled`. The
-values below assume N = 124. With another N, pick the valid counts (17k + 5, 124-345) nearest inside and outside 2N.
-1. `{"shots": [<shot(175)>]}`: ratio 1.41.
-2. `{"shots": [<shot(243)>]}`: ratio 1.96, just inside 2.0.
-3. `{"shots": [<shot(260)>]}`: ratio 2.10, just outside.
-4. `{"shots": [<shot(345)>]}`: ratio 2.78, the template's maximum.
+Free: `validate_workflow` only, with no setup run. Every call is `validate_workflow(name="templates/minimax/music-video",
+workspace="regression-complete", ...)`. That template doesn't declare `per_step`, so it is still priced from observed
+history (dw#1931).
+
+`<four(F)>` is the template's stored `shots`, from `get_workflow(name="templates/minimax/music-video")` (not
+`variables_only`, which cuts the prompts), with every entry's `num_frames` set to F and nothing else changed.
+
+Read X (minutes) and N (frames) from step 1's `scaled`: `scaled from the observed X min at N frames: num_frames 700 vs
+N`. The ratios below assume N = 496. With another N, pick the valid counts (17k + 5, 124-345) nearest inside and
+outside 2N.
+0. No `arguments`: the control.
+1. `{"shots": <four(175)>}`: 700 frames, ratio 1.41.
+2. `{"shots": <four(243)>}`: 972 frames, ratio 1.96, just inside 2.0.
+3. `{"shots": <four(260)>}`: 1040 frames, ratio 2.10, just outside.
+4. `{"shots": <four(345)>}`: 1380 frames, ratio 2.78, the template's maximum.
 expected:
-- Steps 1 and 2: `basis: "derived"`, rescaled per C-F1298, with no `low_confidence` key, or `low_confidence: false`.
-- Steps 3 and 4: `basis: "derived"`, rescaled per C-F1298, with `low_confidence: true`. Step 4's `minutes` − T (C-F1298) is still
-  within 5% of X × 345 / N. The flag marks the reach; it doesn't drop the figure. A `valid: false` from the VRAM
-  ceiling at 345 is not this case's finding: skip step 4 and say so.
-It is a **finding** if 1 or 2 is flagged, or if 3 or 4 is not. This case uses only today's defaults, so nothing else
-(LoRA, `weights_dtype`, `attention_backend`) moves to raise the flag on its own.
-The lower edge (ratio below 0.5) needs a bucket at 260 frames or more, which this workspace doesn't hold. It is not
-covered here.
+- Step 0: `basis: "observed"`, or `"derived"` with `scaled from the observed` in `scaled`. Any other answer means the
+  workspace holds no cold run to rescale: report the case as *not checked*, and don't render one for it.
+- Steps 1 to 4: `valid: true`, `basis: "derived"`, and `scaled` contains `scaled from the observed`.
+- Steps 1 and 2: no `low_confidence` key, or `low_confidence: false`. Steps 3 and 4: `low_confidence: true`.
+- Steps 1 to 4: the rescaled figure is within 5% of X × (the call's frames) / N. That figure is `observed_minutes` while
+  `runs` is 1 or 2, and `minutes` from 3 runs on. The flag marks the reach; it doesn't drop the figure.
+- While `runs` is 1 or 2: `tempered: true`, and `minutes` is `curated_minutes` × (1 − runs/3) + `observed_minutes` ×
+  runs/3, within rounding.
+It is a **finding** if 1 or 2 is flagged, if 3 or 4 is not, or if step 0 passed and one of steps 1 to 4 falls back to
+the curated figure. This case uses only today's defaults, so nothing else (LoRA, `weights_dtype`, `attention_backend`)
+moves to raise the flag on its own.
+The lower edge (ratio below 0.5) needs a bucket at 260 frames or more per shot, which this workspace doesn't hold. It is
+not covered here.
 cleanup: none.
 metrics: none.
 
