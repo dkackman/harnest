@@ -12487,7 +12487,7 @@ Free. Each call is `validate_workflow(name="templates/minimax/reference-to-video
 expected:
 - All three are `valid: true`, and none returns an error about host memory.
 - If calls 1 and 2 both carry `plan.host_memory`, their `projected_mb` differ, and int8's is the
-  larger. On lem, int8 is about 63 GB and int4 about 35 GB.
+  larger. On lem, int8 is about 63 GB and int4 about 45 GB.
 - Call 3 has no `host_memory` key. If it has one, check `list_jobs` for a successful run with that
   dtype since stage A deployed. If there is none, the figure leaked from another key.
 It is a **finding** if calls 1 and 2 report the same `projected_mb` and `runs` (a key that ignores the
@@ -12557,7 +12557,8 @@ weights_dtype: <int8 value as spelled in the variable's description>}, acknowled
 1. Run J1 and wait for it to succeed. It seeds the key's history. Then
    `validate_workflow` with the same arguments, which gives `plan.host_memory.projected_mb` = M
    (`basis: "observed"`).
-2. Submit J2, then immediately J3, with no wait.
+2. Submit J2, then immediately J3, with no wait. Give them two different seeds, neither 42 nor used
+   by an earlier run here, so the step cache can't serve them (the memory key ignores the seed).
 3. Within about a minute, while J2 is loading or running:
    - `get_health`: one worker busy with J2, the other card idle;
    - `get_job(J3)`;
@@ -12569,7 +12570,7 @@ weights_dtype: <int8 value as spelled in the variable's description>}, acknowled
 Backfill arm, inside the hold window: after step 4, while J2 runs and J3 is held, and before step 5.
 - B1. Submit J4: `run_workflow(workflow="templates/text-to-image", arguments={seed: 42},
   acknowledged_cost=<plan>, wait_seconds=55)`.
-- B2. Submit J5: a fourth int8 job, with the int8 arguments above. Then `get_job(J5)` and
+- B2. Submit J5: a fourth int8 job, with the int8 arguments above and another unused seed. Then `get_job(J5)` and
   `get_job_events(J5)`.
 - B3. `cancel_job(J5)`. Then `get_job(J5)` and `list_jobs`.
 
@@ -12626,8 +12627,9 @@ lem only, two workers. GPU, roughly 30-60 min: three int4 H3 runs. Workspace
 `regression-complete`. The box must be idle first, as in C-F491.
 Each run uses C-F491's arguments with the int4 `weights_dtype` value.
 1. Run K1 to success, which seeds the key. Then `validate_workflow` with the same arguments: it gives
-   `projected_mb` N with `basis: "observed"`. On lem, N is about 35 GB.
-2. Submit K2, then immediately K3. Within about a minute, `get_health`, `get_job(K3)` and
+   `projected_mb` N with `basis: "observed"`. On lem, N is about 45 GB.
+2. Submit K2, then immediately K3, with two different seeds, neither 42 nor used by an earlier run
+   here, so the step cache can't serve them (the memory key ignores the seed). Within about a minute, `get_health`, `get_job(K3)` and
    `get_job_events(K3)`.
 3. `wait_for_job` both.
 expected:
