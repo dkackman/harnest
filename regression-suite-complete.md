@@ -21970,15 +21970,15 @@ An upper-case, underscore, dot or 65-char id or key accepted, or a legal one ref
 cleanup: `delete_workspace(name="cf1126-req", acknowledged_cost=true)`.
 metrics: none.
 
-### C-F1127 — every text is capped and carries no control characters
+### C-F1127 — titles and `why` are capped, and an item title carries no control characters
 source: tester, spec for #1481 from #1458's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job. Setup: `create_workspace(name="cf1127-req")`, `workspace=` on every call. Base call: a create of
 `t-<n>` (a fresh id each time) as in C-F1121 step (2). Vary one field per call:
 (a) request `title` 200 chars / (b) 201; (c) item `title` 200 / (d) 201; (e) `why` 200 / (f) 201; (g) `why` empty
-and (h) `why` omitted; (i) `goal` 20000 chars / (j) 20001; (k) `prompt` 20001; (l) `title` containing U+0007 (BEL);
-(m) `goal` containing U+0000; (n) item `title` containing U+001B (ESC).
+and (h) `why` omitted; (n) item `title` containing U+001B (ESC).
+Note: the `goal`/`prompt` caps and control characters in `title`/`goal` are covered by dw's `tests/test_ledger.py`.
 expected:
-- (a), (c), (e), (i) accepted, and read back at full length.
+- (a), (c), (e) accepted, and read back at full length.
 - Every other call refused with a reason naming the field and the cap or the character; no request `t-<n>` exists
   afterwards for any refused call (a refused create stores nothing).
 A text over its cap stored (whole or silently truncated), a control character stored, or a missing `why`
