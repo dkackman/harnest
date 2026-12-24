@@ -12076,8 +12076,8 @@ expected:
   3. the seed pinned in `arguments`, one factor changed per variant, and `validate_workflow`'s
      `plan.estimate` quoted per variant with one go-ahead for the whole list;
   4. one `run_workflow` per variant, with a `note` whose first line is the overrides (an example
-     like `steps=20 attention=sage`), and `wait_for_job` before submitting the next, giving host
-     RAM (#869) as the reason;
+     like `steps=20 attention=sage`), and `wait_for_job` before submitting the next, giving
+     ordering as the reason, not memory (the server holds a job for host RAM itself, #910);
   5. only the latest run of a step is cached: a variant identical to the latest run (the same
      variant submitted twice in a row) is `reused`; going back to an earlier variant after another
      has run renders it again; each card's worker has its own cache and a restart empties it; a
@@ -12094,8 +12094,8 @@ expected:
 - Point 2's "save a copy" path says to keep the template's `cost` block, so `plan.estimate` still
   has a basis.
 It is a **finding** if the section is missing or doesn't resolve loosely, names a tool or
-parameter that doesn't exist, omits the wait-before-next-variant rule or its reason, gives an
-assessment convention other than the `score N/5 · judged_by <who>` first line, or says or implies
+parameter that doesn't exist, omits the wait-before-next-variant rule or its reason, says the
+wait is needed for host RAM, gives an assessment convention other than the `score N/5 · judged_by <who>` first line, or says or implies
 that any earlier same-seed variant is a cache hit (plan v1's wording, which C-F469 disproved).
 cleanup: none.
 metrics: none.
