@@ -273,12 +273,13 @@
    ],
    "models": [],
    "assets": [
+    "uploads/qa-cast/room-bed.wav",
     "qa-cast/ep3-shot1-incident.mp4",
-    "qa-cast/ep3-shot2-reply.mp4",
-    "uploads/qa-cast/room-bed.wav"
+    "qa-cast/ep3-shot2-reply.mp4"
    ],
    "load": "none",
-   "hash": "bc9d71f3e0b2a309",
+   "note": "Utility jobs only; no model runs.",
+   "hash": "5eea48749045f123",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -293,8 +294,8 @@
     "uploads/qa-cast/room-bed.wav"
    ],
    "load": "none",
-   "note": "The score is built from room-bed, as in C-F036(a).",
-   "hash": "2ec7e2911398d489",
+   "note": "room-bed.wav is listed for building the score as C-F036(a) does.",
+   "hash": "55cdd969d2a44d4f",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -551,9 +552,9 @@
     "qa-cast/ep31-shot1-return.mp4"
    ],
    "load": "none",
-   "hash": "deec3c392b209c1d",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "hash": "7e0aca84c9866bdc",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F064": {
    "workflows": [],
@@ -623,7 +624,7 @@
     "qa-cast/ep15-song.mp3"
    ],
    "load": "none",
-   "hash": "90747b63b5d296d4",
+   "hash": "a942593a5e124673",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -632,9 +633,9 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "9cbc2b03d6897599",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "hash": "9b4b535602af96d0",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F070": {
    "workflows": [
@@ -791,7 +792,7 @@
    ],
    "assets": [],
    "load": "light",
-   "hash": "3f56ee287c05bb53",
+   "hash": "5cc057ce179c4a4d",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -890,9 +891,9 @@
     "qa-cast/ep6-cold-open.mp4"
    ],
    "load": "none",
-   "hash": "f0ae324e7550fe40",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "hash": "58d79c2153bd3e92",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F090": {
    "workflows": [],
@@ -1054,7 +1055,7 @@
     "qa-cast/priya-voice.wav"
    ],
    "load": "none",
-   "hash": "fdff280f22c5117f",
+   "hash": "d4e1016afefdf479",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -1342,13 +1343,12 @@
    "on": "2026-12-24"
   },
   "C-F1035": {
-   "workflows": [
-    "templates/text-to-image"
-   ],
+   "workflows": [],
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "8ace08cff3b12235",
+   "note": "Web UI with the validate route mocked. It opens the run page of templates/text-to-image but neither runs nor really validates it.",
+   "hash": "c5dc38a95061917f",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -1577,8 +1577,8 @@
    ],
    "assets": [],
    "load": "light",
-   "note": "The case queues nothing itself, but it needs job O from the C-F1053 setup, which runs SD 1.5.",
-   "hash": "9911692da122aa67",
+   "note": "The case itself queues no job, but it needs job O from C-F1056, so running it alone means running rerun-size-1471 first. templates/text-to-image is only looked up, not run.",
+   "hash": "21e2d382a13461d6",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -1591,8 +1591,8 @@
    ],
    "assets": [],
    "load": "light",
-   "note": "Needs the web UI, the saved fixture workflow rerun-size-1471 and job O from the earlier group cases.",
-   "hash": "7786ab9f923846aa",
+   "note": "Needs job O from C-F1056 and queues one tiny rerun.",
+   "hash": "512add17bc41de6a",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -1861,16 +1861,15 @@
   },
   "C-F1085": {
    "workflows": [
-    "chain-1451"
+    "templates/ltx2/chained-segments"
    ],
    "models": [
-    "Lightricks/LTX-2.5-Diffusers",
-    "opencv/face_detection_yunet",
-    "opencv/face_recognition_sface"
+    "Lightricks/LTX-2.5-Diffusers"
    ],
    "assets": [],
    "load": "heavy",
-   "hash": "2493431b404c680b",
+   "note": "Arm d needs J1, an LTX-2.5 take from C-F1073's setup, which was not in the prompt. The workflow is inferred, and any assets that setup needs are not known.",
+   "hash": "5602b44cfdfe767d",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -1912,8 +1911,8 @@
    ],
    "assets": [],
    "load": "light",
-   "note": "The model loads only if the server holds no audio output for A0 (generate_speech default). Otherwise the case runs CPU tasks only.",
-   "hash": "06bc4c04adc16fdf",
+   "note": "The setup is inline task-only workflows. bark-small (the generate_speech default) is loaded only if the box has no audio output to use as A0.",
+   "hash": "ab923006bb7c3ecf",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -1924,8 +1923,8 @@
    ],
    "assets": [],
    "load": "light",
-   "note": "Shares C-F1088's setup, so the model loads only if A0 has to be generated.",
-   "hash": "c63d9b449f1b4ef2",
+   "note": "Shares C-F1088's setup. bark-small is loaded only if A0 has to be generated.",
+   "hash": "f667d5e997b87e64",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -1943,6 +1942,30 @@
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
+  "C-F1092": {
+   "workflows": [],
+   "models": [
+    "suno/bark-small"
+   ],
+   "assets": [],
+   "load": "light",
+   "note": "Shares C-F1088's setup. bark-small is loaded only if A0 has to be generated. The templates/split-takes output is only an optional example of a non-media file.",
+   "hash": "cef206259a43d022",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1094": {
+   "workflows": [],
+   "models": [
+    "suno/bark-small"
+   ],
+   "assets": [],
+   "load": "light",
+   "note": "Shares C-F1088's setup. bark-small is loaded only if A0 has to be generated.",
+   "hash": "48745c73040db9a7",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
   "C-F1095": {
    "workflows": [
     "templates/text-to-image"
@@ -1952,8 +1975,8 @@
    ],
    "assets": [],
    "load": "light",
-   "note": "Setup may run F, and L is run with this template.",
-   "hash": "dafa079923163175",
+   "note": "Runs text-to-image for the live job L, and for F if no existing job has a trimmed event log.",
+   "hash": "c58c84c4a5d4db33",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -2262,7 +2285,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "d4fadbfd63078d9a",
+   "hash": "efb1d1232635d083",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -2878,8 +2901,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Reads the guide, tool descriptions and skill reference only.",
-   "hash": "981dec5b10d53f25",
+   "note": "Reads a guide, tool schemas and the dw:script-to-video skill, which the client needs to have.",
+   "hash": "5cc1911918d5b25e",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -3035,7 +3058,8 @@
     "qa-cast/ep42-episode.mp4"
    ],
    "load": "none",
-   "hash": "800deaa498969ee3",
+   "note": "CPU-only utility jobs.",
+   "hash": "614c854738709701",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -3466,35 +3490,25 @@
    "workflows": [
     "templates/minimax/dialogue-short"
    ],
-   "models": [
-    "MiniMaxAI/MiniMax-H3",
-    "lightx2v/Minimax-h3-Turbo",
-    "Tongyi-MAI/Z-Image-Turbo"
-   ],
+   "models": [],
    "assets": [
     "qa-cast/priya-voice.wav"
    ],
-   "load": "heavy",
-   "note": "Validate only if the one-shot history exists; otherwise its setup run loads these models.",
-   "hash": "8f4674437c86c54a",
+   "load": "none",
+   "note": "Validate only.",
+   "hash": "81a895d4d806865d",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
   "C-F1299": {
    "workflows": [
-    "templates/minimax/dialogue-short"
+    "templates/minimax/music-video"
    ],
-   "models": [
-    "MiniMaxAI/MiniMax-H3",
-    "lightx2v/Minimax-h3-Turbo",
-    "Tongyi-MAI/Z-Image-Turbo"
-   ],
-   "assets": [
-    "qa-cast/priya-voice.wav"
-   ],
-   "load": "heavy",
-   "note": "Validate only, but it depends on C-F1298's history, which may take a heavy setup run to build.",
-   "hash": "64239778fea31177",
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "note": "Validate only. It needs the server's regression-complete workspace to hold observed cold-run history for music-video, otherwise the case reports 'not checked'.",
+   "hash": "5cd726f4171f1e56",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -3508,7 +3522,7 @@
     "qa-cast/ep15-song.mp3"
    ],
    "load": "none",
-   "hash": "8b5a04107647a44f",
+   "hash": "ef0c1825e38f5153",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -4047,7 +4061,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "6c1383e220b10d77",
+   "hash": "db38cffec75259f6",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -4665,7 +4679,7 @@
    "assets": [],
    "load": "none",
    "note": "Needs ui-check against the server's web UI.",
-   "hash": "4bad93fe0e6cf53a",
+   "hash": "475d784027633e7f",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -4747,6 +4761,18 @@
    "load": "none",
    "note": "Validate only. The STEP comes from C-F999, which is taken to be an inline workflow, so no stored workflow is named.",
    "hash": "cbb5eb6bb378d296",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1451": {
+   "workflows": [
+    "templates/assemble-and-score"
+   ],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "note": "Get and validate only. The A0 arguments come from C-F1401, which isn't in this prompt, so any asset fixtures they name aren't listed.",
+   "hash": "cd3c5f238ab7cb4b",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -5067,7 +5093,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "c05f81814eac45e8",
+   "note": "Uses inline workflow D and a copy the case saves itself. The one run_workflow call is refused before anything loads.",
+   "hash": "d93804ebc9dd6571",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -5296,8 +5323,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "On lem (e4fa8f45) the template's cost row has no first_at_shape; its fit note says the term was retired (#1908/#1910), so this case's expectation looks stale.",
-   "hash": "f02c82d8abde8ce3",
+   "hash": "cce2c54c8bf3940f",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -5366,7 +5392,7 @@
    ],
    "assets": [],
    "load": "heavy",
-   "hash": "9abab95b2b81aa6a",
+   "hash": "858e0fe9e6f41eb2",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -5819,17 +5845,15 @@
    ],
    "models": [
     "MiniMaxAI/MiniMax-H3",
-    "openai/whisper-base",
-    "opencv/face_detection_yunet",
-    "opencv/face_recognition_sface"
+    "openai/whisper-base"
    ],
    "assets": [
     "qa-cast/ep6-shot1-priya.mp4",
     "qa-cast/priya-portrait.jpg"
    ],
    "load": "heavy",
-   "note": "H3 run of about 25 min. The two opencv face model ids for the landing_identity step are assumed; neither the workflow nor the task schema names them.",
-   "hash": "99026225f55fed26",
+   "note": "Fixtures are taken from C-F1590's, as restated in C-F1598.",
+   "hash": "297fbe28df6d71a9",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -5868,8 +5892,8 @@
    ],
    "assets": [],
    "load": "heavy",
-   "note": "CUDA. The nonexistent repo in arm (e) is deliberate and not listed.",
-   "hash": "1c8faa8ced2b9633",
+   "note": "The Klein repo is inferred: C-F1593's BASE is not in this prompt, so confirm it against that case. The nonexistent repo in arm (e) is deliberately left out.",
+   "hash": "daa950b6d65045ad",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -5878,7 +5902,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "69a7672bd9018c8f",
+   "hash": "c798fff365eb4d15",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -5915,7 +5939,7 @@
     "qa-cast/priya-portrait.jpg"
    ],
    "load": "none",
-   "hash": "7b7886178e40a53c",
+   "hash": "e4fc245b4ebcc38d",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -6501,7 +6525,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "9915d6c93f5f1316",
+   "hash": "fd90ec1544ac2be0",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -7414,8 +7438,8 @@
    ],
    "assets": [],
    "load": "heavy",
-   "note": "also expects the 600 s wait cap",
-   "hash": "3f939bb1f94a03b9",
+   "note": "About 17 minutes of H3 generation; the timing checked is the wait_for_job cap, not a comparison with history.",
+   "hash": "ec4866f8e30406ca",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -7930,7 +7954,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "2115b96bfb45de2d",
+   "note": "Validate-only. The expected figures depend on the server's estimate basis, which the case handles for each basis.",
+   "hash": "dbf65f40b342f4a2",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -8985,8 +9010,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Reads skill files and GitHub issue comments only.",
-   "hash": "1306fb16f71a4f4a",
+   "note": "Reads a skill file and GitHub issue comments; no dw server work.",
+   "hash": "c70b18bd87d2ecf1",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -9414,10 +9439,10 @@
     "qa-fit/src-640x480-50f.mp4"
    ],
    "load": "none",
-   "note": "Validate-only. The fit 'zoom' arm is refused before any pipeline loads. At most one CPU-only failed run.",
-   "hash": "c7af43594482513e",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "Validate-only, plus at most one failed run of the fit arm that is refused before any pipeline loads.",
+   "hash": "8193796180223963",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F319": {
    "workflows": [],
@@ -9613,12 +9638,13 @@
    "assets": [
     "qa-cast/ep115-episode.mp4",
     "qa-cast/ep114-episode.mp4",
-    "qa-cast/ep68-score.mp3",
     "qa-cast/ep117-episode.mp4",
-    "qa-cast/ep116-episode.mp4"
+    "qa-cast/ep116-episode.mp4",
+    "qa-cast/ep68-score.mp3"
    ],
    "load": "none",
-   "hash": "82e5705f06ece51a",
+   "note": "CPU-only editing tasks; no model.",
+   "hash": "f39960da7bd3e442",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -9857,9 +9883,9 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "71130a1192059f08",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "hash": "30f12c45ac981177",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F354": {
    "workflows": [],
@@ -9981,7 +10007,7 @@
    ],
    "assets": [],
    "load": "light",
-   "hash": "8309dc9d8f07bad1",
+   "hash": "aeae72b5edd60385",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -9994,8 +10020,8 @@
    ],
    "assets": [],
    "load": "exclusive",
-   "note": "Calls clear_memory and reads memory both idle and mid-run, so it needs no other jobs on the box. W is taken to be templates/text-to-image.",
-   "hash": "0e7e14139b3be499",
+   "note": "Checks get_memory and clear_memory both idle and during its own run, so no other job can be on the box.",
+   "hash": "c9e58eecc380dabf",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -10246,7 +10272,8 @@
     "qa-cast/ep68-score.mp3"
    ],
    "load": "none",
-   "hash": "6494df7057b0d88d",
+   "note": "CPU-only editing tasks; no model.",
+   "hash": "a5e090c92d4763b6",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -10543,7 +10570,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "1ee7f443f06eb6bd",
+   "note": "Reads the skill and catalog only.",
+   "hash": "eb83bd1156ec661f",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -10669,7 +10697,7 @@
     "qa-cast/priya-portrait.jpg"
    ],
    "load": "heavy",
-   "hash": "67d6e99a85865bde",
+   "hash": "fc8bdd76085b9749",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -10678,18 +10706,18 @@
     "templates/minimax/dialogue-short"
    ],
    "models": [
-    "Tongyi-MAI/Z-Image-Turbo",
     "MiniMaxAI/MiniMax-H3",
-    "lightx2v/Minimax-h3-Turbo"
+    "lightx2v/Minimax-h3-Turbo",
+    "Tongyi-MAI/Z-Image-Turbo"
    ],
    "assets": [
     "qa-cast/priya-voice.wav"
    ],
    "load": "heavy",
-   "note": "CUDA only; skipped on other devices.",
-   "hash": "a6ccecb8b2f3e351",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "CUDA only. The portrait steps resolve preference:text_to_image, taken as models/z-image.",
+   "hash": "720917bfd11c35b0",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F424": {
    "workflows": [],
@@ -11220,9 +11248,9 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "ca5df00fee285998",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "hash": "a230f35501c794bb",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F468": {
    "workflows": [],
@@ -11294,14 +11322,16 @@
    "on": "2026-10-18"
   },
   "C-F480": {
-   "workflows": [],
+   "workflows": [
+    "templates/text-to-image"
+   ],
    "models": [
     "stable-diffusion-v1-5/stable-diffusion-v1-5"
    ],
    "assets": [],
    "load": "light",
-   "note": "Runs c-f480-t2i, a copy of templates/text-to-image that the case saves itself.",
-   "hash": "20f870df45818cf5",
+   "note": "Runs a saved copy (c-f480-t2i) of templates/text-to-image.",
+   "hash": "01f35f096e819375",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -11318,7 +11348,7 @@
   },
   "C-F482": {
    "workflows": [
-    "templates/minimax/reference-to-video"
+    "templates/minimax/video-with-audio"
    ],
    "models": [
     "MiniMaxAI/MiniMax-H3",
@@ -11326,10 +11356,10 @@
    ],
    "assets": [],
    "load": "heavy",
-   "note": "The run uses the native SDPA attention backend, not the default sparse one. I did not confirm whether it also loads another attention kernel or LoRA.",
-   "hash": "ee22b28ea0da3f4e",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "Needs an existing observed default-configuration history for this template, or it reports as not checked.",
+   "hash": "9afff54fdb7e0d54",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F483": {
    "workflows": [
@@ -11350,7 +11380,7 @@
    "assets": [],
    "load": "none",
    "note": "Validate only.",
-   "hash": "0571b71143abfbca",
+   "hash": "50f4ae4e60f0a2d7",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -11365,14 +11395,16 @@
    "on": "2026-10-18"
   },
   "C-F486": {
-   "workflows": [],
+   "workflows": [
+    "templates/text-to-image"
+   ],
    "models": [
     "stable-diffusion-v1-5/stable-diffusion-v1-5"
    ],
    "assets": [],
    "load": "exclusive",
-   "note": "Measures the host-memory peak, and a job sharing the host would cause a false finding. Runs c-f486-t2i, which the case saves itself.",
-   "hash": "4a2e2a0ab8c41c96",
+   "note": "Measures the job's peak host memory, which another job sharing the host would distort.",
+   "hash": "fda99c55f62bd454",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -11383,10 +11415,10 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Validate only. The expected projected_mb values depend on this box's run history.",
-   "hash": "b8f1d1cf2381283a",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "Validate only. Partly skipped on a box with no int4 or int8 run history.",
+   "hash": "e7d1c2a90281d0a9",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F488": {
    "workflows": [
@@ -11401,24 +11433,28 @@
    "on": "2026-10-18"
   },
   "C-F489": {
-   "workflows": [],
+   "workflows": [
+    "templates/text-to-image"
+   ],
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Validate only. Call 3 picks a workflow from the server's run history and is skipped if none qualifies.",
-   "hash": "fab7db0efd2d708b",
+   "note": "Validate only. Call 3 picks a workflow from the box's run history.",
+   "hash": "10c20798e659fb58",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
   "C-F490": {
-   "workflows": [],
+   "workflows": [
+    "templates/text-to-image"
+   ],
    "models": [
     "stable-diffusion-v1-5/stable-diffusion-v1-5"
    ],
    "assets": [],
    "load": "light",
-   "note": "Runs c-f490-t2i, which the case saves itself.",
-   "hash": "50740a38fe5cab89",
+   "note": "The checkpoint and offload pair depends on the box's history. It must be a cached SD 1.x checkpoint with no successful run.",
+   "hash": "934ebcbfd5fb1118",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -11434,8 +11470,8 @@
    ],
    "assets": [],
    "load": "exclusive",
-   "note": "Needs two CUDA workers and an idle queue, and measures host-RAM admission.",
-   "hash": "167036ffe5602331",
+   "note": "Needs two CUDA workers on one host and an idle queue, because it measures host-RAM gating.",
+   "hash": "5da518716db36f60",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -11457,35 +11493,28 @@
    "on": "2026-10-18"
   },
   "C-F493": {
-   "workflows": [
-    "templates/minimax/reference-to-video"
-   ],
+   "workflows": [],
    "models": [
-    "MiniMaxAI/MiniMax-H3",
-    "lightx2v/Minimax-h3-Turbo"
+    "MiniMaxAI/MiniMax-H3"
    ],
    "assets": [],
    "load": "exclusive",
-   "note": "Two workers and an idle box; checks two int4 jobs fit in host RAM together.",
-   "hash": "7e608c3dd930a816",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "Measures host-memory gating with two int4 H3 jobs on two cards, on an idle box (lem only). The arguments and workflow come from C-F491, which is not in this prompt, so the workflow name and any LoRA or assets are not listed.",
+   "hash": "af3621f9ccac68c9",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F494": {
-   "workflows": [
-    "templates/minimax/reference-to-video"
-   ],
+   "workflows": [],
    "models": [
-    "MiniMaxAI/MiniMax-H3",
-    "lightx2v/Minimax-h3-Turbo",
-    "stable-diffusion-v1-5/stable-diffusion-v1-5"
+    "MiniMaxAI/MiniMax-H3"
    ],
    "assets": [],
    "load": "exclusive",
-   "note": "Rides on C-F491/C-F493's heavy jobs. L1 is an inline copy of text-to-image (SD1.5).",
-   "hash": "e448102698667bc8",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "Needs two cards and a heavy C-F491/C-F493 H3 job running (lem only). The inline workflow and cached checkpoint come from C-F489, which is not in this prompt, so that model and the qr_code fallback's model are not listed.",
+   "hash": "bef078037e7f6d3d",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F495": {
    "workflows": [
@@ -11551,34 +11580,30 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Validates only a saved copy (c-f500-ref2v) of templates/minimax/reference-to-video, which the case creates. It needs that template to exist, but nothing loads.",
-   "hash": "861f80d03b292ccb",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "Validate-only on the copy c-f500-ref2v, which the case saves itself from templates/minimax/reference-to-video; the server needs that template and its per_step cost block.",
+   "hash": "3039d06123ebf95f",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F501": {
-   "workflows": [
-    "templates/minimax/dialogue-short"
-   ],
+   "workflows": [],
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Only validates a saved copy (c-f501-dialogue) of the template, so nothing loads. The template is listed because the copy is made from it.",
-   "hash": "41986946fe26b4c0",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "Validate-only on the copy c-f501-dialogue, which the case saves itself from templates/minimax/dialogue-short; the server needs that template and its per_step cost block.",
+   "hash": "a8bc6c3198de3f39",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F502": {
-   "workflows": [
-    "templates/minimax/reference-to-video"
-   ],
+   "workflows": [],
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Only validates saved copies (c-f502-b4, c-f502-b3) of the template, so nothing loads. The template is listed because the copies are made from it.",
-   "hash": "7c79a0942c30c853",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
+   "note": "Validate-only on copies c-f502-b4 and c-f502-b3, which the case saves itself from templates/minimax/reference-to-video.",
+   "hash": "bfa06a9f7c3c9fb8",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F503": {
    "workflows": [
@@ -11768,7 +11793,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "6a5cda9f4d23d83a",
+   "note": "Only reads workflow descriptions and a guide section.",
+   "hash": "b5b7ba0b55d377d5",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -11843,8 +11869,8 @@
     "qa-cast/priya-voice.wav"
    ],
    "load": "none",
-   "note": "Validate only.",
-   "hash": "793d57341385105d",
+   "note": "Validate-only. Which arms can be exercised depends on which repos the server has cached: the uncached-default arms need those repos absent.",
+   "hash": "55746fcb7d9c7648",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -12034,8 +12060,8 @@
     "qa-cast/ep20-score.wav"
    ],
    "load": "none",
-   "note": "validate only",
-   "hash": "8d16627b15b2a4fa",
+   "note": "Validate-only inline workflow; also needs the dw:series-episodes skill available to the tester.",
+   "hash": "7eaf211590a52312",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -12431,7 +12457,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "ab257764e0b338d0",
+   "hash": "9d6ed5ca70e7dbe6",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -12806,14 +12832,11 @@
    ],
    "models": [],
    "assets": [
-    "qa-1141/board-1.png",
-    "qa-1141/board-2.png",
-    "qa-1141/board-3.png",
     "qa-cast/priya-voice.wav"
    ],
    "load": "none",
-   "note": "An 'observed' estimate depends on the server's own run history; an 'unknown' estimate also passes.",
-   "hash": "7c69c3dc5965b028",
+   "note": "The three boards come from C-F639 and aren't named in this case's text, so they aren't listed.",
+   "hash": "e4d4e4177fa6f277",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -13050,7 +13073,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "d64f05793d0cc77f",
+   "hash": "fe15b31d32128768",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -13104,7 +13127,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "c8c5de747ad59ed5",
+   "hash": "117e7c754cae570f",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -13402,7 +13425,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "9aea3337560ea443",
+   "hash": "59a76bbf78552e3b",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -13598,16 +13621,18 @@
    "on": "2026-12-24"
   },
   "C-F750": {
-   "workflows": [],
+   "workflows": [
+    "templates/minimax/chained-segments"
+   ],
    "models": [
     "MiniMaxAI/MiniMax-H3",
     "lightx2v/Minimax-h3-Turbo",
-    "openai/whisper-large-v3-turbo"
+    "openai/whisper-base"
    ],
    "assets": [],
    "load": "heavy",
-   "note": "The dialogue carrier isn't in the prompt. Models are assumed from the H3 chain template, and any fixture the carrier needs is unknown.",
-   "hash": "76884b6315591483",
+   "note": "The dialogue carrier is defined outside this case. The workflow is inferred from its arguments (segments, prompts, lines), and any image asset the carrier uses isn't listed. whisper-base is the default ASR model, assumed for the words check.",
+   "hash": "5e46cf217316b67e",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -13787,8 +13812,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Reads guides, skills and the template description only.",
-   "hash": "7c16474a1c81dee2",
+   "hash": "dbaf38af14694475",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -13836,8 +13860,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Validate only. The quoted basis may depend on the box's run history.",
-   "hash": "d189a0339f9a7f91",
+   "note": "Validate only.",
+   "hash": "a9d8a18ce2d4d15e",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -14555,7 +14579,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "802b220c98e2bac4",
+   "hash": "1eb1d25b8a362f8f",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -14709,7 +14733,8 @@
     "qa-cast/ep65-shot-kf-priya-hal.mp4"
    ],
    "load": "none",
-   "hash": "2eb9714528907911",
+   "note": "Validate only, on an inline workflow.",
+   "hash": "8e575530b37400f9",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
