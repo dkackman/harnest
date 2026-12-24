@@ -12391,7 +12391,7 @@ It is a **finding** if call 3 returns M0 with neither `scaled` nor `low_confiden
 cleanup: none.
 metrics: none.
 
-### C-F484 — An inline workflow's inherited estimate scales by steps and canvas (`basis: "inherited"`), and off an unscalable driver it lists it in `differs` and sets `low_confidence`; by name, unscalable drivers off their default keep the figure and flag the same
+### C-F484 — An inline copy of a `per_step` template is priced per step from its own block (`basis: "derived"`) by steps, canvas and frames, and off an unpriced driver it lists it in `differs` and sets `low_confidence`; by name, unpriced drivers off their default keep the figure and flag the same
 source: tester, spec for #908 from #866's plan v2 (claude-opus-5-5 via anthropic)
 Free. Setup: take `get_workflow("templates/minimax/reference-to-video")` and set `variables.seed` to
 42. Call that W.
@@ -12406,7 +12406,8 @@ Scaling arm:
 4. W with `num_frames: 192`.
 
 Unscalable-driver arm. Each call is an inline `validate_workflow` of W, and each variant changes only
-the one variable named (call 1, W as is, is this arm's control):
+the one variable named, passed in `arguments` so that it moves off W's own default (call 1, W as is, is
+this arm's control):
 5. `attention_backend` set to the native SDPA value.
 6. `cache` set to a non-null value.
 7. `lora_model_name` (and `lora_weight_name`) set to `null`.
@@ -12420,24 +12421,25 @@ By-name arm. Each call is `validate_workflow(name="templates/minimax/reference-t
 12. `lora_model_name: null`, with `num_inference_steps: 30`.
 13. `weights_dtype: "{int8}"`, with `num_inference_steps: 30`.
 expected:
-- Call 1 returns `basis: "inherited"`, `inherited_from: "templates/minimax/reference-to-video"`,
-  and no `scaled`.
-- Call 1 returns `differs: []` with no `low_confidence`.
-- Call 2 returns `basis: "inherited"` with minutes ≈ M0×(30/9)×1.9765 (±5%), and `scaled` naming
-  steps and the canvas.
+- Calls 1, 2 and 4 to 7 each return `basis: "derived"` with `scaled` starting `priced per step`, and no
+  `inherited_from`: W carries the template's `per_step` cost block (dw#1931) and is priced from it.
+- Call 1 returns 4.4 minutes (±0.15), with `differs` absent or empty and no `low_confidence`.
+- Call 2 returns 14.9 minutes (±0.15), with `scaled` naming 30 steps and canvas 1344x768.
 - Call 2 is within 10% of T.
-- Call 4 returns ≈ M0×192/124 (±5%), with `scaled` naming frames.
-- Calls 5 to 7 each keep `basis: "inherited"` with a number, set `low_confidence: true`, and name the
-  moved variable in `differs`: `attention_backend`, `cache` or `lora_model_name`.
+- Call 4 returns 6.6 minutes (±0.15), with `scaled` naming frames 192.
+- The three figures come from C-F500's formula. If the `per_step` block carries other coefficients than the
+  ones listed there, recompute them: the changed coefficient is not a finding in itself.
+- Calls 5 to 7 each return M0, set `low_confidence: true`, and name the moved variable in `differs`:
+  `attention_backend`, `cache` or `lora_model_name`.
 - (By name) Call 8 returns N0 with `low_confidence` absent or false, and an empty `differs`.
 - (By name) Calls 9 to 11 each return a number close to N0, not `unknown`, with `low_confidence: true`.
   Each call's `differs` names the one driver it moved: `weights_dtype`, `attention_backend` or `cache`.
-- (By name) Calls 12 and 13 return the steps-scaled figure, ≈ K×30/9 as in C-F500, with
+- (By name) Calls 12 and 13 return the 30-step figure, 8.8 minutes (±0.15) as in C-F500's call 1, with
   `low_confidence: true`. Their `differs` names `lora_model_name` and `weights_dtype` respectively.
 It is a **finding** if:
 - calls 2 or 4 return the unscaled M0;
 - either returns `unknown`;
-- they lose `inherited_from`;
+- any inline call has a `basis` other than `derived`, or carries `inherited_from`;
 - inline and template paths differ by more than 10%;
 - any of calls 5 to 7 returns an empty `differs`, no `low_confidence`, or `unknown`;
 - (by name) any of calls 9 to 13 returns `unknown`;
@@ -12451,6 +12453,7 @@ absorbs: C-F485 (merged 2026-11-26, suite review)
 - C-F485: tester, spec for #908 from #866's plan v2 (claude-opus-5-5 via anthropic)
 absorbs: C-F481 (merged 2026-11-27, suite review, pass 2)
 - C-F481: tester, spec for #907 from #866's plan v2 (claude-opus-5-5 via anthropic)
+amended: 2026-12-24, suite review: dw#1931 and dw#2144 (both verified) price an inline copy of this template from its own `per_step` block, so the `inherited` basis and the proportional ratios are replaced (harnest#564)
 
 ### C-F486 — a run feeds `plan.host_memory` (`basis: "observed"`), shared by an inline and a renamed copy, split by offload
 source: tester, spec for #909 from #869's plan v2 (claude-opus-5-5 via anthropic)
