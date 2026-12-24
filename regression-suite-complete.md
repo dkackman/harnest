@@ -27000,7 +27000,8 @@ expected:
   - `past_end`: `"excerpt"`
 
   It is not `"stop"`, and not left at the default `"pad"`.
-- **`bed_resampled`** resamples `previous_result:bed_slice` to `variable:sample_rate`.
+- **`bed_resampled`** resamples `variable:bed_audio`, whose default is `previous_result:bed_slice`, to
+  `variable:sample_rate`.
 - **`bed`** is a `loop_audio` of `previous_result:bed_resampled`, to `variable:total_frames` at `variable:fps`. Its
   crossfade is the default: no override, or 250 ms.
 - **`mixed`** has three entries. The third is `previous_result:bed`, at gain `variable:bed_gain`. The first two entries
