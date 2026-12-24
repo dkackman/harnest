@@ -1304,7 +1304,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "bd8306be1657e609",
+   "note": "Web UI with mocked plan answers; the template is only opened and validated.",
+   "hash": "0a36bbd4cd8e311d",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -2650,8 +2651,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Also reads the dw#1546 issue comments with gh.",
-   "hash": "a4ab9c669c9f3c36",
+   "hash": "f0829be089e5e879",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -4479,7 +4479,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "112503aab040c329",
+   "hash": "da0b3e2595fc091b",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -5796,12 +5796,10 @@
   "C-F1588": {
    "workflows": [],
    "models": [],
-   "assets": [
-    "qa-cast/priya-portrait.jpg"
-   ],
+   "assets": [],
    "load": "none",
-   "note": "Inline task-only workflow.",
-   "hash": "055ee2d12eb004bc",
+   "note": "W comes from C-F1585, whose text was not provided; classified from this case's statement that it is task-only with no model download, so any fixture W uses is not listed.",
+   "hash": "9de84228eaf5ad0e",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -11697,7 +11695,7 @@
     "qa-cast/priya-portrait.jpg"
    ],
    "load": "light",
-   "hash": "0616f2f5952090fb",
+   "hash": "bd94d01cc41987a9",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -13763,8 +13761,8 @@
    ],
    "assets": [],
    "load": "heavy",
-   "note": "The fan-out probe workflow is saved by the case itself.",
-   "hash": "eaa8afc76cb63ccb",
+   "note": "The probe is saved by the case itself (inline LTX-2.5 I2V chain); its still is a fetched image URL.",
+   "hash": "4e31a489c8cb5d86",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -14570,7 +14568,7 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "hash": "a916b4180f10e347",
+   "hash": "8a4437c6e3ca4fe4",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
