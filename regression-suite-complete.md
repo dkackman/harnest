@@ -15953,8 +15953,8 @@ section 'Comparing outputs'"; the sections listed don't include it). The plan ta
 built it must resolve, as a section or as a loosely matched subsection.
 1. Read the `compare_outputs` tool description and its parameter list.
 2. `get_guide("workflows", section="Comparing outputs")`, then `get_guide("workflows", section="Texture bands")`.
-3. Read the `dw:minimax-h3` skill: its `SKILL.md` limits section on seam drift and `references/cuts.md`'s drift
-   section.
+3. Read the `dw:minimax-h3` skill: `references/chains.md`'s `## Drift` section and `references/cuts.md`'s drift
+   paragraph (end of "Probed, not a rule: odd shots, then bridges").
 expected:
 - 1: `texture_bands` is a boolean parameter defaulting to false. The description either carries the plan's
   clause (per-output FFT band energy over `crop`, "a measurement, not a score") or, if the clause was moved
