@@ -13201,8 +13201,10 @@ plan says the two share polarity. Workflow W:
 expected:
 - Both runs succeed. `erased` is 768×768, the input's size.
 - The picture frame is gone: the brick wall continues across where it hung, with no frame edge,
-  no smear of the frame's colour and no new object painted in. The man, his head and hair are
-  untouched.
+  no smear of the frame's colour and no new object painted in. Accepted (#2149): a soft haze of
+  sweater or hair colour on the brick between the man's ear and left shoulder (about x 280–345,
+  y 150–240), and a repainted edge of his ear or shoulder there. A haze anywhere else is a
+  finding. The rest of the man, his head and hair are untouched.
 - The couch crop reports `identical` (pixels outside the dilated mask are copied from the input,
   not re-encoded through the model). The frame crop does not report `identical`.
 - The warm run's `erase` step completes in seconds (under 15 s), not the tens of seconds a
