@@ -72,6 +72,20 @@ implementer. They come in two kinds:
   `pending: #<stage>` for a stage closed `not planned` isn't run: list it
   in one retire request on the harness repo (`suite` +
   `status:needs-approval`).
+- **Too many cases for one session.** The spend cap can end you between two
+  cases, so record passes as you go, after every few cases, in a comment
+  whose first line is exactly this marker: the commit the server runs, then
+  each case that newly passed, whole or by arms.
+
+      <!-- harnest:passed c4ce23fc C-F1759 C-F1760 C-F1764/1-19 -->
+
+  List only what you ran and saw pass; the results go under the marker.
+  Before you start, read every such marker already on the issue (fetch the
+  thread if your prompt says it is truncated). A case or arm recorded on the
+  commit the server runs now is done: don't run it again, and count it
+  toward "all pass". One recorded on another commit is run again. The
+  driver reads the markers too: a session that adds none and changes
+  nothing else counts as no progress.
 - **Nothing failed, but some cases are blocked by open issues** (a case
   that can't run until another fix lands). That is an incomplete verify,
   not a failure: don't bounce it, and leave the labels as they are. Link

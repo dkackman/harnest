@@ -14,6 +14,8 @@ raw events.
   lines. The audit only logs; it repairs nothing.
 - `logs/progress.tsv`: the no-progress ledger. An issue that sessions leave unchanged
   `NO_PROGRESS_PARK_AFTER` times in a row (a `progress:` comment citing a new commit SHA is a change) is parked with Don instead of re-run.
+  A tester session that recorded newly passed cases is counted apart, on a `:partial` line, and
+  parked at `VERIFY_PARTIAL_PARK_AFTER`.
 - After every cycle, the driver prints a status board with one line per open issue:
   number, status, owner and title. The title is marked `[lem]` or `[mini-ai]` with the loop
   that holds the issue (its own claim, else its feature's) and `(parked) ` on a parked issue.

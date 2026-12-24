@@ -101,16 +101,22 @@ def issue_context(repo: str, n: int, brief: bool = False, owner: str | None = No
 
 def issue_fingerprint(repo: str, n: int) -> str:
     """State, sorted labels, harnest marker lines and SHAs cited in `progress:`
-    comments, all from the owner's comments; "" on failure."""
+    comments, then `|passed=<sha>:<case> ...` when a tester's partial checks
+    recorded any (harnest#585), all from the owner's comments; "" on failure."""
     raw = _gh("issue", "view", str(n), "--repo", repo, "--json", "state,labels,comments")
     if not raw:
         return ""
     prog = r"""
       [.comments[] | select(.author.login == $me) | .body] as $mine
       | .state + "|" + ([.labels[].name] | sort | join(",")) + "|"
-        + ([$mine[] | select(startswith("<!-- harnest:")) | split("\n")[0]] | join(",")) + "|"
+        + ([$mine[] | select(startswith("<!-- harnest:")) | split("\n")[0]
+            | select(startswith("<!-- harnest:passed") | not)] | join(",")) + "|"
         + ([$mine[] | select(startswith("progress:")) | scan("\\b[0-9a-f]{7,40}\\b")
-            | select(test("[0-9]") and test("[a-f]"))] | unique | join(","))"""
+            | select(test("[0-9]") and test("[a-f]"))] | unique | join(","))
+        + ([$mine[] | split("\n")[0]
+            | capture("^<!-- harnest:passed (?<sha>[0-9a-f]{7,40})(?<cases>( [A-Z]+-F[0-9]+(/[0-9,-]+)?)+) -->")
+            | .sha[0:7] as $sha | .cases | ltrimstr(" ") | split(" ")[] | $sha + ":" + .]
+           | unique | if length > 0 then "|passed=" + join(" ") else "" end)"""
     out = _jq(prog, raw, strs={"me": os.environ.get("TICKET_OWNER") or "dkackman"})
     return (out or "").rstrip("\n")
 
@@ -427,15 +433,34 @@ def _rewrite(ledger: Path, key: str, add: str | None) -> bool:
     return True
 
 
+def _split_passed(fingerprint: str) -> tuple[str, set[str]]:
+    """A fingerprint without its passed cases, and those cases."""
+    base, _, cases = fingerprint.partition("|passed=")
+    return base, set(cases.split())
+
+
+def _ledger_count(ledger: Path, key: str, fingerprint: str) -> int:
+    prev = 0
+    for ln in ledger.read_text().splitlines():
+        f = ln.split("\t")
+        if len(f) >= 3 and f[0] == key and f[1] == fingerprint:
+            prev = int(f[2]) if f[2].isdigit() else 0
+    return prev
+
+
 def note_progress(
     repo: str, n: int, before: str, label: str, kind: str, logs: Path, say=print, suffix: str = ""
 ) -> None:
     """The no-progress ledger (R12). A session that left its issue's
     fingerprint as <before> counts; NO_PROGRESS_PARK_AFTER of them in a row
-    park the issue with owner:don. The ledger is <logs>/progress<suffix>.tsv:
-    key, fingerprint, count. <suffix> is resolve_target's TARGET_SUFFIX."""
+    park the issue with owner:don. A tester session that only recorded newly
+    passed cases is a partial check, counted apart (<key>:partial) and parked at
+    VERIFY_PARTIAL_PARK_AFTER (harnest#585). The ledger is
+    <logs>/progress<suffix>.tsv: key, fingerprint, count. <suffix> is
+    resolve_target's TARGET_SUFFIX."""
     try:
         park_after = int(os.environ.get("NO_PROGRESS_PARK_AFTER") or 2)
+        partial_after = int(os.environ.get("VERIFY_PARTIAL_PARK_AFTER") or 6)
     except ValueError:
         return
     if park_after <= 0 or not before:
@@ -445,6 +470,11 @@ def note_progress(
         return
     kind = kind or "any"
     key = "%s#%d:%s" % (repo, n, kind)
+    partial_key = key + ":partial"
+    base_before, passed_before = _split_passed(before)
+    after, passed = _split_passed(after)
+    unchanged = after == base_before
+    partial = unchanged and kind.startswith("tester:") and bool(passed - passed_before)
     ledger = Path(logs) / ("progress%s.tsv" % suffix)
     if not _ledger_lock(ledger):
         say("[%s] could not lock %s; #%d's count is not updated" % (label, ledger, n))
@@ -452,31 +482,40 @@ def note_progress(
     count = 0
     try:
         ledger.touch()
-        if after == before:
-            prev = 0
-            for ln in ledger.read_text().splitlines():
-                f = ln.split("\t")
-                if len(f) >= 3 and f[0] == key and f[1] == after:
-                    prev = int(f[2]) if f[2].isdigit() else 0
-            count = prev + 1
-        ok = _rewrite(ledger, key, "%s\t%s\t%d\n" % (key, after, count) if count else None)
+        if unchanged:
+            mine = partial_key if partial else key
+            count = _ledger_count(ledger, mine, after) + 1
+        ok = _rewrite(ledger, key, "%s\t%s\t%d\n" % (key, after, count) if count and not partial else None)
+        if ok and (partial or not unchanged):
+            ok = _rewrite(ledger, partial_key, "%s\t%s\t%d\n" % (partial_key, after, count) if partial else None)
     except OSError:
         ok = False
     _ledger_unlock(ledger)
     if not ok:
         say("[%s] could not rewrite %s; #%d's count is not updated" % (label, ledger, n))
         return
-    if count < park_after or not after.startswith("OPEN|"):
+    limit = partial_after if partial else park_after
+    if limit <= 0 or count < limit or not after.startswith("OPEN|"):
         return
-    say("[%s] %d sessions in a row left #%d unchanged; parking it with owner:don" % (label, count, n))
+    if partial:
+        say("[%s] %d partial checks did not finish #%d; parking it with owner:don" % (label, count, n))
+        why = (
+            "%d tester sessions each passed more cases without finishing the check "
+            "(VERIFY_PARTIAL_PARK_AFTER=%d)." % (count, limit)
+        )
+    else:
+        say("[%s] %d sessions in a row left #%d unchanged; parking it with owner:don" % (label, count, n))
+        why = (
+            "%d sessions in a row ended without changing this issue's state or labels or "
+            "citing a new commit in a `progress:` comment (NO_PROGRESS_PARK_AFTER=%d), so the next cycle would run the "
+            "same session again." % (count, limit)
+        )
     owner = next((x for x in after.split("|")[1].split(",") if x.startswith("owner:")), "")
     swap = [] if not owner or owner == "owner:don" else ["--remove-label", owner]
     back = owner or "the owner it had"
     body = (
-        "Parked by the loop driver: %d sessions in a row ended without changing this issue's state or labels or "
-        "citing a new commit in a `progress:` comment (NO_PROGRESS_PARK_AFTER=%d), so the next cycle would run the "
-        "same session again. Read the latest session comments, then hand it back with `%s` and without "
-        "`status:needs-approval`, or decide it here." % (count, park_after, back)
+        "Parked by the loop driver: %s Read the latest session comments, then hand it back with `%s` and without "
+        "`status:needs-approval`, or decide it here." % (why, back)
     )
     if (
         _gh(
@@ -496,6 +535,7 @@ def note_progress(
     ):
         if _ledger_lock(ledger):
             _rewrite(ledger, key, None)
+            _rewrite(ledger, partial_key, None)
             _ledger_unlock(ledger)
     else:
         say("[%s] could not park #%d (gh failed)" % (label, n))

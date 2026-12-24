@@ -400,6 +400,85 @@ class NoteProgress(Base):
         self.assertEqual((logs2 / "progress.mini-ai.tsv").read_text(), "")
         self.assertFalse(list(self.logs.glob("progress.tsv.*")))
 
+    def pass_cases(self, n, line, login=OWNER, board=None):
+        rows = self.read_issues()
+        rows[n - 1]["comments"].append(c(login, line + "\nPartial verify.", "2026-02-01T00:00:00Z"))
+        self.write_board(rows)
+        if board:
+            self.write_board(rows, board)
+
+    def test_partial_verify_is_not_no_progress(self):
+        # harnest#585: each session passes more cases, so none counts as unchanged
+        logs2 = self.tmp / "logs2"
+        logs2.mkdir()
+        for k in range(1, 4):
+            fp = tickets.issue_fingerprint(R, 2)
+            self.pass_cases(2, "<!-- harnest:passed c4ce23fc C-F%d SE-F9%d/1-3 -->" % (k, k))
+            tickets.note_progress(R, 2, fp, "tag", "tester:verify", self.logs, suffix=".mini-ai")
+            self.run_bash(fp, n=2, kind="tester:verify", logs=logs2)
+        self.assertEqual(self.labels(2), ["owner:tester"])
+        led = (self.logs / "progress.mini-ai.tsv").read_text()
+        self.assertEqual(led, "%s#2:tester:verify:partial\tOPEN|owner:tester||\t3\n" % R)
+        self.assertEqual(led, (logs2 / "progress.mini-ai.tsv").read_text())
+
+    def test_partial_verify_parks_at_its_own_limit(self):
+        said = []
+        b2 = self.tmp / "board-bash.json"
+        logs2 = self.tmp / "logs2"
+        logs2.mkdir()
+        with mock.patch.dict(os.environ, {"VERIFY_PARTIAL_PARK_AFTER": "2"}):
+            for k in (1, 2):
+                fp = tickets.issue_fingerprint(R, 2)
+                self.pass_cases(2, "<!-- harnest:passed c4ce23fc C-F%d -->" % k, board=b2)
+                tickets.note_progress(R, 2, fp, "tag", "tester:verify", self.logs, say=said.append)
+                self.run_bash(fp, n=2, kind="tester:verify", logs=logs2, board=b2)
+        self.assertEqual(self.labels(2), ["owner:don", "status:needs-approval"])
+        self.assertEqual(self.labels(2), self.labels(2, b2))
+        self.assertEqual(len(said), 1)
+        body = self.read_issues()[1]["comments"][-1]["body"]
+        self.assertIn("VERIFY_PARTIAL_PARK_AFTER=2", body)
+        self.assertEqual(body, json.loads(b2.read_text())[R][1]["comments"][-1]["body"])
+        self.assertEqual((self.logs / "progress.tsv").read_text(), "")
+        self.assertEqual((logs2 / "progress.mini-ai.tsv").read_text(), "")
+
+    def test_repeated_passes_are_no_progress(self):
+        self.pass_cases(2, "<!-- harnest:passed c4ce23fc C-F1 C-F2 -->")
+        for _ in range(2):
+            fp = tickets.issue_fingerprint(R, 2)
+            self.pass_cases(2, "<!-- harnest:passed c4ce23fcaa C-F2 -->")  # the same commit, longer
+            tickets.note_progress(R, 2, fp, "tag", "tester:verify", self.logs)
+        self.assertEqual(self.labels(2), ["owner:don", "status:needs-approval"])
+
+    def test_only_a_tester_session_earns_partial_progress(self):
+        for _ in range(2):
+            fp = tickets.issue_fingerprint(R, 3)
+            self.pass_cases(3, "<!-- harnest:passed c4ce23fc C-F%d -->" % len(self.read_issues()[2]["comments"]))
+            tickets.note_progress(R, 3, fp, "tag", "implementer:fix", self.logs)
+        self.assertEqual(self.labels(3), ["owner:don", "status:needs-approval"])
+
+    def test_stranger_or_malformed_pass_marker_does_not_count(self):
+        fp = tickets.issue_fingerprint(R, 2)
+        self.pass_cases(2, "<!-- harnest:passed c4ce23fc C-F1 -->", login="stranger")
+        self.pass_cases(2, "<!-- harnest:passed everything -->")
+        self.pass_cases(2, "<!-- harnest:passed c4ce23fc all of it -->")
+        self.assertEqual(tickets.issue_fingerprint(R, 2), fp)
+        self.assertEqual(self.bash("issue_fingerprint %s 2" % R)[0], fp + "\n")
+
+    def test_a_label_change_clears_the_partial_count(self):
+        fp = tickets.issue_fingerprint(R, 2)
+        self.pass_cases(2, "<!-- harnest:passed c4ce23fc C-F1 -->")
+        tickets.note_progress(R, 2, fp, "tag", "tester:verify", self.logs)
+        self.assertIn(":partial\t", (self.logs / "progress.tsv").read_text())
+        tickets.note_progress(R, 2, "OPEN|other||", "tag", "tester:verify", self.logs)
+        self.assertEqual((self.logs / "progress.tsv").read_text(), "")
+
+    def test_the_prompt_gives_the_marker_the_driver_reads(self):
+        text = (REPO / "agents/tester/verify.md").read_text()
+        line = next(x.strip() for x in text.splitlines() if x.strip().startswith("<!-- harnest:passed"))
+        fp = tickets.issue_fingerprint(R, 2)
+        self.pass_cases(2, line)
+        self.assertRegex(tickets.issue_fingerprint(R, 2), r"^" + fp.replace("|", r"\|") + r"\|passed=.*C-F\d+")
+
     def test_disabled_and_empty_before(self):
         tickets.note_progress(R, 3, "", "tag", "fix", self.logs)
         with mock.patch.dict(os.environ, {"NO_PROGRESS_PARK_AFTER": "0"}):

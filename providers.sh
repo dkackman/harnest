@@ -2129,14 +2129,22 @@ handoff_count() {
 # Only TICKET_OWNER's comments count (the agents run as that login): the
 # repo is public, and a stranger's marker or `progress:` comment each cycle
 # would otherwise keep an issue from ever parking.
+# A tester's partial check records what it passed as a first line
+# `<!-- harnest:passed <sha> <case> ... -->` (harnest#585). Those are not in the
+# marker list; they follow as `|passed=<sha>:<case> ...`, only when there are any.
 issue_fingerprint() {
   gh issue view "$2" --repo "$1" --json state,labels,comments 2>/dev/null \
   | jq -r --arg me "${TICKET_OWNER:-dkackman}" '
       [.comments[] | select(.author.login == $me) | .body] as $mine
       | .state + "|" + ([.labels[].name] | sort | join(",")) + "|"
-        + ([$mine[] | select(startswith("<!-- harnest:")) | split("\n")[0]] | join(",")) + "|"
+        + ([$mine[] | select(startswith("<!-- harnest:")) | split("\n")[0]
+            | select(startswith("<!-- harnest:passed") | not)] | join(",")) + "|"
         + ([$mine[] | select(startswith("progress:")) | scan("\\b[0-9a-f]{7,40}\\b")
-            | select(test("[0-9]") and test("[a-f]"))] | unique | join(","))' 2>/dev/null || true
+            | select(test("[0-9]") and test("[a-f]"))] | unique | join(","))
+        + ([$mine[] | split("\n")[0]
+            | capture("^<!-- harnest:passed (?<sha>[0-9a-f]{7,40})(?<cases>( [A-Z]+-F[0-9]+(/[0-9,-]+)?)+) -->")
+            | .sha[0:7] as $sha | .cases | ltrimstr(" ") | split(" ")[] | $sha + ":" + .]
+           | unique | if length > 0 then "|passed=" + join(" ") else "" end)' 2>/dev/null || true
 }
 
 # note_progress <repo> <n> <fingerprint-before> <tag> <kind>
@@ -2149,7 +2157,11 @@ issue_fingerprint() {
 # one of those (issue_fingerprint). Counts are per session kind (repo#n:kind), so a design session's
 # count never carries into a decompose. 0 disables. The ledger is
 # logs/progress.tsv: key, fingerprint, count.
+# A tester session that changed nothing but recorded newly passed cases is a
+# partial check (harnest#585): counted apart, as <key>:partial, and parked at
+# VERIFY_PARTIAL_PARK_AFTER, so a long verify can finish but not run for ever.
 NO_PROGRESS_PARK_AFTER="${NO_PROGRESS_PARK_AFTER:-2}"
+VERIFY_PARTIAL_PARK_AFTER="${VERIFY_PARTIAL_PARK_AFTER:-6}"
 # ledger_lock <ledger> / ledger_unlock <ledger>
 # Concurrent items (R17) note progress at once, so every rewrite of the
 # ledger holds <ledger>.lock (mkdir, atomic) and writes a per-process temp
@@ -2183,30 +2195,49 @@ note_progress() {
   after="$(issue_fingerprint "$repo" "$n")"
   [ -n "$after" ] || return 0
   key="$repo#$n:$kind"
+  local seen="" mine="$key" partial="" limit="$NO_PROGRESS_PARK_AFTER" why item
+  case "$before" in *"|passed="*) seen=" ${before#*|passed=} "; before="${before%%|passed=*}" ;; esac
+  case "$after" in
+    *"|passed="*)
+      why="${after#*|passed=}"; after="${after%%|passed=*}"
+      case "$kind" in tester:*)
+        for item in $why; do case "$seen" in *" $item "*) ;; *) partial=1 ;; esac; done ;;
+      esac ;;
+  esac
+  [ "$after" = "$before" ] || partial=""
+  [ -z "$partial" ] || { mine="$key:partial"; limit="$VERIFY_PARTIAL_PARK_AFTER"; }
   ledger_lock "$ledger" || { echo "[$tag] could not lock $ledger; #$n's count is not updated" | tee -a "$LOOP_LOG"; return 0; }
   touch "$ledger"
   if [ "$after" = "$before" ]; then
-    count="$(awk -F'\t' -v k="$key" -v f="$after" '$1 == k && $2 == f { print $3 }' "$ledger" | tail -n 1)"
+    count="$(awk -F'\t' -v k="$mine" -v f="$after" '$1 == k && $2 == f { print $3 }' "$ledger" | tail -n 1)"
     count=$(( ${count:-0} + 1 ))
   fi
-  { grep -v "^$key	" "$ledger" || true; } > "$ledger.tmp.$$"
-  [ "$count" -eq 0 ] || printf '%s\t%s\t%s\n' "$key" "$after" "$count" >> "$ledger.tmp.$$"
+  # a real change clears both counts; a partial check clears the no-progress one
+  if [ "$count" -eq 0 ]; then grep -v -e "^$key	" -e "^$key:partial	" "$ledger" || true
+  else grep -v -e "^$key	" -e "^$mine	" "$ledger" || true; fi > "$ledger.tmp.$$"
+  [ "$count" -eq 0 ] || printf '%s\t%s\t%s\n' "$mine" "$after" "$count" >> "$ledger.tmp.$$"
   if ! mv "$ledger.tmp.$$" "$ledger"; then
     rm -f "$ledger.tmp.$$"; ledger_unlock "$ledger"
     echo "[$tag] could not rewrite $ledger; #$n's count is not updated" | tee -a "$LOOP_LOG"; return 0
   fi
   ledger_unlock "$ledger"
-  [ "$count" -ge "$NO_PROGRESS_PARK_AFTER" ] || return 0
+  { [ "$limit" -gt 0 ] && [ "$count" -ge "$limit" ]; } 2>/dev/null || return 0
   case "$after" in OPEN\|*) ;; *) return 0 ;; esac
-  echo "[$tag] $count sessions in a row left #$n unchanged; parking it with owner:don" | tee -a "$LOOP_LOG"
+  if [ -n "$partial" ]; then
+    echo "[$tag] $count partial checks did not finish #$n; parking it with owner:don" | tee -a "$LOOP_LOG"
+    why="$count tester sessions each passed more cases without finishing the check (VERIFY_PARTIAL_PARK_AFTER=$limit)."
+  else
+    echo "[$tag] $count sessions in a row left #$n unchanged; parking it with owner:don" | tee -a "$LOOP_LOG"
+    why="$count sessions in a row ended without changing this issue's state or labels or citing a new commit in a \`progress:\` comment (NO_PROGRESS_PARK_AFTER=$limit), so the next cycle would run the same session again."
+  fi
   owner="$(printf '%s' "$after" | cut -d'|' -f2 | tr ',' '\n' | grep '^owner:' | head -n 1 || true)"
   local -a swap=()
   [ -z "$owner" ] || [ "$owner" = owner:don ] || swap=(--remove-label "$owner")
   local back="${owner:-the owner it had}"
   if gh issue edit "$n" --repo "$repo" ${swap[@]+"${swap[@]}"} --add-label owner:don --add-label status:needs-approval >/dev/null 2>&1 \
-     && gh issue comment "$n" --repo "$repo" --body "Parked by the loop driver: $count sessions in a row ended without changing this issue's state or labels or citing a new commit in a \`progress:\` comment (NO_PROGRESS_PARK_AFTER=$NO_PROGRESS_PARK_AFTER), so the next cycle would run the same session again. Read the latest session comments, then hand it back with \`$back\` and without \`status:needs-approval\`, or decide it here." >/dev/null 2>&1; then
+     && gh issue comment "$n" --repo "$repo" --body "Parked by the loop driver: $why Read the latest session comments, then hand it back with \`$back\` and without \`status:needs-approval\`, or decide it here." >/dev/null 2>&1; then
     if ledger_lock "$ledger"; then
-      { grep -v "^$key	" "$ledger" || true; } > "$ledger.tmp.$$"
+      { grep -v -e "^$key	" -e "^$key:partial	" "$ledger" || true; } > "$ledger.tmp.$$"
       mv "$ledger.tmp.$$" "$ledger" || rm -f "$ledger.tmp.$$"
       ledger_unlock "$ledger"
     fi
