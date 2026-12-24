@@ -18942,7 +18942,9 @@ expected:
   `pad_to` = the entry's `render_frames`; a ref2va regional edit with `source_video` and `hold_audio` the trimmed cut,
   `mask_video` the trimmed mask, `refine_strength` 1.0, `mask_grow` (a variable, default 0 or 1), and `seed`
   `{"item": "seed", "default": "variable:seed"}`; then a `trim_video` back to the entry's `num_frames`. After the
-  loop: `concat_videos` with `trim_frames` 0 and `crossfade_ms` 0, then `pair_audio` with the source's track.
+  loop: a single `replaced` step, `replace_cuts`, with `video` the source video, `clips` the gathered `cut` results
+  and `cuts` = `variable:cuts`. There is no `concat_videos` or `pair_audio` step. The description says the result is
+  the whole take at its full length under its own soundtrack, and that a cut left out of `cuts` stays as the take has it.
 cleanup: none.
 metrics: none.
 amended: 2026-11-26, suite review: dropped the pointer to C-F882, the plan v2 counterpart, which is retired; nothing else changed.
