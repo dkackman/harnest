@@ -14010,7 +14010,8 @@ expected:
 - Every name the paragraph uses matches the live schemas: the command names `separate_stems` and
   `mix_audio`, the result keys `vocals`/`drums`/`bass`/`other` as `previous_result:<step>.<key>`, and the
   `mix_audio` arguments `audios` and `gains`, with gains written as plain multipliers, not decibels.
-- No template variable is offered for a dialogue gain (Q2: none). The recipe is a three-track `mix_audio`.
+- No template variable is offered for a dialogue gain (Q2: none). The recipe's `mix_audio` layers score,
+  dialogue and rest, each with its own gain, and keeps the template's `bed` layer as its own entry.
 - The written-out chain validates with `valid: true`.
 It is a **finding** if any name is misspelled or doesn't exist (`stems.dialogue`, `gain_db` on `mix_audio`,
 a `dialogue_gain` variable), if gains are given in dB, or if the chain as written doesn't validate.
