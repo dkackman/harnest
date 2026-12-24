@@ -15519,13 +15519,13 @@ metrics: none.
 source: tester, spec for #1145 from #1141's plan v1 (claude-opus-5-5 via anthropic)
 Free. Needs C-F639. `workspace="regression-complete"`.
 1. `list_workflows(shape="utility")` (or the shape the template declares; also try a no-filter listing).
-2. `get_workflow("animatic")`.
+2. `get_workflow("templates/animatic")`.
 3. `validate_workflow` with the three boards, durations `[1, 2, 1.5]` and
    `soundtrack: "asset:qa-cast/priya-voice.wav"`, under the names step 2 gives.
 expected:
 - 1: `animatic` is listed with a description that says it times boards under a soundtrack.
 - 2: it has a `stills_to_video` step, then `pair_audio` (`fit: "video"`); its variables are
-  `boards`, `durations`, `fps` and `soundtrack`.
+  `boards`, `durations`, `fps`, `soundtrack`, `width` and `height` (the last two default null).
 - 3: `valid: true`, no errors. `plan.estimate` is either of (Don's ruling on #1164):
   - basis `unknown` with a reason that says **task-only workflow**, and `minutes` null (no
     `animatic` history on the box yet); or
