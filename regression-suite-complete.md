@@ -11300,9 +11300,10 @@ expected:
   or `components.transformer_ref` on ref2va templates) references `"variable:attention_backend"`. `get_job_workflow` pins
   arguments into `variables` and leaves step references unsubstituted, so a dropped key can't be seen here; dw's pytest
   covers that.
-- 2, cache: the realized H3 step carries no cache key at all: not `null`, not `{}`.
+- 2, cache: `variables.cache` is `null`, and the realized H3 step's `cache` reads `"variable:cache"` (left unsubstituted,
+  as above). No cache was installed: in `get_job(job_id=<id>)`, the H3 step's manifest `timing` has no `cache` block.
 It is a **finding** if the run fails because of either new variable, or if `variables.attention_backend` isn't `null`,
-or if any cache key appears in the realized workflow.
+or if `variables.cache` isn't `null`, the H3 step's `cache` isn't `"variable:cache"`, or its `timing` has a `cache` block.
 cleanup: `delete_output(job_id=<id>, acknowledged_cost=true)`.
 metrics: none.
 
