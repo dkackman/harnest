@@ -11508,4 +11508,36 @@ loses its thrown-away-picture scope or its levelling note.
 cleanup: none.
 metrics: none.
 
+### M-F676 — `dialogue-short` at its own defaults is quoted with no `low_confidence`, and a moved tier lists only what the tier moves
+source: tester, verified in #2185 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `templates/minimax/dialogue-short`, whose two portrait steps compose
+Z-Image `models/z-image`. Free: validate calls only, no job and no fixture.
+#2185: the portrait steps run `models/z-image` with `num_images_per_prompt: 1` while that model's
+default is 4, and the model had no rule for scaling its figure by it. So every quote of the
+template carried `low_confidence: true` with `differs: ["num_images_per_prompt"]`, a variable the
+template doesn't declare and the caller can't set back. The flag could not tell a default quote
+from one with a moved driver.
+Steps, each with `workspace="regression-model-specific"`:
+1. `validate_workflow(name="templates/minimax/dialogue-short", arguments={"seed": 42})`.
+2. The same with `arguments={"seed": 42, "tier": "standard"}` (the default tier).
+3. The same with `arguments={"seed": 42, "tier": "draft"}`.
+4. The same with `arguments={"seed": 42, "tier": "best"}`.
+5. `validate_workflow(name="models/z-image", arguments={"num_images_per_prompt": 1})`.
+expected:
+- Steps 1 and 2 are `valid: true`, and `plan.estimate` has no `low_confidence` and no `differs`
+  key. The two answers have the same `plan.fingerprint` and the same `minutes`.
+- Step 3's `plan.estimate.differs` is `["tier"]` and step 4's is `["tier", "weights_dtype"]`, each
+  with `low_confidence: true`. Neither lists `num_images_per_prompt`.
+- In steps 1 to 4, when `scaled` has a `models/z-image` clause, the clause names
+  `num_images_per_prompt 1 vs 4`.
+- Step 5's `plan.estimate` has no `low_confidence` and no `differs`, its `scaled` names
+  `num_images_per_prompt 1 vs 4`, and its `minutes` is below what the same call without
+  `arguments` quotes. The `basis` may be `observed` or `derived`, depending on the workspace's
+  recorded runs.
+It is a **finding** if a default quote (step 1 or 2) carries `low_confidence` or `differs`, or
+if any step's `differs` names a variable `get_workflow(name, variables_only=true)` doesn't list
+for the workflow validated.
+cleanup: none.
+metrics: none.
+
 ## Performance
