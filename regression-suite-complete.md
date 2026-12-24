@@ -10126,10 +10126,10 @@ Stage A moves `memory_status`, `clear_memory` and the per-slot memory record int
 `worker_memory.py`.
 1. With no job running (`get_health().current_job` null): `get_memory()`, then
    `get_memory(device=<workers[0].device>)`, then `get_memory(device="cuda:99")`.
-2. `clear_memory(acknowledged_cost=true)` with nothing running.
+2. `clear_memory()` with nothing running.
 3. Submit W (`seed` 43) with no wait. Poll `get_job` until `status: running`, then
-   `get_memory()` and `clear_memory(acknowledged_cost=true)`. Then `wait_for_job` until it
-   ends.
+   `get_memory()`, `clear_memory(device=<the job's card>)` and `clear_memory()`. Then
+   `wait_for_job` until it ends.
 4. `get_memory()` once more after the job ends.
 expected:
 - Step 1: the reply has `live`, `info`, `stale`, `reason`, `age_seconds` and a `workers` list
@@ -10139,13 +10139,16 @@ expected:
   one card (C-F347). `cuda:99` is refused, naming the devices that exist.
 - Step 2 succeeds and does not start a job (C-F1503).
 - Step 3: `get_memory()` mid-run reports the running card with a live reading (C-F1509):
-  `live: true`, or the per-card entry carrying the job's figures. `clear_memory` during the
-  run is refused, naming the running job, and the job is not disturbed: it still ends
-  `succeeded`.
+  `live: true`, or the per-card entry carrying the job's figures.
+  `clear_memory(device=<the job's card>)` during the run is refused, naming the running job.
+  The device-less `clear_memory()` is refused when no card is idle (always so on a
+  single-card server); with another card idle it succeeds, and its `workers` entry for the
+  job's card is `cleared: false, reason: "job_running"` with that job's id (#677). Either
+  way the job is not disturbed: it still ends `succeeded`.
 - Step 4: a reading is present for the card the job ran on (`live` or a recorded,
   `stale`-flagged last reading), and it is not attributed to another card.
-It is a **finding** if any step's shape or refusal differs from the above, if `clear_memory`
-runs during the job, or if the mid-run reading is missing.
+It is a **finding** if any step's shape or refusal differs from the above, if a clear
+reaches the job's card during the job, or if the mid-run reading is missing.
 cleanup: `delete_output(job_id=<step 3's job>)`.
 metrics: none.
 
