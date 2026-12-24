@@ -16064,7 +16064,7 @@ expected:
   `"segment_1"`, says it needs H3 and continuity `guide` or `last_frame`, and that segment 1 itself is not corrected.
 - 2: `guide_noise` is described as an H3 `t2va`/`fl2va` argument, a number in `[0, 1)`, off unless set; noise on each video
   guide that tapers to clean at the guide's last frame (the join); the guide's audio and the `fl2va` keyframe stay
-  clean; a guide chain carries it to segments 2+ with no chain key; one extra encode per guide when set.
+  clean; a guide chain carries it to segments 2+ with no chain key; setting it costs no extra encode.
 - 2: it says a step with no guides gets a warning, and a non-H3 step is refused.
 It is a **finding** if either key (`latent_anchor`, `anchor`) is missing, a rule above is absent, or a stated rule
 disagrees with C-F671/C-F672.
