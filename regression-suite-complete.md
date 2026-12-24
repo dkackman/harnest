@@ -28485,7 +28485,7 @@ uses `wait_seconds=55`. Z(seed) = one step `{"name": "img", "workflow": {"path":
 true}}` (C-F1542 borrows it). Call `get_gallery_metadata(include_workflow=false)` on
 each still.
 1. Literal child seed: an inline parent `{"seed": "variable:seed", "variables": {"seed": 9}}` with step Z(5).
-2. Control: an inline parent with `"variables": {"seed": 5}` and step Z("variable:seed").
+2. Control: an inline parent `{"seed": "variable:seed", "variables": {"seed": 5}}` with step Z("variable:seed").
 3. `pipeline.seed`: an inline workflow with top-level `"seed": 9` and one pipeline step that copies
    `models/z-image`'s `txt2img` step (`get_workflow`), with `"seed": 5` inside `pipeline` and the arguments `prompt` "a
    lighthouse", that template's `negative_prompt`, `num_inference_steps` 4, `num_images_per_prompt` 1, `width` 512,
