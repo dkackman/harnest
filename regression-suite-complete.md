@@ -10070,12 +10070,13 @@ differently.
 cleanup: `delete_output(job_id=…)` for every job.
 metrics: none.
 
-### C-F363 — after the pool split, a job still names its card the same way, `get_health` lists every worker, and no new device fields appear in any response
+### C-F363 — after the pool split, a job still names its card the same way, `get_health` lists every worker, and no internal device fields appear in any response
 source: tester, spec for #776 from #693's plan v1 (claude-opus-5-5 via anthropic)
 Stage A moves the slot choice, fit check and result recording out of `jobs.py` with no
 change a consumer can see. W is the preamble's cheapest image template (on mini-ai on
 2026-10-08, `templates/text-to-image`). Q1 of the approved plan keeps `device_ordinal` and
-`device_card` internal: `device` stays the only device field the REST and MCP shapes carry.
+`device_card` internal: `device` stays the only field naming the card a job ran on
+(`requested_device`, added by #2072, names the card it was pinned to, null when unpinned).
 1. `get_health()`. Note `workers`.
 2. `run_workflow(workflow_path=W, arguments={"seed": 42}, acknowledged_cost=true, wait_seconds=55)`,
    then `wait_for_job` until it finishes if the reply says `still_running: true`.
@@ -10092,12 +10093,15 @@ expected:
 - Step 3: the job's `device` is `"<worker device> <worker name>"`, a worker's `device`, one
   space, then its `name`, e.g. `"mps Apple M5 Pro (MPS)"` on mini-ai or `"cuda:0 NVIDIA
   GeForce RTX 3090"` on lem. `list_jobs` shows the same string for the same id.
-- The job's key set is the same as before the stage: `id`, `workflow`, `workflow_name`,
+- The job's key set is the same as before the stage, plus the fields later issues added: `id`,
+  `workflow`, `workflow_name`,
   `status`, `created_at`, `started_at`, `finished_at`, `workspace`, `run_id`, `run_version`,
-  `device`, `acknowledged`, plus the `get_job` detail keys (`arguments`,
+  `device`, `requested_device` (#2072; null here, neither run is pinned), `acknowledged`, plus
+  the `get_job` detail keys (`arguments`,
   `warnings`, `manifest`, `error`, `traceback`, `event_count`, `run_dir`, `acknowledged_cost`,
-  `output_kinds`). `spec`/`historical` appear on jobs read from history, and `progress` on live
-  ones.
+  `output_kinds`, and `host_memory_job_peak_committed_mb` (#1214), null on macOS).
+  `spec`/`historical` appear on jobs read from history, `progress` on live ones, and `note` on
+  a job whose run has a note.
 - Step 5: the new job's `device` equals `workers[i].device + " " + workers[i].name` for the
   card it ran on (`"mps Apple M5 Pro (MPS)"` on mini-ai), the same string as a pre-upgrade
   job on that card. `list_jobs` agrees.
@@ -10114,6 +10118,7 @@ metrics: none.
 absorbs: C-F368 (merged 2026-11-26, suite review)
 - C-F368: tester, spec for #777 from #693's plan v1 (claude-opus-5-5 via anthropic)
 amended: 2026-11-26, suite review: dropped the pointers to C-F338 and C-F367, which are retired; the keys and the label form they pointed at are already spelled out here; nothing else changed.
+amended: 2026-12-24, harnest#558: the key list names `requested_device` (#2072), `host_memory_job_peak_committed_mb` (#1214) and `note` (#1733), and the title and intro say `device` is the only field naming the card a job ran on; the forbidden keys are unchanged.
 
 ### C-F364 — `get_memory` and `clear_memory` behave the same idle and during a run after the worker-memory move
 source: tester, spec for #776 from #693's plan v1 (claude-opus-5-5 via anthropic)
