@@ -21212,7 +21212,7 @@ expected:
 - (a) Row 1 is disabled with `segment 1 cannot be repaired - re-render with a new seed`. An en or em dash passes for
   the hyphen. Rows 2 and 3 are enabled.
 - (b) Row 2 is disabled with `a repaired take has no segment files`.
-- (c) Rows 2 and 3 are disabled with `this run did not keep its segments`.
+- (c) Rows 2 and 3 are disabled with `this job did not keep its segments`.
 - Clicking a disabled action navigates nowhere and sends nothing.
 An enabled action in any of these, or a missing or wrong reason, is a **finding**.
 - (d) Every row has a Repair action, and on every row it is disabled.
