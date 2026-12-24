@@ -12480,9 +12480,13 @@ metrics: none.
 ### C-F489 — no figure means no `host_memory` key and no error: a new workflow, a task-only one, and history from before the column
 source: tester, spec for #909 from #869's plan v2 (claude-opus-5-5 via anthropic)
 Free. Workspace `regression-complete`.
-1. A brand-new inline workflow: `get_workflow("templates/text-to-image")` with the pipeline step's
-   `offload` set to a value no one runs (`"sequential"`, or whatever `get_schema` lists that is
-   rarest), plus `id: "c-f489-new"`. Validate it inline.
+1. A brand-new inline workflow: `get_workflow("templates/text-to-image")` with `id: "c-f489-new"` and
+   a checkpoint + `offload` pair that has no successful run on this box: the pipeline step's
+   `model_name` set to another SD 1.x checkpoint (`CompVis/stable-diffusion-v1-4` or
+   `runwayml/stable-diffusion-v1-5`, say) and `offload` to `"sequential"` or `"model"`. Validate it
+   inline. If it reports `basis: "observed"`, look in `list_jobs`, across all workspaces, for a
+   successful run of that pair: if there is one, try another pair; if there is none, the figure
+   leaked from another key, which is a finding.
 2. A task-only inline workflow: one `qr_code` step, as in C-F040, with no list.
 3. A named, non-list workflow whose `list_workflows` entry shows `observed_runs` ≥ 1, but which
    `list_jobs` shows has no successful run since stage A deployed. Pick one in any workspace with
@@ -12505,10 +12509,11 @@ metrics: none.
 source: tester, spec for #909 from #869's plan v2 (claude-opus-5-5 via anthropic)
 GPU, under a minute. Workspace `regression-complete`.
 Setup: W is `get_workflow("templates/text-to-image")` with `variables.seed` 42 and
-`num_inference_steps` 200, so a run lasts long enough to cancel. Set the pipeline step's `offload`
-to a value that, by C-F489's call 1, no run on this box has used. Save it as `c-f490-t2i`.
+`num_inference_steps` 200, so a run lasts long enough to cancel. Give the pipeline step a
+checkpoint + `offload` pair with no successful run on this box, chosen as in C-F489's call 1, from
+checkpoints already cached here. Save it as `c-f490-t2i`.
 1. `validate_workflow(name="c-f490-t2i")`. Expect no `host_memory`, or one with `basis: "inherited"`
-   (#1436); if it has another basis, pick another offload value.
+   (#1436); if it has another basis, pick another pair as C-F489's call 1 says.
 2. `run_workflow(name="c-f490-t2i", acknowledged_cost=<plan>)` → J1. Poll `get_job(J1)` until its
    events show the denoise phase, then `cancel_job(J1)`. Its final status should be `cancelled`.
 3. Repeat call 1.
@@ -12621,15 +12626,21 @@ metrics: N.
 source: tester, spec for #910 from #869's plan v2 (claude-opus-5-5 via anthropic)
 lem only. Run it during C-F491's step 3 or C-F493's step 2, while one heavy job runs and a card is
 free. Skip it with them.
-1. Make a never-run variant: C-F489's call-1 inline workflow, with an `offload` value no run has
-   used. First `validate_workflow` it: there should be no `host_memory`. Then `run_workflow` it
-   inline (`acknowledged_cost=<plan>`, `wait_seconds=55`) → L1.
+1. Make a no-figure pipeline job: C-F489's call-1 inline workflow, with a checkpoint already cached
+   here and `num_inference_steps` 200. First `validate_workflow` it: there should be no
+   `host_memory` key on any basis, `inherited` included; if there is one, pick another pair as
+   C-F489's call 1 says. Then `run_workflow` it inline (`acknowledged_cost=<plan>`, no wait) → L1.
+   Poll `get_job(L1)` until it is `running`, read `get_job_events(L1)`, then `cancel_job(L1)`: a
+   cancelled run leaves no history (C-F490), so the pair stays usable. If L1 finishes before the
+   cancel, that is not a finding, but say so, because the pair now has history. If no cached pair is
+   left without a figure, use a one-step `qr_code` workflow (C-F489's call 2) as L1, let it finish,
+   and report the pipeline arm as **not exercised**.
 2. After every heavy job in C-F491/C-F493 has finished and the box is idle, run C-F491's int8
    arguments once more, alone → L2, and `get_job(L2)` within a minute. This is optional if the
    session's budget is short; say whether it ran.
 expected:
-- L1 starts on the free card with no `waiting_for` or `queue_wait`, and it succeeds (no figure, no
-  gate).
+- L1 starts on the free card with no `waiting_for` or `queue_wait` (no figure, no gate). It is then
+  `cancelled` by this case, or `succeeded` if it finished first or was the `qr_code` job.
 - L2 starts at once, with no `waiting_for` (the escape: with no other job running, nothing is
   held).
 It is a **finding** if L1 is held, or if L2 is held with nothing else running (a job that could wait
