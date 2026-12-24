@@ -17380,8 +17380,8 @@ expected:
 - The guide section and `run-and-repair.md` both state the recipe in this order:
   - one narration for the whole script, made with `templates/narration-long` from one voice reference, retimed once with
     `templates/narration-retime`;
-  - passages split at paragraph or section breaks, with a size per preset (about 60 words or 30 s for `dialogue`, about
-    175 words or 85 s for `standing`, or numbers that agree with those);
+  - passages split at paragraph or section breaks, with a size per preset (about 60 words or 30 s for either preset,
+    `standing` included, or numbers that agree with those);
   - the retimed track cut at those breaks with `slice_audio`, each slice kept (`keep_output`);
   - one `templates/minimax/narrated-take` per passage with its own slice, its own script and a different still or angle;
   - a join with `concat_videos`, the takes as `output:` references, `trim_frames: 0` and `match_levels: "lufs"`.
@@ -17397,6 +17397,7 @@ It is a **finding** if any of these is missing or contradicts the guide.
 cleanup: none.
 metrics: none.
 amended: 2026-11-26, suite review: dropped the "not yet run end to end is still present" expectation; #1311 plan v2 stage 4 (#1362, verified) replaced the wording, C-F772 pins the replacement.
+amended: 2026-12-24, suite review: `standing` passage size is about 60 words or 30 s, not 175 words or 85 s (#2151, verified).
 
 ### C-F767 — an authored `concat_videos` join of two sound clips as `output:` references, at `trim_frames: 0` and `match_levels: "lufs"`, sums their lengths and evens their loudness
 source: tester, spec for #1336 from #1311's plan v1 (claude-opus-5-5 via anthropic)
