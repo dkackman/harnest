@@ -34352,7 +34352,7 @@ wait_seconds=55)` with the plan's acknowledgement, `get_job`, and `get_output_im
 3. `none`: `"font_size": 40` (no band).
 4. `solid`: `"font_size": 40, "band": {"color": "white", "opacity": 1, "width": "frame"}, "color": "black"`.
 5. `clear`: `"font_size": 40, "band": {"opacity": 0, "width": "frame"}`.
-6. `padded`: `"font_size": 40, "band": {"padding": 0.08}`.
+6. `padded`: `"font_size": 40, "band": {"padding": 0.04}`.
 7. `half`: `"font_size": 40, "color": "#ffffff80"`.
 8. Real picture: a second, one-step workflow with `"media": "asset:qa-cast/priya-portrait.jpg"` and arm 1's
    arguments, result `image/png`. Read the fixture's size from `list_assets` or `get_gallery_metadata`.
