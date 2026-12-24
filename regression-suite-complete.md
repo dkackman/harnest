@@ -12626,7 +12626,7 @@ expected:
   held).
 It is a **finding** if L1 is held, or if L2 is held with nothing else running (a job that could wait
 forever).
-cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for L1 and L2.
+cleanup: `delete_output(job_id=…)` for L1 and L2.
 metrics: none.
 
 ### C-F495 — on a single-worker server nothing about dispatch changes
