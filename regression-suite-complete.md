@@ -6106,10 +6106,15 @@ with distinct names `s1`, `s2`, ….
 expected:
 - `plan.list_entries.shots` is 5, 2 and 10.
 - Compare each step's figure without the first-pass term (#1764: `first_at_shape` adds "plus N min
-  first pass" to `minutes`): `cached_minutes` when present, else `minutes`. If step 3's `basis` is
-  `per_entry`, `derived` or `other_device`, its figure is 5× step 2's (within 0.3, rounding). With
-  `other_device` or `derived`, step 2's is also 2/5 of step 1's times 124 / the default shots' mean
-  `num_frames` (127.4 today), within 0.3.
+  first pass" to `minutes`): `cached_minutes` when present, else `minutes`.
+  - `derived` with `scaled` saying "priced per step" (#1931): step 3 − step 2 is 8 × p (within 0.3,
+    rounding), where p is one entry's price by C-F1612's formula, from the template's declared
+    `per_step` block at its default steps and canvas, with F = 124 and refs = 1 (4.39 min today). Step 2 − 2p, the
+    `draw_character_a` portrait priced on top of the shots, is between 0 and 3 min. Step 1 isn't
+    compared by ratio: its shots carry other reference counts and draw both characters.
+  - Otherwise, if step 3's `basis` is `per_entry`, `derived` or `other_device`, its figure is 5×
+    step 2's (within 0.3, rounding). With `other_device` or `derived`, step 2's is also 2/5 of step
+    1's times 124 / the default shots' mean `num_frames` (127.4 today), within 0.3.
 - If any basis is `observed` or `unknown`, report the three figures and bases rather than a ratio,
   but step 3's `minutes` must still not equal step 2's unless both are `null`.
 It is a **finding** if steps 2 and 3 quote the same non-null `minutes`. That is #589: the
