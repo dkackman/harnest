@@ -81,9 +81,12 @@ heavy = true
 # Regression levels `all` runs on this server.
 regression_all = ["smoke", "complete", "model-specific", "security"]
 # Cases the driver never hands an agent on this server.
-# C-F1665 to C-F1670 run through the tester's dw setup runner, which the regression agent
-# does not get (harnest#458; Don, 2026-12-16): the tester verifies them, regression skips.
-regression_skip_cases = ["C-F1665", "C-F1666", "C-F1667", "C-F1668", "C-F1669", "C-F1670"]
+# C-F1665 to C-F1674 and C-F1742 run through the tester's dw setup runner, which the regression
+# agent does not get (harnest#458; Don, 2026-12-16): the tester verifies them, regression skips.
+regression_skip_cases = [
+    "C-F1665", "C-F1666", "C-F1667", "C-F1668", "C-F1669", "C-F1670",
+    "C-F1671", "C-F1672", "C-F1673", "C-F1674", "C-F1742",
+]
 
 [[servers]]
 name = "mini-ai"

@@ -157,6 +157,14 @@ function breakdown(cases, key, order) {
     <td class="num">${t.fail ? `<span class="o-fail">${t.fail} failed</span>` : ""}</td></tr>`; }).join("")}</table>`;
 }
 
+// held: kept back on purpose (the profile's regression_skip_cases); otherwise no server could take the case
+function unplacedLine(unplaced, held) {
+  const us = (unplaced || []).filter((u) => !!u.held === held);
+  if (!us.length) return "";
+  return `<p class="banner ${held ? "quiet" : "bad"} unplaced"${held ? ' title="regression_skip_cases in the profile"' : ""}>${
+    held ? "held back on purpose" : "unplaced"}: ${us.map((u) => esc(u.cases.join(" "))).join("; ")}</p>`;
+}
+
 function renderFleet(st) {
   const f = st.fleet;
   const live = f && (f.status === "running" || f.status === "sweeping" || f.status === "starting");
@@ -185,8 +193,7 @@ function renderFleet(st) {
       ${kpi("$" + cost.toFixed(2), "cost")}
     </div>
     ${bar(t, "big")}${legend(t)}
-    ${f.unplaced && f.unplaced.length ? `<p class="banner bad unplaced">unplaced: ${f.unplaced.map((u) =>
-      esc(u.cases.join(" "))).join("; ")}</p>` : ""}`;
+    ${unplacedLine(f.unplaced, false)}${unplacedLine(f.unplaced, true)}`;
 
   $("by-level").innerHTML = breakdown(cases, "level", f.levels);
   $("by-server").innerHTML = breakdown(cases.map((c) => ({ ...c, server: c.lane === "script" ? `${c.server} (script)` : c.server })), "server");

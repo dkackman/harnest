@@ -313,6 +313,24 @@ class Plan(unittest.TestCase):
             self.assertEqual("regression-x", p.lanes[3].workspace("regression-x"))
             self.assertEqual("regression-x-lem-2", p.lanes[1].workspace("regression-x"))
 
+    def test_a_case_held_back_on_purpose_is_told_from_one_nothing_can_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            profile = self.two_levels(d)
+            b = r.case_blocks(profile.levels[0].file)
+            side = {"S-F001": {"load": "light", "models": ["gone"], "hash": r.block_hash(b["S-F001"])}}
+            lem, mini = profile.server("lem"), profile.server("mini-ai")
+            # S-F002 and S-F003 are one group, of which only S-F002 is listed
+            for s, skips in ((lem, ("S-F002", "S-F005")), (mini, ("S-F001",))):
+                object.__setattr__(s, "regression_skip_cases", skips)
+            object.__setattr__(lem, "downloads", False)
+            p = fleet.plan_level(profile, "x", {"lem": fx("lem"), "mini-ai": fx("mini-ai")}, side)
+            self.assertEqual(
+                {"S-F001": False, "S-F002": False, "S-F005": True}, {g.cases[0]: held for g, _, held in p.unplaced}
+            )
+            text = fleet.render(p, "regression-x")
+            self.assertIn("   held back S-F005: ", text)
+            self.assertIn("   unplaced S-F002 S-F003: ", text)
+
     def two_levels(self, d):
         """A profile whose levels are x (SUITE) and y (one case, C-F001)."""
         suite_file, other = Path(d, "regression-suite-x.md"), Path(d, "regression-suite-y.md")

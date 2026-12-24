@@ -23,7 +23,8 @@ const st = {
       "S-F007": { level: "smoke", lane: "lem-2", server: "lem", load: "none", outcome: "skip" },
       "S-F008": { level: "smoke", lane: "lem-2", server: "lem", load: "none", outcome: "fail", issue: "#9" },
       "S-F009": { level: "smoke", lane: null, server: null, load: "?", outcome: "unplaced" } },
-    unplaced: [{ level: "smoke", cases: ["S-F009"], why: { lem: "x" } }],
+    unplaced: [{ level: "smoke", cases: ["S-F009"], why: { lem: "x" } },
+      { level: "smoke", cases: ["S-F010"], why: { lem: "S-F010 is held back here" }, held: true }],
     events: [{ time: now - 20, text: "S-F007 skipped on minid; queued on lem-2" }] },
   failures: { rows: [{ case: "S-F008", level: "smoke", lane: "lem-2", server: "lem", load: "none", note: null,
       issues: [{ number: 9, url: "https://github.com/o/r/issues/9", title: "S-F008 [lem]: bad <thing>", state: "open", labels: ["regression"] },
@@ -45,7 +46,8 @@ eval(ui + "\n" + page.match(/<script>([\s\S]*)<\/script>/)[1].replace(/^poll\(\)
 (async () => {
   await poll();
   const out = (id) => els[id].innerHTML + els[id].textContent;
-  const want = [["fleet", "%"], ["fleet", "s-running"], ["fleet", "unplaced: S-F009"], ["by-level", "smoke"], ["by-server", "lem (script)"],
+  const want = [["fleet", "%"], ["fleet", "s-running"], ["fleet", 'banner bad unplaced">unplaced: S-F009</p>'],
+    ["fleet", ">held back on purpose: S-F010</p>"], ["fleet", "banner quiet unplaced"], ["by-level", "smoke"], ["by-server", "lem (script)"],
     ["by-load", "exclusive"], ["lanes", "▶ <b>S-F004</b>"], ["lanes", "exclusive"], ["lanes", "server down"], ["events", "queued on lem-2"],
     ["cases", "fail #9"], ["single", "session 5 of 10"], ["coverage", "389/460"], ["coverage", "generating all"], ["runs", "20261017-1"],
     ["fails", 'href="https://github.com/o/r/issues/9"'], ["fails", "bad &lt;thing&gt;"], ["fails", 'st closed'],
