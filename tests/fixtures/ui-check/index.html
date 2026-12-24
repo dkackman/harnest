@@ -92,11 +92,12 @@
   window.__obj = { a: 1 };
   window.__fn = function () { return 1; };
   window.__long = 'y'.repeat(300);
-  // An element with more attributes than inspect reports, one value over 500 chars.
+  // An element with more attributes than inspect reports, one value over 4096 chars
+  // and one of 601 whose last characters a 500-char cut would lose (#582).
   var many = document.createElement('span');
   many.textContent = 'Many attributes';
-  many.setAttribute('title', 'z'.repeat(600));
-  for (var k = 0; k < 50; k++) many.setAttribute('data-a' + k, String(k));
+  many.setAttribute('title', 'z'.repeat(5000));
+  for (var k = 0; k < 50; k++) many.setAttribute('data-a' + k, k ? String(k) : 'y'.repeat(597) + 'tail');
   document.querySelector('main').appendChild(many);
   // POST /api/jobs/<id>/rerun (allowed, as rerun_job is) and /rerun-restart-batch (not).
   function post(id, url, out) {

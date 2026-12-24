@@ -473,8 +473,9 @@ same-origin GET with a `text/event-stream` body built from 1-200 `{data, event, 
 `EventSource`, which reconnects when the body ends, so a `status` stub on the same glob
 registered before a `once` stream plays the stream giving up (dw#1650). `viewport {width,
 height}` (320-3840 by 240-2160) resizes the page from that step on, for layouts at a width
-(dw#1611); a run starts at Playwright's 1280x720. `inspect` reports the element's attributes (at most 40, values cut to 500, an
-`on*` handler as `"<handler>"`, never its code), `dup_ids` the DOM ids used more than once,
+(dw#1611); a run starts at Playwright's 1280x720. `inspect` reports the
+element's attributes (at most 40, values cut to 4096 characters with the cut ones named in
+`attributes_cut`, an `on*` handler as `"<handler>"`, never its code), `dup_ids` the DOM ids used more than once,
 and `window_flag {name}` one primitive `window.__name` (the name checked against
 `^__[A-Za-z0-9_]{1,40}$` at validation, read as a property in the page, never evaluated as an
 expression; objects, functions and strings over 200 chars fail the step). `fetch {path,

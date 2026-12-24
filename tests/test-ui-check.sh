@@ -378,7 +378,10 @@ eq "inspect: the ancestor's attributes" nav "$(j '.steps[1].result.ancestor.attr
 eq "and its title" "Site links" "$(j '.steps[1].result.ancestor.attributes.title')"
 eq "at most 40 attributes" 40 "$(j '.steps[2].result.attributes | length')"
 eq "the rest counted" 11 "$(j '.steps[2].result.attributes_dropped')"
-eq "a value cut to 500 chars" 500 "$(j '.steps[2].result.attributes.title | length')"
+eq "a value cut to 4096 chars" 4096 "$(j '.steps[2].result.attributes.title | length')"
+eq "and named as cut" title "$(j '.steps[2].result.attributes_cut | join(" ")')"
+eq "a 601-char value keeps its tail (#582)" tail "$(j '.steps[2].result.attributes["data-a0"][597:]')"
+eq "nothing named as cut on a short element" 0 "$(j '.steps[1].result.attributes_cut | length')"
 
 # --- mock/stub status on a GET, stub on any same-origin GET, abort a GET
 run '{"steps": [

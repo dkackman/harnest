@@ -62,9 +62,9 @@
 //               page, not this process: the step cap still ends the run.
 //   inspect     {text | regex, flags?, exact?, nth?}  -> tag, role, classes,
 //               color, background_color, font_weight, aria, attributes (name ->
-//               value, at most 40, each value cut to 500 chars, the rest counted in
-//               attributes_dropped; an on* handler's value is "<handler>", never
-//               its body), text, and the same for the closest ancestor with a class;
+//               value, at most 40, the rest counted in attributes_dropped; each
+//               value cut to 4096 chars, the cut ones named in attributes_cut; an
+//               on* handler's value is "<handler>", never its body), text, and the same for the closest ancestor with a class;
 //               for the element only, in_viewport (any of its box on screen now; the
 //               step never scrolls) and rect {top, left, width, height} in viewport px
 //   dup_ids     {}  -> {ids, counts}: the DOM ids used more than once in the page
@@ -671,16 +671,20 @@ function describe(el) {
     const cs = getComputedStyle(e);
     const aria = {};
     for (const a of e.attributes) if (a.name.startsWith("aria-")) aria[a.name] = a.value;
-    // Every attribute (title, id, href, data-*...), at most 40, values cut to 500; an
-    // on* handler is reported present, never its code.
+    // Every attribute (title, id, href, data-*...), at most 40, values cut to 4096
+    // and the cut ones named, so a missing tail is never read as the page's own (#582);
+    // an on* handler is reported present, never its code.
     const attributes = {};
+    const cut = [];
     let dropped = 0;
     for (const a of e.attributes) {
       if (Object.keys(attributes).length >= 40) {
         dropped++;
         continue;
       }
-      const value = /^on/i.test(a.name) ? "<handler>" : a.value.slice(0, 500);
+      const handler = /^on/i.test(a.name);
+      if (!handler && a.value.length > 4096) cut.push(a.name);
+      const value = handler ? "<handler>" : a.value.slice(0, 4096);
       Object.defineProperty(attributes, a.name, { value, enumerable: true, configurable: true, writable: true });
     }
     return {
@@ -693,6 +697,7 @@ function describe(el) {
       aria,
       attributes,
       attributes_dropped: dropped,
+      attributes_cut: cut,
       text: (e.textContent || "").slice(0, 500),
     };
   };
