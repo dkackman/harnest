@@ -23769,7 +23769,7 @@ expected:
   (±1 ms). One frame short is the 2N-1 **finding** the plan names.
 - HC and HO: `held_frames` on the result is at or under the clean mark (the guide's band, else below the `held_frames`
   threshold), with no `held_frames` warn.
-- The step's output (`get_job`, its step result or the output's metadata) carries `held_before` and `held_after`.
+- The `interpolate_frames` step's `log` event in `get_job_events` carries `held_before` and `held_after`.
   `held_before` equals `analyze_held_frames` on the source, and `held_after` equals it on the result, each ±1.
 - CL and ST: `held_before` is 0, and the length is unchanged. `compare_outputs(names=[<source>, <result>],
   at=["frame:0", "frame:<mid>", "frame:<last>"])` shows each frame matching the source (SSIM no more than 0.01 below the re-encode baseline at that frame). The plan says
