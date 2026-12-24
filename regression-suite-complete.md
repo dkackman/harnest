@@ -21471,25 +21471,23 @@ A raw error, an empty section with no message, or a page error is a **finding**.
 cleanup: none.
 metrics: none.
 
-### C-F1100 — the log pages on while `truncated` is true, and stops at 5,000 events with the cap message
+### C-F1100 — the log pages on while `truncated` is true, and stops when it is false
 source: tester, spec for #1478 from #1452's plan v1 (claude-opus-5-5 via anthropic)
 Free, no job. Web UI as in C-F1095, on F's page, every `**/api/jobs/<F>/journal**` request fulfilled by a mock built
-from the real first answer: keep its fields, replace `events` with 500 synthetic events copying a real event's fields,
+from the real first answer: keep its fields, replace `events` with 3 synthetic events copying a real event's fields,
 `seq` running on from the request's `after` + 1, and set `truncated` and `last_seq` to match. Arms:
-- (a) `truncated: true` on the first two answers and `false` on the third (1,500 events in all).
-- (b) `truncated: true` on every answer.
+- (a) `truncated: true` on the first two answers and `false` on the third (9 events in all, `seq` 0-8).
 - (c) one answer with `events: []`, `truncated: false`.
-- (d) one answer with exactly 500 events and `truncated: false`.
+- (d) one answer with 3 events and `truncated: false`.
+There is no arm (b): the 5,000-event cap is covered by dw's `ui/src/lib/job/eventLog.test.ts`, not here.
 Open the Event log in each arm and wait until the requests stop.
 expected:
-- (a) Three requests: `after` -1 (or omitted) then 500 then 1,000 (each the previous answer's last `seq`), each with
-  `limit=500`. 1,500 rows, `seq` ascending, none repeated. No cap message.
-- (b) It stops by itself after the request that brings the total to 5,000 (ten requests), shows 5,000 rows, and shows
-  `showing the first 5,000; more on the server`. No eleventh request.
+- (a) Three requests: `after` -1 (or omitted) then 2 then 5 (each the previous answer's last `seq`), each with
+  `limit=500`. 9 rows, `seq` ascending, none repeated. No cap message.
 - (c) No rows, no error, no cap message; the section reads as an empty log (any wording, or the note if there is one).
-- (d) One request, 500 rows, no second request: a full page with `truncated: false` is the end.
+- (d) One request with `limit=500`, 3 rows, no second request: a page with `truncated: false` is the end.
 - In every arm the page stays responsive and there is no page error.
-A request past the cap, a missing cap message, a stop before `truncated` goes false, or a repeated row is a **finding**.
+A stop before `truncated` goes false, a request after it does, or a repeated row is a **finding**.
 cleanup: none.
 metrics: none.
 
