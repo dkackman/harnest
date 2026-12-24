@@ -16606,11 +16606,10 @@ Arm A:
   `push-in` and `handheld`. The section says the class follows from that definition, not from a
   measurement.
 - No other vocabulary axis (shot size, lens, lighting and so on) gains a `class` column or new ids.
-- The `cinematography` SKILL.md's measured-move table is unchanged. The seven unmeasured ids
-  (`truck-right`, `crane-down`, `tracking`, `whip-pan`, `push-in`, `handheld`, `crash-zoom`) are still
-  marked unmeasured, so the class column claims no measurement.
+- The class column claims no measurement. The `cinematography` SKILL.md's measured-move table is separate: it
+  holds H3 and LTX-2.5 readings for all 13 moves since #1260 (C-F913 checks them), and they don't decide the class.
 It is a **finding** in arm A if any row has no class or another value, a move other than `static` is `static`,
-the row count isn't 13, the definition is missing, or an unmeasured move now reads as measured.
+the row count isn't 13, the definition is missing, or the class is presented as measured.
 
 Arm B:
 - `shot-document.md` gives a shot's `move` as an id from `cinematography`'s `references/vocabulary.md`
