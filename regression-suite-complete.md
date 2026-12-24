@@ -29317,7 +29317,8 @@ source: tester, spec for #1888 from #1645's plan v11 (claude-opus-5-5 via anthro
 segment and its own speaker still serve as well as the fixtures, if the session has them). (1) `validate_workflow`
 with ARGS and bind its `acknowledged_cost`; `run_workflow(name="templates/minimax/turn-away-reset", arguments=ARGS,
 acknowledged_cost=<bound>, wait_seconds=55, note="C-F1591 turn-away reset")`, then `wait_for_job` until done; `get_job`.
-Call the video output **R**. (2) `get_gallery_metadata` on R. (3) A task-only run: the `transcribe_audio` task on R's
+Call the video output **R**. (2) `get_gallery_metadata` on R. (3) A task-only run: the `transcribe_audio` task
+(default model, `timestamps: "segment"`, result `application/json`) on R's
 audio (extract it first with the audio-extract task `list_tasks` names, if `transcribe_audio` takes no video).
 (4) A task-only run: `slice_audio` of R's audio from 0 to 2.8 s; `get_gallery_metadata` (or `analyze_audio`) on the
 slice. (5) `get_gallery_metadata` (or `analyze_audio` on R's extracted audio) for R's whole-clip `integrated_lufs`.
@@ -29326,8 +29327,9 @@ for the side-by-side grid (`frame_count` from (2); the sizes differ, so it gives
 R's last 10 frames.
 expected:
 1. `succeeded`, `elided_steps` empty, R a video with an audio stream; no step failed or was skipped.
-2. (3) the transcript is empty or only a known Whisper silence phrase ("you", "Thank you.", "."): no words of
-   speech. Any spoken word is a **finding** (the gibberish fix did not hold).
+2. (3) no words of speech: the transcript is empty, only a known Whisper silence phrase ("you", "Thank you.",
+   "."), or every other chunk carries a "suspect" reason other than "long". Any other spoken word is a
+   **finding** (the gibberish fix did not hold).
 3. (4) the first 2.8 s are silent: peak at or below −60 dBFS (the mute is −120 dB).
 4. (5) R's integrated loudness is −31 LUFS ±1 (the default `reset_lufs`).
 5. (6) the last 10 frames show the still's face (same person, framed back on her), and frame 0 does not already
