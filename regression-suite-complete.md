@@ -11296,19 +11296,19 @@ metrics: none.
 absorbs: C-F427 (merged 2026-11-26, suite review)
 - C-F427: tester, spec for #884 from #865's plan v1 (claude-opus-5-5 via anthropic)
 
-### C-F423 — on CUDA, `dialogue-short` with `"sage_hub"` sets the backend on the H3 step only
+### C-F423 — on CUDA, `dialogue-short` with `"native"` sets the backend on the H3 step only
 source: tester, spec for #883 from #865's plan v1 (claude-opus-5-5 via anthropic)
 CUDA only. Call `get_server_info` first. When `device` isn't `"cuda"`, skip the case as not applicable: it is neither a
 pass nor a failure. Otherwise one long GPU run in the suite workspace.
-1. `run_workflow(name="templates/minimax/dialogue-short", arguments={"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice": "asset:qa-cast/priya-voice.wav", "attention_backend": "sage_hub", "seed": 42}, acknowledged_cost=true, wait_seconds=55, note="C-F423 sage_hub")`,
+1. `run_workflow(name="templates/minimax/dialogue-short", arguments={"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice": "asset:qa-cast/priya-voice.wav", "attention_backend": "native", "seed": 42}, acknowledged_cost=true, wait_seconds=55, note="C-F423 native")`,
    then `wait_for_job` until it finishes.
 2. `get_job_workflow(job_id=<id>)`.
 expected:
 - 1: the job completes.
-- 2: `variables.attention_backend` is `"sage_hub"`. Every realized H3 step inside the `for_each` references
+- 2: `variables.attention_backend` is `"native"`. Every realized H3 step inside the `for_each` references
   `"variable:attention_backend"` on its transformer component (`components.transformer`, or `components.transformer_ref`
   on ref2va templates; `dialogue-short` is ref2va). The Z-Image portrait steps carry no `attention_backend` anywhere.
-It is a **finding** if the run fails, if `variables.attention_backend` isn't `"sage_hub"`, if any H3 step lacks the
+It is a **finding** if the run fails, if `variables.attention_backend` isn't `"native"`, if any H3 step lacks the
 reference, or if a Z-Image step carries it.
 cleanup: `delete_output(job_id=<id>, acknowledged_cost=true)`.
 metrics: none.
