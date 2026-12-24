@@ -74,9 +74,12 @@ All the parent's stage sub-issues are closed, and it carries `owner:lead` +
    core). No deploy: these are docs. If
    there is nothing to change, skip the commit.
 3. **Hand the parent to the tester for the feature's last check.** Comment
-   what closed, a link to the design record comment, and "verify: run every
-   case whose `source:` names one of this feature's stages, and close the
-   parent if they all pass". Then `gh issue edit <parent> --remove-label
+   what closed, a link to the design record comment, and "verify: rerun the
+   stages a later stage could have broken, by your 'feature parent' rule,
+   and close the parent if they pass". The tester works out which stages
+   those are. Name any further case you want rerun and why (a last-stage
+   case that a commit outside this feature touched, say); if in doubt, add
+   it. You built this, so never say a case can be skipped. Then `gh issue edit <parent> --remove-label
    owner:lead --add-label owner:tester --add-label
    status:fixed-pending-verify`. Only the tester closes the parent.
 

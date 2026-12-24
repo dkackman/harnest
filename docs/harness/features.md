@@ -26,7 +26,9 @@ single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
    pending cases. A pass removes the `pending:` lines; a bounce goes back to the lead.
 7. **Close out.** Once every stage is closed, the lead writes the design record as a comment
    on the parent (a file in dw only when something cites the plan), and the
-   tester closes the parent after running every case the feature added.
+   tester closes the parent after a last check: the last stage's cases stand, an earlier
+   stage's rerun if a later stage shipped code, and the lead can add cases but not remove
+   any. Commits from other tickets don't trigger a rerun; a regression pass covers those.
 
 The lead can also stop mid-build and re-plan. That removes `status:plan-approved` and
 halts the feature until you approve again. If you decline a feature, a close-out moves

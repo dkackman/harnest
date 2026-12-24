@@ -66,7 +66,21 @@ implementer. They come in two kinds:
     suite approval route (`suite` + `status:needs-approval` on the harness
     repo).
 - **A feature parent** handed over after its close-out. Every stage is
-  closed. Run every case whose `source:` names one of the parent's stages.
+  closed. Rerun only the cases a later stage could have broken, stage by
+  stage (a stage's cases are those whose `source:` names it):
+  - Order the stages by when they closed, leaving out any closed `not
+    planned`. **The last one's cases stand** on its own verify.
+  - **An earlier stage's cases all rerun** if any stage that closed after it
+    shipped code or skills: its hand-off names a `deploy:` path. If none did,
+    they stand too.
+  - A stage without `status:verified` never stands: rerun its cases.
+  - **Also run every case the lead's hand-off adds.** The lead built this,
+    so it can only add to the list. If its hand-off says a case or stage
+    needn't rerun, go by this rule instead.
+  - **Nothing to rerun:** run one cheap case of the last stage anyway, since
+    a close needs a live call.
+
+  In your comment, name the stages that stood and the ones you reran.
   All pass: close the parent as step 4 says. Any fail: bounce to
   `owner:lead` the same way, naming the case. A case still marked
   `pending: #<stage>` for a stage closed `not planned` isn't run: list it
