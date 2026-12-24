@@ -12448,14 +12448,16 @@ accepts that W doesn't use (`get_schema` names the values; e.g. `"model"` if W h
 1. `validate_workflow(name="c-f486-t2i")`. Record `plan.host_memory` (absent, or `runs` R0).
 2. `run_workflow(name="c-f486-t2i", acknowledged_cost=<plan>, wait_seconds=55, note="C-F486
    host-memory history run")` → J1, which should succeed. From `get_job_events(J1)`, take P, the
-   largest `host_memory_job_peak_rss_mb` over its `memory` events. `get_job(J1)` carries no
-   `waiting_for`, and its events have no `queue_wait` (stage A gates nothing).
+   largest `host_memory_job_peak_rss_mb` over its `memory` events. If every one is null (J1 never
+   raised the worker's mark, #1288), record P as unavailable and skip the comparisons with P.
+   `get_job(J1)` carries no `waiting_for`, and its events have no `queue_wait` (stage A gates nothing).
 3. Repeat call 1.
 4. `validate_workflow(workflow=W)` inline.
 5. `validate_workflow(workflow=W2)` inline.
 expected:
-- Call 3: `plan.host_memory` is `{projected_mb, basis: "observed", runs}` with `runs` ≥ 1 (R0+1 when
-  call 1 had a figure). `projected_mb` ≥ P (allow 1% for rounding), because the figure is the max of
+- Call 3: `plan.host_memory` is `{projected_mb, basis: "observed", runs}` with `runs` ≥ 1 (when
+  call 1 had a figure: R0+1 if J1 reported a P, R0 if P is unavailable, since a null peak is not
+  counted). `projected_mb` ≥ P (allow 1% for rounding), because the figure is the max of
   same-key peaks.
 - Call 4 returns the same `host_memory` as call 3: equal `projected_mb`, `basis` and `runs`. The key
   is the pipeline and its quantization and offload, not the workflow's name.
@@ -12475,6 +12477,7 @@ all-time max of same-key peaks, cold loads included (#1288), and is not bounded 
 cleanup: `delete_output(job_id=J1, acknowledged_cost=true)`, then `delete_workflow("c-f486-t2i",
 acknowledged_cost=true)`.
 metrics: `projected_mb` from call 3, and P.
+amended: 2026-12-24, suite review: #1288 (Don's ruling, verified) made a job that never raises the worker's mark report a null peak and left null rows out of the `observed` projection, so such a J1 has no P and leaves `runs` at R0 (harnest#548)
 
 ### C-F487 — H3 `weights_dtype` int4 and int8 are different memory keys
 source: tester, spec for #909 from #869's plan v2 (claude-opus-5-5 via anthropic)
