@@ -10581,8 +10581,9 @@ C-F382 one level deeper, through the template. CPU only, about 13 s. Inputs (sha
    then `run_workflow` with the same arguments and the bound plan, `wait_seconds=55`.
 2. `get_gallery_metadata` and `assess_output` on the `film` file.
 expected:
-- validate `valid`, no warnings. The job `succeeded`; its one warning is the `soundtrack` slice dropping the
-  score's last ~0.27 s (570 f is 23.75 s).
+- validate `valid`, no warnings. The job `succeeded` with exactly two warnings: the `soundtrack` slice
+  dropping the score's last ~0.27 s (570 f is 23.75 s), and one `shot_name_collision` line ("joined shots
+  share a name (trim@hal_wide, trim@hal_close)", prefixed `edit:`, dw#1794).
 - 570 frames, 24 fps, 23.75 s, 48 kHz stereo, 960×544, `audio_stream_seconds` equal to `duration_seconds`,
   integrated LUFS within 0.5 of −16, true peak below 0 dBFS.
 - `media.shots` (and the manifest's) lists six shots: `trim@hal_wide` 0/124, `trim@hal_close` 124/124,
