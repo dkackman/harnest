@@ -29396,7 +29396,7 @@ CUDA, about 3 min of GPU: one SD 1.5 image, one 4-step Klein image, one short H3
 can't be produced over MCP. The stage's integration test covers it, not this case. For each run, `validate_workflow` it,
 bind `acknowledged_cost`, then `run_workflow(..., wait_seconds=55)` (follow `still_running` with `wait_for_job`). Read
 each finished job's `get_job` `warnings` and its `get_job_events`.
-a. Standard (non-modular) path: `templates/text-to-image` (SD 1.5) with `num_inference_steps` 4 and a short literal `prompt`.
+a. Standard (non-modular) path: `templates/text-to-image` (SD 1.5) with a short literal `prompt`.
 b. Modular path, Klein: C-F1593's BASE unchanged (no `revision`).
 c. Modular path, H3: `templates/minimax/video-with-audio` with `num_frames` 124, `num_inference_steps` 8 and a short literal
    `prompt`. Everything else stays at the defaults.
