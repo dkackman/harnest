@@ -25713,7 +25713,7 @@ A `shot_bed_drop` on shot 2 is a **finding**: the guard was not applied. So is a
 cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
-### C-F1398 — `floor_below_neighbours_db` is null on a single-shot file and one-neighboured on a two-shot cut, and `rules_applied` lists `shot_bed_drop` in every form `analyze_shots` runs in
+### C-F1398 — `floor_below_neighbours_db` is null on a single-shot file and one-neighboured on a two-shot cut, and `rules_applied` lists `shot_bed_drop` in every form `analyze_shots` runs in on a file with shot boundaries
 source: tester, spec for #1718 from #1620's plan v2 (claude-opus-5-5 via anthropic)
 This reuses C-F1394's storm-arm job. If that job is gone, rerun it as written there. All of these calls take
 `workspace="regression-complete"`.
@@ -25735,7 +25735,8 @@ This reuses C-F1394's storm-arm job. If that job is gone, rerun it as written th
 expected:
 Arm "neighbours":
 - **Calls 1 and 2.** Each reports one shot whose `floor_below_neighbours_db` is `null`, not 0 and not absent. Neither
-  reports a `shot_bed_drop`. Their `rules_applied` list `shot_bed_drop`.
+  reports a `shot_bed_drop` finding. Neither file has shot boundaries, so `shot_bed_drop` is in `rules_skipped` with
+  `reason: "no shot boundaries"`, and not in `rules_applied` (dw#1792).
 - **Call 3** reports two shots.
   - Shot 2 (the last shot) has its single neighbour's floor minus its own, about 27, and it fires `shot_bed_drop`.
   - Shot 1 has about -27 and does not fire.
@@ -25746,14 +25747,17 @@ A **finding** is any of these:
 - an error on the two-shot cut, or its last shot measured against anything but shot 1
 
 Arm "forms":
-- **Calls 4 through 8.** Each one's `rules_applied` contains `shot_bed_drop`.
+- **Calls 4 through 7.** Each one's `rules_applied` contains `shot_bed_drop`.
+- **Call 8** has no shot boundaries: `shot_bed_drop` is in `rules_skipped` with `reason: "no shot boundaries"`, and
+  not in `rules_applied` (dw#1792).
 - **Call 6** also carries the per-shot `floor_below_neighbours_db` in its detailed shot records.
 - **Call 7.** Each shot carries a numeric field, and whether it fires matches its own numbers: a fire exactly when
   the field is above 20 and the shot's rms is above -30.
 - **Call 9.** The task-form records carry the field for every shot.
 
 A **finding** is any of these:
-- a form where `rules_applied` omits `shot_bed_drop` while `analyze_shots` ran
+- a form where `rules_applied` omits `shot_bed_drop` while `analyze_shots` ran on a file with shot boundaries
+- `shot_bed_drop` in `rules_applied` on a file with no shot boundaries
 - a shot record without the field
 - a fire, or a silence, that contradicts the shot's own field and rms
 
