@@ -13349,7 +13349,8 @@ Free (no GPU).
 expected:
 - `models/z-image-inpaint`'s description names `remove-object` (or `remove_object`) for removing
   an object, and no longer names FLUX Fill for removal.
-- The guide index lists *Erasing versus repainting a masked region*. The section says
+- `get_guide("workflows", section="Erasing versus repainting a masked region")` resolves, with
+  `parent_section` *Authoring a workflow from an agent*. The section says
   `remove_object` erases (fills from surroundings, no prompt) and the inpaint pipelines repaint,
   and says when to use each.
 - `templates/segment-and-inpaint`'s description names `remove_object` (or
