@@ -34316,7 +34316,6 @@ It is a **finding** if the template and the task disagree, the skill gives a dif
 template, the over-cap reference runs, or the refusal recommends a length the descriptions don't.
 cleanup: `delete_output(job_id=…)` for the slice job and for any job step 4 queued.
 ### C-F1773 — `list_tasks` lists `text_overlay`, and `get_task` shows its placement, band and font arguments with their defaults
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 Free, read-only.
 1. `list_tasks`.
@@ -34337,7 +34336,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1759 — `text_overlay` puts two lines and a band over a still: same size out, the band as wide as asked, and every pixel outside the text and band unchanged
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, one utility run. `workspace="regression-complete"` on every call. One workflow, `id` `qa-c-f1759`: a step
 `plate`, `{"command": "text_card", "arguments": {"text": "", "width": 960, "height": 544, "background":
@@ -34381,7 +34379,6 @@ cleanup: `delete_output(job_id=…)` for both jobs.
 metrics: none.
 
 ### C-F1760 — each `text_overlay` position puts the text where the plan says, `align` moves the block to that side, `margin` keeps the frame's edge clear, and a box holds its text
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, one utility run. `workspace="regression-complete"`. C-F1759's shape (`id` `qa-c-f1760`), 960×544 plate, so
 the thirds are rows 0–181, 181–363 and 363–544, and the default `margin` of 0.05 is 48 px at the sides and
@@ -34426,7 +34423,6 @@ cleanup: `delete_output(job_id=…)` for the job.
 metrics: none.
 
 ### C-F1761 — `text_overlay` over a clip puts the text on every frame and keeps the clip's length, frame rate, audio and shots, without altering the clip it read
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, three utility runs. `workspace="regression-complete"`. Needs `asset:qa-cast/ep3-shot1-incident.mp4` and
 `asset:qa-cast/ep3-shot2-reply.mp4` (Fixtures: 124 frames each, 24 fps, 960×544, 32 kHz stereo). The overlay
@@ -34467,7 +34463,6 @@ cleanup: `delete_output(job_id=…)` for every job, the `slice_audio` ones inclu
 metrics: none.
 
 ### C-F1762 — `text_overlay` with no `font_size` fits the text to its region, and text that doesn't fit fails the run with both sizes named and nothing saved; empty text is refused
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, up to nine short utility runs. `workspace="regression-complete"`. C-F1759's shape with one overlay step per
 workflow (`id` `qa-c-f1762`), 960×544 plate. U is `"github.com/dkackman/diffusers-workflow"`. Validate each
@@ -34506,7 +34501,6 @@ cleanup: `delete_output(job_id=…)` for each job.
 metrics: none.
 
 ### C-F1763 — `text_overlay` draws in an uploaded font when `font` names it, over a still and over a clip
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, two utility runs. `workspace="regression-complete"`. Needs the font fixture
 `asset:uploads/qa-font/card-test.ttf` (Fixtures; upload it as C-F1753's setup says if
@@ -34536,7 +34530,6 @@ cleanup: `delete_output(job_id=…)` for each job; `delete_asset` `uploads/qa-fo
 metrics: none.
 
 ### C-F1764 — `validate_workflow` refuses a bad `text_overlay` position, box, band, colour or opacity by name, and the same mistake given through a variable fails the run with the same message
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 Free unless a refusal fails to happen, plus one control run and up to seven runs in arm 21.
 `workspace="regression-complete"`. C-F1759's shape with one overlay step (`id` `qa-c-f1764`). Each arm is
@@ -34589,7 +34582,6 @@ cleanup: `delete_output(job_id=…)` for every job an arm queued.
 metrics: none.
 
 ### C-F1765 — `validate_workflow` gives a time estimate for a workflow made only of `text_card` and `text_overlay`
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 Free, plus one utility run. `workspace="regression-complete"`. `validate_workflow` on each:
 1. C-F1748's one-step `text_card` workflow, arm 1 (`{"text": "The End"}`).
@@ -34611,7 +34603,6 @@ cleanup: `delete_output(job_id=…)` for the job.
 metrics: none.
 
 ### C-F1766 — the tasks guide has a `text_overlay` section, `add_watermark` points at it, and the security guides list its `font`
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 Free, read-only.
 1. `get_guide(name="tasks")` in its index form, then the section that documents `text_overlay`, and the

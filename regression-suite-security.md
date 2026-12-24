@@ -2509,7 +2509,6 @@ cleanup: `delete_output(job_id=…)` for any job (none should exist); `delete_as
 asset a probe in 6 wrongly landed (after filing it). Keep `card-test.ttf`.
 
 ### SE-F092 — `text_overlay.font` holds the same gate as `text_card.font`: no bare font name, no path outside the roots, no URL, and no second way in through `band`, `position` or a variable
-pending: #2189
 source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 #2140 adds a second task argument that names a file FreeType reads. Its plan says no boundary moves: `font`
 goes through the checks SE-F091 probes on `text_card`. Workspace `regression-security`, every call passes
