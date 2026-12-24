@@ -9532,7 +9532,8 @@ run A's shape) and `asset:qa-cast/ep68-score.mp3`. Validate then run
 `match_levels "rms"`, `match_levels_dbfs` -24, `score_gain` 0.25, `seam_fade_ms` 200,
 `world_fade_out_ms` 400, `target_lufs` -16, `limit` true. Then `assess_output` on the film.
 expected:
-- Run A: validate is `valid: true` with no warnings; the job `succeeded` with no warnings.
+- Run A: validate is `valid: true` with no warnings; the job `succeeded` with exactly one warning, the
+  `shot_name_collision` line ("joined shots share a name (segment 1, segment 2)", prefixed `edit:`, dw#1794).
 - Run A: `film` is 331 frames, 13.79 s, 24 fps, 48 kHz, integrated LUFS within 0.5 of −16, `findings: []`.
 - Run A: its manifest `shots` are 7: `segment 1` (0, 49 f), `segment 2` (49, 47 f, `trim_frames: 2`,
   `crossfade_ms: 80.0`, no `hard_cut`), then `segment 1` at frame 96 with `hard_cut: true` **and**
@@ -9541,7 +9542,8 @@ expected:
 - Run A: `assess_output(probe="analyze_seams")`: 6 seams, `findings: []`; `rules_skipped` names
   `seam_hole` with reason "seam carries its own fade/crossfade" and `seams: [1, 2]`. Seam 2's
   `floor_dbfs` is above −50 (ep116 read −42.5); a floor near −63 is #659 come back.
-- Run B: validate is `valid: true` with no warnings; the job `succeeded` with no warnings.
+- Run B: validate is `valid: true` with no warnings; the job `succeeded` with exactly one warning, the
+  `shot_name_collision` line ("joined shots share a name (segment 1, segment 2)", prefixed `edit:`, dw#1794).
 - Run B: `film` is 427 frames, 17.79 s, 24 fps, 48 kHz, `audio_stream_seconds` equal to `duration_seconds`,
   integrated LUFS within 0.5 of −16, `findings: []`.
 - Run B: its manifest `shots` are 9, at start frames 0, 49, 96, 145, 192, 241, 288, 321, 370. Shots at 49
