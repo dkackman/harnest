@@ -20653,7 +20653,7 @@ An `arguments` key (even `{}`), an `overrides` value on either job, or a missing
 cleanup: delete both jobs.
 metrics: none.
 
-### C-F1057 — "Run again with changes…" lists every declared variable with the run's value as its placeholder, and can't queue an unchanged form; a job whose workflow can't be fetched by name keeps the form and shows no promotions
+### C-F1057 — "Run again with changes…" lists every declared variable holding the run's value, and can't queue an unchanged form; a job whose workflow can't be fetched by name keeps the form and shows no promotions
 source: tester, spec for #1471 from #1448's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job. Web UI as in C-F1056, the rerun POST recorded and **aborted**.
 **Arm A: the form.** On job O's page press **Run again with changes…**.
@@ -20665,13 +20665,14 @@ expected:
 Arm A:
 - A modal opens with one field per declared variable of `rerun-size-1471`: `prompt`, `size`, `width`, `height`,
   `num_inference_steps`, `seed` — `seed` included, though O's arguments may not name it.
-- Every field is empty, and its placeholder is O's value (`a pear on a table`, `small`, `256`, `256`, `4`, O's drawn
-  seed or a blank-means-keep hint for it). None reads `undefined`, `null` or `NaN`.
-- **Queue** is disabled (or, pressed, says `nothing changed` and sends nothing). Typing spaces only into `prompt`, and
-  typing then erasing, leave it so.
+- Every field holds O's value (`a pear on a table`, `small`, `256`, `256`, `4`, O's drawn seed). None reads
+  `undefined`, `null` or `NaN`.
+- **Queue** is disabled (or, pressed, says `nothing changed` and sends nothing). Retyping a field's own value leaves
+  it so. Clearing `prompt` enables Queue: a blank field sends `null` (#1634). Typing only spaces into `prompt` counts
+  as blank and enables Queue too. A **New seed** checkbox is present.
 - No two elements in the document share an `id` (the modal's fields don't clash with the page's).
 - Closing the modal sends nothing; no rerun POST was made.
-A field missing, a value pre-typed rather than a placeholder, or a POST is a **finding**.
+A field missing, a field that starts empty though O has a value for it, or a POST is a **finding**.
 
 Arm B:
 - Every load: no promotion buttons; the header's Run again, New seed and **Run again with changes…** are present;
@@ -20684,15 +20685,15 @@ metrics: none.
 absorbs: C-F1062 (merged 2026-11-26, suite review)
 - C-F1062: tester, spec for #1471 from #1448's plan v2 (claude-opus-5-5 via anthropic)
 
-### C-F1058 — the form sends only what changed, by trimmed text, a number typed equal to the run's value included; the seed field: blank keeps the drawn seed, a typed seed is an override
+### C-F1058 — the form sends only what changed, by trimmed text, a number typed equal to the run's value included; the seed field: left untouched keeps the drawn seed, a typed seed is an override
 source: tester, spec for #1471 from #1448's plan v2 (claude-opus-5-5 via anthropic)
 Web UI as in C-F1057, one tiny job in step 3; steps 4 and 5 queue no job (POST recorded and aborted). On job O's
-modal:
+modal (fields start filled; typing replaces a field's whole text):
 1. Type `4` into `num_inference_steps` and `256` into `width` (both O's values). Queue state?
 2. Also type ` small ` into `size` and `a pear on a table ` into `prompt` (O's values with spaces). Queue state?
 3. Also type `5` into `num_inference_steps`. Press Queue with the POST aborted, then reopen and repeat with it
    continued.
-4. Seed, blank: back on job O's modal, opened afresh, with the POST recorded and aborted: type `a red pear` into
+4. Seed, untouched: back on job O's modal, opened afresh, with the POST recorded and aborted: type `a red pear` into
    `prompt` only, press Queue.
 5. Seed, typed: reopen, type `a red pear` and `12345` into `seed`, press Queue.
 expected:
@@ -20704,7 +20705,7 @@ An unchanged key in the body, or a queue from an unchanged form, is a **finding*
 - Step 4 (first seed body): `arguments` has `prompt` and no `seed` key, and `new_seed` is not `true`.
 - Step 5 (second seed body): `arguments` has `prompt` and `seed` (as `12345` or `"12345"`), and `new_seed` is not
   `true` (that pair is a server refusal, C-F1055).
-- Steps 4 and 5: nothing in the form sends a null seed (the non-goal: drawing a fresh seed stays the New seed button).
+- Steps 4 and 5: neither body carries a null `seed`.
 cleanup: delete the new job.
 metrics: none.
 
