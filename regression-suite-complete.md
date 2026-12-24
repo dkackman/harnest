@@ -12314,8 +12314,10 @@ Save it as `c-f480-t2i`. Its catalog `cost` is 0.2 at 25 steps.
    complete. Note its wall time T in minutes.
 3. Repeat call 1.
 expected:
-- Call 1 returns `basis: "derived"` (or `inherited` where stage C has landed) with minutes ≈ 0.8,
-  which is 0.2×100/25, and `scaled` naming steps.
+- Call 1 returns `basis: "derived"` (or `inherited` where stage C has landed) and `scaled` naming
+  steps. Where the box has observed runs of `templates/text-to-image`, `inherited_from` names that
+  template and `minutes` is scaled from its run history (dw#2060). Only where it has none is
+  `minutes` ≈ 0.8, which is 0.2×100/25.
 - Call 3 reports `runs` ≥ 1 for this rung, with `curated_minutes` ≈ 0.8, the scaled figure, not
   the unscaled 0.2. Its `minutes` lies between T and `curated_minutes`, inclusive, allowing for
   rounding to 0.1.
