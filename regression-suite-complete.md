@@ -20215,7 +20215,7 @@ and `plan: null`.
 Use basis `observed`, `minutes: 0.2`, and one ordinary download entry.
 expected:
 Arm A:
-- First answer: the plan shows a line reading `host RAM ~N GB (observed)`, with N the projected need in GB
+- First answer: the plan shows a line reading `host RAM about N GB (observed)`, with N the projected need in GB
   (`projected_mb / 1024` to one decimal, 15.3 for 15648 MB; a whole 15 or 16 also passes). The figure line carries the words `low confidence` and is styled as a
   warning, not as the plain lines around it. The download lines read `org-a/gated-repo (gated: this box's token can't
   reach it)` and `org-b/missing-repo (not found)`, both styled as warnings.
