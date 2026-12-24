@@ -14870,9 +14870,9 @@ Lesson 5: wide shots drift hardest on identity. The plan lands it without a meas
 No MCP calls.
 
 expected:
-- Both places say that a recurring character is framed large, and that a piece which needs
-  wides keeps a wide master as well.
-- Both are worded as guidance. They don't claim the lesson was measured or verified on lem,
+- Both places say that a recurring character is framed large, and to cast a place card for each
+  recurring set.
+- The framing is worded as guidance in both. They don't claim the lesson was measured or verified on lem,
   and don't cite a findings-doc verdict for it. Words like "prefer" or "tends to" fit;
   "measured" doesn't.
 - Neither place says that wides must never be used.
