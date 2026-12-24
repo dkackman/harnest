@@ -9034,7 +9034,7 @@ means it wasn't taken from the run the plan names, or the template has drifted f
 cleanup: none.
 metrics: none.
 
-### C-F318 — `upscale-clip` and `refine-clip` share the fit → pipeline → restore → `pair_audio` shape; upscale-clip keeps `width`/`height` as the output size and fits with `downscale: 2`; the 32n/8n+1 refusals hold at validate
+### C-F318 — `upscale-clip` and `refine-clip` share the fit → pipeline → restore → `pair_audio` shape; upscale-clip keeps `width`/`height` as the render size and fits with `downscale: 2`; refine-clip's 32n refusals, upscale-clip's 64n rounding and both templates' 8n+1 refusal hold at validate
 source: tester, spec for #632 from #602's plan v4 (claude-opus-5-5 via anthropic). Supersedes C-F245 (plan v2).
 Free: validation only, plus at most one CPU-only failed run. For each of
 `templates/ltx2/upscale-clip` and `templates/ltx2/refine-clip`:
@@ -9047,8 +9047,8 @@ expected:
 - **Variables.**
   - Both have a `fit` variable defaulting to `letterbox`. `stretch` is also acceptable if
     #632's hand-off says the runs showed an edge halo and the default was flipped (Q1).
-  - upscale-clip keeps `width`/`height` at 960×544, each with its 32n constraint. It has
-    **no** `ref_width`/`ref_height` variables.
+  - upscale-clip keeps `width`/`height` as the render size, at 960×576, each on a 64n
+    constraint with `snap: up` (#1809). It has **no** `ref_width`/`ref_height` variables.
   - refine-clip keeps `width`/`height` (32n).
   - Both keep `num_frames` on 8n+1. No variable that either template had before is removed or
     renamed.
@@ -9069,14 +9069,19 @@ expected:
   `get_workflow`'s `observed.drivers`, if present, are still keyed on `width`/`height`/
   `num_frames`. Per the plan, the cost sees the output size.
 - **Step 3.**
-  - Each size and frame arm is `valid: false`, naming the variable and its rule (32n or 8n+1).
+  - refine-clip's `width` and `height` arms, and both templates' `num_frames` arm, are
+    `valid: false`, naming the variable and its rule (32n or 8n+1).
+  - upscale-clip's `width` 500 and `height` 300 are `valid: true`, each with a warning naming
+    what it rounds up to (512, 320).
   - The `fit` arm is refused at validate, or validates and is then refused at the fit step
     before any pipeline loads. If it validates, run it with `acknowledged_cost=true,
     wait_seconds=55` and check `get_job_events` for the absence of a pipeline load.
 - **Step 4.** #632 does **not** carry `breaking-change` (Q2′).
 It is a **finding** if upscale-clip lost `width`/`height` or gained `ref_width`/`ref_height`,
 if either template lacks the `fit` variable or step, if upscale-clip's fit lacks `downscale: 2`,
-if a pipeline input bypasses `fit.video`, or if any off-grid value validates clean.
+if a pipeline input bypasses `fit.video`, if an off-grid refine-clip size or either template's
+off-grid `num_frames` validates, or if an off-grid upscale-clip size validates without its
+rounding warning.
 cleanup: `delete_output(job_id=…)` for any run of the `fit` arm.
 metrics: none.
 
