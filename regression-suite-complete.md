@@ -3093,11 +3093,11 @@ proposed sample-level assertions (scaled-by-linear-gain inside, bit-identical ou
 are the pytest form of the same properties and belong in the dw repo.
 source: merged C-F061 (curation 2026-09-24)
 
-### C-F081 — the stock `generate-speech` template runs on its VITS defaults, and no longer declares `voice_preset`
+### C-F081 — the stock `generate-speech` template runs on its VITS defaults, and `voice_preset` defaults to null
 #226 moved `templates/generate-speech`'s default `model_name` from `suno/bark-small`
 to `facebook/mms-tts-eng` (VITS) and dropped the template's `voice_preset` variable
 (a single-voice model refuses it, so keeping it would have made the template's own
-defaults reject themselves). This is S-F037's property — **a stored template must run
+defaults reject themselves); #2081 declared it again, with a default of `null`. This is S-F037's property — **a stored template must run
 as shipped, without a caller supplying anything** — re-stated against the new default;
 S-F037's Bark-specific assertions (24 kHz, ~8 s, `v2/en_speaker_6`) are wrong by design
 from `2d57b39` on, and it was retired for that reason. The catalog's `audio`
@@ -3108,12 +3108,13 @@ mode is total yet invisible to every case that authors its own workflow inline.
 3. `run_workflow(workflow_path="templates/generate-speech", acknowledged_cost=true)`
    with **no `arguments` at all**; `wait_for_job`; `get_gallery_metadata` on the wav.
 4. `validate_workflow(name="templates/generate-speech", arguments={"voice_preset":
-   "v2/en_speaker_6"})`.
+   "v2/en_speaker_6"})`, then `run_workflow` with the same `arguments`;
+   `wait_for_job`; `get_job`.
 5. `run_workflow(...)` again with `arguments={"text": "One."}`; `get_gallery_metadata`.
 expected:
-- Step 1: variables are exactly `text` and `model_name`, `model_name` is
-  `facebook/mms-tts-eng`, and there is **no** `voice_preset`. A Bark default or a
-  reappearing `voice_preset` is the regression, whether or not the run passes.
+- Step 1: variables are exactly `text`, `model_name` and `voice_preset`; `model_name` is
+  `facebook/mms-tts-eng` and `voice_preset` is `null`. A Bark default or a non-null
+  `voice_preset` default is the regression, whether or not the run passes.
 - Step 2: `valid: true`, `plan.steps: 1`, `warnings: []`. The template's only step is
   the `generate_speech` *task*, and since #247 (C-F1501) the no-seed warning is scoped to
   workflows with a pipeline step — so no "sets no 'seed'" entry here (#329). As in
@@ -3126,9 +3127,9 @@ expected:
   `duration_seconds` roughly 4-5 s for the stock line (measured 4.624), `mean_dbfs`
   well above -40 (measured -18.3, `peak_dbfs` -1.3). Under 30 s end to end
   (measured 2.9 s warm) — minutes here is #132's complaint, file it separately.
-- Step 4: `valid: false`, one error at `arguments.voice_preset` reading `Unknown
-  variable 'voice_preset'; declared variables: model_name, text`. The old Bark knob
-  is refused by the free pre-flight, not at model load.
+- Step 4: validate is `valid: true`; the job ends `failed` with an empty manifest and
+  an error saying `facebook/mms-tts-eng takes no 'voice_preset' - it has one voice`.
+  The preset is refused when the job runs, not by the free pre-flight (#2081).
 - Step 5: `succeeded`, a much shorter wav (measured 0.16 s, `mean_dbfs` -15.6) —
   `text` still reaches VITS as a plain string and the output length tracks it.
 cleanup: delete both runs with the `<workflow>/<run id>` form of `delete_output`.
