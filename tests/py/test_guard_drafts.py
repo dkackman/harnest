@@ -58,6 +58,24 @@ class Drafts(unittest.TestCase):
         with self.assertRaisesRegex(Denied, "belongs to another user, who could replace a draft"):
             self.run_draft("/", os.getuid() + 1)
 
+    def run_setup_spec(self, uid):
+        spec = "/tmp/dw-setup-gd%d.json" % os.getpid()
+        pathlib.Path(spec).write_text("{}")
+        self.addCleanup(os.unlink, spec)
+        cmd = "python3 %s %s" % (REPO / guard.DW_SETUP, spec)
+        with (
+            mock.patch.dict(os.environ, {"HARNEST_ROLE": "tester", "HARNEST_ROOT": str(REPO)}),
+            mock.patch.object(guard.os, "getuid", return_value=uid),
+        ):
+            guard.consumer_python_rule(cmd, [cmd.split()])
+
+    def test_runs_the_sessions_own_setup_spec(self):
+        self.run_setup_spec(os.getuid())
+
+    def test_refuses_a_setup_spec_another_user_wrote(self):
+        with self.assertRaisesRegex(Denied, "dw-setup-gd.* belongs to another user"):
+            self.run_setup_spec(os.getuid() + 1)
+
 
 if __name__ == "__main__":
     unittest.main()

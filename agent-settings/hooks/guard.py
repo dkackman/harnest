@@ -3677,6 +3677,8 @@ def dw_setup_line(cmd, msg):
         deny("no spec file at %s: Write it first." % spec + msg)
     if not stat.S_ISREG(st.st_mode) or st.st_size > CASE_MAX:
         deny("the spec %s is a symlink, not a regular file, or over 256 KB." % spec + msg)
+    if st.st_uid != os.getuid():  # /tmp is every agent user's: another could have made it first
+        deny("the spec %s belongs to another user: run only one you wrote." % spec + msg)
     if os.path.realpath(spec) != os.path.join(os.path.realpath("/tmp"), os.path.basename(spec)):
         deny("the spec %s resolves outside /tmp." % spec + msg)
     return True

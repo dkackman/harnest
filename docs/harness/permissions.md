@@ -93,7 +93,7 @@ something reads are data for a fixed runner, which executes no code from them:
   `tools/dw-setup/remote.py`, runs `dw setup` under a throwaway `HOME`. A spec is data only:
   seed files under that `HOME`, `dw setup` flags from a fixed list, and a `stat` inside the
   checkout. The guard allows that one line to the tester only, with the spec a regular file in
-  `/tmp`, and refuses any write under `tools/dw-setup` (agent-users.md, step 13).
+  `/tmp` that the session's own user wrote, and refuses any write under `tools/dw-setup` (agent-users.md, step 13).
 - a draft script case, `/tmp/dw-contract/<ID>.json`, for the contract runner (R6; `Bash(python3
   $HARNEST_ROOT/contract/run.py --cases-dir /tmp/dw-contract *)`), which the tester runs once
   before it copies the case to `contract/cases/<ID>.json` beside the prose case. The runner is
