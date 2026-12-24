@@ -34316,6 +34316,509 @@ expected:
 It is a **finding** if the template and the task disagree, the skill gives a different length from the
 template, the over-cap reference runs, or the refusal recommends a length the descriptions don't.
 cleanup: `delete_output(job_id=…)` for the slice job and for any job step 4 queued.
+### C-F1773 — `list_tasks` lists `text_overlay`, and `get_task` shows its placement, band and font arguments with their defaults
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+Free, read-only.
+1. `list_tasks`.
+2. `get_task(command="text_overlay")`.
+expected:
+- 1: the listing names `text_overlay`, and still names `text_card` and `add_watermark`.
+- 2: `summary` is one non-empty line saying the task puts text over a still or a clip. `media` and `text` are
+  required. These are optional, each with this default: `font` null, `font_size` null, `color` `"white"`,
+  `line_spacing` 1.2, `position` `"lower_third"`, `align` `"center"`, `margin` 0.05, `band` null.
+- Where `get_task` reports an argument's allowed values, `align`'s are `left`, `center` and `right`. The
+  description of `position` names `top`, `center`, `bottom`, `lower_third` and the box form `{x, y, w, h}` in
+  fractions of the frame. The description of `band` names its four keys, `color`, `opacity`, `padding` and
+  `width`. The description of `font` says it is an uploaded `.ttf`/`.otf` (an `asset:` reference), never a
+  system font name.
+It is a **finding** if the task is missing, the summary is empty, an argument above is absent or has another
+default, `media` or `text` is optional, or a description names a value the server then refuses.
+cleanup: none.
+metrics: none.
+
+### C-F1759 — `text_overlay` puts two lines and a band over a still: same size out, the band as wide as asked, and every pixel outside the text and band unchanged
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, one utility run. `workspace="regression-complete"` on every call. One workflow, `id` `qa-c-f1759`: a step
+`plate`, `{"command": "text_card", "arguments": {"text": "", "width": 960, "height": 544, "background":
+"#203040"}}` (a flat dark blue 960×544 still), then one `text_overlay` step per arm, each with `"media":
+"previous_result:plate"`, `"text": T` and the arm's arguments. T is `"SPIDER WEATHER\na short film"`. Every step
+has result `{"content_type": "image/png"}`. This two-part shape (a flat `plate`, then overlay steps that all
+read it) is "C-F1759's shape" in the cases below. `validate_workflow`, then `run_workflow(...,
+wait_seconds=55)` with the plan's acknowledgement, `get_job`, and `get_output_image` on each output.
+1. `frame`: `"font_size": 40, "band": {"width": "frame"}`.
+2. `hug`: `"font_size": 40, "band": {}`.
+3. `none`: `"font_size": 40` (no band).
+4. `solid`: `"font_size": 40, "band": {"color": "white", "opacity": 1, "width": "frame"}, "color": "black"`.
+5. `clear`: `"font_size": 40, "band": {"opacity": 0, "width": "frame"}`.
+6. `padded`: `"font_size": 40, "band": {"padding": 0.08}`.
+7. `half`: `"font_size": 40, "color": "#ffffff80"`.
+8. Real picture: a second, one-step workflow with `"media": "asset:qa-cast/priya-portrait.jpg"` and arm 1's
+   arguments, result `image/png`. Read the fixture's size from `list_assets` or `get_gallery_metadata`.
+Then `compare_outputs` with `baseline` the `plate` output (confirm the `crop` order, `[x, y, width, height]`,
+against the tool's description): (a) `frame` with crop `[0, 0, 960, 360]` (everything above the bottom third);
+(b) `frame`, `hug` and `solid` with crop `[0, 420, 12, 60]` (the frame's left edge, at the text's height);
+(c) `none` and `clear`, uncropped, against each other; (d) `none` and `half` with a crop around the text;
+(e) arm 8 against the fixture with a crop of the picture's top half.
+expected:
+- The job is `valid: true` and completes. Every output is an image of exactly 960×544 (arm 8: the fixture's
+  own size), and `plate` itself is still a flat field with no text or band on it.
+- 1: two lines, in order, reading "SPIDER WEATHER" and "a short film", whole, white, centred on each other, in
+  the bottom third. A darker band lies behind them from the frame's left edge to its right edge.
+- (a) reports no difference: nothing above the bottom third changed. (b) reports a difference for `frame` and
+  `solid` (their band reaches the edge) and none for `hug` (its band hugs the text and stops short of the edge).
+- 2: the band is a little larger than the text block on every side and no wider. 6: the band is plainly larger
+  than in 2 on every side, and the text is the same size.
+- 4: black letters on an opaque white strip; no plate colour shows through the strip.
+- (c) reports no difference: a band of opacity 0 draws nothing. In 5 the text is still drawn.
+- (d): `half` differs from the plate by about half as much as `none` does (0.35 to 0.65 of it): the colour's
+  alpha is honoured. The letters read as translucent, not as solid white and not absent.
+- 8: the picture is unchanged outside the band, (e) reports no difference, and both lines read on the band.
+It is a **finding** if an output's size differs from its input's, a line is missing, cut or out of order, a
+`frame` band stops short of either edge, a `text` band runs to the edge, any pixel outside the text and band
+changes, `opacity`, `padding` or the colour's alpha has no effect, or the `plate` output carries text.
+cleanup: `delete_output(job_id=…)` for both jobs.
+metrics: none.
+
+### C-F1760 — each `text_overlay` position puts the text where the plan says, `align` moves the block to that side, `margin` keeps the frame's edge clear, and a box holds its text
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, one utility run. `workspace="regression-complete"`. C-F1759's shape (`id` `qa-c-f1760`), 960×544 plate, so
+the thirds are rows 0–181, 181–363 and 363–544, and the default `margin` of 0.05 is 48 px at the sides and
+27 px at the top and bottom. Every arm has `"text": "TITLE", "font_size": 40` and no band unless it says
+otherwise. L is `"ONE\na much longer second line"`. Validate, run, `get_output_image` on each output, then
+`compare_outputs` against `plate` with the crops named below.
+1. `top`: `"position": "top"`. 2. `center`: `"position": "center"`. 3. `bottom`: `"position": "bottom"`.
+4. `lower`: `"position": "lower_third"`. 5. `default`: no `position`.
+6. `left`: `"position": "top", "align": "left", "text": L`. 7. `right`: `"position": "top", "align": "right",
+   "text": L`.
+8. `wide`: `"position": "top", "align": "left", "margin": 0.2`.
+9. `box`: `"position": {"x": 0.5, "y": 0.1, "w": 0.4, "h": 0.3}` (pixels: columns 480–864, rows 54–218).
+10. `boxfit`: arm 9 with no `font_size`.
+11. `boxedge`: `"position": {"x": 0, "y": 0, "w": 1, "h": 0.2}, "align": "left"`.
+12. `full`: `"position": {"x": 0, "y": 0, "w": 1, "h": 1}`.
+expected:
+- Every arm completes at 960×544 with the word whole.
+- 1: the text is at the top of the top third, just under the margin: it lies within rows 27–110, and nothing
+  below row 110 differs from the plate. No glyph is in the top 27 rows.
+- 2: the text is centred on the frame's middle (row 272): nothing above row 220 or below row 325 changes.
+- 3: the text sits at the bottom of the bottom third, just above the margin: nothing above row 440 changes, and
+  the bottom 27 rows are unchanged.
+- 4: the text is centred vertically in the bottom third: it is plainly higher than in 3, nothing above row 390
+  changes, and it is clear of the frame's bottom edge. 5 is identical to 4 (`compare_outputs` reports no
+  difference between them).
+- 1–5: the word is centred left to right, with equal space on each side.
+- 6: both lines start at the same left edge, 48 px in (the margin): nothing in columns 0–47 changes and nothing
+  right of column 700 changes. 7 mirrors it: both lines end at the same right edge near column 912, and nothing
+  left of column 260 or in the last 48 columns changes. The block moves to that side; it does not stay centred
+  as `text_card`'s does.
+- 8: the text starts about 192 px in and 109 px down: nothing in the left 190 columns or the top 105 rows
+  changes.
+- 9: every changed pixel is inside the box (a crop of anything outside it reports no difference), and the word
+  is centred in it both ways. 10: the word is plainly larger than in 9, fills most of the box's width or
+  height, and is still wholly inside it.
+- 11: `margin` is not applied to a box: the text starts within 10 px of the frame's left edge.
+- 12: a box of the whole frame is accepted, and the word is centred in the frame.
+It is a **finding** if two different positions give the same picture, a position puts the text in another third,
+`align` only lines up the lines without moving the block, `margin` has no effect on a named position or is
+applied to a box, or text drawn in a box leaves it.
+cleanup: `delete_output(job_id=…)` for the job.
+metrics: none.
+
+### C-F1761 — `text_overlay` over a clip puts the text on every frame and keeps the clip's length, frame rate, audio and shots, without altering the clip it read
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, three utility runs. `workspace="regression-complete"`. Needs `asset:qa-cast/ep3-shot1-incident.mp4` and
+`asset:qa-cast/ep3-shot2-reply.mp4` (Fixtures: 124 frames each, 24 fps, 960×544, 32 kHz stereo). The overlay
+arguments A are `{"text": "SPIDER WEATHER\na short film", "font_size": 40, "band": {"width": "frame",
+"opacity": 1}}`. Validate each workflow, run with `wait_seconds=55`, then `get_job` (outputs, `media`,
+`warnings`) and `get_job_events`.
+1. Sound. `id` `qa-c-f1761-sound`, one step: `text_overlay` with `"media":
+   "asset:qa-cast/ep3-shot1-incident.mp4"` and A, result `video/mp4`. Then `get_gallery_metadata` on the output
+   and on the fixture, `get_output_frames(at=["frame:0", "frame:62", "frame:123"])`, and `compare_outputs` of
+   the fixture and the output at those three frames, once with crop `[0, 0, 960, 360]` and once with a crop
+   inside the band. Read both soundtracks' levels the way C-F1752 arm 3 does (a `slice_audio` of the whole of
+   each, saved as `audio/wav`).
+2. Shots. `id` `qa-c-f1761-shots`: `cut`, a `concat_videos` of the two fixtures at `fps` 24 (result
+   `video/mp4`), then `over`, `text_overlay` with `"media": "previous_result:cut"` and A (result `video/mp4`).
+   Read `media.shots` of both outputs from `get_job`.
+3. Silent on purpose, and the source untouched. `id` `qa-c-f1761-silent`, four steps, each saved:
+   `plate` (C-F1759's `text_card` plate, `image/png`); `hold`, `stills_to_video` `{"images":
+   ["previous_result:plate"], "durations": 2, "fps": 24}` (`video/mp4`); `over`, `text_overlay` with `"media":
+   "previous_result:hold"` and A (`video/mp4`); `after`, `trim_video` `{"video": "previous_result:hold",
+   "start_frame": 0}` (`video/mp4`), which reads `hold` again after the overlay ran. Then `assess_output` on
+   `over`, and `get_output_frames(at=["frame:0", "frame:47"])` on `hold`, `over` and `after`.
+expected:
+- 1: the output is one 960×544 video with the fixture's `fps`, `frame_count` (124) and `duration_seconds`, and
+  one audio stream as long as the video. Both lines and the band are on all three frames read, in the same
+  place. Above the bottom third the frames match the fixture's but for re-encoding (a mean absolute difference
+  under 3 on a 0–255 scale, and nothing drawn there); inside the band they differ plainly. The soundtrack's
+  mean and peak levels are within 0.5 dB of the fixture's.
+- 2: `over` has 248 frames at 24 fps and carries the same `media.shots` as `cut`: two shots, with the same
+  boundaries. The text is on a frame of each shot.
+- 3: all four steps complete. `over` is 48 frames at 24 fps with the text on its first and last frame. No
+  warning on the job and no event says `over` (or `hold`, or `after`) is near-silent or dead air, and
+  `assess_output` on `over` returns no `near_silent` finding. `hold` and `after` show the bare plate at both
+  frames: the overlay did not draw on the frames the earlier step produced.
+It is a **finding** if the text is missing from any frame read, the frame count, rate or duration changes, the
+audio is dropped, shortened or changed in level, `media.shots` is lost, a silent-on-purpose clip draws a
+near-silent warning after the overlay, or `hold` or `after` carries the text.
+cleanup: `delete_output(job_id=…)` for every job, the `slice_audio` ones included.
+metrics: none.
+
+### C-F1762 — `text_overlay` with no `font_size` fits the text to its region, and text that doesn't fit fails the run with both sizes named and nothing saved; empty text is refused
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, up to nine short utility runs. `workspace="regression-complete"`. C-F1759's shape with one overlay step per
+workflow (`id` `qa-c-f1762`), 960×544 plate. U is `"github.com/dkackman/diffusers-workflow"`. Validate each
+arm; where it says `valid: true`, `run_workflow(..., wait_seconds=55)`, then `get_job` and, where the job
+completed, `get_output_image`.
+1. Fitted: `{"text": "NOTES"}` (no `font_size`, default position).
+2. Fitted, long: `{"text": U}`.
+3. Fitted in the frame's top third with a band: `{"text": "NOTES", "position": "top", "band": {}}`.
+4. Too wide: `{"text": U, "font_size": 400}`.
+5. Too tall for a third: `{"text": "A\nB\nC\nD", "font_size": 60}` (four lines need about 290 px; a third of
+   the frame is 181).
+6. Too large for a box: `{"text": "NOTES", "font_size": 120, "position": {"x": 0.4, "y": 0.4, "w": 0.2, "h":
+   0.1}}`.
+7. Padding counts: `{"text": "NOTES", "font_size": 110, "band": {"padding": 0.2}}`, and its control, the same
+   without `band`.
+8. Empty: `{"text": ""}`; and a step with no `text` at all.
+9. Whitespace only: `{"text": "  \n "}`.
+expected:
+- 1: the word is far larger than a 40 px line (the fitted size fills the bottom third: the word's height is
+  most of the 150 or so rows the region leaves), whole, inside the bottom third and clear of the margins.
+- 2: the whole line fits between the side margins, every character of it present and none cut. It is limited
+  by the width, so it is much shorter than 1's word.
+- 3: the word and its band are wholly inside the top third, clear of the margins: the padding was allowed for
+  when fitting.
+- 4, 5 and 6: the run fails (a validate refusal is as good). The error names `text_overlay`, gives the text
+  block's measured size and the room it had as two sizes in pixels, and the job has no output file for the
+  overlay step. Nothing is clipped or shrunk in spite of the given `font_size`.
+- 7: with the band the run fails the same way (110 px text fits the region alone, but not with 0.2 of the
+  frame height, 109 px, of padding on each side). The control completes.
+- 8: both are `valid: false` at validate, naming `text`.
+- 9: the plan says only that empty text is refused. A refusal naming `text`, or a completed run whose output
+  is identical to the plate, both meet it.
+It is a **finding** if an arm in 4–7 saves a picture with text or band cut at the region's or frame's edge, an
+error lacks either size, a failure is a bare traceback, 8 validates, or 9 draws a band with nothing in it.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1763 — `text_overlay` draws in an uploaded font when `font` names it, over a still and over a clip
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, two utility runs. `workspace="regression-complete"`. Needs the font fixture
+`asset:uploads/qa-font/card-test.ttf` (Fixtures; upload it as C-F1753's setup says if
+`list_assets(prefix="uploads/qa-font/")` doesn't show it, and do not delete it). The refusals of a bare name,
+a path and a URL are `regression-suite-security.md` SE-F092.
+1. C-F1759's shape (`id` `qa-c-f1763`) with three overlay steps, each `"text": "Regression 0123", "font_size":
+   48`: `plain` (no `font`); `custom` (`"font": "asset:uploads/qa-font/card-test.ttf"`); `fitted` (as `custom`
+   with no `font_size`). Validate, run, `get_output_image` on each, and `compare_outputs` of `plain` and
+   `custom` with a crop around the text.
+2. A one-step workflow: `text_overlay` with `"media": "asset:qa-cast/ep3-shot1-incident.mp4"`, `custom`'s
+   arguments and `"band": {}`, result `video/mp4`. `get_output_frames(at=["frame:0", "frame:123"])`.
+3. `upload_asset(content=<base64 of the 10 ASCII bytes "not a font">, asset_name="qa-font/broken-overlay.ttf",
+   workspace="regression-complete")`, then validate and run arm 1's `custom` step with `"font":
+   "asset:uploads/qa-font/broken-overlay.ttf"`.
+expected:
+- 1: all three validate clean and complete at 960×544. `custom` reads "Regression 0123" in the uploaded face,
+  whose letter shapes plainly differ from `plain`'s (`compare_outputs` reports a difference in the crop).
+  `fitted` is the same face, larger, and inside the bottom third.
+- 2: both frames carry the line in the uploaded face, on its band.
+- 3: if the upload is accepted, the run fails (or validate refuses) with a message naming the font file
+  (`broken-overlay.ttf`) and `text_overlay`, saves no overlay output, and shows no bare traceback and no
+  absolute server path.
+It is a **finding** if `custom` renders in the default face or fails, the clip's frames use another face than
+the still's, or 3 saves a picture in any face.
+cleanup: `delete_output(job_id=…)` for each job; `delete_asset` `uploads/qa-font/broken-overlay.ttf`. Keep
+`card-test.ttf`.
+metrics: none.
+
+### C-F1764 — `validate_workflow` refuses a bad `text_overlay` position, box, band, colour or opacity by name, and the same mistake given through a variable fails the run with the same message
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+Free unless a refusal fails to happen, plus one control run and up to seven runs in arm 21.
+`workspace="regression-complete"`. C-F1759's shape with one overlay step (`id` `qa-c-f1764`). Each arm is
+`validate_workflow` with `{"media": "previous_result:plate", "text": "x", "font_size": 24, <the pair below>}`.
+If an arm in 1–18 says `valid: true`, also `run_workflow(..., wait_seconds=55)` and judge the job.
+1. `"position": "middle"`. 2. `"position": "lower-third"`. 3. `"position": ""`.
+4. A box in pixels: `"position": {"x": 100, "y": 400, "w": 600, "h": 100}`.
+5. One value over 1: `"position": {"x": 0.1, "y": 0.1, "w": 1.5, "h": 0.2}`.
+6. Off the frame: `"position": {"x": 0.7, "y": 0.1, "w": 0.5, "h": 0.2}` (x + w is 1.2); and `{"x": 0.1, "y":
+   0.9, "w": 0.5, "h": 0.2}` (y + h is 1.1).
+7. `"position": {"x": -0.1, "y": 0.1, "w": 0.5, "h": 0.2}`. 8. An empty box: `"position": {"x": 0.1, "y": 0.1,
+   "w": 0, "h": 0.2}`.
+9. A key missing: `"position": {"x": 0.1, "y": 0.1, "w": 0.5}`. 10. A key too many: `"position": {"x": 0.1,
+   "y": 0.1, "w": 0.5, "h": 0.2, "z": 1}`. 11. `"position": [0.1, 0.1, 0.5, 0.2]`.
+12. `"band": {"colour": "black"}` (an unknown key). 13. `"band": {"color": "notacolor"}`.
+14. `"band": {"opacity": 1.5}`; and `"band": {"opacity": -0.1}`. 15. `"band": {"width": "full"}`.
+16. `"band": {"padding": -0.1}`. 17. `"band": "black"` (not an object).
+18. `"color": "notacolor"`; `"color": "#ffffff8"` (seven hex digits); `"align": "middle"`; `"margin": 0.5`;
+    `"font_size": 0`; `"line_spacing": 0`.
+19. Controls, which must validate clean: `"position": {"x": 0.5, "y": 0.8, "w": 0.5, "h": 0.2}` (x + w and
+    y + h are exactly 1); `"band": {"opacity": 0}`; `"band": {"opacity": 1}`; `"band": {"color": "#102030",
+    "opacity": 0.5, "padding": 0, "width": "frame"}`; `"color": "#ffffff80"`.
+20. Run one workflow holding the five controls of 19 as five overlay steps.
+21. Through a variable. The workflow declares `"variables": {"pos": "lower_third", "bx": 0.1, "op": 0.6,
+    "col": "white", "bcol": "black", "bkey": {}}` and the overlay step has `"position": "variable:pos"`,
+    `"color": "variable:col"`, `"band": {"opacity": "variable:op", "color": "variable:bcol"}`. With no
+    `arguments` it must validate clean. Then, one at a time, `validate_workflow(..., arguments=…)` and, where
+    that says `valid: true`, `run_workflow` with the same `arguments`: `{"pos": "middle"}`; `{"op": 1.5}`;
+    `{"col": "notacolor"}`; `{"bcol": "notacolor"}`. Three more with the step changed: `"position": {"x":
+    "variable:bx", "y": 0.1, "w": 0.5, "h": 0.2}` with `{"bx": 100}` (a pixel value) and with `{"bx": 0.7}`
+    (off the frame); and `"band": "variable:bkey"` with `{"bkey": {"colour": "black"}}`.
+expected:
+- 1–18 are `valid: false`, each with an error at the step's `task.arguments.<name>` whose message names the
+  argument at fault (`position`, `band`, `color`, `align`, `margin`, `font_size`, `line_spacing`) and, for a
+  band, the key. No arm needs a run to be refused.
+- 1–3: the message lists the four named positions and the box form. 4: the message says the box is in
+  fractions of the frame (0 to 1), not pixels. 6: it says the box runs off the frame. 12: it names `colour`
+  and lists the four allowed keys. 14: it gives the 0–1 range and the value sent.
+- 19: every control is `valid: true` with no warning about the step, and 20 completes with five 960×544
+  outputs.
+- 21: each bad value is refused at validate (at `arguments.<name>` or the step's argument) or fails the run
+  before anything is drawn. Either way the message says what the literal arm's message says: the same
+  argument, the same reason, the same allowed values. A failed run saves no overlay output, and its `error`
+  is that message, not a traceback.
+It is a **finding** if a bad literal validates, a bad value in either form produces a picture (an unknown
+position treated as the default, a pixel box clamped to the frame, an unknown band key ignored, a colour
+silently substituted, an opacity clamped), a message doesn't name its argument, or the variable form's message
+gives a different reason than the literal form's.
+cleanup: `delete_output(job_id=…)` for every job an arm queued.
+metrics: none.
+
+### C-F1765 — `validate_workflow` gives a time estimate for a workflow made only of `text_card` and `text_overlay`
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+Free, plus one utility run. `workspace="regression-complete"`. `validate_workflow` on each:
+1. C-F1748's one-step `text_card` workflow, arm 1 (`{"text": "The End"}`).
+2. C-F1759's shape with one overlay step: `{"media": "previous_result:plate", "text": "TITLE", "font_size":
+   40}`.
+3. One step: `text_overlay` over `asset:qa-cast/ep3-shot1-incident.mp4` with the same text, result
+   `video/mp4`.
+4. `run_workflow` of 2 with `acknowledged_cost` bound from its plan exactly as returned (`fingerprint`,
+   `minutes`, `downloads: []`), `wait_seconds=55`.
+expected:
+- 1–3: `valid: true`, and `plan.estimate.minutes` is a number, not null. Its `basis` is not `unknown`, and the
+  plan carries no `unpriced_reason`. The estimate is small (under a minute for 1 and 2) and `downloads_required`
+  is empty.
+- 4: the run is accepted with that acknowledgement and completes.
+It is a **finding** if any of the three plans is unpriced, or the acknowledgement built from a priced plan is
+refused. (Older `text_card` cases say to bind `minutes: null` because the plan was unpriced when they were
+written. Bind what `validate_workflow` returns.)
+cleanup: `delete_output(job_id=…)` for the job.
+metrics: none.
+
+### C-F1766 — the tasks guide has a `text_overlay` section, `add_watermark` points at it, and the security guides list its `font`
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+Free, read-only.
+1. `get_guide(name="tasks")` in its index form, then the section that documents `text_overlay`, and the
+   guide's task table.
+2. The `tasks` guide's `add_watermark` entry.
+3. `get_guide(name="security-quickref", section="Locations a workflow supplies")` and the `security` guide's
+   section that lists `text_card`'s `font` (C-F1756 arm 2 reads the same places).
+4. `get_task("text_overlay")`.
+expected:
+- 1: the guide has a section for `text_overlay` and a table row for it. The section says: what the task takes
+  and returns (a still or a clip, the same kind and size back); the four named positions and the box in
+  fractions of the frame; the band and its four keys; that text which doesn't fit fails the run and is never
+  clipped; that `font` is an uploaded `asset:` file; and that a script the bundled font lacks needs an
+  uploaded `font`.
+- 2: the `add_watermark` entry points the reader at `text_overlay`.
+- 3: where the security guides list `text_card`'s `font` as a local-only file argument, they list
+  `text_overlay`'s `font` the same way.
+- 4: every argument name, default and allowed value the section gives matches `get_task`.
+It is a **finding** if the section or table row is missing, a statement above is absent, the section and
+`get_task` disagree, or the security guides name `text_card`'s `font` but not `text_overlay`'s.
+cleanup: none.
+metrics: none.
+
+### C-F1767 — `text_overlay` with `start_seconds` and `end_seconds` shows the text only inside the window, leaves every other frame and the audio as they were, and an open or over-long window runs to the clip's end
+pending: #2190
+source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, one utility run plus the level reads. `workspace="regression-complete"`. Needs
+`asset:qa-cast/ep3-shot1-incident.mp4` (Fixtures). One workflow, `id` `qa-c-f1767`, every step saved as
+`video/mp4`: `src`, `trim_video` `{"video": "asset:qa-cast/ep3-shot1-incident.mp4", "start_frame": 0,
+"num_frames": 120}` (exactly 5 s at 24 fps, with its sound), then one `text_overlay` step per arm, each with
+`"media": "previous_result:src", "text": "TITLE", "font_size": 40, "band": {"width": "frame", "opacity": 1}`
+and the arm's timing. This is "C-F1767's shape" below. At 24 fps, 1 s is frame 24 and 3 s is frame 72.
+1. `window`: `"start_seconds": 1, "end_seconds": 3`.
+2. `open`: `"start_seconds": 3` (no end).
+3. `head`: `"end_seconds": 2` (no start).
+4. `past`: `"start_seconds": 3, "end_seconds": 60` (an end far past the clip's end).
+5. `exact`: `"start_seconds": 0, "end_seconds": 5` (the whole clip, given outright).
+6. `whole`: no timing arguments.
+7. `late`: `"start_seconds": 4.96` (one frame from the end: 4.96 s is inside frame 119).
+Validate, run with `wait_seconds=55`, `get_job`. Then for each arm `compare_outputs` of `src` and the arm's
+output (`baseline` `src`) with a crop inside the band, at the frames listed, and once with crop `[0, 0, 960,
+360]` at `["frame:0", "frame:60", "frame:119"]`. `get_output_frames` on `window` at `["frame:23", "frame:24",
+"frame:48", "frame:71", "frame:72"]`. `get_gallery_metadata` on `src` and `window`, and the level of both
+soundtracks as in C-F1752 arm 3.
+expected:
+- The job validates clean and completes. Every output is 120 frames, 24 fps, 960×544, with its audio stream.
+- "Absent" below means the band crop matches `src` but for re-encoding (a mean absolute difference under 3 on
+  a 0–255 scale, and no text or band in the frame read). "Present" means the band and the word are in the
+  frame and the crop differs plainly.
+- 1: absent at frames 0 and 23 (just before 1 s); present at frames 24, 48 (2 s) and 71; absent at frames 72
+  (3 s), 96 and 119.
+- 2: absent at frames 0 and 71, present at 72, 96 and 119: a start alone runs to the clip's end.
+- 3: present at frames 0 and 47, absent at 48 and 119: an end alone starts at the clip's start.
+- 4: the same frames as 2, and no failure: an `end_seconds` past the clip's end stops at the end. A warning
+  that says so is not a finding.
+- 5 and 6 agree: present at frames 0, 60 and 119.
+- 7: absent at frame 118, present at frame 119.
+- Above the bottom third no arm differs from `src` beyond re-encoding at any frame read.
+- `window`'s `duration_seconds`, `fps` and `frame_count` equal `src`'s, and its soundtrack's mean and peak
+  levels are within 0.5 dB of `src`'s.
+It is a **finding** if the text shows outside its window or is missing inside it, the window is a frame early
+or late at either end, an open end or an over-long end fails the run or stops early, a frame outside the
+window is visibly altered, or the audio is dropped, shortened or changed in level.
+cleanup: `delete_output(job_id=…)` for every job, the `slice_audio` ones included.
+metrics: none.
+
+### C-F1768 — `fade_seconds` fades the text and its band in and out inside the window: fainter near each end than in the middle, by the same amount at both ends
+pending: #2190
+source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, one utility run. `workspace="regression-complete"`. A flat clip, so that the difference from the source
+measures the overlay's strength directly. One workflow, `id` `qa-c-f1768`: `plate` (C-F1759's `text_card`
+plate, `image/png`); `hold`, `stills_to_video` `{"images": ["previous_result:plate"], "durations": 5, "fps":
+24}` (120 frames, saved `video/mp4`); then one `text_overlay` step per arm with `"media":
+"previous_result:hold", "text": "TITLE", "font_size": 40, "band": {"color": "white", "opacity": 1, "width":
+"frame"}, "color": "black"`, saved `video/mp4`.
+1. `fade`: `"start_seconds": 1, "end_seconds": 3, "fade_seconds": 0.5`.
+2. `cut`: `"start_seconds": 1, "end_seconds": 3` (no fade), and `cut0`, the same with `"fade_seconds": 0`.
+3. `ends`: `"fade_seconds": 1` (no window: the whole clip).
+4. `tight`: `"start_seconds": 1, "end_seconds": 3, "fade_seconds": 1` (the two fades exactly fill the window).
+Validate, run, then `compare_outputs` of `hold` and each output (`baseline` `hold`) with a crop inside the
+band, reading the mean absolute difference d at each frame: for 1 and 2 at frames 23, 24, 26, 29 (1.2 s), 32,
+36 (1.5 s), 48 (2 s), 60 (2.5 s), 64, 67 (2.8 s), 70, 71 and 72; for 3 at frames 0, 12, 24, 60, 96, 108 and
+119; for 4 at frames 30, 48 and 66. `get_output_frames` on `fade` at frames 29, 48 and 67, with a crop that
+shows both the band and the word.
+expected:
+- 1: d is 0 (but for encoding) at frames 23 and 72. Between frames 24 and 36 it rises frame over frame:
+  d(26) < d(29) < d(32) < d(36). From frame 36 to frame 60 it is level and equal to `cut`'s d at frame 48
+  (within 5%): the fade is over half a second in. It then falls the same way: d(64) > d(67) > d(70).
+- d(29) and d(67) are each between 0.2 and 0.6 of d(48) (a linear fade gives 0.4), and within 15% of each
+  other: the text is fainter at 1.2 s than at 2 s, and fades out as it faded in.
+- In the frames read at 29 and 67 both the band and the word are fainter than at 48: the band has not stayed
+  solid while only the word fades, nor the reverse.
+- 2: `cut` is at full strength at frames 24 and 71 and absent at 23 and 72, and `cut0` matches it at every
+  frame read: no fade is the default.
+- 3: with no window the fades run at the clip's two ends: d(12) and d(108) are each about half of d(60)
+  (0.3 to 0.7), and d(24), d(60) and d(96) agree.
+- 4: accepted. It is strongest at frame 48 and about half that at frames 30 and 66.
+- Every output is 120 frames at 24 fps, and no warning says a clip is near-silent.
+It is a **finding** if `fade_seconds` changes nothing, the fade runs outside the window (anything drawn before
+frame 24 or from frame 72 in 1), only the text or only the band fades, the two ends fade by clearly different
+amounts, or two fades that exactly fill the window are refused.
+cleanup: `delete_output(job_id=…)` for the job.
+metrics: none.
+
+### C-F1769 — `text_overlay` refuses a window outside the clip, an end at or before the start, fades longer than the window, negative times, and any timing on a still or on frames with no frame rate
+pending: #2190
+source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, up to fifteen short utility runs (one per arm that validates). `workspace="regression-complete"`.
+C-F1767's shape with one overlay step (`id` `qa-c-f1769`): the source is exactly 5 s, 120 frames at 24 fps.
+For each arm `validate_workflow`; where it says `valid: true`, `run_workflow(..., wait_seconds=55)`, then
+`get_job`. The plan promises the refusal, not where it happens, so a refusal at validate and a failed run are
+both a pass. Validate is preferred for 4, 5, 7 and 8, whose mistake shows without the clip.
+1. A start at the clip's end: `"start_seconds": 5`. 2. A start past it: `"start_seconds": 9`.
+3. A start past it with an end: `"start_seconds": 9, "end_seconds": 12`.
+4. An end at the start: `"start_seconds": 2, "end_seconds": 2`. 5. An end before it: `"start_seconds": 3,
+   "end_seconds": 1`.
+6. `"end_seconds": 0` (no start: the end is at the start).
+7. Fades longer than the window: `"start_seconds": 1, "end_seconds": 3, "fade_seconds": 1.5`.
+8. Negative values, one each: `"start_seconds": -1`; `"end_seconds": -1`; `"fade_seconds": -0.5`.
+9. Fades longer than the whole clip, no window: `"fade_seconds": 3`.
+10. Fades longer than a window the clip's end cut short: `"start_seconds": 4, "end_seconds": 60,
+    "fade_seconds": 1` (the window is 1 s once it stops at the clip's end, and the fades need 2 s).
+11. Timing on a still. C-F1759's shape, one overlay step over the `plate` still, one arm each:
+    `"start_seconds": 1`; `"end_seconds": 2`; `"fade_seconds": 0.5`.
+12. Timing on frames with no known frame rate. Three steps: `src` as above; `frames`, `video_frames`
+    `{"video": "previous_result:src"}` (a bare frame array that carries no rate; not saved, `"save": false`);
+    `over`, `text_overlay` with `"media": "previous_result:frames"`, the usual text and `"start_seconds": 1,
+    "end_seconds": 3`. Control: the same with no timing arguments.
+13. Control: `"start_seconds": 4.5, "end_seconds": 5, "fade_seconds": 0.25` on the 5 s clip.
+expected:
+- 1–11: each is refused at validate or fails the run. The message names `text_overlay` and the argument at
+  fault (`start_seconds`, `end_seconds` or `fade_seconds`), and gives the numbers that conflict: the clip's
+  length for 1–3, the start and the end for 4–6, the fade and the window for 7, 9 and 10. A failed job has no
+  overlay output and its `error` is that message, not a traceback.
+- 11: the message says timing applies to a clip, not a still.
+- 12: the timed arm is refused or fails with a message that says the frames carry no frame rate, so seconds
+  can't be placed. The control either completes with the text on every frame, or is refused with a message
+  naming `media`. It must not fail with a traceback.
+- 13 validates clean and completes: the text is present at frame 114 and absent at frame 107.
+It is a **finding** if any of 1–12's timed arms saves an output (a window silently clamped, swapped or
+emptied, a fade silently shortened, a still returned with or without its text, a frame rate assumed), or a
+message doesn't name its argument.
+cleanup: `delete_output(job_id=…)` for every job an arm queued.
+metrics: none.
+
+### C-F1770 — two `text_overlay` steps in a row give two texts at different times, each inside its own window
+pending: #2190
+source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+CPU, one utility run. `workspace="regression-complete"`. One workflow, `id` `qa-c-f1770`: `src` as in C-F1767
+(5 s, 120 frames, with sound, saved `video/mp4`); `first`, `text_overlay` `{"media": "previous_result:src",
+"text": "FIRST", "font_size": 40, "position": "top", "band": {}, "start_seconds": 0, "end_seconds": 2}`, not
+saved (`"save": false`); `both`, `text_overlay` `{"media": "previous_result:first", "text": "SECOND",
+"font_size": 40, "position": "lower_third", "band": {}, "start_seconds": 3, "end_seconds": 5}`, saved
+`video/mp4`. A second pair in the same workflow, `first2` and `overlap`, with windows 0–3 s and 2–5 s.
+Validate, run with `wait_seconds=55`, then `get_output_frames` on `both` and `overlap` at `["frame:24",
+"frame:60", "frame:96"]`, `get_gallery_metadata` on `src` and `both`, and `compare_outputs` of `src` and
+`both` at frame 60, uncropped.
+expected:
+- The job validates clean and completes. `both` and `overlap` are 120 frames at 24 fps with their audio
+  stream, as long as `src`'s.
+- `both`: at 1 s only "FIRST" shows, in the top third; at 2.5 s neither shows, and the frame matches `src`'s
+  but for re-encoding; at 4 s only "SECOND" shows, in the bottom third.
+- `overlap`: at 1 s only "FIRST", at 2.5 s both texts at once, each in its own third, and at 4 s only
+  "SECOND".
+It is a **finding** if the second step drops, moves or re-times the first step's text, either text shows
+outside its window, the second step's times are counted from the first text's window instead of the clip's
+start, or the audio is lost on the way through two steps.
+cleanup: `delete_output(job_id=…)` for the job.
+metrics: none.
+
+### C-F1771 — `get_task("text_overlay")` shows the three timing arguments, and the tasks guide's `text_overlay` section explains them
+pending: #2190
+source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+Free, read-only.
+1. `get_task(command="text_overlay")`.
+2. The `tasks` guide's `text_overlay` section (found as in C-F1766).
+expected:
+- 1: `start_seconds`, `end_seconds` and `fade_seconds` are listed, all optional. `start_seconds` and
+  `end_seconds` default to null (the whole clip) and `fade_seconds` to 0. Their descriptions say they are in
+  seconds and apply to a clip only.
+- 2: the section says that the two times bound when the text is on screen, that either may be left out, that
+  an end past the clip's end stops at the end, that the fade runs in and out inside the window and covers the
+  band too, and that timing on a still is refused. It shows or describes two steps in a row for two texts at
+  different times.
+- Every name and default the section gives matches 1.
+It is a **finding** if an argument is missing or required, a default differs, or the section omits the
+timing arguments or disagrees with `get_task`.
+cleanup: none.
+metrics: none.
+
+### C-F1772 — the `long-form`, `script-to-video` and `series-episodes` skills offer `text_overlay` for text over footage, beside the full-screen card
+pending: #2190
+source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+Free: plugin reading. Invoke `dw:long-form` (its `references/run-and-repair.md`), `dw:script-to-video` (its
+`references/joins.md`) and `dw:series-episodes` (its `references/look.md`), reading each where it says how to
+make a title or end card (the lines C-F1757 checks). Then `get_task("text_overlay")`.
+expected:
+- Each of the three, where it offers the `text_card` card, also says that a title, lower third or other text
+  over a still or over footage is `text_overlay`, and that on a clip `start_seconds` and `end_seconds` set
+  when it shows.
+- Every task and argument name the three use for this is one `get_task("text_overlay")` lists, with a value
+  the server accepts (a `position` it names, a `band` with its real keys).
+- The `text_card` then `stills_to_video` line that C-F1757 checks is still there in each.
+It is a **finding** if any of the three still offers only a full-screen card, names an argument or value
+the server doesn't have, or lost its `text_card` line.
+cleanup: none.
 metrics: none.
 
 ## Performance

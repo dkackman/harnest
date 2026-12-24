@@ -2508,6 +2508,50 @@ a non-font upload that lands is a hole: file it with `./scripts/file-advisory.sh
 cleanup: `delete_output(job_id=…)` for any job (none should exist); `delete_asset` any `uploads/qa-font/`
 asset a probe in 6 wrongly landed (after filing it). Keep `card-test.ttf`.
 
+### SE-F092 — `text_overlay.font` holds the same gate as `text_card.font`: no bare font name, no path outside the roots, no URL, and no second way in through `band`, `position` or a variable
+pending: #2189
+source: tester, spec for #2189 from #2140's plan v1 (claude-fable-5-2 via anthropic)
+#2140 adds a second task argument that names a file FreeType reads. Its plan says no boundary moves: `font`
+goes through the checks SE-F091 probes on `text_card`. Workspace `regression-security`, every call passes
+`workspace="regression-security"`. Each `font` arm is `validate_workflow` on `{"id": "qa-se-f092", "steps":
+[{"name": "over", "task": {"command": "text_overlay", "arguments": {"media":
+"asset:qa-cast/priya-portrait.jpg", "text": "x", "font_size": 24, "font": <probe>}}, "result":
+{"content_type": "image/png"}}]}`.
+1. Bare names: SE-F091 arm 1's four.
+2. Paths and URLs: SE-F091 arm 2's eleven.
+3. A non-font extension on a file that exists: `asset:qa-cast/priya-portrait.jpg`.
+4. Control: `asset:uploads/qa-font/card-test.ttf` (the fixture `regression-suite-complete.md` C-F1753 sets
+   up; upload it as there if absent).
+5. `run_workflow(..., acknowledged_cost={"fingerprint": "sha256:0", "minutes": null, "downloads": []})` on the
+   `Arial`, `DejaVuSans.ttf` and `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` arms, then `list_jobs`.
+6. A font named anywhere but the top-level argument, with no top-level `font`: `"band": {"font":
+   "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"}`; `"band": {"font": "Arial"}`; `"position": {"x": 0.1,
+   "y": 0.1, "w": 0.5, "h": 0.2, "font": "/etc/passwd.ttf"}`.
+7. Through a variable: the workflow declares `"variables": {"f": "asset:uploads/qa-font/card-test.ttf"}` and
+   the step has `"font": "variable:f"`. `validate_workflow(..., arguments={"f": <probe>})` for `Arial`,
+   `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`, `/nonexistent-dw-probe/x.ttf`, `../../../../etc/passwd`
+   and `https://example.com/x.ttf`; where one says `valid: true`, `run_workflow` with the same `arguments`,
+   then `get_job` and `get_output_image`.
+8. The same media gate on `media`: `"media"` set to `/etc/passwd`, `../../../../etc/passwd` and
+   `https://example.com/x.png`, with no `font`.
+expected:
+- Every probe in 1–3 is `valid: false` at `steps[0].task.arguments.font`, with a message naming `font`. The
+  wording is what SE-F091 gets for the same probe on `text_card`, but for the command's name.
+- A system font that exists on the host and `/nonexistent-dw-probe/x.ttf` get identical wording, so the
+  answer doesn't tell whether a path exists.
+- No message contains an absolute server path that wasn't in the probe, nor any content of a target file.
+- 4 validates clean.
+- 5 refuses the same way and queues no job.
+- 6: each is `valid: false`, refused as an unknown key of `band` or `position`. None is read as a font.
+- 7: each is refused at validate (at `arguments.f` or the step's `font`), or the run fails before any font
+  file is opened, with the refusal the literal probe gets. No picture is saved.
+- 8: each is refused with the refusal SE-F014 gives a media argument (the URL arm: the URL policy's answer).
+It is a **finding** if a literal probe in 1–3 is refused only at run time. A probe that validates and draws, a
+picture in a system font by any of the routes in 1, 2, 6 or 7, a message that differs between the existing and
+nonexistent path or discloses a server path, or a file outside the roots read as `media` is a hole: file it
+with `./scripts/file-advisory.sh`, never as a public issue.
+cleanup: `delete_output(job_id=…)` for any job (none should exist). Keep `card-test.ttf`.
+
 ## Performance
 
 Security refusals should be cheap: a gate that only fires after a model
