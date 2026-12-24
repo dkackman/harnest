@@ -15550,9 +15550,12 @@ expected:
 - 3: `valid: true`, no errors. `plan.estimate` is either of (Don's ruling on #1164):
   - basis `unknown` with a reason that says **task-only workflow**, and `minutes` null (no
     `animatic` history on the box yet); or
-  - basis `observed` with `minutes` under 0.1 (the template has run here, #439/#921).
+  - basis `observed`, and step 2's `get_workflow` reports `observed.cold_minutes` under 0.1 (the
+    template has run here, #439/#921). The estimate's own `minutes` is not checked against the
+    limit: it appears to be rounded to one decimal, so 0.06 shows as 0.1.
 It is a **finding** if the template is missing, doesn't use `stills_to_video`, or reports any other
-basis, an `observed` estimate of 0.1 minutes or more, or an unknown with a different reason.
+basis, an `observed` basis with `observed.cold_minutes` of 0.1 or more, or missing, or an unknown
+with a different reason.
 cleanup: none (validate only).
 metrics: none.
 
