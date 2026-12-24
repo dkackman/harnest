@@ -29466,8 +29466,9 @@ Read-only, no GPU. Workspace `regression-complete`.
 expected:
 1. a. `presets.shot.dialogue` holds `continuity: "guide"`, `anchor: "segment_1"`, `anchor_strength: 0.7` and
       `anchor_mode: "contrast"`.
-   b. `presets.shot.standing` and `presets.shot.walk_keyframed` (and any other shot preset but `dialogue`) carry no
-      `anchor`, `anchor_strength` or `anchor_mode` key.
+   b. `presets.shot.standing` and `presets.shot.walk_keyframed` (and any other shot preset but `dialogue` and
+      `dialogue_unanchored`) carry no `anchor`, `anchor_strength` or `anchor_mode` key. `dialogue_unanchored`, the
+      anchor's off-switch, sets `anchor: "none"`, `anchor_strength: null` and `anchor_mode: null`.
    c. The shot default is still `dialogue`, so a call that names no shot is anchored.
    d. `variables` declares `anchor` (default `"none"`), `anchor_strength` (default `null`) and `anchor_mode` (default
       `null`), so a caller can pass each one.
