@@ -34640,14 +34640,15 @@ and the arm's timing. This is "C-F1767's shape" below. At 24 fps, 1 s is frame 2
 4. `past`: `"start_seconds": 3, "end_seconds": 60` (an end far past the clip's end).
 5. `exact`: `"start_seconds": 0, "end_seconds": 5` (the whole clip, given outright).
 6. `whole`: no timing arguments.
-7. `late`: `"start_seconds": 4.96` (one frame from the end: 4.96 s is inside frame 119).
+7. `late`: `"start_seconds": 4.96` (before the clip's end, but frame 119, the last, starts at 4.958 s, so no
+   frame starts inside the window). Run it as its own workflow, `src` and `late` only: its job fails.
 Validate, run with `wait_seconds=55`, `get_job`. Then for each arm `compare_outputs` of `src` and the arm's
 output (`baseline` `src`) with a crop inside the band, at the frames listed, and once with crop `[0, 0, 960,
 360]` at `["frame:0", "frame:60", "frame:119"]`. `get_output_frames` on `window` at `["frame:23", "frame:24",
 "frame:48", "frame:71", "frame:72"]`. `get_gallery_metadata` on `src` and `window`, and the level of both
 soundtracks as in C-F1752 arm 3.
 expected:
-- The job validates clean and completes. Every output is 120 frames, 24 fps, 960×544, with its audio stream.
+- The job of arms 1–6 validates clean and completes. Every output is 120 frames, 24 fps, 960×544, with its audio stream.
 - "Absent" below means the band crop matches `src` but for re-encoding (a mean absolute difference under 3 on
   a 0–255 scale, and no text or band in the frame read). "Present" means the band and the word are in the
   frame and the crop differs plainly.
@@ -34658,13 +34659,14 @@ expected:
 - 4: the same frames as 2, and no failure: an `end_seconds` past the clip's end stops at the end. A warning
   that says so is not a finding.
 - 5 and 6 agree: present at frames 0, 60 and 119.
-- 7: absent at frame 118, present at frame 119.
+- 7: the job fails with no `late` output, and its `error` names `text_overlay` and `start_seconds` and says no
+  frame of the clip starts inside the window, not a traceback.
 - Above the bottom third no arm differs from `src` beyond re-encoding at any frame read.
 - `window`'s `duration_seconds`, `fps` and `frame_count` equal `src`'s, and its soundtrack's mean and peak
   levels are within 0.5 dB of `src`'s.
 It is a **finding** if the text shows outside its window or is missing inside it, the window is a frame early
-or late at either end, an open end or an over-long end fails the run or stops early, a frame outside the
-window is visibly altered, or the audio is dropped, shortened or changed in level.
+or late at either end, an open end or an over-long end fails the run (arm 7 apart) or stops early, arm 7 saves
+an output, a frame outside the window is visibly altered, or the audio is dropped, shortened or changed in level.
 cleanup: `delete_output(job_id=…)` for every job, the `slice_audio` ones included.
 metrics: none.
 
@@ -34682,22 +34684,23 @@ plate, `image/png`); `hold`, `stills_to_video` `{"images": ["previous_result:pla
 4. `tight`: `"start_seconds": 1, "end_seconds": 3, "fade_seconds": 1` (the two fades exactly fill the window).
 Validate, run, then `compare_outputs` of `hold` and each output (`baseline` `hold`) with a crop inside the
 band, reading the mean absolute difference d at each frame: for 1 and 2 at frames 23, 24, 26, 29 (1.2 s), 32,
-36 (1.5 s), 48 (2 s), 60 (2.5 s), 64, 67 (2.8 s), 70, 71 and 72; for 3 at frames 0, 12, 24, 60, 96, 108 and
-119; for 4 at frames 30, 48 and 66. `get_output_frames` on `fade` at frames 29, 48 and 67, with a crop that
-shows both the band and the word.
+36 (1.5 s), 48 (2 s), 59, 64, 66, 70, 71 and 72; for 3 at frames 0, 12, 24, 60, 96, 108 and
+119; for 4 at frames 36, 48 and 59. `get_output_frames` on `fade` at frames 29, 48 and 66, with a crop that
+shows both the band and the word. Fade strength is measured at the middle of each frame, so in the window of
+frames 24–71 frame 24 + k mirrors frame 71 - k: 29 pairs with 66, and 36 with 59.
 expected:
 - 1: d is 0 (but for encoding) at frames 23 and 72. Between frames 24 and 36 it rises frame over frame:
-  d(26) < d(29) < d(32) < d(36). From frame 36 to frame 60 it is level and equal to `cut`'s d at frame 48
-  (within 5%): the fade is over half a second in. It then falls the same way: d(64) > d(67) > d(70).
-- d(29) and d(67) are each between 0.2 and 0.6 of d(48) (a linear fade gives 0.4), and within 15% of each
-  other: the text is fainter at 1.2 s than at 2 s, and fades out as it faded in.
-- In the frames read at 29 and 67 both the band and the word are fainter than at 48: the band has not stayed
+  d(26) < d(29) < d(32) < d(36). From frame 36 to frame 59 it is level and equal to `cut`'s d at frame 48
+  (within 5%): the fade is over half a second in. It then falls the same way: d(64) > d(66) > d(70).
+- d(29) and d(66) are each between 0.2 and 0.6 of d(48) (a linear fade gives 5.5/12, 0.46), and within 15% of
+  each other: the text is fainter at 1.2 s than at 2 s, and fades out as it faded in.
+- In the frames read at 29 and 66 both the band and the word are fainter than at 48: the band has not stayed
   solid while only the word fades, nor the reverse.
 - 2: `cut` is at full strength at frames 24 and 71 and absent at 23 and 72, and `cut0` matches it at every
   frame read: no fade is the default.
 - 3: with no window the fades run at the clip's two ends: d(12) and d(108) are each about half of d(60)
   (0.3 to 0.7), and d(24), d(60) and d(96) agree.
-- 4: accepted. It is strongest at frame 48 and about half that at frames 30 and 66.
+- 4: accepted. It is strongest at frame 48 and about half that at frames 36 and 59 (a linear fade gives 12.5/24).
 - Every output is 120 frames at 24 fps, and no warning says a clip is near-silent.
 It is a **finding** if `fade_seconds` changes nothing, the fade runs outside the window (anything drawn before
 frame 24 or from frame 72 in 1), only the text or only the band fades, the two ends fade by clearly different
@@ -34724,10 +34727,10 @@ both a pass. Validate is preferred for 4, 5, 7 and 8, whose mistake shows withou
     "fade_seconds": 1` (the window is 1 s once it stops at the clip's end, and the fades need 2 s).
 11. Timing on a still. C-F1759's shape, one overlay step over the `plate` still, one arm each:
     `"start_seconds": 1`; `"end_seconds": 2`; `"fade_seconds": 0.5`.
-12. Timing on frames with no known frame rate. Three steps: `src` as above; `frames`, `video_frames`
-    `{"video": "previous_result:src"}` (a bare frame array that carries no rate; not saved, `"save": false`);
-    `over`, `text_overlay` with `"media": "previous_result:frames"`, the usual text and `"start_seconds": 1,
-    "end_seconds": 3`. Control: the same with no timing arguments.
+12. Timing on frames with no known frame rate. Two steps: `plate` (C-F1759's `text_card` plate); `over`,
+    `text_overlay` with `"media": ["previous_result:plate", "previous_result:plate", "previous_result:plate"]`
+    (a list of stills, which carries no rate; `video_frames` output keeps its source's), the usual text and
+    `"start_seconds": 1, "end_seconds": 3`. Control: the same with no timing arguments.
 13. Control: `"start_seconds": 4.5, "end_seconds": 5, "fade_seconds": 0.25` on the 5 s clip.
 expected:
 - 1–11: each is refused at validate or fails the run. The message names `text_overlay` and the argument at
