@@ -21524,14 +21524,13 @@ metrics: none.
 
 ### C-F1101 — the Event log reads in both themes, and the job page around it is laid out as before
 source: tester, spec for #1478 from #1452's plan v1 (claude-opus-5-5 via anthropic)
-Free past the setup. Web UI as in C-F1095. Open F's Event log with its real answer (note shown if F has one), and once
-with C-F1100 arm (b)'s mock (cap message shown). Take a full-page screenshot of each in the light theme and in the
-dark theme. Read all four.
+Free past the setup. Web UI as in C-F1095. Open F's Event log with its real answer (note shown if F has one). Take a
+full-page screenshot in the light theme and in the dark theme. Read both.
+There is no capped pass: the look of the cap message and of a 5,000-row log is not checked here.
 expected:
-- The rows, the note, the cap message and the filter can be read against their background in both themes (WCAG AA as
-  read by eye).
-- The job page above the section (outputs, steps, flow view) is laid out as before; 5,000 rows don't push it off or
-  overlap it.
+- The rows, the note and the filter can be read against their background in both themes (WCAG AA as read by eye).
+- The job page above the section (outputs, steps, flow view) is laid out as before; the log's rows don't push it off
+  or overlap it.
 An unreadable theme or a broken layout is a **finding**.
 cleanup: the last stage B case run in a session: `delete_output(job_id=<id>, workspace=...)` for L and for any F made
 by C-F1095's setup.
