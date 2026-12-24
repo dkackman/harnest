@@ -5929,14 +5929,16 @@ The field report behind #377: a 41-minute render needed about 45 polls at a 55 s
 #2061 the cap is 600, so a 10-plus-minute job needs two calls: the first is clamped to 600 s
 and comes back still running, and a second finishes it. The HTTP mount answers a call with no
 bytes until it returns. So this case is also the measurement of whether an intermediary or
-the client cuts a silent 600 s request. **This spends GPU time: about 12 minutes of
+the client cuts a silent 600 s request. **This spends GPU time: about 17 minutes of
 H3 on lem.**
 
-**Setup:** `validate_workflow(name="templates/minimax/shots-batch", arguments={"seed": 377,
-"shots": <the template's own first three shots, unchanged: shot_1 and shot_2 at 124 frames,
-shot_3 at 158>})`. Read `plan.estimate.minutes` as `<est>`. Expect roughly 12 (the curated
-figure is 3.49 per entry, plus load). If `<est>` is under 10, add the template's `shot_4` to
-reach 10 or more. Queue it with `run_workflow(..., acknowledged_cost=<bound from the plan>)`,
+**Setup:** `validate_workflow(name="templates/minimax/shots-batch", arguments={"seed": <a seed
+no earlier run used, e.g. today's date as YYYYMMDD>, "shots": <10 shots, every one with
+num_frames: 158: the template's own five, then the same five again as shot_6 to shot_10 with
+"Second take." added to each prompt>})`. The new seed and changed prompts keep shots from
+being served from the step cache. Size the job by this shot count, not by
+`plan.estimate.minutes`, which runs well over the real time (10 shots took 1007 s on lem,
+2026-12-23). Queue it with `run_workflow(..., acknowledged_cost=<bound from the plan>)`,
 with no `wait_seconds`, giving `<job>`.
 
 **Calls:**
@@ -5956,7 +5958,7 @@ expected:
 - Call 4 ends with a terminal `status` (`succeeded` expected).
 - A slim job, and the manifest once finished.
 
-**The transport cut is recorded, not failed.** Call 3 may instead end in a transport or
+**A transport cut is a finding; record it this way.** Call 3 may instead end in a transport or
 client error (a timeout, a closed connection, an HTTP error) before the job finishes. Record
 the exact error text and the second it came, counted from sending the call. Then confirm with
 `get_job` that the job itself was unaffected, and let it finish with 55 s waits.
@@ -5967,7 +5969,7 @@ It is a **finding** if:
 - call 3 returns `still_running: true` well before 600 s, or reports `timeout_capped: false`;
 - or `waited_seconds` disagrees with your own wall-clock by more than 10 s.
 
-metrics: `long_wait_seconds`, call 3's `waited_seconds`, recorded on success;
+metrics: `long_wait_seconds`, call 3's `waited_seconds`, condition `capped600`, recorded on success;
 `cut_after_seconds`, the second a cut came, recorded only when there was one.
 cleanup: `delete_output(job_id=<job>)`.
 
