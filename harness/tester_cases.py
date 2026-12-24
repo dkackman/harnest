@@ -27,7 +27,18 @@ OWNER = "dkackman"
 # Comments that sit between a hand-off and its verdict but are not the
 # hand-off itself: driver markers, architecture reviews, triage and unstrand notes.
 _NOT_HANDOFF = ("<!--", "Architecture review", "triage:", "unstrand:")
-_BOUNCE = re.compile(r"bounc|fail|partial", re.I)
+_VERDICT_LINE = re.compile(r"^[#*_`\s]*verif", re.I)
+_BOUNCE = re.compile(r"bounc|\bfail(?:s|ed|ing)?\b|\bpartial(?:ly)?\b|\bnot pass", re.I)
+# What a headline says about a bounce it isn't making: "not bounced", "not a
+# bounce", "nothing here failed", or an earlier one ("after bounce 2", "(bounce fix e9d052aa)").
+_NO_BOUNCE = re.compile(
+    r"\b(?:not|no|never|0)\s+(?:a\s+)?(?:bounc|fail)\w*"
+    r"|\bnothing\s+(?:\w+\s+){0,2}(?:bounc|fail)\w*"
+    r"|\bafter\s+(?:the\s+|its\s+)?bounces?\b(?:\s+fix)?(?:\s+\d+)?"
+    r"|\(bounce fix\b[^)]*\)",
+    re.I,
+)
+_LEFT_OPEN = re.compile(r"\bnot closed\b|\bnot verified\b|\bincomplete\b|\bnot completed\b", re.I)
 _VERIFIED = re.compile(r"verified|fixed|\bpass", re.I)
 
 
@@ -62,12 +73,20 @@ def verdict_of(body: str) -> str | None:
     """ "bounce", "verified", or None when the comment is not a tester verdict.
 
     A verdict's first line starts (past markdown) with "Verif"; that line says
-    which, as every verdict format since 2026-09 does."""
+    which, as every verdict format since 2026-09 does. "Verified" as the first
+    word settles it. Otherwise a bounce counts unless the line denies it, and a
+    line that leaves the issue open without one ("not closed, not bounced") is
+    no verdict."""
     line = _first_line(body)
-    if not re.match(r"^[*_`\s]*verif", line, re.I):
+    if not _VERDICT_LINE.match(line):
         return None
+    if re.match(r"[#*_`\s]*verified\b", line, re.I):
+        return "verified"
+    line = _NO_BOUNCE.sub(" ", line)
     if _BOUNCE.search(line):
         return "bounce"
+    if _LEFT_OPEN.search(line):
+        return None
     if _VERIFIED.search(line):
         return "verified"
     return None
@@ -109,7 +128,7 @@ def handoffs(issue: dict, owner: str = OWNER) -> list[Handoff]:
             c
             for c in comments
             if prev < c["createdAt"] < end
-            and not verdict_of(c["body"])
+            and not _VERDICT_LINE.match(_first_line(c["body"]))  # a verdict, or a verify that gave none
             and not c["body"].lstrip().startswith(_NOT_HANDOFF)
         ]
         hc = min(cands, key=lambda c: abs(_secs(c["createdAt"]) - _secs(t)), default=None)
