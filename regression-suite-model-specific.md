@@ -1388,28 +1388,7 @@ against `lem` `develop @ 8e90e32`: job `66256e4ffbea` succeeded in 743 s. B = 1,
 after `shot@react` release 2,116 MB (seq 114); `episode` 2,434–2,440 MB; idle after job 2,119 MB.
 The implementer proposed the case in its hand-off, and it was added only after that run.
 
-### M-F031 — a chained-segments LTX run records one shot per segment
-source: tester, spec for #385 from #378's plan v2
-Output assessment, stage A: the `AudioVideo.shots` that `run_chain` fills. A
-chained-segments run has one shot per segment, and the shots' frame counts sum to the
-frames in the file. It needs GPU time on LTX-2. Keep it small:
-`run_workflow(workflow="templates/ltx2/chained-segments", arguments={"width": 512,
-"height": 320, "num_frames": 25, "segments": 3, "seed": 7}, acknowledged_cost=true,
-wait_seconds=55)`, then `wait_for_job` until it finishes. `num_frames` must be 8n+1.
-Run `validate_workflow` first and quote its estimate. Keep the template's own `image`
-and `prompt`.
-expected:
-- `succeeded`. `get_gallery_metadata(<final video>)` has `media.shots` with exactly 3
-  entries (one per segment), in order, with rising starts. Their frame counts sum to the
-  file's `frame_count`, however much the chain overlaps or trims its segments.
-- `get_output_frames(name=<final video>, seams=true)` with no `boundaries` returns 2
-  seams, at the recorded shot starts 2 and 3. It is not a 400.
-It is a **finding** if `shots` is missing or its count isn't 3, if the frame counts
-don't sum to the file's frames, or if `seams=true` still needs `boundaries`.
-cleanup: `delete_output(job_id=…)`.
-metrics: none.
-
-### M-F033 — each LTX-2.5 chained segment's audio spans its own frames, so sync doesn't drift per segment
+### M-F033 — each LTX-2.5 chained segment's audio spans its own frames, so sync doesn't drift per segment, and the file records one shot per segment
 source: tester (`claude-opus-5-5` via `anthropic`), verified in #408
 The `chain:` pipeline-processor route behind `templates/ltx2/chained-segments` fits each
 segment's generated audio to that segment's frame count before trimming, joining or
@@ -1421,16 +1400,26 @@ raised no warning. Only `assess_output` saw it. It needs GPU time on LTX-2, abou
 "height": 320, "num_frames": 25, "segments": 3, "seed": 7}, acknowledged_cost=true,
 wait_seconds=55)`, then `wait_for_job` until it finishes. `num_frames` must be 8n+1.
 Keep the template's own `image` and `prompt`. Then call
-`assess_output(name=<final video>, probe="analyze_sync_drift")`.
+`assess_output(name=<final video>, probe="analyze_sync_drift")`,
+`get_gallery_metadata(<final video>)` and `get_output_frames(name=<final video>, seams=true)`
+with no `boundaries`.
 expected:
 - `succeeded`, no `warnings`. Each manifest `shots` entry's `num_samples` equals
   `num_frames` × 48000 / 24: 25 → 50000 and 23 → 46000 (twice).
 - `analyze_sync_drift`: every shot's `end_offset_ms` is within 1 ms of 0,
   `|length_delta_ms|` < 1, and `findings` is empty (no `sync_drift`, no `sync_length`).
-It is a **finding** if any segment's samples fall short of its frames, or if the offsets
+- `get_gallery_metadata` has `media.shots` with exactly 3 entries (one per segment), in order,
+  with rising starts. Their frame counts sum to the file's `frame_count`, however much the
+  chain overlaps or trims its segments.
+- `get_output_frames` returns 2 seams, at the recorded shot starts 2 and 3. It is not a 400.
+It is a **finding** if `shots` is missing or its count isn't 3, if the frame counts don't sum
+to the file's frames, if `seams=true` still needs `boundaries`, if any segment's samples fall short of its frames, or if the offsets
 grow from segment to segment.
 cleanup: `delete_output(job_id=…)`.
 metrics: none.
+
+absorbs: M-F031 (merged 2026-12-24, suite review; Don's ruling)
+- M-F031: tester, spec for #385 from #378's plan v2
 
 ### M-F034 — `templates/ltx2/keyframes` runs on its own default keyframe images
 `templates/ltx2/keyframes` builds two `LTX2VideoCondition(frames=...)` via `from_arguments`. `frames`
@@ -2545,42 +2534,20 @@ logged to `regression-perf/M-F068.jsonl`. A reading near step 1's time means the
 `reused` somehow survived.
 cleanup: `delete_output(job_id=…)` for both jobs.
 
-### M-F069 — a `for_each` composing `templates/ltx2/image-to-video` writes 24 fps members, and their join lands on the frame grid with zero sync drift
-source: tester, found while running TESTER_TASK.agent.md (ep94, job `c27ae74f2e00`), claude-opus-5-5 via anthropic; locks in #561 and #562
-Model/pipeline: `Lightricks/LTX-2.5-Diffusers` `LTX2ImageToVideoPipeline`, reached by composing the catalog
-template by `path` (not a copied pipeline block, which M-F057/M-F068 cover). Paid, about 1.6 min on lem.
-Setup: workspace = this suite's, passed on every call. Inline workflow, `id: "QAM069"`, `seed: 94`,
-variable `shots` = two entries, each with `name`, `prompt`, `image`, `num_frames`:
-- `dodge`: 49 f, `image: "previous_result:last"`, a one-line HAL prompt with a quoted line.
-- `pounce`: 41 f, `image: {"location": "asset:qa-cast/priya-portrait.jpg"}`, a one-line PRIYA prompt with a quoted line.
-Steps: `last` — task `get_last_frame(video={"location": "asset:qa-cast/ep92-episode.mp4"})`, result
-`image/jpeg`, `save: false`. `shot` — `for_each: "variable:shots"`, `workflow: {path: "templates/ltx2/image-to-video",
-arguments: {prompt: "item:prompt", image: "item:image", num_frames: "item:num_frames", width: 512, height: 288,
-seed: 94}}`, result `video/mp4` intermediate (no `fps` on the result). `edit` — `concat_videos(videos: "gather:shot",
-fps: 24, match_levels: "rms", match_levels_dbfs: -24)`, result `video/mp4` final. `validate_workflow` → bind
-cost → `run_workflow(wait_seconds=55)` → `wait_for_job`.
-expected:
-- validate is `valid: true`, `warnings: []`, `list_entries.shots: 2`. The job succeeds with `warnings: []`.
-- `get_gallery_metadata` on each `shot@<entry>` file: `fps: 24.0`, 512×288, `frame_count` 49 / 41,
-  `sample_rate` 48000. (Before #561 the members were written at 8 fps.)
-- The `edit` manifest's shots: `shot@dodge` 0/49 frames, 0/98000 samples; `shot@pounce` at frame 49, sample
-  98000, 41 frames, 82000 samples, `hard_cut: true`.
-- `assess_output(<edit file>, probe="analyze_sync_drift")`: `max_offset_ms: 0.0`, `length_delta_ms: 0.0`,
-  `findings: []`. (Before #562 the second shot started at sample 96480, −31.67 ms.)
-It is a **finding** if a member's `fps` isn't 24, if a shot's `num_samples` isn't `num_frames × 2000`, or if
-the drift probe reads any offset. A `shot_dead_air` warning from the full assessment is take-dependent, not this case's concern.
-metrics: `latency` (job `started_at`→`finished_at`, s), condition `2shot-composed-512`, to `regression-perf/M-F069.jsonl`.
-cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")`.
-
 ### M-F070 — `gather:<step>` inside a join's `videos` list, beside an `asset:` cut, flattens in order with the cut's inner shots
 source: tester, found while running TESTER_TASK.agent.md (ep96, job `c63e21f40b91`), claude-opus-5-5 via anthropic
 Model/pipeline: `Lightricks/LTX-2.5-Diffusers` `LTX2ImageToVideoPipeline`, via `templates/ltx2/image-to-video`
-composed by `path`. Paid, about 1.8 min on lem. M-F069 covers `gather:` as the whole `videos` argument; this case
-covers it as one element of a list.
-Setup: workspace = this suite's, passed on every call. Same inline workflow as M-F069 with `id: "QAM070"`,
-`seed: 96`, `last` reading `asset:qa-cast/ep95-episode.mp4` (512×288, 180 f, 44.1 kHz, 4 inner shots
-`shot@dodge/pounce/retort/confess`), entries `alibi` (49 f, `previous_result:last`) and `glare` (57 f,
-priya portrait), and `edit` = `concat_videos(videos: ["asset:qa-cast/ep95-episode.mp4", "gather:shot"], fps: 24,
+composed by `path`. Paid, about 1.8 min on lem. This case
+covers `gather:` as one element of the `videos` list.
+Setup: workspace = this suite's, passed on every call. Inline workflow, `id: "QAM070"`, `seed: 96`, variable
+`shots` = two entries, each with `name`, `prompt`, `image`, `num_frames`: `alibi` (49 f, `image:
+"previous_result:last"`, a one-line HAL prompt with a quoted line) and `glare` (57 f, `image: {"location":
+"asset:qa-cast/priya-portrait.jpg"}`, a one-line PRIYA prompt with a quoted line). Steps: `last` —
+`get_last_frame(video={"location": "asset:qa-cast/ep95-episode.mp4"})` (512×288, 180 f, 44.1 kHz, 4 inner shots
+`shot@dodge/pounce/retort/confess`), result `image/jpeg`, `save: false`. `shot` — `for_each: "variable:shots"`,
+`workflow: {path: "templates/ltx2/image-to-video", arguments: {prompt: "item:prompt", image: "item:image",
+num_frames: "item:num_frames", width: 512, height: 288, seed: 96}}`, result `video/mp4` intermediate (no `fps` on
+the result). `edit` — `concat_videos(videos: ["asset:qa-cast/ep95-episode.mp4", "gather:shot"], fps: 24,
 match_levels: "rms", match_levels_dbfs: -24)`, result `video/mp4` final. validate → bind cost → run → wait.
 expected:
 - validate is `valid: true`, `warnings: []`, `list_entries.shots: 2`, `steps: 4`.
@@ -2595,11 +2562,11 @@ reordered, or if the asset's inner shots are lost. A few samples missing from th
 metrics: `latency` (job `started_at`→`finished_at`, s), condition `asset-plus-gather-512`, to `regression-perf/M-F070.jsonl`.
 cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")`.
 
-### M-F071 — a list split at a `get_last_frame` dependency: two `for_each` lists, a derived still between them, and both gathered into one join
+### M-F071 — a list split at a `get_last_frame` dependency: two `for_each` lists, a derived still between them, and both gathered into one join of 24 fps members with zero sync drift
 source: tester, found while running TESTER_TASK.agent.md (ep104, job `8831b7b1a6df`), claude-opus-5-5 via anthropic
 Model/pipeline: `Lightricks/LTX-2.5-Diffusers` `LTX2ImageToVideoPipeline`, via `templates/ltx2/image-to-video`
 composed by `path`. Paid, about 3.4 min on lem. This is the pattern the workflows guide's `for_each` section prescribes
-for "shot 2 starts where shot 1 ended": M-F069/M-F070 cover one list; this covers an ordinary step reading one list's
+for "shot 2 starts where shot 1 ended": M-F070 covers one list; this covers an ordinary step reading one list's
 member, feeding an item of a second list, and two `gather:` elements in one `videos` list.
 Setup: workspace = this suite's, passed on every call. Inline workflow, `id: "QAM071"`, `seed: 104`, variables
 `a` = entries `scoop` (49 f, `image: "previous_result:last"`, a HAL prompt with a quoted line) and `freeze` (41 f,
@@ -2617,11 +2584,20 @@ expected:
 - The `cut` manifest's shots: `shot@scoop` 0/49 frames, 0/98000 samples; `shot@freeze` at frame 49, sample 98000,
   41 frames, 82000 samples; `coda@drip` at frame 90, sample 180000, 41 frames, 82000 samples; both later seams
   `hard_cut: true`. `get_gallery_metadata` on it: 131 frames, 24 fps, 512×288, 48000 Hz.
+- `get_gallery_metadata` on each member (`shot@scoop`, `shot@freeze`, `coda@drip`): `fps: 24.0`, 512×288,
+  `frame_count` 49 / 41 / 41, `sample_rate` 48000. The members' `result` sets no `fps`. (Before #561 they were
+  written at 8 fps.)
+- `assess_output(<cut file>, probe="analyze_sync_drift")`: `max_offset_ms: 0.0`, `length_delta_ms: 0.0`,
+  `findings: []`. (Before #562 the second shot started 31.67 ms early.)
 It is a **finding** if validate refuses `previous_result:shot@scoop` in an ordinary step or `previous_result:tail`
 inside a `b` item, if a run fails on something validate passed, or if either gather is dropped, joined as one input,
-or reordered. `shot_dead_air` warnings from `assess_output` are take-dependent, not this case's concern.
+or reordered, if a member's `fps` isn't 24, if a shot's `num_samples` isn't `num_frames × 2000`, or if the drift probe
+reads any offset. `shot_dead_air` warnings from `assess_output` are take-dependent, not this case's concern.
 metrics: `latency` (job `started_at`→`finished_at`, s), condition `split-list-3shot-512`, to `regression-perf/M-F071.jsonl`.
 cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")`.
+
+absorbs: M-F069 (merged 2026-12-24, suite review; Don's ruling)
+- M-F069: tester, found while running TESTER_TASK.agent.md (ep94, job `c27ae74f2e00`), claude-opus-5-5 via anthropic; locks in #561 and #562
 
 ### M-F072 — `separate_stems` splits a song into four 44.1 kHz stereo stems, and a later step reads one by name
 source: tester, verified in #604, claude-opus-5-5 via anthropic
@@ -3370,10 +3346,10 @@ metrics: `latency_s`, `refine_s` and `refine_evals` per job, to `regression-perf
 with conditions `124f-960x544-to-1344x768-p5-s0.2` (A), `…-p6-s0.2` (B) and `…-p5-s0.4` (C). The
 first run seeds the file. Flag a reading more than 50% over the median.
 
-### M-F100 — `prompts` passed down through a composing step gives each LTX chain segment its own line, spoken once
+### M-F100 — `prompts` passed down through a composing step gives each LTX chain segment its own line, spoken once; the chain's seam crossfade is recorded, assessed as intentional, and survives a re-pair with a bed
 source: tester, found while running TESTER_TASK.agent.md (ep113; #652 is the template-level fix)
 Needs LTX-2.5 (`Lightricks/LTX-2.5-Diffusers`) via `templates/ltx2/chained-segments`, about
-1.5 min. A consumer giving each segment its own dialogue line usually composes the template
+1.5 min plus an 8 s task job. A consumer giving each segment its own dialogue line usually composes the template
 from an inline workflow, so `prompts` (a list) travels as a `workflow:` step argument and the
 segment image comes from `previous_result:`. Inline workflow, `id` `m-f100-chain`, `seed` 113:
 step `last` = task `get_last_frame` with `video: "asset:qa-cast/ep112-episode.mp4"`, `result`
@@ -3386,47 +3362,37 @@ Hal.\"", "A heavyset bald man in a gray flannel shirt shrugs, deadpan, and says,
 did it.\""]}}`, `result` `{"content_type": "video/mp4", "subfolder": "final"}`.
 `validate_workflow` it, then `run_workflow` with the bound acknowledgement. Then run
 `templates/transcribe-audio` with `input_audio: "output:<the chain video>"` and read the text
-with `get_output_text`.
+with `get_output_text`. Run `assess_output(probe="analyze_seams")` on the chain video.
+Keep the workflow at these two steps: a step after `chain` that reads `previous_result:chain`
+fails today (#667).
+Then the bed: `keep_output(name=<the chain video>, asset_name="regression/m-f101-chain.mp4")` in
+the case's workspace, and run a second inline workflow, `id` `m-f101-bed`: `bed` = `loop_audio`
+(`audio: "asset:uploads/qa-cast/room-bed.wav"`, `target_frames: 96`, `fps: 24`) → `mix` =
+`mix_audio` (`audios: ["asset:regression/m-f101-chain.mp4", "previous_result:bed"]`, `gains:
+[1, 4]`) → `norm` = `normalize_audio` (`peak_dbfs: -3`, `target_lufs: -16`, `limit: true`) →
+`episode` = `pair_audio` (`video: "asset:regression/m-f101-chain.mp4"`, `audio:
+"previous_result:norm"`, `fit: "video"`, `result` `{"content_type": "video/mp4", "subfolder":
+"final"}`). The first three steps' `result` is `{"content_type": "audio/wav", "save": false}`.
 expected:
 - validate is clean, and the run succeeds. The chain video is 512×288, 24 fps, 96 frames
   (49 + 47 after the 2-frame trim), 48 kHz. Its manifest entry carries 2 `shots`, `segment 1`
-  and `segment 2`.
+  (49 f) and `segment 2` (47 f, `trim_frames: 2`, `crossfade_ms: 80.0`).
 - The transcript holds "ate the whole thing" once and "freezer did it" once. Each line is
   spoken once, not repeated per segment.
-It is a **finding** if a line is missing, if either line appears twice (the composed `prompts`
+- `analyze_seams`: seam 1 has `hard_cut: false` and `crossfade_ms: 80.0`, `findings: []`, and
+  `rules_skipped` names `seam_hole` with reason "seam carries its own fade/crossfade" and
+  `seams: [1]`. An audio dip at the seam is expected and is not a finding.
+- The bed job succeeds. Its `episode` is 96 frames, 4.00 s, 48 kHz, integrated LUFS within 0.5 of
+  −16. Its manifest `shots` repeat both segments with `trim_frames`/`crossfade_ms`, and
+  `assess_output` reports no findings.
+It is a **finding** if the trim/crossfade is missing from the chain's shots, if `seam_hole` fires on
+the chain's own seam (or is skipped silently, not listed), if `pair_audio` drops the shots, if a line is missing, if either line appears twice (the composed `prompts`
 was dropped and `prompt` repeated, #652), or if the validate verdict doesn't hold at run.
-cleanup: `delete_output(job_id=…)` for both jobs.
+cleanup: `delete_output(job_id=…)` for the three jobs; `delete_asset("regression/m-f101-chain.mp4")`.
 metrics: none.
 
-### M-F101 — a chain's own seam crossfade is recorded, assessed as intentional, and survives a re-pair with a bed
-source: tester, found while running TESTER_TASK.agent.md (ep115; #660 verified the record)
-Needs LTX-2.5 via `templates/ltx2/chained-segments`, about 1.5 min plus an 8 s task job. Run
-M-F100's inline workflow, but with `id` `m-f101-chain`, `seed` 115, `video:
-"asset:qa-cast/ep114-episode.mp4"` in `last`, and **no steps after `chain`**. A later step that
-reads `previous_result:chain` fails today (#667). `keep_output(name=<the chain video>,
-asset_name="regression/m-f101-chain.mp4")` in the case's workspace. Then run a second inline
-workflow, `id` `m-f101-bed`: `bed` = `loop_audio` (`audio: "asset:uploads/qa-cast/room-bed.wav"`,
-`target_frames: 96`, `fps: 24`) → `mix` = `mix_audio` (`audios: ["asset:regression/m-f101-chain.mp4",
-"previous_result:bed"]`, `gains: [1, 4]`) → `norm` = `normalize_audio` (`peak_dbfs: -3`,
-`target_lufs: -16`, `limit: true`) → `episode` = `pair_audio` (`video:
-"asset:regression/m-f101-chain.mp4"`, `audio: "previous_result:norm"`, `fit: "video"`, `result`
-`{"content_type": "video/mp4", "subfolder": "final"}`). The first three steps' `result` is
-`{"content_type": "audio/wav", "save": false}`.
-expected:
-- The chain's manifest `shots` has `segment 1` (49 f) and `segment 2` (47 f, `trim_frames: 2`,
-  `crossfade_ms: 80.0`).
-- `assess_output(probe="analyze_seams")` on the chain video: seam 1 has `hard_cut: false`
-  and `crossfade_ms: 80.0`, `findings: []`, and `rules_skipped` names `seam_hole` with
-  reason "seam carries its own fade/crossfade" and `seams: [1]`. The audio dip at the seam
-  (`floor_dbfs` near −69) is expected and is not a finding.
-- The bed job succeeds. Its `episode` is 96 frames, 4.00 s, 48 kHz, integrated LUFS within
-  0.5 of −16. Its manifest `shots` repeat both segments with `trim_frames`/`crossfade_ms`, and
-  `assess_output` reports no findings.
-It is a **finding** if the trim/crossfade is missing from the chain's shots, if `seam_hole`
-fires on the chain's own seam (or is skipped silently, not listed), or if `pair_audio`
-drops the shots.
-cleanup: `delete_output(job_id=…)` for both jobs; `delete_asset("regression/m-f101-chain.mp4")`.
-metrics: none.
+absorbs: M-F101 (merged 2026-12-24, suite review; Don's ruling)
+- M-F101: tester, found while running TESTER_TASK.agent.md (ep115; #660 verified the record)
 
 ### M-F102 — a `for_each` whose entries each compose an LTX chain of a different length runs as validated
 source: tester, found while running TESTER_TASK.agent.md (ep119)
@@ -5471,21 +5437,17 @@ metrics: none.
 absorbs: M-F228 (merged 2026-11-26, suite review)
 - M-F228: tester, spec for #1080 from #1064's plan v2 (claude-opus-5-5 via anthropic)
 
-### M-F225 — `alpha-matte` on a person clip gives a grey soft-edged matte at the source's size, frame-aligned, with no soundtrack; at 145 frames it is still a matte
+### M-F225 — `alpha-matte` on a person clip gives a grey soft-edged matte at the source's size, frame-aligned, with no soundtrack
 source: tester, spec for #1079 from #1064's plan v2 (claude-opus-5-5 via anthropic)
-Model/pipeline: as M-F223. Paid: two LTX-2.5 jobs on lem (RTX 3090), the first at the template's
-default size. Workspace `regression-model-specific`, `"seed": 1079` on both. `A` is
-`asset:qa-cast/ep6-shot1-priya.mp4` (shared; 960×544, 124 frames). `L` is
-`asset:qa-cast/ep13-episode.mp4` (shared; 282 frames, 960×544, 24 fps).
-Steps, for each arm:
+Model/pipeline: as M-F223. Paid: one LTX-2.5 job on lem (RTX 3090), at the template's
+default size. Workspace `regression-model-specific`, `"seed": 1079`. `A` is
+`asset:qa-cast/ep6-shot1-priya.mp4` (shared; 960×544, 124 frames).
+Steps:
 1. `get_gallery_metadata` on the source.
-2. `validate_workflow` with its arguments, binding `acknowledged_cost` from `plan.estimate`.
-3. `run_workflow(..., note="M-F225 <arm>", wait_seconds=55)`, then `wait_for_job` to the end.
-Arms:
-- **default**: `arguments={"source_video": A, "seed": 1079}`.
-- **cap**: `arguments={"source_video": L, "num_frames": 145, "seed": 1079}`.
+2. `validate_workflow` with `arguments={"source_video": A, "seed": 1079}`, binding `acknowledged_cost` from `plan.estimate`.
+3. `run_workflow(..., note="M-F225 default", wait_seconds=55)`, then `wait_for_job` to the end.
 expected:
-- **default arm.**
+- **The default run** (M-F272 calls it the default arm).
   - The job succeeds, and its warnings are empty.
   - `get_gallery_metadata` on the final file reports:
     - 960×544, the source's own size;
@@ -5501,27 +5463,18 @@ expected:
     - the boundary at hair and at any motion blur is a soft grey ramp, not a one-pixel hard step.
   - An RGB-looking frame (the source's colours or scene showing through) is a finding. So is a frame
     that is all white, all black, or a hard binary cutout.
-- **cap arm.**
-  - The job succeeds.
-  - The final is 960×544 at 24 fps, with exactly 145 frames.
-  - `get_output_frames` at `frame:0`, `frame:72` and `frame:140` are still grey mattes, with no RGB
-    content leaking in. Leaking at 145 or below is the failure the cap exists to prevent. `L` has a
-    hard cut between frames 140 and 141; source texture on frames 141 to 144, after the cut, is the
-    described limit M-F290 covers, not a finding of this case. Record which of them leak.
-  - The job's own events or the job record show it ran under 24 GB with no OOM. An OOM is a finding;
-    file it naming the 145-frame default-size shape.
 It is a **finding** if any of the following holds:
-- either arm fails;
-- a final isn't at the source's size, or isn't the frame count above;
-- a final carries audio;
-- a frame isn't a grey matte that tracks the subject (frames 141 to 144 of the cap arm excepted, as above).
-If the default arm's matte is consistently poor (hard, blotchy or missing the subject) at the seeded
+- the job fails;
+- the final isn't at the source's size, or isn't the frame count above;
+- the final carries audio;
+- a frame isn't a grey matte that tracks the subject.
+If the matte is consistently poor (hard, blotchy or missing the subject) at the seeded
 take, the plan's risk applies. The finding is "loadable, not good at 24 GB", recorded on the stage, not
 a pass.
-cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")` for both jobs.
-metrics: `latency` (job `started_at`→`finished_at`, s), conditions `960x544-default` and
-`960x544-145f`, to `regression-perf/M-F225.jsonl`. The first run seeds the file.
+cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")`.
+metrics: `latency` (job `started_at`→`finished_at`, s), condition `960x544-default`, to `regression-perf/M-F225.jsonl`. The first run seeds the file.
 amended: 2026-11-26, suite review: the cap arm checks frame 140, not 144, and admits the post-cut leak on 141-144 of `ep13-episode.mp4`; #1079 plan v8 Q9 (a) and its verify (cut at 140/141, job 6e93a6728f9b), M-F290.
+amended: 2026-12-24, suite review: dropped the 145-frame cap arm; it was the same run as M-F290's limit arm, which now carries its memory check.
 
 ### M-F226 — `alpha-matte` on portrait and square sources comes back at each source's own size, with the letterbox padding cut off and the matte aligned
 source: tester, spec for #1079 from #1064's plan v2 (claude-opus-5-5 via anthropic)
@@ -6421,12 +6374,13 @@ amended: 2026-11-26, suite review: said where the #1094 probe's outputs are foun
 
 ### M-F272 — `alpha-matte`'s 145-frame cap finishes on a warm card, straight after the default arm on the same card with no `clear_memory`, and `get_memory` is recorded after each arm
 source: tester, spec for #1079 from #1064's plan v6 (claude-opus-5-5 via anthropic)
-Amends M-F225's cap arm (plan v5/v6, Q8): M-F225 as written passes a cap arm run on a cold card (job
-e794e441ce21) and doesn't say which card or what ran before it. This case is the warm form. Run it in
-place of M-F225's two arms when both are due; M-F225's other expectations (matte quality, size,
+The warm form of the 145-frame cap (plan v5/v6, Q8): M-F290's limit arm passes on a cold card (job
+e794e441ce21) and doesn't say which card or what ran before it. Run this case in place of M-F225's
+run and M-F290's limit arm when they are due together; M-F225's other expectations (matte quality, size,
 frame count, no RGB leak at `frame:144`) still apply to these two jobs.
 Model/pipeline: as M-F223. Paid: two LTX-2.5 jobs on lem (RTX 3090 ×2), back to back. Workspace
-`regression-model-specific`, `"seed": 1079` on both. `A` and `L` as M-F225.
+`regression-model-specific`, `"seed": 1079` on both. `A` as M-F225; `L` is
+`asset:qa-cast/ep13-episode.mp4` (shared; 282 frames, 960×544, 24 fps).
 Steps:
 1. `get_workflow("templates/ltx2/alpha-matte")`: the `matte` step's `vae`, `audio_vae` and `vocoder`
    components each carry `"residency": "on_demand"`. (If the build instead applied fallback (b), the
@@ -6467,6 +6421,7 @@ lacks the `on_demand` residency without having applied (b), or a cap frame shows
 cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")` for every job run.
 metrics: `latency` (job `started_at`→`finished_at`, s), conditions `960x544-default-warm` and
 `960x544-145f-warm`, to `regression-perf/M-F272.jsonl`. The first run seeds the file.
+amended: 2026-12-24, suite review: M-F225's cap arm is now M-F290's limit arm; pointers changed, checks unchanged.
 
 ### M-F273 — `upscale-clip`, `refine-clip` and `refine-in-place` default `frame_rate` to `"source"`, hold the model at 24, carry the rate on the restore step, and declare no `fps` after it
 source: tester, spec for #1107 from #1090's plan v1 (claude-opus-5-5 via anthropic)
@@ -7029,7 +6984,8 @@ the end. No `clear_memory` is needed between them.
 - **cut-free**: `arguments={"source_video": C, "num_frames": 145, "seed": 1079}`, `note="M-F290 cut-free 145f"`.
 - **limit**: `arguments={"source_video": L, "num_frames": 145, "seed": 1079}`, `note="M-F290 ep13 cut 145f"`.
 expected:
-- Both jobs succeed with no OOM. Each final is 960×544 at 24 fps, exactly 145 frames, no audio.
+- Both jobs succeed, and the job events or record show each ran under 24 GB with no OOM (file an OOM
+  naming the 145-frame default-size shape). Each final is 960×544 at 24 fps, exactly 145 frames, no audio.
 - **cut-free arm, the no-leak criterion.** `get_output_frames` at `frame:0`, `frame:72`, `frame:120`,
   `frame:136`, `frame:140` and `frame:144` (the last latent group is frames 137–144): each is a grey
   matte, white over the person and black behind, with no source colour or texture showing through.
@@ -7053,6 +7009,7 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")` for
 any bracket runs, the setup job). Keep `ic-alpha/priya-cutfree-145f.mp4`.
 metrics: `latency` (job `started_at`→`finished_at`, s), conditions `960x544-145f-cutfree` and
 `960x544-145f-ep13`, to `regression-perf/M-F290.jsonl`. The first run seeds the file.
+amended: 2026-12-24, suite review: the limit arm also stands for M-F225's former cap arm (same source, length and seed).
 
 ### M-F292 — `restore-colorize` on the black-and-white clip with a prompt written from a frame of it comes back in colour at the source's size, keeping the scene, and silent
 source: tester, spec for #1080 from #1064's plan v10 (claude-opus-5-5 via anthropic)
@@ -7932,26 +7889,6 @@ ungate the rest.
 cleanup: none.
 metrics: none.
 
-### M-F356 — a windowed refine over the ≈26 s chain completes: the source's length and its own soundtrack
-source: tester, spec for #1376 from #1230's plan v2 (claude-opus-5-5 via anthropic)
-Model/pipeline: `MiniMaxAI/MiniMax-H3` windowed refine. **GPU**: about 15–18 min on lem (the plan quotes 36–40
-GPU-min per minute of take); quote `plan.estimate`.
-Steps: W_win from M-F345 with RW `{}`; `validate_workflow`, bind `acknowledged_cost`, then
-`run_workflow(workspace="regression-model-specific", inline_workflow=W_win, note="M-F356 windowed refine 26 s",
-wait_seconds=1500, acknowledged_cost=...)`, `wait_for_job` until done. Then `get_job`, `get_gallery_metadata` on the
-`final` video and on the fixture, `get_job_events`.
-expected:
-- The job completes with no error; no warning naming "experimental" or the flag.
-- `final`: 960×544, 24 fps, `frame_count` equal to the fixture's (within 1) and `duration_seconds` within 0.05 s of it;
-  an audio stream of the same length.
-- The audio is the source's own track: `get_output_audio` on the `final` output and on the fixture sound alike (same
-  speech at the same times); a `compare_outputs` of the two, if it compares audio, finds them equal within re-encode.
-- `get_output_frames` at a few times across the take shows a coherent picture (no black, no frozen window, no window
-  that jumps back in time).
-It is a **finding** if the run fails, the length differs, or the soundtrack is generated rather than the source's.
-cleanup: `delete_output(job_id=<id>)` (the fixture stays).
-metrics: none.
-
 ### M-F357 — a windowed refine over a take shorter than one window returns that take, full length, with its audio
 source: tester, spec for #1376 from #1230's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: `MiniMaxAI/MiniMax-H3` windowed refine. **GPU**: a few minutes; quote `plan.estimate`.
@@ -7985,23 +7922,41 @@ It is a **finding** if the template's cost moves past the noise, or its job runs
 cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
-### M-F359 — a windowed refine that does not ask for `videos` decodes once, saves the time, and gives the same take
+### M-F359 — a windowed refine that does not ask for `videos` decodes once, saves the time, and gives the same take; both keep the source's length and soundtrack, and the encode VAE is off the card before the refine loads
 source: tester, spec for #1377 from #1230's plan v2 (claude-opus-5-5 via anthropic)
-Model/pipeline: `MiniMaxAI/MiniMax-H3` windowed refine. **GPU**: two runs of M-F356, about 30–36 min together; quote
-both estimates.
+Model/pipeline: `MiniMaxAI/MiniMax-H3` windowed refine. **GPU**: two runs of W_win over the ≈26 s chain, about 15–18 min
+each; quote both estimates. The memory check needs a CUDA card of at least 24 GB.
 Steps: run W_win from M-F345 (RW `{}`, seed 1230) twice in `regression-model-specific`, one after the other:
 arm V with `refine`'s `output` `["videos","audio","sampling_rate","latents"]` (note "M-F359 with videos") and arm L
-with `["audio","sampling_rate","latents"]` (note "M-F359 latents only"). For each: `get_job`, `get_job_events`.
+with `["audio","sampling_rate","latents"]` (note "M-F359 latents only"). No step
+carries `release_models`. For each: validate, bind `acknowledged_cost`, run with `wait_seconds=1500`, `wait_for_job`
+until done, then `get_job`, `get_job_events` (also with `kinds=["memory"]`) and `get_gallery_metadata` on `final` and
+on the fixture.
 Then `compare_outputs` (or `assess_output` on both) between the two `final` videos.
 expected:
 - Arm L's events show one VAE decode for the take (in `decode`), none in `refine`; arm V's show `refine` decoding
   too. `refine` in arm L lists no video output; arm V's does.
 - Arm L's wall time is lower than arm V's by about 1.5 min (at least 1 min).
 - The two `final` videos are the same take: same frame count, and frames equal within re-encode noise.
-- Both `final`s carry the source's soundtrack, as in M-F356.
-It is a **finding** if arm L still decodes inside `refine`, saves no time, or its take differs from arm V's.
+- Both jobs complete with no error, and no warning names "experimental" or the flag.
+- Both `final`s are 960×544, 24 fps, with `frame_count` equal to the fixture's (within 1), `duration_seconds` within
+  0.05 s of it, and an audio stream of the same length.
+- Both carry the source's own soundtrack: `get_output_audio` on the `final` and on the fixture sound alike (same speech
+  at the same times); a `compare_outputs` of the two, if it compares audio, finds them equal within re-encode.
+- `get_output_frames` at a few times across arm V's take shows a coherent picture (no black, no frozen window, no window
+  that jumps back in time).
+- Memory, on arm V (run it first; arm L runs on a warm worker): the first memory event of the `refine` step's load (just after `encode` ends) shows
+  `gpu_memory_allocated_mb` below 1000 (about 9941 before #1737), and the event after `decode` shows no growth of
+  about 10 GB over the event after `refine`.
+It is a **finding** if arm L still decodes inside `refine`, saves no time, or its take differs from arm V's; if a run
+fails, the length differs, or the soundtrack is generated rather than the source's; or if the refine load starts with
+about 10 GB still allocated or runs out of CUDA memory.
 cleanup: `delete_output(job_id=<id>)` for both jobs.
 metrics: none.
+
+absorbs: M-F356, M-F509 (merged 2026-12-24, suite review; Don's ruling)
+- M-F356: tester, spec for #1376 from #1230's plan v2 (claude-opus-5-5 via anthropic)
+- M-F509: tester, verified in #1737 (claude-opus-5-5 via anthropic)
 
 ### M-F360 — a non-windowed H3 refine still returns its video
 source: tester, spec for #1377 from #1230's plan v2 (claude-opus-5-5 via anthropic)
@@ -8059,7 +8014,7 @@ the fixture and on the output; the fixture's seams are where its chain segments 
 first 124, or as `analyze_seams` finds them on the fixture).
 expected:
 - The job completes; the output is 960×544, 24 fps, with the fixture's frame count (±1) and duration (±0.05 s), and an
-  audio stream that is the fixture's own track (as in M-F356).
+  audio stream that is the fixture's own track (as in M-F359).
 - At each of the fixture's seams, the output's picture jump is no larger than the fixture's (allow 5% noise), and the
   output shows no new jump between seams larger than the fixture's largest.
 It is a **finding** if the length or soundtrack changes, or the seams come out worse than the source's.
@@ -9381,28 +9336,6 @@ It is a **finding** if any says "untested"/"by rule" for H3-Image on mps, or a f
 cleanup: none.
 metrics: none.
 amended: 2026-11-26, suite review: named the record and where it is read in place of the pointer to M-F504, which is retired; nothing else changed.
-
-### M-F509 — in an H3 encode → refine → decode chain with no `release_models`, the encode VAE is off the card before the refine loads, and the job succeeds
-source: tester, verified in #1737 (claude-opus-5-5 via anthropic)
-Model/pipeline: `MiniMaxAI/MiniMax-H3` (sdnq int4, group offload, turbo LoRA), with the `encode_h3_latents` and
-`decode_h3_latents` tasks, on a CUDA card of at least 24 GB. **Spends GPU time**: this is M-F356's ≈26 s windowed
-refine run, about 25 minutes. Workspace `regression-model-specific`. If M-F356 ran this pass on the
-same deployed commit, read that job's events instead of running it again.
-Steps:
-1. Run M-F356's chain (saved definition `MF480a`: `encode_h3_latents`, then the H3 `t2va` refine with
-   `refine_windows {}` and `refine_strength 0.3`, then `decode_h3_latents`, then `pair_audio`), with **no**
-   `release_models` on any step. Validate first, bind `acknowledged_cost`, and use `wait_seconds=1500`.
-2. `get_job_events(<job>, kinds=["memory"])`.
-expected:
-- The job `succeeded`.
-- The first memory event of the `refine` step's load (just after `encode` ends) shows `gpu_memory_allocated_mb`
-  below 1000. Before #1737 it was about 9941.
-- The memory event after `decode` shows no growth of about 10 GB over the event after `refine`.
-It is a **finding** if the refine load starts with about 10 GB still allocated, or if the job fails with CUDA out of
-memory at the refine load.
-cleanup: `delete_output(job_id=<id>)`.
-metrics: none.
-amended: 2026-11-26, suite review: dropped the pointer to M-F480, which is retired; its step 3 was M-F356's run, still named here; nothing else changed.
 
 ### M-F510 — the #1680 mps probe's two bench workflows validate clean on mini-ai: two steps, components by path, no 64 GiB download; they read their pre-quantized folders from the `bench` asset library with trust off, and the edit references resolve on mini-ai
 source: tester, spec for #1729 from #1680's plan v4 (claude-opus-5-5 via anthropic)

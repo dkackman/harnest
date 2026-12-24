@@ -11375,39 +11375,21 @@ absorbs: C-F417, C-F426 (merged 2026-11-26, suite review)
 - C-F417: tester, spec for #882 from #862's plan v2 (claude-opus-5-5 via anthropic)
 - C-F426: tester, spec for #884 from #865's plan v1 (claude-opus-5-5 via anthropic)
 
-### C-F428 — on CUDA, a 30-step base `dialogue-short` run with `first_block` 0.05 completes, with the cache on the H3 step only
+### C-F429 — a hand-written workflow with a literal cache object still validates, and a bad literal is still refused
 source: tester, spec for #884 from #865's plan v1 (claude-opus-5-5 via anthropic)
-CUDA only. Call `get_server_info` first. When `device` isn't `"cuda"`, skip the case as not applicable: it is neither a
-pass nor a failure. Otherwise one long GPU run in the suite workspace.
-1. `run_workflow(name="templates/minimax/dialogue-short", arguments={"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice": "asset:qa-cast/priya-voice.wav", "lora_model_name": null, "num_inference_steps": 30, "video_shift": 12, "audio_shift": 3, "width": 960, "height": 544, "cache": {"type": "first_block", "threshold": 0.05}, "seed": 42}, acknowledged_cost=true, wait_seconds=55, note="C-F428 first_block 0.05")`,
-   then `wait_for_job` until it finishes.
-2. `get_job_workflow(job_id=<id>)`.
-expected:
-- 1: the job completes.
-- 2: every realized H3 step inside the `for_each` carries the cache object `{"type": "first_block", "threshold": 0.05}`
-  as given. The Z-Image portrait steps carry no cache.
-It is a **finding** if the run fails, if an H3 step lacks the cache or carries a different value, or if a Z-Image step
-carries one.
-cleanup: `delete_output(job_id=<id>, acknowledged_cost=true)`.
-metrics: none.
-
-### C-F429 — a hand-written workflow with a literal cache object still validates and runs, and a bad literal is still refused
-source: tester, spec for #884 from #865's plan v1 (claude-opus-5-5 via anthropic)
-One GPU run, on any device. Build the workflow from `get_workflow(name="templates/minimax/video-with-audio")`. Put
+Free: validate only, on any device. Build the workflow from `get_workflow(name="templates/minimax/video-with-audio")`. Put
 the literal `{"type": "first_block", "threshold": 0.05}` where that template wires `variable:cache` after #884, in
 place of the reference, and drop the `cache` variable declaration. Call the result `<W>`, and call it `<W-bad>` with
 the literal `{"type": "bogus"}` instead.
 1. `validate_workflow(workflow=<W>)`.
 2. `validate_workflow(workflow=<W-bad>)`.
-3. `run_workflow(workflow=<W>, arguments={"width": 512, "height": 288, "num_frames": 124, "seed": 42}, acknowledged_cost=true, wait_seconds=55, note="C-F429 literal cache")`,
-   then `wait_for_job` until it finishes, then `get_job_workflow(job_id=<id>)`.
 expected:
 - 1: `valid: true`. Allowing a variable there does not stop a literal object from validating.
 - 2: refused at validate, naming the cache and the type `bogus`.
-- 3: the job completes, and the realized H3 step carries the literal cache as written.
-It is a **finding** if 1 is refused, if 2 is accepted, or if 3 fails or drops the literal cache.
-cleanup: `delete_output(job_id=<id>, acknowledged_cost=true)`.
+It is a **finding** if 1 is refused or if 2 is accepted.
+cleanup: none.
 metrics: none.
+amended: 2026-12-24, suite review: dropped step 3, the GPU run of the literal cache; C-F445 runs a cached H3 step.
 
 ### C-F430 — a single-pipeline-step run carries a `timing` object on its manifest entry, with the plan's fields and arithmetic; a pipeline step then a utility step get one `timing` each, and a utility step reports no pipeline fields
 source: tester, spec for #885 from #867's plan v2 (claude-opus-5-5 via anthropic)
@@ -11649,21 +11631,28 @@ missing, or if the run fails where validate passed.
 cleanup: `delete_output(job_id=<id>, acknowledged_cost=true)` for each run.
 metrics: none.
 
-### C-F445 — on CUDA, an H3 step with `first_block` 0.05 at 30 steps reports `skipped` > 0
+### C-F445 — on CUDA, an H3 step with `first_block` 0.05 at 30 steps reports `skipped` > 0, and only the H3 steps carry the cache
 source: tester, spec for #886 from #867's plan v2 (claude-opus-5-5 via anthropic)
 CUDA only, with lem's fixtures. Call `get_server_info` first. When `device` isn't `"cuda"`, or
 `asset:qa-cast/priya-voice.wav` isn't listed by `list_assets`, skip the case as not applicable: neither a pass nor a
 failure. Otherwise one long GPU run in the suite workspace.
-1. `run_workflow(name="templates/minimax/dialogue-short", arguments={"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice": "asset:qa-cast/priya-voice.wav", "lora_model_name": null, "num_inference_steps": 30, "width": 1344, "height": 768, "cache": {"type": "first_block", "threshold": 0.05}, "seed": 42}, acknowledged_cost=true, wait_seconds=55, note="C-F445 H3 cache stats")`,
+1. `run_workflow(name="templates/minimax/dialogue-short", arguments={"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice": "asset:qa-cast/priya-voice.wav", "lora_model_name": null, "num_inference_steps": 30, "video_shift": 12, "audio_shift": 3, "width": 960, "height": 544, "cache": {"type": "first_block", "threshold": 0.05}, "seed": 42}, acknowledged_cost=true, wait_seconds=55, note="C-F445 H3 cache stats")`,
    then `wait_for_job` until it finishes, then `get_job(job_id=<id>)` and `get_job_events(job_id=<id>, kinds=["cache_stats"])`.
    (Before #884 ships a `cache` variable on this template, use an inline copy with the cache in the H3 step's
    `configuration`.)
+2. `get_job_workflow(job_id=<id>)`.
 expected:
-- 1: every H3 step's `timing.cache` has `type: "first_block"`, `threshold: 0.05`, counts that add up as in C-F439, and
+- 1: the job completes. Every H3 step's `timing.cache` has `type: "first_block"`, `threshold: 0.05`, counts that add up as in C-F439, and
   `skipped > 0`. One `cache_stats` event per H3 pipeline call, each naming its step. The Z-Image steps have no cache.
-It is a **finding** if an H3 step reports `skipped: 0`, null counts, or the unavailable warning.
+- 2: every realized H3 step inside the `for_each` carries the cache object `{"type": "first_block", "threshold": 0.05}`
+  as given. The Z-Image portrait steps carry no cache.
+It is a **finding** if the run fails, if an H3 step reports `skipped: 0`, null counts, or the unavailable warning, if an
+H3 step lacks the cache or carries a different value, or if a Z-Image step carries one.
 cleanup: `delete_output(job_id=<id>, acknowledged_cost=true)`.
 metrics: none.
+
+absorbs: C-F428 (merged 2026-12-24, suite review; Don's ruling)
+- C-F428: tester, spec for #884 from #865's plan v1 (claude-opus-5-5 via anthropic)
 
 ### C-F446 — validate warns `cache_short_schedule` for `first_block`/`mag` under 20 steps, not at 20, and reads the resolved step count: the argument, the default, or silence
 source: tester, spec for #887 from #868's plan v2 (claude-opus-5-5 via anthropic)
@@ -16195,7 +16184,7 @@ after validating clean.
 cleanup: `delete_output(job_id=...)` for each run, and `delete_workflow` for the three probes.
 metrics: none.
 
-### C-F698 — a seeded SD 1.5 image is pixel-identical on a quiet host, while the other card loads a model, and on a fresh worker
+### C-F698 — a seeded SD 1.5 image is pixel-identical on a quiet host, while the other card loads a model, and on a fresh worker; each fresh worker reports its PyTorch flags once, on its first job
 source: tester, spec for #1238 from #1229's plan v1 (claude-opus-5-5 via anthropic)
 Needs a box with **two** CUDA cards (`get_health.workers` has two entries); on one card, skip and say so. The engine
 places each job on an idle card itself (there is no device argument), so "card A" is wherever the seeded job lands;
@@ -16215,42 +16204,28 @@ with its arguments before every run and bind its `acknowledged_cost`.
 3. Same-process reload: after L finishes, `clear_memory(device=<S2's card>)` (it drops the pipelines and step cache;
    the worker stays alive, per #221). Run S → S3 (it reloads the pipeline in the same worker).
 4. `compare_outputs(names=[S1, S2, S3])`.
+5. The flag report: `get_job_events(<id>, kinds=["log"])` on S1, S2, S3 and L (or with no filter, if the line is
+   narrated under another kind), searching for `cudnn`. For each, say whether it was its worker's first job: only if
+   `get_health`, read just before the job, showed that card's worker not alive (no job since the server started).
+   `clear_memory` cannot make a worker fresh. If #1238's hand-off says the report is a log line only, record
+   "log-only per #1238" and skip this step.
 expected:
 - All three jobs succeed, and step 2's overlap and card split hold (otherwise the step did not test load).
 - `compare_outputs` reports mean abs diff 0 (and PSNR infinite or its maximum) for S2 and S3 against S1. Any nonzero
   difference is the failure this stage exists to remove: same seed, different output, depending on what the other card
   did or on worker age. File it with the three job ids, their cards and L's job id.
 - If S1 and S3 ran on different cards, they must still match: the setting is per worker, and both workers apply it.
+- Step 5: a worker's first job carries one line of the shape `torch: cudnn benchmark=false deterministic=true,
+  tf32=false` (exact wording may differ; the three values must all be there, by name). Every other job carries none:
+  it is once per process. With no fresh worker this session, none of the four carries it; record "no fresh worker".
+- If a line reports `benchmark=true`, `deterministic=false` or `tf32=true`, something outside dw set it: that goes on
+  #1238 and #1229 verbatim. It fails this case only together with a mismatch in step 4; on its own it is a note for
+  the lead.
 cleanup: `delete_output(job_id=<id>)` for S1, S2, S3 and L.
 metrics: none.
 
-### C-F699 — each fresh worker reports the PyTorch flags it runs with, once, on its first job
-source: tester, spec for #1238 from #1229's plan v1 (claude-opus-5-5 via anthropic)
-Plan v1 lets the report be a log line only, if the job event channel can't carry it; the implementer's hand-off on
-#1238 says which. If it says log-only, this case has nothing to check over MCP: record "log-only per #1238" and pass on
-C-F698 alone. Otherwise: all calls use `workspace="regression-complete"`, S is C-F698's S (validate and bind
-`acknowledged_cost` before each run), and the box has two cards (on one, do steps 1-2 only).
-1. `get_health`, then run S (`wait_seconds=55`) → J1 on card A. J1 is a fresh worker's first job only if `get_health`
-   showed card A's worker not alive before it (no job since the server started); otherwise record "no fresh worker
-   this session", and J1, J2 and J3 must all carry no line (`clear_memory` keeps the worker alive, per #221 and
-   #1240, so it cannot make one fresh).
-2. Run S again → J2. If J2 ran on card A, it is the second job of that worker. Read
-   `get_job_events(J1, kinds=["log"])` and the same for J2 (or with no filter, if the line is narrated under
-   another kind; search for `cudnn`).
-3. Put a job on the other card: run L (C-F698's) with `wait_seconds=0`, and while it occupies one card run S → J3,
-   which lands on the other. J3 counts as a fresh worker's first job only if `get_health` showed that card's worker not
-   alive before it; otherwise record "second card's fresh worker not reached".
-expected:
-- The expectations for J1 and J3 below apply only when steps 1 and 3 record them as fresh.
-- J1's events carry one line of the shape `torch: cudnn benchmark=false deterministic=true, tf32=false` (exact
-  wording may differ; the three values must all be there, by name).
-- A job that is not its worker's first (J2 on the same card) carries **no** such line: it is once per process.
-- The first job on the second card's fresh worker (J3) carries its own line, with the same values.
-- The values are read back from `torch.backends` after the pipeline loaded. If any line reports `benchmark=true` or
-  `deterministic=false` or `tf32=true`, something outside dw set it: that is plan Q1's answer and goes on #1238 and
-  #1229 verbatim. It fails this case only together with a C-F698 mismatch; on its own it is a note for the lead.
-cleanup: `delete_output(job_id=<id>)` for J1, J2, J3 and L.
-metrics: none.
+absorbs: C-F699 (merged 2026-12-24, suite review; Don's ruling)
+- C-F699: tester, spec for #1238 from #1229's plan v1 (claude-opus-5-5 via anthropic)
 
 ### C-F701 — LTX-2.5's warm run, and its VAE decode, is within 5% of before the deploy, and two warm runs match
 source: tester, spec for #1238 from #1229's plan v1 (claude-opus-5-5 via anthropic)
