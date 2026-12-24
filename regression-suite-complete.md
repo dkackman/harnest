@@ -20308,7 +20308,7 @@ An error shown only in the general list, one that stays after the fix, or an emp
 cleanup: none.
 metrics: none.
 
-### C-F1035 — a finding that names no form variable goes in the general list; one that names a variable goes under it
+### C-F1035 — an error that names no form variable goes in the general list, a warning that names none folds under the author's notes; a finding that names a variable goes under it
 source: tester, spec for #1468 from #1446's plan v1 (claude-opus-5-5 via anthropic)
 Free, no job. Web UI, setup as in C-F1028, validate route mocked on the run page of `templates/text-to-image`
 (variables `prompt`, `num_images_per_prompt`, `seed`). One answer, `valid: false`, with `errors`:
@@ -20323,13 +20323,18 @@ and `warnings`: `"arguments.num_images_per_prompt: W1 rounded up"`, `"cost estim
 `"W3 bare"`.
 expected:
 - Under `prompt`: M6 (the `[0]` stripped). Under `seed`: M7. Under `num_images_per_prompt`: W1's message.
-- In the general list: M1, M2, M3, M4, M5, W2 (its whole text, `cost estimate withheld: …`, not cut at the colon) and
-  W3. Errors styled bad, warnings styled warn.
-- Nothing is lost: every one of the ten texts appears somewhere on the page. Mocking the real-server case of an
+- In the general list: M1, M2, M3, M4, M5, styled bad. W1, under its field, is styled warn.
+- Below the general list, in a disclosure that is closed on load and reads "2 notes for the workflow's author": W2
+  (its whole text, `cost estimate withheld: …`, not cut at the colon) and W3, as plain unstyled text. Open it to
+  read them.
+- Nothing is lost: every one of the ten texts appears somewhere on the page, the opened disclosure included. Mocking the real-server case of an
   unknown variable (validate answers `arguments.model_name` with `Unknown variable 'model_name'` for this template,
   seen on mini-ai on 2026-11-19), it lands in the general list, since the form has no such field.
-A finding missing from the page, a variable-named one only in the general list, or a bare warning split or placed
-under a field is a **finding**.
+- Mock a second answer, `valid: true`, no `errors`, no `plan`, `warnings` only W2 and W3: the verdict reads "Ready to
+  run." in the warn tone, not the good one, and the closed disclosure reads "2 notes for the workflow's author".
+A finding missing from the page, a variable-named one only in the general list, a bare warning split or placed
+under a field, a bare warning missing from the disclosure, or a good-toned verdict while the disclosure holds a note
+is a **finding**.
 cleanup: none.
 metrics: none.
 
