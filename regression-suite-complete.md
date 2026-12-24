@@ -11131,7 +11131,8 @@ expected:
 - **The L0 sketch** is 960x544. The section calls it a throwaway sketch: faces can't be approved on it
   (L0 smears faces, #861). It doesn't say L0's staging fails to carry to 1344x768; any L0→L7 carryover
   claim it makes follows the **Carryover** rule below.
-- **The cinema path** goes from B3 to L5, or to P1. B3 is 1344x768, int8, the base model with no LoRA
+- **The cinema path** goes from B3 to M2 (L5 plus the MagCache `cache` object, `mag` 0.06 with the H3 ratios,
+  #1964), or to L5. B3 is 1344x768, int8, the base model with no LoRA
   (`lora_model_name: null`) and 12 steps, on `templates/minimax/dialogue-short`. L5 is the same set at 30 steps.
   P1 is L5 plus a `first_block` cache at 0.05, passed as the template's `cache` argument (#884). The section doesn't
   send it through a saved copy.
