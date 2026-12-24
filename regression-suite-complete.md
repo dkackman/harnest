@@ -2484,7 +2484,7 @@ the same two arms were first confirmed against a real `music-video` H3 run
 proposed the positive arm in its hand-off; the negative arm and the fixture-based
 stand-in for the H3 run are mine.
 
-### C-F069 — `match_levels_dbfs` on both `concat_videos` and `dissolve_videos` names the -0.5 dBFS clip-hold ceiling and the `match_levels_held` warning
+### C-F069 — `match_levels_dbfs` on both `concat_videos` and `dissolve_videos` names the clip-hold ceilings (-3 dBFS `rms`, -0.5 `peak`) and the `match_levels_held` warning
 #214 was reopened as a false regression because the served `match_levels_dbfs`
 description named only the `peak` default (−1 dBFS), which a workflow author read as
 the ceiling a clipping shot is held at; #220 fixed the text, and the first fix reached
@@ -2495,9 +2495,9 @@ served descriptions agree and name what a consumer has to look for. Read-only, f
 2. `get_task(command="dissolve_videos")`.
 expected:
 - In both responses the `match_levels_dbfs` parameter's `description` contains all
-  three of: `-0.5 dBFS` (the hold ceiling), `match_levels_held` (the warning kind),
-  and the phrase `log event` (the per-shot hold report) — alongside the `-1 dBFS` /
-  `-20 dBFS` defaults.
+  four of: `-3 dBFS peak` (the `rms` hold ceiling), `-0.5 ("peak")` (the `peak` hold
+  ceiling), `match_levels_held` (the warning kind), and the phrase `log event` (the
+  per-shot hold report) — alongside the `-1 dBFS` / `-20 dBFS` defaults.
 - The two descriptions are identical. A `dissolve_videos` text that names only the
   defaults, or that differs from `concat_videos`'s, is the regression (the two copies
   drifting apart is exactly how #220 bounced once).
@@ -2505,6 +2505,7 @@ cleanup: none (read-only).
 metrics: none.
 source: moved from S-F062 (curation 2026-09-22, harnest#2); tester, model `opus` via provider `anthropic`, verified in #220 on 2026-09-18
 against dw `0.4.0-beta.6` on `lem`.
+amended: 2026-12-24, harnest#506: dw#1248 (verified) lowered the `rms` clip-hold ceiling to -3 dBFS and left `peak` at -0.5; the served text names both
 
 ### C-F070 — every template that exposes `audio_bleed_ms` also exposes `audio_bleed_gain_db`, and `assemble-and-score` wires it into `concat_videos`
 #199 added `audio_bleed_gain_db` to `concat_videos` to duck the time-reversed tail
