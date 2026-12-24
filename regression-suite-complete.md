@@ -12938,16 +12938,19 @@ All calls are `validate_workflow(workflow=<copy>, arguments={seed: 42, ...})`, r
 4. `c-f502-b3` with no other argument → M3. With `num_inference_steps: 30` (rung L5) → M4, and
    r3 = M4/M3.
 expected:
-- Calls 2, 3 and 4's second call return `basis: "derived"`. r1 and r3 are 2.5 ±2%, and r2 is 1.976
-  ±2%.
+- All five quotes return `basis: "derived"`, and `scaled` starts `priced per step` and names the steps, frames,
+  references and canvas. The copies carry the template's `per_step` cost block (dw#1931), whose fixed setup keeps the
+  ratios below the bare step and canvas ratios (2.5 and 1.976).
+- Each of M0 to M4 equals `setup_s + steps × step_s` within 0.1 min, where `step_s` = (`seconds_at` + `per_frame_s` ×
+  frames + `per_reference_s` × references) × canvas area / `measured_at` area. Take the coefficients from the copy's
+  `per_step` block and the other inputs from the call. On lem, develop @ e4fa8f45, M0 to M4 were 5.0, 8.8, 7.5, 7.5
+  and 14.9. A changed coefficient since then is not a finding in itself, as long as this and the bands below hold.
 - Applied to the measured rungs:
-  - 6.6×r1 is within 30% of B1's 15.1 (10.6–19.6). The plan gives 16.5.
-  - 6.6×r2 is within 30% of B5's 11.8 (8.3–15.3). The plan gives 13.0.
-  - 12.9×r3 is within 30% of L5's 29.5 (20.7–38.4). The plan gives 32.3.
+  - 6.6×r1 is within 30% of B1's 15.1 (10.6–19.6). The quotes above give 11.6.
+  - 6.6×r2 is within 30% of B5's 11.8 (8.3–15.3). The quotes above give 9.9.
+  - 12.9×r3 is within 30% of L5's 29.5 (20.7–38.4). The quotes above give 25.6.
 
-If M0 or M3 is `basis: "inherited"`, the copy is priced from the template's runs, which the stage
-A path doesn't scale. Record it; the ratios then can't be judged here, and that is not a pass.
-It is a **finding** if any ratio is off by more than 2%, any scaled call returns `unknown`, or any
+It is a **finding** if any quote is off the formula by more than 0.1 min, any call's `basis` is not `derived`, or any
 product falls outside its 30% band.
 cleanup: `delete_workflow("c-f502-b4", acknowledged_cost=true)` and
 `delete_workflow("c-f502-b3", acknowledged_cost=true)`.
