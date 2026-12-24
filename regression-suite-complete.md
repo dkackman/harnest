@@ -22630,8 +22630,12 @@ expected:
   tool and the guides (naming `agent-rules`, unless the stage shrank); that path is tested as a no-plugin Claude
   session; without the skills it loses the rules listed (in `agent-rules`, or listed here if shrunk); other models are
   untested.
-- It names no client but Claude as tested; Codex, Cursor or "any LLM" as tested is a **finding**.
-- Its tested/lost claim agrees with #1546's closing sentence: it claims neither more clients nor fewer losses.
+- It says composing to the family rules is supported only in Claude Code with the dw plugin. It may name a non-Claude
+  client as tried only where "What has been tested" in `get_guide("harnesses")` (the paragraph and its list) records
+  that trial, and in terms that go no further than it; any other client, or "any LLM", as tested is a **finding**. It says other MCP
+  clients are untested.
+- Apart from those recorded trials, its tested/lost claim agrees with #1546's closing sentence: it claims neither more
+  clients nor fewer losses.
 - Any link in it points at a served guide (as C-F1173).
 It is a **finding** if the section is missing or its claim goes past the record.
 cleanup: none.
