@@ -17313,6 +17313,7 @@ under `final/`. Delete only `<prefix>.1.segment-001.mp4` with `delete_output`. T
 iteration 1 partial. Then validate and run with `resume_from:
 "output:<probe>/<run A id>/final/<prefix>.0.segment-000.mp4"`, the finished iteration's file (run B). Run it once more
 from a run in which every segment is kept: run B's own `<prefix>.1.segment-000.mp4` (run C).
+amended: 2026-12-24, harnest#578: dw#2163 (verified) stopped the fan-out resume quote saying "the run is refused"; adds the validate bullet, nothing else changed
 expected:
 - Run B validates `valid: true` and succeeds. It is never refused with "nothing is left to render". It warns that `Chain
   iteration 0 finished in the earlier run, so it rendered all 2 segments in full rather than resuming from output:…`,
@@ -17320,6 +17321,11 @@ expected:
   true`.
 - Run C succeeds, with one "finished in the earlier run … rendered all 2 segments in full" warning for each iteration
   and `timing.segments: 4`.
+- The validate for run B and for run C never says "the run is refused" anywhere in the reply. Its
+  `plan.estimate.minutes` is not below the quote of a validate with no `resume_from` (the fresh run), and
+  `plan.estimate.differs` carries one line starting "resume_from names a complete set of segments". A validate whose
+  `resume_from` names the partial iteration's file (`<prefix>.1.segment-000.mp4` of run A after the delete) instead
+  quotes less than the fresh run, with `scaled` ending "resumed: 1 of 2 segment(s) kept, 1 rendered".
 - Not changed by this: a one-iteration chain whose `resume_from` run kept as many segments as the plan has, or more
   (C-F760's probe at `segments: 2` resuming from a 3-segment run), still fails at run time with `nothing is left to
   render`.
