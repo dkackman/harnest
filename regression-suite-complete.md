@@ -1264,7 +1264,8 @@ read by the second). The output decodes at `duration_seconds` 10.33 ± 0.01,
 "templates/assemble-and-score", arguments={shots: [the two C-F001 fixtures],
 score: "asset:<the kept score>", fps: 24, total_frames: 248, seam_fade_ms:
 80, match_levels: "rms"})` — **no `sample_rate`** — is valid with
-`checked_arguments` naming exactly those six and `plan.steps: 11` (since dw#1719); run it with
+`checked_arguments` naming exactly those six and `plan.steps` of 11 plus one `cut` step per
+entry in `shots` (13 for the two shots here, since dw#2056); run it with
 the bound `acknowledged_cost`. It succeeds with no warning except one `concat_videos`
 `match_levels_held` warning for each shot whose peak at the rms target is above
 −3.0 dBFS (dw#1248; both C-F001 fixtures are, at −2.7 and −1.5, as in C-F029).
@@ -1317,7 +1318,7 @@ asset:qa-cast/ep21-shot2-verdict.mp4]`, `score: "asset:<the score>"`,
 `sample_rate: 32000`, `fps: 24`, `total_frames: 248`, `match_levels: "rms"`,
 `score_gain: 0.0`, `world_gain: 1.0`.
 (a) **Hard cut.** `audio_bleed_ms: 0`, `seam_fade_ms: 80`. `validate_workflow`
-is valid (the template plans 11 steps since dw#1719; the count is not this case's subject); the run succeeds with **no `bleed_join:`
+is valid (the template plans 13 steps for two shots since dw#2056; the count is not this case's subject); the run succeeds with **no `bleed_join:`
 warning**, and the film decodes at 248 frames / 24 fps / `sample_rate: 32000`
 / 2 channels / `duration_seconds` 10.333 ± 0.01, `peak_dbfs` strictly below 0.
 (b) **Bleed.** `audio_bleed_ms: 1800`, `seam_fade_ms` omitted. Same
@@ -2465,7 +2466,7 @@ expected:
   manifest; do not retype them.
 - (a) → **`valid: true`**, `checked_arguments` containing `shots` (so the references
   were actually resolved, not skipped), and a `plan` (its step count is the template's,
-  11 today, and not this case's subject).
+  13 for two shots since dw#2056, and not this case's subject).
 - (b) → **`valid: false`**, single error at path **`arguments.shots[0]`** whose message
   names the missing name and the shape a valid `output:` reference takes (`Output
   's_f061/<run id>/final/open.mp4' not found - an 'output:' reference names a file an
