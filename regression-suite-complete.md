@@ -20247,7 +20247,7 @@ changing only the named fields of the real plan:
   no `unpriced_reason`.
 - (h) `host_memory: null` (or the key absent).
 expected:
-- (a) `host RAM ~N GB (fit to 7 runs)`; (b) `(declared)`; (c) `(inherited from the template)`.
+- (a) `host RAM ~N GB (fit to 7 runs)`; (b) `(declared)`; (c) `(inherited from an example)`.
 - (d) the figure line also says `blended toward the curated 1 min from 5 runs` (`1.0 min` passes too).
 - (e) names the card the run dispatches to; (e') names no second card.
 - (f) reads `~2.5 min, inherited from templates/x`, styled as a warning; (f') the same text, not styled as a warning.
