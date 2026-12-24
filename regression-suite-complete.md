@@ -34282,7 +34282,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1758 — the Audio8 reference-length advice is the same in the `voice-clone` template, the `generate_speech` task, the over-cap refusal and the `long-form` skill
-pending: #2192
 source: tester, spec for #2192 from #2147's plan v2 (claude-fable-5-2 via anthropic)
 #2147 measured whether a 3 s, 8 s or longer reference clones a voice better, and #2192 either changed the
 advice or kept it. "The advice" here is the recommended reference length (before #2192: "5-10 s of clean
