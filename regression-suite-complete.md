@@ -11287,7 +11287,7 @@ It is a **finding** if 1 or 2 is refused for any template, or if 3 is accepted.
 cleanup: none.
 metrics: none.
 
-### C-F422 — a default run on a new H3 template pins `attention_backend` to `null`, puts no cache on the H3 step, and succeeds
+### C-F422 — a default run on a new H3 template pins `attention_backend` to `"sparse"`, puts no cache on the H3 step, and succeeds
 source: tester, spec for #883 from #865's plan v1 (claude-opus-5-5 via anthropic)
 One GPU run, on any device. Work in the suite workspace. The one job serves both the `attention_backend` check and
 the cache check (against a build with both stages, #883 and #884).
@@ -11296,14 +11296,15 @@ the cache check (against a build with both stages, #883 and #884).
 2. `get_job_workflow(job_id=<id>)`.
 expected:
 - 1: the job completes. 512 and 288 are multiples of 32, and 124 is the bottom of the `num_frames` range.
-- 2: `variables.attention_backend` is `null`, and the realized H3 step's transformer component (`components.transformer`,
+- 2: `variables.attention_backend` is `"sparse"`, `variables.sparse_tau` is 0.5 and `variables.sparse_topk` is 0.15 (the
+  defaults since dw#931 and dw#932), and the realized H3 step's transformer component (`components.transformer`,
   or `components.transformer_ref` on ref2va templates) references `"variable:attention_backend"`. `get_job_workflow` pins
   arguments into `variables` and leaves step references unsubstituted, so a dropped key can't be seen here; dw's pytest
   covers that.
 - 2, cache: `variables.cache` is `null`, and the realized H3 step's `cache` reads `"variable:cache"` (left unsubstituted,
   as above). No cache was installed: in `get_job(job_id=<id>)`, the H3 step's manifest `timing` has no `cache` block.
-It is a **finding** if the run fails because of either new variable, or if `variables.attention_backend` isn't `null`,
-or if `variables.cache` isn't `null`, the H3 step's `cache` isn't `"variable:cache"`, or its `timing` has a `cache` block.
+It is a **finding** if the run fails because of either new variable, or if `variables.attention_backend`, `sparse_tau` or
+`sparse_topk` isn't the default above, or if `variables.cache` isn't `null`, the H3 step's `cache` isn't `"variable:cache"`, or its `timing` has a `cache` block.
 cleanup: `delete_output(job_id=<id>, acknowledged_cost=true)`.
 metrics: none.
 
