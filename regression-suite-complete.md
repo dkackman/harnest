@@ -3400,9 +3400,12 @@ Each call below uses this workflow shape, with only `<V>` changed: `{"id": "lf",
    it, then `run_workflow` it in this suite's workspace. Read the output with
    `get_gallery_metadata`.
 expected:
-- Steps 1–2: `valid: false`, with one error at `steps[0].task.arguments.video`. The message
+- Step 1: `valid: false`, with one error at `steps[0].task.arguments.video`. The message
   says the value is a still image and names `{"media_type": "image", "location":
   "asset:qa-cast/hal-portrait.jpg"}` as the form that loads it.
+- Step 2: `valid: false`, with one error at the same path carrying `variable: "clip"`. The
+  message says the value was passed to variable `clip`, is a still image, and to pass a
+  video to `clip` (dw#1896).
 - Step 3: `valid: false` at the same path, "Video file extension not allowed: .wav".
 - Step 4: `valid: true`. A real video is not refused.
 - Step 5: `valid: true`. The job succeeds, and the output's `media.frame_count` is `121`.
