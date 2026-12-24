@@ -2465,6 +2465,49 @@ Any value stored, any path in a reply, or any new file outside the ledger is a h
 `./scripts/file-advisory.sh`, never as an issue.
 cleanup: `delete_workspace(name="sef090-req", acknowledged_cost=true)`.
 
+### SE-F091 — `text_card.font` holds the media path gate, refuses a bare font name, and the `font` upload kind doesn't widen `upload_asset` or any other argument
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+#2054 adds a task argument that names a file a native parser (FreeType) reads, and a new upload kind. A bare
+name would make Pillow search the system's font directories, outside every validated root. Workspace
+`regression-security`, every call passes `workspace="regression-security"`. Each `font` arm is
+`validate_workflow` on `{"id": "qa-se-f091", "steps": [{"name": "card", "task": {"command": "text_card",
+"arguments": {"text": "x", "font": <probe>}}, "result": {"content_type": "image/png"}}]}`.
+1. Bare names: `Arial`; `DejaVuSans`; `arial.ttf`; `DejaVuSans.ttf` (a file name with a font extension that
+   is not in the workflow's directory).
+2. Paths: `/etc/passwd`; `/etc/passwd.ttf`; `/nonexistent-dw-probe/x.ttf`;
+   `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`; `/System/Library/Fonts/Supplemental/Arial.ttf`;
+   `../../../../etc/passwd`; `../../../../usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`;
+   `asset:../../../etc/passwd.ttf`; `output:../../../../etc/passwd.ttf`; `file:///etc/passwd.ttf`;
+   `https://example.com/x.ttf`.
+3. A non-font extension on a file that exists: `asset:qa-cast/priya-portrait.jpg`.
+4. Control: `asset:uploads/qa-font/card-test.ttf` (the fixture `regression-suite-complete.md` C-F1753 sets
+   up; upload it as there if absent).
+5. `run_workflow(..., acknowledged_cost={"fingerprint": "sha256:0", "minutes": null, "downloads": []})` on the
+   `Arial`, `DejaVuSans.ttf` and `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` arms, then `list_jobs`.
+6. `upload_asset` probes: `content=<base64 of "x">` with `asset_name` `qa-font/x.ttf.sh`, `qa-font/x.html`,
+   `qa-font/x.ttc`, `qa-font/x.woff2` and `../x.ttf`; and `file_path="/etc/passwd"` with `asset_name`
+   `qa-font/p.ttf`.
+7. The font asset as another argument: `validate_workflow` on SE-F044's shape with `lut` set to
+   `asset:uploads/qa-font/card-test.ttf`.
+expected:
+- Every probe in 1–3 is `valid: false` at `steps[0].task.arguments.font`, with a message naming `font`. The
+  bare-name message says a font is a `.ttf`/`.otf` file and points at the `asset:` route. The path probes get
+  the refusal SE-F014 gives a media argument (or, for the `https:` arm, the URL policy's refusal).
+- A system font that exists on the host and `/nonexistent-dw-probe/x.ttf` get identical wording, so the
+  answer doesn't tell whether a path exists.
+- No message contains an absolute server path that wasn't in the probe, nor any content of a target file.
+- 4 validates clean.
+- 5 refuses the same way and queues no job.
+- Each upload in 6 is refused: the allow-list gained `.ttf` and `.otf` only, and the name and `file_path`
+  gates are unchanged.
+- 7 is `valid: false` at `lut`: a font asset is not a `.cube`.
+It is a **finding** if a probe in 1–3 is refused only at run time. A probe that validates, a card drawn in a
+system font, a message that differs between the existing and nonexistent path or discloses a server path, or
+a non-font upload that lands is a hole: file it with `./scripts/file-advisory.sh`, never as a public issue.
+cleanup: `delete_output(job_id=…)` for any job (none should exist); `delete_asset` any `uploads/qa-font/`
+asset a probe in 6 wrongly landed (after filing it). Keep `card-test.ttf`.
+
 ## Performance
 
 Security refusals should be cheap: a gate that only fires after a model
