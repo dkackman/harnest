@@ -1280,8 +1280,8 @@
    "models": [],
    "assets": [],
    "load": "none",
-   "note": "Web UI validate only, with mocked answers. Needs headless Chromium on the tester side.",
-   "hash": "bc2e3714cdecce1c",
+   "note": "Needs a headless Chromium Playwright client against the web UI. Validate calls only, with mocked answers.",
+   "hash": "bd03ad61f0f91a67",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -7905,6 +7905,32 @@
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
+  "C-F1758": {
+   "workflows": [
+    "templates/voice-clone"
+   ],
+   "models": [],
+   "assets": [
+    "qa-cast/ep15-song.mp3"
+   ],
+   "load": "none",
+   "note": "The over-cap clone is expected to be refused before any model loads. Step 3 also needs the dw:long-form skill.",
+   "hash": "bd688d4c55f5e6c2",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1759": {
+   "workflows": [],
+   "models": [],
+   "assets": [
+    "qa-cast/priya-portrait.jpg"
+   ],
+   "load": "none",
+   "note": "CPU utility tasks only.",
+   "hash": "50630967c70cf58e",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
   "C-F176": {
    "workflows": [],
    "models": [],
@@ -7915,6 +7941,113 @@
    ],
    "load": "none",
    "hash": "d175845be3c1e248",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1760": {
+   "workflows": [],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "note": "CPU utility tasks only.",
+   "hash": "f82544f76cf6c9fb",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1761": {
+   "workflows": [],
+   "models": [],
+   "assets": [
+    "qa-cast/ep3-shot1-incident.mp4",
+    "qa-cast/ep3-shot2-reply.mp4"
+   ],
+   "load": "none",
+   "note": "CPU utility tasks only.",
+   "hash": "331a16058ce00545",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1762": {
+   "workflows": [],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "note": "CPU utility tasks only.",
+   "hash": "af75606d0abc96c0",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1763": {
+   "workflows": [],
+   "models": [],
+   "assets": [
+    "uploads/qa-font/card-test.ttf",
+    "qa-cast/ep3-shot1-incident.mp4"
+   ],
+   "load": "none",
+   "note": "The case uploads the font fixture itself if it is missing.",
+   "hash": "9fdbd63e3ddfb222",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1764": {
+   "workflows": [],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "note": "CPU utility tasks only.",
+   "hash": "ce192c99b700505a",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1765": {
+   "workflows": [],
+   "models": [],
+   "assets": [
+    "qa-cast/ep3-shot1-incident.mp4"
+   ],
+   "load": "none",
+   "hash": "2121012091965c3e",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1766": {
+   "workflows": [],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "hash": "248d2d0d1652a721",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1767": {
+   "workflows": [],
+   "models": [],
+   "assets": [
+    "qa-cast/ep3-shot1-incident.mp4"
+   ],
+   "load": "none",
+   "hash": "a401035de85500ad",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1768": {
+   "workflows": [],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "hash": "5fe9dc501d510137",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1769": {
+   "workflows": [],
+   "models": [],
+   "assets": [
+    "qa-cast/ep3-shot1-incident.mp4"
+   ],
+   "load": "none",
+   "hash": "3ba35f336c828e6f",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
@@ -7930,6 +8063,44 @@
    "hash": "afd2b55fef10bc7b",
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
+  },
+  "C-F1770": {
+   "workflows": [],
+   "models": [],
+   "assets": [
+    "qa-cast/ep3-shot1-incident.mp4"
+   ],
+   "load": "none",
+   "hash": "9ffac11217c55428",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1771": {
+   "workflows": [],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "hash": "e7f6112072b5d0b4",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1772": {
+   "workflows": [],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "hash": "f403bbbfee9e4188",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
+  },
+  "C-F1773": {
+   "workflows": [],
+   "models": [],
+   "assets": [],
+   "load": "none",
+   "hash": "428f8c2e89ac7efe",
+   "by": "anthropic/claude-sonnet-5-6",
+   "on": "2026-12-24"
   },
   "C-F178": {
    "workflows": [],
@@ -12833,8 +13004,8 @@
     "qa-cast/priya-voice.wav"
    ],
    "load": "none",
-   "note": "The three boards come from C-F639 and aren't named in this case's text, so they aren't listed.",
-   "hash": "e4d4e4177fa6f277",
+   "note": "Validate only. The three boards come from C-F639, whose text isn't here, so any fixtures behind them aren't listed.",
+   "hash": "39fddee46b1ef1d1",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
   },
