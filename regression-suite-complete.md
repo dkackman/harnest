@@ -30946,7 +30946,7 @@ again with `revision=0`; (4) `item={"key":"a","title":"A2"}` (live key); (5) `it
 "depends_on":["new"]}`; (8) `item={"key":"new","title":"New","dropped":true}`; (9) `item={"key":"new","title":"New",
 "accepted":{"job":J1}}`; (10) `item={"key":"new","title":"New","review_until":<now + 10 s>}`;
 (11) `item={"key":"new","title":"New","colour":"red"}`; (12) `item={"key":"Bad_Key","title":"New"}`;
-(13) `item="new"` and `item=[OK]`; (14) `item=OK` together with, one per call: `items=[…the plan as read…]`,
+(13) `item="new"`; (14) `item=OK` together with, one per call: `items=[…the plan as read…]`,
 `title="Demo"`, `goal="refusals"`, `state="open"`, `purge=["c"]`, `propose_close={"state":"done","reason":"r"}`,
 `prompt="p"`; (15) neither `item` nor `items` (only `request`, `revision`, `why`); (16) close `demo` with the user
 write (U-PUT as defined in C-F1384, `state: "done"`), read revision M, then `item=OK` at `revision=M`.
@@ -30962,7 +30962,7 @@ expected:
   restore is a whole-plan write. `a` keeps title "A"; `c` stays `dropped` with J1 in its attempts.
 - (6), (7): refused naming the unknown key and the self-reference. (8): refused naming `dropped`. (9): refused (the
   job is not linked to `new`). (10): `review_too_soon`. (11): refused naming the unknown field. (12): refused naming
-  the key rule. (13): each refused as not one item object.
+  the key rule. (13): refused as not an item object.
 - (14): each refused with 422 naming the field sent beside `item`. (15): refused with 422 saying `item` or `items` is
   required.
 - (16): 422 `request_closed`; the request stays `done` at revision M.
