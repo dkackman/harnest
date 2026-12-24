@@ -17414,17 +17414,19 @@ Free, **validate only**, workspace `regression-complete`. Stage A adds a generic
 - (c) the same with `num_inference_steps: 9` (the template's own default);
 - (d) `validate_workflow(name="templates/minimax/first-and-last-frame", arguments={"seed": 42, "num_inference_steps": 9})`
   (its default is 5).
-Pinned before stage A (lem, 2026-11-13): (a) returned `valid: true`, no warnings,
-`plan.estimate.basis: "derived"`, `minutes: 4.4`, `scaled: "scaled from the curated 7.9 min: steps 5 vs 9"`.
+(a)-(c) are priced from the template's `per_step` cost block (#1931), as `setup_s + steps × step_s`. Pinned (lem,
+develop @ e4fa8f45): `valid: true`, no warnings, `plan.estimate.basis: "derived"`, `minutes` 3.5 / 5.2 / 4.4 for
+(a) / (b) / (c); (a)'s `scaled` is `"priced per step (150 s setup each): 5 steps, frames 124, references 1, canvas
+960x544 vs 1344x768"`.
 expected:
-- (a) matches the pinned reply: `basis: "derived"`, a `scaled` string naming `steps 5 vs 9`, and `minutes` equal to
-  the curated minutes × 5/9, rounded to 0.1. When this box has 1 or 2 runs at 5 steps, the quote is instead
-  `basis: "observed"` with `tempered: true` (#319), and its `curated_minutes` is the curated minutes × 5/9; `scaled`
-  still names `steps 5 vs 9`. A change to the curated figure since then is not a finding, as long as
-  the ratio holds. A `scaled` string that names passes (`4 vs 8`), a step list, or a default other than the template's
-  own is a **finding**: stage A changed the count for a pipeline with no step list.
-- (b) is scaled up by 13/9 from the same curated figure, with `steps 13 vs 9` in `scaled`.
-- (c) is not scaled: no `scaled` key, and `basis` is `observed` or `catalog` as it was before the stage.
+- (a), (b) and (c) each return `basis: "derived"` and a `scaled` string that starts `priced per step` and names the
+  step count passed: `5 steps`, `13 steps`, `9 steps`. A `scaled` string that names another count (passes, such as
+  `4 steps` for (a)) or a step list is a **finding**: the count changed for a pipeline with no step list.
+- `minutes` rises strictly, (a) < (c) < (b), and by the same amount per step: (c) − (a) equals (b) − (c) within 0.1.
+  Each equals `setup_s + steps × step_s` within 0.1 min, with the requested step count and `step_s` =
+  (`seconds_at` + `per_frame_s` × frames + `per_reference_s` × references) × canvas area / `measured_at` area. Take
+  the coefficients from the `per_step` block (`get_workflow`) and the other inputs from `scaled`. A changed
+  coefficient since the pin is not a finding, as long as this holds.
 - (d) is scaled by 9/5 from `first-and-last-frame`'s own curated figure.
 - None of the four carries a warning mentioning a step list, a "fixed step-list sampler", or MagCache/TST being
   unsupported.
