@@ -2249,10 +2249,10 @@ expected:
   step's `phase: saving`, by one `event: "log"` with `command: "gain_audio"` and structured
   fields `gain_db`, `start_seconds`, `duration_seconds`, `start_sample`, `end_sample`,
   `sample_rate`.
-- `duck_seconds`: message `gain_audio: -12.0 dB over 2.000-3.000 s (samples 64000-96000 @
+- `duck_seconds`: message `gain_audio: -12.0 dB over 2.000-3.000 s (no ramp; @
   32000 Hz)`; `gain_db: -12`, `start_seconds: 2.0`, `duration_seconds: 1.0`,
   `start_sample: 64000`, `end_sample: 96000`, `sample_rate: 32000`.
-- `duck_frames`: message `gain_audio: 3.5 dB over 1.000-1.500 s (samples 32000-48000 @
+- `duck_frames`: message `gain_audio: 3.5 dB over 1.000-1.500 s (no ramp; @
   32000 Hz)`; `start_seconds: 1.0`, `duration_seconds: 0.5` (24 f and 12 f at 24 fps),
   `start_sample: 32000`, `end_sample: 48000` — the frame form reports the region it
   resolved to in seconds and samples, not the frame numbers it was given.
