@@ -26436,8 +26436,8 @@ Arm "guide":
 - `sections` includes `Choosing a model`. The section names the Claude Code skill `choosing-a-model` as carrying the
   same rules, as the other sections name theirs.
 - Its rules say, each in some wording: a request that names no family, workflow or model runs the matching
-  `preference:` key (`text_to_image`, through `templates/preferred/text-to-image`) at the tier asked for, else with no
-  tier so the default applies; SD 1.5 (`templates/text-to-image`) only to check the server works; a named family,
+  `preference:` key (`text_to_image`, through `templates/preferred/text-to-image`) at the tier asked for, else at the
+  server's `default_tier`, read from `get_preferences` and passed as `tier`; SD 1.5 (`templates/text-to-image`) only to check the server works; a named family,
   workflow or model wins over the preference; before spending, read the `preference:... -> ...` resolution line in
   `validate_workflow`'s plan to say what will run on this host.
 - Every workflow name the section cites resolves with `get_workflow`. A rule missing, or a cited name that does not
@@ -26449,7 +26449,7 @@ Arm "skill":
 - 2: the skill exists. Its description fires on a request for an image (or a model choice) that names no family,
   workflow or model; a description that only fires on a family name is a **finding** (the plan's own risk).
 - Its text says, each in some wording: (a) no family, workflow or model named -> the matching `preference:` key at the
-  asked tier, else no tier passed so the store's default applies, today `text_to_image` via
+  asked tier, else at the server's `default_tier`, read from `get_preferences` and passed as `tier`, today `text_to_image` via
   `templates/preferred/text-to-image`; (b) "does it work" / a smoke test -> SD 1.5 `templates/text-to-image`, and SD 1.5
   is never the default otherwise; (c) a named family, workflow or model wins; (d) before spending, read the
   `preference:… (tier …) -> …` line in `validate_workflow`'s plan and tell the user what will run on this host. Any of
