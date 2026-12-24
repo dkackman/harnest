@@ -143,6 +143,17 @@ def health_json(url, token):
     return h
 
 
+def running_job(url, token):
+    """The id of a job the server is running, or "" when it runs none or
+    doesn't answer (deploy.sh's own check, made before it touches the box)."""
+    h = health_json(url, token)
+    workers = h.get("workers") if h else None
+    for w in [h, *workers] if isinstance(workers, list) else [h]:
+        if isinstance(w, dict) and w.get("current_job"):
+            return str(w["current_job"])
+    return ""
+
+
 def health(url, token):
     """ "<device> on <hostname>" from the server's /api/health, or None when
     nothing answers ok."""

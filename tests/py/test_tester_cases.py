@@ -35,6 +35,51 @@ class VerdictOf(unittest.TestCase):
             tc.verdict_of("Verify as claude-opus-5-5 (anthropic), lem develop @ 5043a2fb: **verified.**"), "verified"
         )
 
+    def test_a_bounce_the_headline_denies_is_not_one(self):
+        # real headlines (dw#1997, #2003, #2026, #2029, #2018, #2048): the tester left the issue open and sent
+        # it to someone else, or stopped part way. No verdict either way.
+        for h in (
+            "**Verify: nothing to observe over MCP. Handed to the docs reviewer (`docs-review`), not closed and not bounced.**",
+            "Verify session on lem (`develop @ 5b3079cb`): **not verified, not bounced. Handing to Don**, because nothing the MCP serves shows it",
+            "**Verify: incomplete, waiting on Don's copy step. Not closed, not bounced.** Tester",
+            "**Verify not completed: every acceptance step needs the dw checkout. Nothing failed. Handing to Don; no bounce.**",
+            "**Verify of feature parent #2018: incomplete, nothing failed** (tester: `claude-fable-5-2`)",
+            "**Verify: not closed and not bounced. The check this fix needs cannot be made over MCP, so it goes to Don.**",
+            # dw#1889, #1985 (twice), #1879, #2031
+            "**Verify incomplete: the plugin text never reached this session.** This is not a bounce; the fault is in the harness.",
+            "**Verify: not run. Nothing here failed: the acceptance cases can't be run from the tester's lane.**",
+            "**Verify of stage A (bounce fix e9d052aa): not run. The dw setup runner can't reach lem.**",
+            "Verify of the feature parent: **incomplete**. Three of the four cases pass, and the failure is on my side",
+            "**Verify of stage S2: the run reproduces the record's failure over MCP; the record's text is out of my reach**",
+            "**Verify (tester)**, lem. Everything a tester can check over MCP passes. Not closed, not bounced; handed to Don.",
+        ):
+            with self.subTest(h):
+                self.assertIsNone(tc.verdict_of(h))
+
+    def test_an_earlier_bounce_in_the_headline_is_not_this_verdict(self):
+        # dw#2030, #2029, #2120, #2002
+        for h in (
+            "**Verify of #2030 (after bounce 2): passes. Closing as verified.** Tester: `claude-fable-5-2`",
+            "**Verified** - tester, against `lem`. Scope per Don's ruling: bounce items 1 and 3; item 2 is waived.",
+            "**Verified over MCP: the stage's record holds up, and the gate result (fail) follows.** Tester",
+            "Verified by Don's code-only rule. The tests pass on develop and **fail 2/2** on the code before the fix.",
+            "**Verified** with 0 bounces.",
+        ):
+            with self.subTest(h):
+                self.assertEqual(tc.verdict_of(h), "verified")
+
+    def test_a_real_bounce_still_counts(self):
+        # dw#2030, #2029, #2061, #2032
+        for h in (
+            "**Verify of #2030 (after bounce 1): the transformer now loads, but the early refusal is not in effect. Bounced to the lead.**",
+            "**Verify: not passed. The jobs and sizes all check out, but the record is missing three things. Bounced to the lead.**",
+            "Verify by claude-fable-5-2 (anthropic), against lem: **not fixed on the running server, bounced.** The cap is still 1800 s.",
+            "**Verify: not passed. Back to the lead.** By claude-fable-5-2 (anthropic), tester",
+            "**Verify: does not pass. Back to the lead.**",
+        ):
+            with self.subTest(h):
+                self.assertEqual(tc.verdict_of(h), "bounce")
+
     def test_arch_review_is_not_a_verdict(self):
         self.assertIsNone(
             tc.verdict_of(

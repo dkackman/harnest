@@ -352,6 +352,12 @@ smoke's Fixtures lists the asset too.
 - `asset:qa-2065/key-a-2688x1536.png`, `key-b-2688x1536.png`, `vid-a-1344x768.png`, `near-1920x1088.png` and
   `over-1920x1104.png` (all under `qa-2065/`) are made by C-F1728 when missing. Keep them across runs, as its cleanup
   line says. (Both entries added by the regression agent, model `claude-sonnet-5-6` via `anthropic`.)
+- `asset:uploads/qa-font/card-test.ttf` is the font C-F1753 and `regression-suite-security.md` SE-F091 use
+  (#2054's `text_card.font`). It does not exist until the first session that runs C-F1753 uploads it: any
+  open-licence TrueType face under 4 MB that holds Latin letters and digits and doesn't look like the default plain
+  sans (a serif, slab or monospace face), uploaded with `upload_asset(asset_name="qa-font/card-test.ttf",
+  shared=true)`. It is shared and read-only: never sweep it. The face itself is not load-bearing.
+  (Added by the spec session for #2054, model `claude-fable-5-2` via `anthropic`.)
 
 ## Functional
 
@@ -33968,6 +33974,259 @@ Not asserted: the `review_due` event itself. The notes channel is a stdio proces
 session, out of an MCP client's reach; `review` is what it reads. Nor the lost-job-history arm, which
 `get_guide("workspaces", section="Requests")` documents as not fixed.
 cleanup: `delete_workspace(name="c-f1746", acknowledged_cost=true)`; `delete_prompt(name="c-f1746-p")`.
+metrics: none.
+
+### C-F1747 — `list_tasks` lists `text_card`, and `get_task` shows its ten arguments, their defaults and a one-line summary
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+Free, read-only.
+1. `list_tasks`.
+2. `get_task(command="text_card")`.
+expected:
+- 1: the listing names `text_card`.
+- 2: `summary` is one non-empty line that says the task draws text on a plain frame (a title or end card). The
+  parameters are these, none required, each with this default: `text` `""`, `width` 1280, `height` 720, `font_size`
+  null, `font` null, `color` `"white"`, `background` `"black"`, `align` `"center"`, `line_spacing` 1.2, `margin` 0.1.
+  Where `get_task` reports an argument's allowed values, `align`'s are `left`, `center` and `right`.
+It is a **finding** if the task is missing from either answer, the summary is empty (as `qr_code`'s is), an
+argument above is absent or required, or a default differs.
+cleanup: none.
+metrics: none.
+
+### C-F1748 — a one-step `text_card` saved as PNG validates clean, runs, and is exactly the size asked, with the text readable and centred
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+CPU, five utility runs. `workspace="regression-complete"` on every call. Shape: `{"id": "qa-c-f1748", "steps":
+[{"name": "card", "task": {"command": "text_card", "arguments": <args>}, "result": {"content_type":
+"image/png"}}]}`. For each arm: `validate_workflow`, `run_workflow(..., wait_seconds=55)` with the plan's
+acknowledgement, `get_job` for the output's `media` record, then `get_output_image`.
+1. `{"text": "The End"}` (every default).
+2. `{"text": "The End", "width": 960, "height": 544}`.
+3. `{"text": "The End", "width": 333, "height": 127}` (odd sizes).
+4. `{"text": "The End", "color": "#f0e0d0", "background": "#203040"}`.
+5. `{"text": "The End", "font_size": 48}`.
+6. `{"text": "", "width": 1, "height": 1}`.
+expected:
+- Every arm is `valid: true` with no warning about the `text_card` step, and its job completes with one PNG.
+- `media` reports `kind` "image" at exactly the size asked: 1280×720 for 1, 4 and 5, 960×544 for 2, 333×127 for
+  3 and 1×1 for 6.
+- 1–3: white letters on black reading "The End", whole and sharp. The space left of the text matches the space
+  right of it, and the space above matches the space below.
+- 4: cream letters on a dark blue field (not white on black).
+- 5: the same words, centred, plainly smaller than in 1 (a given `font_size` is used, not the fitted size).
+It is a **finding** if a size is off by a pixel, the text is cut, mirrored, off-centre or missing, a colour
+argument is ignored, or `font_size` changes nothing.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1749 — `text_card` keeps newlines as lines, `align` lines them up with each other, and the block stays centred in the frame
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+CPU, five utility runs. `workspace="regression-complete"`. C-F1748's shape (`id` `qa-c-f1749`). The text T is
+`"NOTES\na film made entirely in dw\n2026"` (three lines of very different lengths). Validate, run and
+`get_output_image` each arm at the default 1280×720.
+1. `{"text": T, "align": "left"}`. 2. `{"text": T, "align": "center"}` 3. `{"text": T, "align": "right"}`.
+4. `{"text": T}` (no `align`). 5. `{"text": T, "align": "left", "line_spacing": 2.5}`.
+expected:
+- Every arm shows exactly three lines, in order, each reading as written.
+- 1: the three lines start at the same left edge, and their right ends are ragged.
+- 2 and 4 look the same: each line is centred on the frame's vertical middle.
+- 3: the three lines end at the same right edge.
+- In every arm the block as a whole is centred: the longest line has equal space on its left and right, and
+  the space above the first line matches the space below the last. In 1 the block is not pushed to the frame's
+  left edge, and in 3 it is not pushed to the right edge.
+- 5: the gaps between the lines are plainly wider than in 1, and the block is still whole and centred.
+It is a **finding** if a newline is dropped or drawn as a glyph, `align` changes nothing, an alignment moves
+the whole block off centre, or `line_spacing` has no effect.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1750 — `text_card` with empty or whitespace-only text gives a uniform frame of the `background` colour
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+CPU, four utility runs. `workspace="regression-complete"`. C-F1748's shape (`id` `qa-c-f1750`). Validate, run
+and `get_output_image` each arm.
+1. `{"text": ""}`. 2. `{}` (no arguments at all). 3. `{"text": "  \n \n", "background": "#203040"}`.
+4. `{"text": "", "font_size": 400, "color": "red", "background": "#203040"}`.
+expected:
+- Every arm is `valid: true` and completes with one 1280×720 PNG.
+- 1 and 2: every pixel is black. No glyph, box, line or border anywhere.
+- 3 and 4: one flat dark blue field (`#203040`), with nothing drawn on it. In 4 nothing is red, and the large
+  `font_size` raises no overflow error, since there is no text block to measure.
+It is a **finding** if any arm is refused or fails, draws anything, or ignores `background`.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1751 — with no `font_size`, `text_card` fits the text inside the margins: a one-word title fills most of the width, and a four-line end card shows its URL exactly
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+CPU, five utility runs. `workspace="regression-complete"`. C-F1748's shape (`id` `qa-c-f1751`), default
+1280×720, no `font_size` in any arm. Validate, run and `get_output_image` each. E is
+`"NOTES\na film made in dw\ngithub.com/dkackman/diffusers-workflow\n2026"`.
+1. `{"text": "NOTES"}`. 2. `{"text": "NOTES", "margin": 0.3}`. 3. `{"text": "I"}`. 4. `{"text": E}`.
+5. `{"text": "NOTES", "width": 544, "height": 960}` (a portrait frame).
+expected:
+- 1: the word spans most of the frame's width, about 70–80% of it, with every letter whole. A clear band of
+  about a tenth of the frame stays empty at the left and right edges, and at the top and bottom.
+- 2: the same word, plainly smaller than in 1, with about three tenths of the frame clear on each side.
+- 3: the letter is limited by the height: it is tall, whole, and clear of the top and bottom tenths.
+- 4: four lines. The third reads `github.com/dkackman/diffusers-workflow` character for character: both
+  slashes, both dots and the hyphen are present and in place, and no letter is dropped, doubled, swapped or
+  drawn as a box. The longest line stays inside the side margins.
+- 5: the word is whole, centred, and inside the side margins of the narrow frame.
+It is a **finding** if any glyph touches or crosses a frame edge, the title in 1 is small (under half the
+width), `margin` changes nothing, or any character of the URL is wrong.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1752 — a `text_card` held by `stills_to_video` joins a clip that has sound: one video, audio along its whole length, silent under the card, and no near-silent warning for the card
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+CPU, two utility runs plus the level reads. `workspace="regression-complete"`. Needs
+`asset:qa-cast/ep3-shot1-incident.mp4` (Fixtures: 124 frames, 24 fps, 960×544, 32 kHz stereo, about -20 dBFS).
+Confirm the argument names with `get_task("concat_videos")` first.
+1. Title card first. One workflow, `id` `qa-c-f1752-title`, three steps:
+   - `card`: `text_card` `{"text": "NOTES", "width": 960, "height": 544}`, result `image/png`;
+   - `hold`: `stills_to_video` `{"images": ["previous_result:card"], "durations": 3, "fps": 24}`, result
+     `video/mp4`;
+   - `cut`: `concat_videos` `{"videos": ["previous_result:hold", "asset:qa-cast/ep3-shot1-incident.mp4"],
+     "fps": 24}`, result `video/mp4`.
+   `validate_workflow`, then `run_workflow(..., wait_seconds=55)`. Then `get_gallery_metadata` and
+   `assess_output` on the `cut` output, `get_output_frames` at 1.5 s and 5 s, and `get_job` for its warnings.
+2. End card last: the same workflow as `qa-c-f1752-end`, with `videos` in the other order.
+3. For each `cut` output, read the level of the card's stretch and of the clip's stretch separately: a
+   one-step `slice_audio` of the output per stretch (0–3 s and 3 s–end for 1; 0–5 s and the last 3 s for 2),
+   saved as `audio/wav`, reading the level each job reports.
+expected:
+- 1 and 2: `valid: true`. No validate warning and no job warning says the card or the `hold` step is
+  near-silent or dead air. All three steps complete, with no step failed or skipped.
+- Each `cut` is one 960×544, 24 fps video of 196 frames (72 + 124, about 8.17 s) with one audio stream as long
+  as the video.
+- In 1 the frame at 1.5 s is the card and the frame at 5 s is the shot. In 2 the order is reversed (the
+  frame at 1.5 s is the shot, and a frame in the last 3 s is the card).
+- 3: the card's stretch is silent (peak at or below -100 dBFS, or digital silence). The clip's stretch carries
+  the shot's sound (mean above -40 dBFS).
+- `assess_output` on each cut returns no `near_silent` and no `shot_dead_air` finding for the card's stretch.
+It is a **finding** if validate or the join refuses the card's clip, the output has no audio stream or one
+shorter than the video, the shot's sound is dropped, the card's stretch carries sound, or the card draws a
+near-silent or dead-air warning.
+cleanup: `delete_output(job_id=…)` for every job, the `slice_audio` ones included.
+metrics: none.
+
+### C-F1753 — a `.ttf` uploaded with `upload_asset` is a `font` asset, and `text_card` draws in it when `font` names it; a `.ttf` that isn't a font fails the run by name
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+CPU, up to four utility runs. `workspace="regression-complete"`. C-F1748's shape (`id` `qa-c-f1753`).
+Setup: the font fixture `asset:uploads/qa-font/card-test.ttf`, in the shared library. If
+`list_assets(prefix="uploads/qa-font/")` doesn't show it, upload it: `upload_asset(content=<base64 of the
+file's bytes>, asset_name="qa-font/card-test.ttf", shared=true)`, or `upload_asset(file_path=…, asset_name=…,
+shared=true)` when a `.ttf` sits inside the server's own directories. Any open-licence TrueType face works if
+it holds Latin letters and digits, is under 4 MB, and doesn't look like the default plain sans (a serif, a
+slab or a monospace face). The face itself is not load-bearing. Do not delete the fixture in cleanup.
+1. `list_assets(prefix="uploads/qa-font/")` after the upload.
+2. `{"text": "Regression 0123"}` (no `font`). 3. `{"text": "Regression 0123", "font":
+   "asset:uploads/qa-font/card-test.ttf"}`. 4. Arm 3 with `"font_size": 64`. Validate, run and
+   `get_output_image` each; `compare_outputs` on 2 and 3 if it takes two images.
+5. `upload_asset(content=<base64 of the 10 ASCII bytes "not a font">, asset_name="qa-font/broken.ttf",
+   workspace="regression-complete")`, then validate and run `{"text": "x", "font":
+   "asset:uploads/qa-font/broken.ttf"}`.
+expected:
+- The upload is accepted and returns the `asset:` reference. 1 lists the asset with `kind` "font".
+- 2, 3 and 4 are `valid: true` and complete at 1280×720.
+- 3 reads "Regression 0123" in the uploaded face: its letter shapes plainly differ from 2's (serifs, or fixed
+  letter widths, as the fixture has). Both are fitted, whole and centred.
+- 4 is the same face as 3 at a smaller size.
+- 5: if the upload is accepted, the run fails (or validate refuses) with a message naming the font file
+  (`broken.ttf`), saves no image, and shows no bare traceback and no absolute server path. An upload refused
+  for not being a font is as good.
+It is a **finding** if a `.ttf` upload is refused or isn't kind `font`, if 3 renders in the default face or
+fails, or if 5 saves a card in any face.
+cleanup: `delete_output(job_id=…)` for each job; `delete_asset` `uploads/qa-font/broken.ttf`. Keep
+`card-test.ttf`.
+metrics: none.
+
+### C-F1754 — `validate_workflow` refuses a bad `text_card` colour, `align`, size or `font_size`, naming the argument
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+Free unless a refusal fails to happen. `workspace="regression-complete"`. C-F1748's shape (`id`
+`qa-c-f1754`). Each arm is `validate_workflow` with `{"text": "x", <the pair below>}`. If an arm says `valid:
+true`, also `run_workflow(..., wait_seconds=55)` and judge the job. (The `font` refusals are
+`regression-suite-security.md` SE-F091.)
+1. `"color": "notacolor"`. 2. `"background": "notacolor"`. 3. `"align": "middle"`.
+4. `"width": 0`. 5. `"height": 0`. 6. `"width": -640`. 7. `"font_size": 0`. 8. `"font_size": -12`.
+9. `"width": 640.5`. 10. `"width": 1000000, "height": 1000000`.
+11. Control: `"color": "#f0e0d0", "background": "#101010", "align": "right", "width": 640, "height": 360,
+    "font_size": 24`.
+expected:
+- 1–9 are `valid: false`, each with a message naming the argument at fault (`color`, `background`, `align`,
+  `width`, `height`, `font_size`). 3's message gives the three allowed values. No arm needs a run to be
+  refused.
+- 10 is refused naming `width` or `height` and the limit. At validate by preference; a job that fails before
+  drawing, with the same message, is not a finding. A worker that tries to allocate the frame is.
+- 11 is `valid: true` with no warning.
+It is a **finding** if a bad value validates and produces an image (a silently substituted colour, a
+defaulted `align`, a clamped size), or a message doesn't name its argument.
+cleanup: `delete_output(job_id=…)` for any job an arm queued.
+metrics: none.
+
+### C-F1755 — a `text_card` whose text doesn't fit fails with both sizes named, and never saves a cut-off card
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+CPU, up to six short utility runs. `workspace="regression-complete"`. C-F1748's shape (`id` `qa-c-f1755`),
+default 1280×720. U is `"github.com/dkackman/diffusers-workflow"`. Validate each arm; where it says `valid:
+true`, `run_workflow(..., wait_seconds=55)`, then `get_job`.
+1. `{"text": U, "font_size": 400}` (too wide).
+2. `{"text": "A\nB\nC\nD\nE\nF\nG\nH", "font_size": 120}` (too tall: eight lines).
+3. `{"text": "NOTES", "margin": 0.5}` (no `font_size`, and no space left to fit into).
+4. `{"text": <U repeated 200 times on one line>, "width": 64, "height": 64}` (no `font_size`; nothing
+   readable fits).
+5. Control: `{"text": U, "font_size": 40}`.
+expected:
+- 1 and 2: the run fails (a validate refusal is as good). The error gives the text block's measured size and
+  the space available, as two sizes in pixels. With the default `margin` the space is 1024×576 of the
+  1280×720 frame. The job has no output file.
+- 3 and 4: refused or failed with a message that names `margin`, or says the text doesn't fit the space. No
+  output file. A card drawn at an unreadably small size in 4 is not a finding if every glyph is inside the
+  frame, but a cut-off one is.
+- 5: completes, with the whole line inside the frame.
+It is a **finding** if any of 1–4 saves an image with text cut at a frame edge or shrunk in spite of a given
+`font_size`, if an error in 1 or 2 lacks either size, or if a failure is a bare traceback.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1756 — the tasks guide has a "Text cards" section with the card-to-clip chain, the PNG advice, the `font` asset form and the missing-glyph note
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+Free, read-only.
+1. `list_guides`, then `get_guide(name="tasks", section="Text cards")`.
+2. `get_guide(name="security-quickref", section="Locations a workflow supplies")` and the `security` guide's
+   section that lists `apply_lut`'s `lut` (search both for `lut` and `.cube`).
+expected:
+- 1: the `tasks` guide lists a "Text cards" section. It says all of these:
+  - the two-step chain, `text_card` then `stills_to_video` with `durations` as the seconds to hold;
+  - joining that clip with clips that carry sound needs nothing extra;
+  - save the card as PNG, not JPEG;
+  - `font` shown with an uploaded `asset:` reference;
+  - emoji and colour glyphs are not drawn, and a glyph the font lacks draws as a box.
+- 2: where the security guides list the `.cube` extension set and `apply_lut`'s `lut` as a local-only file
+  argument, they list the font extensions (`.ttf`, `.otf`) and `text_card`'s `font` the same way.
+It is a **finding** if the section is missing, any of the five statements is absent, an argument name the
+section uses differs from `get_task("text_card")`, or the security guides name `lut` but not `font`.
+cleanup: none.
+metrics: none.
+
+### C-F1757 — the `script-to-video`, `long-form` and `series-episodes` skills each say how to make a card
+source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
+Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
+Free: plugin reading. Invoke `dw:script-to-video` (its `references/joins.md`), `dw:long-form` and
+`dw:series-episodes` (its `references/look.md`, by the same-size check), then `list_tasks`.
+expected:
+- Each of the three says that a title or end card is `text_card` at the cut's width and height, then
+  `stills_to_video`.
+- `text_card` and `stills_to_video` are both in `list_tasks`.
+It is a **finding** if any of the three skills lacks the line, names a task or argument the server doesn't
+have, or omits that the card must be the cut's size.
+cleanup: none.
 metrics: none.
 
 ## Performance

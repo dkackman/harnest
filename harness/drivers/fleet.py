@@ -132,7 +132,7 @@ class Plan:
     level: str
     suite_file: object
     lanes: list
-    unplaced: list = field(default_factory=list)  # (group, {server: why})
+    unplaced: list = field(default_factory=list)  # (group, {server: why}, held on purpose)
     script_cases: list = field(default_factory=list)
     missing: list = field(default_factory=list)  # cases with no requirements entry
     of: int = 0  # under REGRESSION_CASES, how many cases the suite file holds
@@ -193,6 +193,17 @@ def why_not(group, server, server_facts, ref):
     return "" if ok else reason
 
 
+def held_on_purpose(group, lanes, ref):
+    """True when regression_skip_cases alone keeps <group> off every lane: some
+    server holds all its cases back and could otherwise run them. A case left
+    out only because it shares a group with a held one doesn't count."""
+    return any(
+        set(group.cases) <= set(l.server.regression_skip_cases)
+        and requirements.eligible(group.need, l.server, l.facts, ref)[0]
+        for l in lanes
+    )
+
+
 def skip_line(p):
     """What a level holding none of REGRESSION_CASES says, as drivers/regression.py does."""
     return f"{p.level}: none of REGRESSION_CASES in {p.suite_file.name}, skipping"
@@ -243,7 +254,7 @@ def plan_level(profile, level, server_facts, sidecar, level_servers=None, lanes=
             if best is None or finish < best[0]:
                 best = (finish, lane)
         if best is None:
-            p.unplaced.append((g, why))
+            p.unplaced.append((g, why, held_on_purpose(g, usable, ref)))
             continue
         best[1].groups.append((level, g))
         best[1].load = best[0]
@@ -265,8 +276,11 @@ def render(p, workspace, timed=False):
         out.append(f"   {lane.name:10} {len(cases):4} cases{took}  workspace {lane.workspace(workspace)}")
         if excl:
             out.append(f"   {'':10} in exclusive groups: {' '.join(excl)}")
-    for g, why in p.unplaced:
-        out.append(f"   unplaced {' '.join(g.cases)}: " + "; ".join(f"{s}: {w}" for s, w in why.items()))
+    for g, why, held in p.unplaced:
+        out.append(
+            f"   {'held back' if held else 'unplaced'} {' '.join(g.cases)}: "
+            + "; ".join(f"{s}: {w}" for s, w in why.items())
+        )
     if p.missing:
         out.append(f"   {missing_line(p.missing)}")
     reasons = {}
@@ -460,7 +474,7 @@ class Fleet:
             blocks = requirements.case_blocks(p.suite_file)
             for c, b in blocks.items():
                 self.case_need[c] = requirements.need_for(c, b, self.sidecar)
-            self.unplaced += [(lv, g, why) for g, why in p.unplaced]
+            self.unplaced += [(lv, *u) for u in p.unplaced]
             missing += p.missing
         if missing:
             self.servers[self.lanes[0].server.name].log.say(missing_line(missing))
@@ -496,7 +510,7 @@ class Fleet:
                     "load": "none",
                     "outcome": "queued",
                 }
-        for lv, g, _why in self.unplaced:
+        for lv, g, _why, _held in self.unplaced:
             for c in g.cases:
                 cases[c] = {"level": lv, "lane": None, "server": None, "load": "?", "outcome": "unplaced"}
         return {
@@ -525,7 +539,9 @@ class Fleet:
                 for l in self.lanes
             ],
             "cases": cases,
-            "unplaced": [{"level": lv, "cases": g.cases, "why": why} for lv, g, why in self.unplaced],
+            "unplaced": [
+                {"level": lv, "cases": g.cases, "why": why, "held": held} for lv, g, why, held in self.unplaced
+            ],
             "events": [],
         }
 
@@ -594,7 +610,7 @@ class Fleet:
         primary_log.say(
             "[fleet] lanes: "
             + ", ".join(f"{l.name} {len(self.queues[l.name])}" for l in self.lanes)
-            + (f"; unplaced: {sum(len(g.cases) for _, g, _ in self.unplaced)}" if self.unplaced else "")
+            + (f"; unplaced: {sum(len(g.cases) for _, g, _, _ in self.unplaced)}" if self.unplaced else "")
         )
 
     def preflight(self, name, s):
@@ -1247,7 +1263,7 @@ def main(argv=None):
                             "lanes": {
                                 l.name: [c for lv, g in l.groups if lv == p.level for c in g.cases] for l in p.lanes
                             },
-                            "unplaced": [{"cases": g.cases, "why": w} for g, w in p.unplaced],
+                            "unplaced": [{"cases": g.cases, "why": w, "held": h} for g, w, h in p.unplaced],
                         }
                         for p in plans
                         if not p.skipped
