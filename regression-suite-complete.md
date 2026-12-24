@@ -7028,7 +7028,7 @@ is missing, or if the docs describe the result as one artifact per shot.
 cleanup: none.
 metrics: none.
 
-### C-F213 — `plan_cuts` keeps the lyrics verbatim and in order and covers the song in contiguous frames
+### C-F213 — `plan_cuts` keeps the lyrics verbatim and in order and covers the song in contiguous frames, with instrumental gaps as scenes or absorbed
 source: tester, spec for #626 from #600's plan v2 (claude-opus-5-5 via anthropic)
 CPU only, short jobs with synthetic inputs. Pass `transcript` and `lyrics` as workflow
 variables (`"variables": {...}`, read as `variable:transcript`). Each run is one `plan_cuts`
@@ -7047,6 +7047,8 @@ wait_seconds=55` and read with `get_output_text`.
 3. T2 without lyrics, same arguments otherwise.
 4. Rounding: `fps: 30`, `duration_s: 10.02`, transcript chunks `{0.0, 3.34, "one"}`,
    `{3.34, 6.69, "two"}`, `{6.69, 10.02, "three"}`, no lyrics.
+5. Run 2 with `min_gap_seconds: 4.0`.
+6. Run 2 with `include_instrumental_gaps: false`.
 expected:
 - Each job yields **one** json artifact whose body is the dict. It is not N files, and not
   a bare list.
@@ -7055,10 +7057,15 @@ expected:
   xylophone" gets its own shot between "Under neon skies" and "We were burning bright", and
   a `warnings` entry names it as unaligned. "Walking down the river," starts at frame 48 and
   "Never let it go!" at frame 288.
-- Run 2: the `lyric` values are the four transcript texts, in order.
+- Run 2: the `lyric` values are the four transcript texts, in order. Exactly three shots have
+  `kind: "instrumental"`: frames 0–48 (intro), 216–288 (gap) and 408–480 (outro), each with
+  an empty or null `lyric`. Every other shot is a lyric shot.
+- Run 5 has no instrumental shot shorter than 4 s (96 frames). Every gap here is under 4 s,
+  so there is none, and the gap time is absorbed into adjacent shots.
+- Run 6 has no `kind: "instrumental"` shot.
 - Every run: `start_frame` of the first shot is 0. Each later shot's `start_frame` equals the
   previous one's `start_frame + cut_frames`. The last ends at round(`duration_s` × `fps`):
-  480 for runs 1–3, 301 for run 4. Stage B: every shot has `num_frames == cut_frames` and
+  480 for every run but run 4, 301 for run 4. Stage B: every shot has `num_frames == cut_frames` and
   `lead_frames == 0`, and its `fps` is the one asked for.
 - Run 3: the shot after "under neon skies" starts at frame 144, the next chunk's start, so a
   null end took it. The last lyric shot runs to frame 480, the song's end, with no outro.
@@ -7067,29 +7074,13 @@ expected:
 - Names are unique within each plan.
 It is a **finding** if a lyric is rewritten, dropped, merged or reordered, if the
 unaligned line is dropped or not warned about, if any frame of `[0, duration)` is uncovered
-or covered twice, or if the result is flattened.
+or covered twice, if the result is flattened, if a gap scene is missing, misplaced or
+mislabelled in run 2, or if a gap under `min_gap_seconds` becomes a scene.
 cleanup: `delete_output(job_id=…)` for all jobs.
 metrics: none.
 
-### C-F214 — `include_instrumental_gaps` adds intro, gap and outro scenes, honouring `min_gap_seconds`
-source: tester, spec for #626 from #600's plan v2 (claude-opus-5-5 via anthropic)
-CPU only. T1 from C-F213 (gaps: intro 0–2 s, middle 9–12 s, outro 17–20 s), no lyrics,
-`fps: 24`, `duration_s: 20`, `min_scene_s: 0.5`, `max_scene_s: 10`.
-1. `include_instrumental_gaps: true`, `min_gap_seconds: 1.0`.
-2. `include_instrumental_gaps: true`, `min_gap_seconds: 4.0`.
-3. `include_instrumental_gaps: false`.
-expected:
-- Run 1 has exactly three shots with `kind: "instrumental"`: frames 0–48 (intro), 216–288
-  (gap) and 408–480 (outro), each with an empty or null `lyric`. Every other shot is a lyric
-  shot.
-- Run 2 has no instrumental shot shorter than 4 s (96 frames). Every gap here is under 4 s,
-  so there is none, and the gap time is absorbed into adjacent shots.
-- Run 3 has no `kind: "instrumental"` shot.
-- In every run, coverage is still contiguous over `[0, 480)` as C-F213 defines it.
-It is a **finding** if a gap scene is missing, misplaced or mislabelled in run 1, if a gap
-under `min_gap_seconds` becomes a scene, or if coverage breaks when gaps are excluded.
-cleanup: `delete_output(job_id=…)` for all jobs.
-metrics: none.
+absorbs: C-F214 (merged 2026-12-24, suite review; Don's ruling)
+- C-F214: tester, spec for #626 from #600's plan v2 (claude-opus-5-5 via anthropic)
 
 ### C-F215 — `snap_to_beats` and `segment_by` beat/stanza put boundaries on beats and stanzas
 source: tester, spec for #626 from #600's plan v2 (claude-opus-5-5 via anthropic)
@@ -9591,7 +9582,7 @@ source's shots, as #673's hand-off left it.)
 cleanup: `delete_output(job_id=<the job>)`.
 metrics: none.
 
-### C-F335 — three `for_each` steps over one list re-level a cut shot by shot: `trim_video` per entry, `gain_audio` reading an item-level `previous_result:trim@<name>` with its own `gain_db`, `pair_audio`, `gather:` join
+### C-F335 — three `for_each` steps over one list re-level a cut shot by shot: `trim_video` per entry, `gain_audio` reading an item-level `previous_result:trim@<name>` with its own `gain_db`, `pair_audio`, `gather:` join; the new seams don't inherit the source's inner seam fields
 source: tester, found while running TESTER_TASK.agent.md (episode 123, claude-opus-5-5 via anthropic)
 About 5 s, no model. Needs the shared read-only `asset:qa-cast/ep119-episode.mp4` (105 f, 24 fps, 48 kHz,
 shots 0/33, 33/31, 64/41; `assess_output` `analyze_shots` gives rms −21.5 / −31.9 / −24.0, `shot_level_spread`
@@ -9605,35 +9596,27 @@ start_frame 0, num_frames 33, src "previous_result:trim@seg1", gain_db -2.5}, {s
   `video/mp4`, `save: false`.
 - `join` = `concat_videos(videos: "gather:pair", fps: 24, seam_fade_ms: 150)`, `subfolder: "final"`.
 
+The source's second shot carries `trim_frames: 2` and `crossfade_ms: 80` from its chained-segments seam at frame 33.
+The run cuts at that frame and re-joins with `seam_fade_ms: 150`, so the new seam is a hard cut with a fade.
+
 Validate first, then `assess_output` the join.
 expected:
 - `validate_workflow` with no errors or warnings, `plan.list_entries.shots` 3, `plan.steps` 10.
 - The job `succeeded` with no warnings. The manifest lists `trim@`/`gain@`/`pair@` for each of
   seg1/seg2/deflect, then `join`.
 - `join` is 24.0 fps, 105 frames, 4.375 s of picture and audio, 48 kHz. `media.shots` is named
-  `pair@seg1`/`pair@seg2`/`pair@deflect` at frames 0/33/64.
+  `pair@seg1`/`pair@seg2`/`pair@deflect` at frames 0/33/64, lengths 33/31/41, as in the `join` manifest.
+- `pair@seg2` and `pair@deflect` each carry `hard_cut: true` and `seam_fade_ms: 150.0`, and neither carries
+  `trim_frames` or `crossfade_ms`. `pair@seg1` carries none of the four.
 - `assess_output` has no `shot_level_spread` finding: the per-entry gains brought the three shots inside 6 dB.
 It is a **finding** if an item-level `previous_result:trim@<name>` resolves to the wrong member or fails, if
-a `gain_db` is applied to the wrong shot (the spread stays or moves), or if validate passes and the run fails.
+a `gain_db` is applied to the wrong shot (the spread stays or moves), if validate passes and the run fails, if any shot carries `trim_frames`/`crossfade_ms` (the #674 regression:
+the source's inner seam fields inherited onto a hard cut), or if `seam_fade_ms` is missing from a faded seam.
 cleanup: `delete_output(job_id=<the job>)`.
 metrics: none.
 
-### C-F336 — a span `trim_video` cuts out of a joined cut does not carry the source's inner `trim_frames`/`crossfade_ms` onto the new join's seam
-source: tester, found while running TESTER_TASK.agent.md (episode 125, after #674; claude-opus-5-5 via anthropic)
-About 5 s, no model. The same inline workflow and arguments as C-F335 (id `qa-c-f336`, seed 125, in
-`regression-complete`). `asset:qa-cast/ep119-episode.mp4`'s second shot carries `trim_frames: 2` and
-`crossfade_ms: 80` from its chained-segments seam at frame 33. The run cuts at that frame and re-joins the
-spans with `seam_fade_ms: 150`, so the new seam is a hard cut with a fade, not that crossfade.
-expected:
-- The job `succeeded` with no warnings.
-- The `join` manifest's `shots` (and `get_gallery_metadata` on the file's `media.shots`) are `pair@seg1` 0/33,
-  `pair@seg2` 33/31, `pair@deflect` 64/41.
-- `pair@seg2` and `pair@deflect` each carry `hard_cut: true` and `seam_fade_ms: 150.0`, and neither carries
-  `trim_frames` or `crossfade_ms`. `pair@seg1` carries none of the four.
-It is a **finding** if any shot carries `trim_frames`/`crossfade_ms` (the #674 regression: the source's inner
-seam fields inherited onto a hard cut), or if `seam_fade_ms` is missing from a faded seam.
-cleanup: `delete_output(job_id=<the job>)`.
-metrics: none.
+absorbs: C-F336 (merged 2026-12-24, suite review; Don's ruling)
+- C-F336: tester, found while running TESTER_TASK.agent.md (episode 125, after #674; claude-opus-5-5 via anthropic)
 
 **Multi-GPU pool (#462): shared setup for C-F337–C-F350.** Read this note before any of those
 cases, including when a chunk starts partway through them. These cases describe the one-worker-per-GPU pool from #462's plan v1. They are written to hold
@@ -11886,7 +11869,7 @@ absorbs: C-F455, C-F456 (merged 2026-11-26, suite review)
 - C-F455: tester, spec for #889 from #871's plan v2 (claude-opus-5-5 via anthropic)
 - C-F456: tester, spec for #889 from #871's plan v2 (claude-opus-5-5 via anthropic)
 
-### C-F457 — `compare_outputs`: one crop box shows and measures only that region, and the tool is read-only: no gallery, asset or job entries
+### C-F457 — `compare_outputs`: one crop box shows and measures only that region, per-output boxes are display only, and the tool is read-only: no gallery, asset or job entries
 source: tester, spec for #889 from #871's plan v2 (claude-opus-5-5 via anthropic)
 Setup: C-F454's fixture; run A and D (both 512×512).
 
@@ -11896,6 +11879,10 @@ Crop arm:
    corner: in a QR code a finder pattern that both codes share).
 3. `compare_outputs(names=["A.mp4", "D.mp4"], at=["frame:60"], crop=[384, 384, 128, 128])` (a box ending
    exactly on the frame edge, x+w = y+h = 512).
+
+Per-output arm:
+- `compare_outputs(names=["A.mp4", "D.mp4"], at=["frame:60"], crop=[[0, 0, 128, 128], [64, 64, 256, 200]])` (one
+  box per name, of different sizes).
 
 Read-only arm:
 4. Record `list_gallery`, `list_assets` and `list_jobs` for workspace `regression-complete` (counts and
@@ -11909,34 +11896,24 @@ expected:
   the shared finder pattern differs less than the whole code. The reply doesn't say the region is the
   full frame.
 - Call 3: accepted (the edge is in bounds); a grid and metrics, no error.
+- Per-output arm: accepted, each row showing its own crop. Its metrics (`psnr_db`, `ssim`, `mean_abs_diff`, mean and
+  min) equal call 1's (same values to the precision printed), and the reply states the region as `metrics region:
+  full frame (per-output crops are display only)` (or wording naming the full frame and display-only crops).
 - Steps 4–6 (read-only): the listings are unchanged: no new gallery file (no saved grid), no new
   asset, no new or queued job, and A's and D's run directories hold the same files as before
   (`get_job` lists the same outputs).
 It is a **finding** if the crop is ignored for the metrics (call 2's numbers equal call 1's), the
-grid shows the whole frame, or a box touching the frame edge is refused. In the read-only arm it is a
+grid shows the whole frame, or a box touching the frame edge is refused; if
+per-output boxes of different sizes are refused, change the metrics from call 1's, or the reply doesn't say the metrics
+cover the full frame. In the read-only arm it is a
 **finding** if anything was added or a job was queued.
 cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for A and D.
 metrics: none.
 
 absorbs: C-F465 (merged 2026-11-26, suite review)
 - C-F465: tester, spec for #889 from #871's plan v2 (claude-opus-5-5 via anthropic)
-
-### C-F458 — `compare_outputs`: per-output crops are display only; metrics stay full-frame
-source: tester, spec for #889 from #871's plan v2 (claude-opus-5-5 via anthropic)
-The v2 revision of the plan's case 5.
-Setup: C-F454's fixture; run A and D.
-1. `compare_outputs(names=["A.mp4", "D.mp4"], at=["frame:60"])` (no crop).
-2. `compare_outputs(names=["A.mp4", "D.mp4"], at=["frame:60"], crop=[[0, 0, 128, 128], [64, 64, 256,
-   200]])` (one box per name, of different sizes).
-expected:
-- Call 2 is accepted: each row shows its own crop. Its metrics (`psnr_db`, `ssim`, `mean_abs_diff`, mean
-  and min) equal call 1's (same values to the precision printed), and the reply states the region as
-  `metrics region: full frame (per-output crops are display only)` (or wording naming the full frame
-  and display-only crops).
-It is a **finding** if per-output boxes of different sizes are refused, the metrics change from
-call 1's, or the reply doesn't say the metrics cover the full frame.
-cleanup: `delete_output(job_id=…, acknowledged_cost=true)` for A and D.
-metrics: none.
+absorbs: C-F458 (merged 2026-12-24, suite review; Don's ruling)
+- C-F458: tester, spec for #889 from #871's plan v2 (claude-opus-5-5 via anthropic)
 
 ### C-F459 — `compare_outputs`: a size mismatch gives a grid with null metrics naming both sizes
 source: tester, spec for #889 from #871's plan v2 (claude-opus-5-5 via anthropic)
@@ -14288,17 +14265,20 @@ fields aren't documented.
 cleanup: none.
 metrics: none.
 
-### C-F577 — `analyze_phrases` on a sung stereo stem gives ordered, non-overlapping phrases that start where lines start, with no download
+### C-F577 — `analyze_phrases` on a sung stereo stem gives ordered, non-overlapping phrases that start where lines start, with no download; each knob moves the answer the way its doc says
 source: tester, spec for #1104 from #1095's plan v2 (claude-opus-5-5 via anthropic)
 GPU-light (one `separate_stems`, then CPU). In `regression-complete`, author a json workflow:
 `stems` = `separate_stems` on `asset:qa-cast/ep15-song.mp3`, saved `audio/wav` intermediate;
 `phr_vocals` = `analyze_phrases` on `previous_result:stems.vocals`, saved `application/json` final;
-`phr_mix` = `analyze_phrases` on `asset:qa-cast/ep15-song.mp3`, saved `application/json` final. Validate,
-bind the fingerprint, run with `wait_seconds=55`. Read both results with `get_output_text`, the job's
+`phr_mix` = `analyze_phrases` on `asset:qa-cast/ep15-song.mp3`, saved `application/json` final;
+and five more `analyze_phrases` steps on `previous_result:stems.vocals`, each saved `application/json` final:
+`gap0` (`min_gap_seconds: 0`), `gap2` (`min_gap_seconds: 2.0`), `minp2` (`min_phrase_seconds: 2.0`), `floor_hi`
+(`floor_db: -10`) and `flat` (`centre: false`). `phr_vocals` is the default they are compared with. Validate,
+bind the fingerprint, run with `wait_seconds=55`. Read all seven results with `get_output_text`, the job's
 `get_job_events`, and `get_output_audio` on the vocals stem at three phrase starts (pick the 1st, a
 middle and the last; listen 0.5 s either side).
 expected:
-- Each result is `{phrases:[{start,end}…], duration_seconds, method, warnings}`. `duration_seconds`
+- `phr_vocals` and `phr_mix`: each result is `{phrases:[{start,end}…], duration_seconds, method, warnings}`. `duration_seconds`
   is 30.03 ± 0.05. Every `start`/`end` has at most 2 decimals.
 - Phrases are sorted by `start`; every `end` > its `start`; each `start` ≥ the previous `end`
   (no overlap); all values in [0, `duration_seconds`]. The vocals result has at least 2 phrases.
@@ -14310,11 +14290,22 @@ expected:
   before, voice just after), within about 0.2 s.
 - `get_job_events` shows no model download for the `analyze_phrases` steps, and they take seconds
   each (not minutes).
+- count(`gap0`) ≥ count(`phr_vocals`) ≥ count(`gap2`). In `gap2` every gap between phrases is ≥ 2.0 s, and every
+  `gap2` phrase covers one or more whole `phr_vocals` phrases (merging, not moving).
+- Every `minp2` phrase lasts ≥ 2.0 s, and count(`minp2`) ≤ count(`phr_vocals`).
+- `floor_hi` has fewer phrases than `phr_vocals` or none, and none outside `phr_vocals`' voiced spans (with
+  `phrases: []` the no-phrases warning appears).
+- `flat` reports `method: "band"`, and `phr_vocals` reports `"centre"` (unless the stem is all-centre, in which case
+  both say `band`).
 It is a **finding** if the shape differs, phrases overlap, run backwards or fall outside the duration,
 a gap < 0.35 s or a phrase < 0.3 s survives under the defaults, a start lands mid-line or in silence,
-or the step downloads a model.
+the step downloads a model, a knob moves the count the wrong way, a constraint it promises is violated in its
+output, or `centre: false` still reports `centre`.
 cleanup: `delete_output(job_id=…)`.
 metrics: none.
+
+absorbs: C-F581 (merged 2026-12-24, suite review; Don's ruling)
+- C-F581: tester, spec for #1104 from #1095's plan v2 (claude-opus-5-5 via anthropic)
 
 ### C-F578 — `analyze_phrases` on mono input falls back to `band` and warns
 source: tester, spec for #1104 from #1095's plan v2 (claude-opus-5-5 via anthropic)
@@ -14362,26 +14353,6 @@ It is a **finding** if any refused set validates (the bad value would only fail 
 never), if the message doesn't name the argument, or if a boundary value in the accepted list is refused.
 A `floor_db` below −60 that validates is not a finding by itself: the plan clamps it at run time.
 cleanup: none.
-metrics: none.
-
-### C-F581 — each `analyze_phrases` knob moves the answer the way its doc says
-source: tester, spec for #1104 from #1095's plan v2 (claude-opus-5-5 via anthropic)
-GPU-light. One workflow: `stems` = `separate_stems` on `asset:qa-cast/ep15-song.mp3` (intermediate),
-then six `analyze_phrases` steps on `previous_result:stems.vocals`, each saved `application/json`
-final: `base` (defaults); `gap0` (`min_gap_seconds: 0`); `gap2` (`min_gap_seconds: 2.0`); `minp2`
-(`min_phrase_seconds: 2.0`); `floor_hi` (`floor_db: -10`); `flat` (`centre: false`). Run with
-`wait_seconds=55` and read all six.
-expected:
-- count(`gap0`) ≥ count(`base`) ≥ count(`gap2`). In `gap2` every gap between phrases is ≥ 2.0 s, and
-  every `gap2` phrase covers one or more whole `base` phrases (merging, not moving).
-- Every `minp2` phrase lasts ≥ 2.0 s, and count(`minp2`) ≤ count(`base`).
-- `floor_hi` has fewer phrases than `base` or none, and none outside `base`'s voiced spans (with
-  `phrases: []` the no-phrases warning appears).
-- `flat` reports `method: "band"`, and `base` reports `"centre"` (unless C-F577 found the stem
-  all-centre, in which case both say `band`).
-It is a **finding** if a knob moves the count the wrong way, a constraint it promises is violated in
-its output, or `centre: false` still reports `centre`.
-cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
 ### C-F583 — `plan_cuts` and the cuts docs name the phrase result as a `transcript`, the cuts chain shows `separate_stems`, and the docs name `floor_db` as the knob for a fused legato verse, with the check-by-ear caution
@@ -15873,12 +15844,12 @@ Free, `workspace="regression-complete"`. Fixtures: `asset:qa-cast/ep3-shot1-inci
    at=["frame:10", "frame:60"], crop=[352, 144, 256, 256])`.
 2. The same with `texture_bands=false`.
 3. `compare_outputs(names=[the same two], at=["frame:60"], crop=[[0, 0, 128, 128], [64, 64, 256, 200]])`
-   (per-name boxes, no bands: C-F458's shape).
+   (per-name boxes, no bands: the shape of C-F457's per-output arm).
 expected:
 - 1 and 2 are identical replies: the same grid, the same `psnr_db`/`ssim`/`mean_abs_diff` (mean and min) to
   every digit, and no `texture`, `texture_ratio` or `texture_bands` key or bands line anywhere. The summary has
   the same lines as before the feature (one metrics line set per non-baseline output, nothing new).
-- 3 is accepted as in C-F458: each row its own crop, metrics full-frame, the reply saying per-output crops are
+- 3 is accepted as in C-F457: each row its own crop, metrics full-frame, the reply saying per-output crops are
   display only. No texture keys.
 It is a **finding** if 1 and 2 differ, any texture key or bands line appears without `texture_bands=true`,
 or the per-name crop call without bands is now refused.
@@ -18706,24 +18677,34 @@ expected:
 - Away from the person, the frame holds SRC by eye (`get_output_frames` at `frame:60` and `frame:180` beside SRC's).
 - The soundtrack is SRC's: `get_output_audio` and SRC's sound the same. `pcm_sha256` match, or `compare` levels
   within 0.5 dB if a resample differs.
-- `get_job_workflow` shows both cuts at the workflow `seed` 7, since no cut carried its own (plan v3 Q6; C-F916).
+- `get_job_workflow` shows both cuts at the workflow `seed` 7, since no cut carried its own (plan v3 Q6; C-F889).
 cleanup: keep the job for C-F889. Delete the setup jobs after C-F889.
 metrics: none.
 
-### C-F889 — re-rolling one cut by the skill's procedure changes only that cut
+### C-F889 — re-rolling one cut by the skill's procedure changes only that cut, and each cut renders with its own seed or the workflow's
 source: tester, spec for #1374 from #1194's plan v2 (claude-opus-5-5 via anthropic)
 Follow the "replace a performer" route's re-roll step in the `dw:minimax-h3` skill (or `references/regional-edit.md`)
 exactly as written. Re-roll C-F887's `cut-2` with a new seed (`rerun_job` on one `cuts` entry, then stitch the
 result back into C-F887's output). Use the tools and arguments the skill names, each validated before it runs.
+Then `get_job_workflow` on C-F887's job and on the re-roll job, reading the per-cut ref2va step's resolved `seed`. If
+`validate_workflow`'s plan already shows resolved per-cut arguments, the same may be read free from a validate of
+C-F887's arguments with and without `cut-2` carrying `"seed": 99`.
 expected:
 - Every tool, template and argument the procedure names exists (`get_task`/`get_workflow`) and validates as written.
 - The stitched result has 248 frames at 24 fps, with the soundtrack unchanged from C-F887's output.
 - `compare_outputs(names=[stitched], baseline=<C-F887 output>)` at `frame:60` (cut-1) is identical or near
   (PSNR ≥ 40 dB). At `frame:180` (cut-2) it differs (clearly lower PSNR).
 - The new cut-2 still scores ≥ 0.363 against C-F887's reference portrait, and the cut at 124 stays where it was.
+- C-F887's job (workflow `seed` 7, no cut seeds): both `cut-1` and `cut-2` resolve to `seed` 7. A `cut-2` at 8
+  (`seed` + index) is a **finding**: plan v3 has no seed arithmetic.
+- With `cut-2` carrying its own seed (99, or the re-roll's): `cut-2` resolves to it, and `cut-1`, where the job or plan
+  has one, to 7.
 - A step in the skill that doesn't run as written is a **finding** against the skill (file it on the skill).
 cleanup: `delete_output(job_id=…)` for this case's jobs, C-F887's, and the C-F886/C-F887 setup jobs.
 metrics: none.
+
+absorbs: C-F916 (merged 2026-12-24, suite review; Don's ruling)
+- C-F916: tester, spec for #1374 from #1194's plan v3 (claude-opus-5-5 via anthropic)
 
 ### C-F891 — the H3 skill and regional-edit reference teach the replace-a-performer route, in order, with real names, and state its limits as plan v3 sets them
 source: tester, spec for #1374 from #1194's plan v2 (claude-opus-5-5 via anthropic)
@@ -18955,20 +18936,6 @@ expected:
 cleanup: none.
 runner: script
 metrics: none.
-
-### C-F916 — an unseeded cut renders with the workflow `seed`, and a seeded cut with its own
-source: tester, spec for #1374 from #1194's plan v3 (claude-opus-5-5 via anthropic)
-The v3 counterpart of the seed bullet in C-F887. Uses C-F887's job (no cut carries a seed) and
-C-F889's re-roll job (one cut carries a new seed). `get_job_workflow` on each, reading the per-cut ref2va step's
-resolved `seed`. If `validate_workflow`'s plan already shows resolved per-cut arguments, the same checks may be read
-free from a validate of C-F887's arguments with and without `cut-2` carrying `"seed": 99`.
-expected:
-- C-F887's job (workflow `seed` 7, no cut seeds): both `cut-1` and `cut-2` resolve to `seed` 7. A `cut-2` at 8
-  (`seed` + index) is a **finding**: plan v3 has no seed arithmetic.
-- With `cut-2` carrying its own seed (99, or C-F889's new seed): `cut-1` resolves to 7 and `cut-2` to its own seed.
-cleanup: none (the jobs belong to C-F887 and C-F889).
-metrics: none.
-amended: 2026-11-26, suite review: dropped the pointer to C-F888, the plan v2 counterpart, which is retired; nothing else changed.
 
 ### C-F931 — the guide's *A narrated long take* states the cut's detail reset, the remedy Don picked (or "accept it"), and names the #1385 record
 source: tester, spec for #1389 from #1385's plan v1 (claude-opus-5-5 via anthropic)
@@ -20805,9 +20772,10 @@ A `reason` over 161 characters, holding a newline, differing from the error's fi
 cleanup: none (read-only).
 metrics: none.
 
-### C-F1065 — restart tombstones carry `reason` `server restart: …` and one shared `restart_batch`, the route's `server_instance`
+### C-F1065 — restart tombstones carry `reason` `server restart: …` and one shared `restart_batch`, the route's `server_instance`; a confirmed batch queues each once and a second preview skips them all
 source: tester, spec for #1472 from #1449's plan v2 (claude-opus-5-5 via anthropic)
-Free, read-only: the batch preview has no `acknowledged_cost`. Fixture: workspace `drill-1371` on mini-ai holds four
+Free unless step 4 confirms: the batch preview has no `acknowledged_cost`, and step 4 queues only small image jobs.
+Fixture: workspace `drill-1371` on mini-ai holds four
 tombstones from one kill -9: `8d8cc7ba497f`, `31531e28c813`, `34c47920676f` and `6196d06350c5`. Their errors read
 `server restart: running when the server stopped, before it opened a run` (the first) and `server restart: …` (the
 rest). Each also has a succeeded rerun row (`rerun_of` names it). On another server, use any `list_jobs(status=
@@ -20815,20 +20783,37 @@ rest). Each also has a succeeded rerun row (`rerun_of` names it). On another ser
 not a finding.
 1. `list_jobs(workspace="drill-1371", status="cancelled")`.
 2. `rerun_job(job_id="34c47920676f", restart_batch=true)` with no `acknowledged_cost` (preview).
-3. `list_jobs(workspace="drill-1371")` (every status) and `get_job(job_id="8d8cc7ba497f")`.
+3. `list_jobs(workspace="drill-1371")` (every status), noting `total`, and `get_job(job_id="8d8cc7ba497f")`.
+4. If step 2's `would_queue` is non-empty **and** every entry's workflow is a small image template (`text-to-image` or
+   similar; nothing H3-family, nothing video), repeat step 2 with `acknowledged_cost=true`. If any entry is H3-family
+   or video, **stop**: verify from the preview alone. If `would_queue` is empty, skip the confirm; on mini-ai the batch
+   is already fully rerun, so that is the expected outcome there.
+5. If step 4 confirmed: `wait_for_job` on each queued id (`wait_seconds=55`). Then repeat steps 2 and 3. If it didn't,
+   repeat only step 3's `list_jobs`.
 expected:
 - Step 1: each of the four rows carries `reason` starting `server restart:`, equal to the first line of its
   `get_job` `error` (C-F1064's rule). `8d8cc7ba497f`'s reads `server restart: running when the server stopped, before
   it opened a run`.
 - Each also carries `restart_batch`, a non-empty string, the same on all four.
 - Step 2: the reply's `server_instance` (today `02d5551a664f4c5295c52364779943b1`) equals that `restart_batch`.
-  `queued` is empty: a preview queues nothing.
+  `queued` is empty: a preview queues nothing. Every listed tombstone appears in exactly one of `would_queue` or
+  `skipped`. Each `skipped` reason is non-empty (`already rerun as <id>` for one with a rerun row). Each `would_queue`
+  entry carries an `estimate`.
 - Step 3: the four succeeded rerun rows carry neither `reason` nor `restart_batch`. `get_job` still returns the full
   `error` and `traceback: null`, unchanged.
-A tombstone without `restart_batch`, two values within one batch, a value differing from `server_instance`, a
+- Step 4 (confirmed): `queued` holds one job per step-2 `would_queue` entry, each `rerun_of` its tombstone, and no
+  others.
+- Step 5: after a confirm, the second preview's `would_queue` is empty, every tombstone is `skipped: already rerun as
+  <id>` where `<id>` is a step-4 queued id or an earlier rerun, and `total` grew by exactly the number queued. With no
+  confirm, `total` is unchanged.
+A confirm that queues a job twice or one missing from the preview, a non-empty second `would_queue`, or a confirm made
+over an H3 or video entry is a **finding**. A tombstone without `restart_batch`, two values within one batch, a value differing from `server_instance`, a
 `reason` not starting `server restart:`, or either field on a succeeded row is a **finding**.
-cleanup: none (read-only).
+cleanup: `delete_output(job_id=…)` for each job step 4 queued; otherwise none.
 metrics: none.
+
+absorbs: C-F1072 (merged 2026-12-24, suite review; Don's ruling)
+- C-F1072: tester, spec for #1473 from #1449's plan v2 (claude-opus-5-5 via anthropic)
 
 ### C-F1067 — `list_jobs` documents the two fields, and the whole list keeps them where they belong
 source: tester, spec for #1472 from #1449's plan v2 (claude-opus-5-5 via anthropic)
@@ -20950,30 +20935,6 @@ expected:
 A confirm action on an empty preview, the banner surviving Close, the banner still hidden after a reload, or any job
 queued is a **finding**.
 cleanup: none.
-metrics: none.
-
-### C-F1072 — the batch the banner drives, over MCP: preview holds only small non-H3 jobs, a confirm queues each once, a second preview skips them all
-source: tester, spec for #1473 from #1449's plan v2 (claude-opus-5-5 via anthropic)
-This case is the route the stage B banner calls, read before and after a confirmed batch, as the plan's acceptance
-asks. On mini-ai today the batch is already fully rerun (C-F1065, C-F1071), so step 3 may queue nothing; that is the
-expected outcome there, not a skip.
-1. `list_jobs(workspace="drill-1371")`, and note `total`.
-2. `rerun_job(job_id="34c47920676f", restart_batch=true)` with no `acknowledged_cost` (preview).
-3. If `would_queue` is non-empty **and** every entry's workflow is a small image template (`text-to-image` or
-   similar; nothing H3-family, nothing video), repeat the call with `acknowledged_cost=true`. If any entry is
-   H3-family or video, **stop**: verify from the preview alone. If `would_queue` is empty, skip the confirm.
-4. If step 3 confirmed: `wait_for_job` on each queued id (`wait_seconds=55`). Then repeat step 2 and step 1.
-expected:
-- Step 2: every listed tombstone appears in exactly one of `would_queue` or `skipped`. Each `skipped` reason is
-  non-empty (`already rerun as <id>` for one with a rerun row). Each `would_queue` entry carries an `estimate`.
-- Step 3 (confirmed): `queued` holds one job per step-2 `would_queue` entry, each `rerun_of` its tombstone, and no
-  others.
-- Step 4: the second preview's `would_queue` is empty, and every tombstone is `skipped: already rerun as <id>`, where
-  `<id>` is a step-3 queued id or an earlier rerun. `total` grew by exactly the number queued.
-- Unconfirmed (empty preview): `total` is unchanged.
-A confirm that queues a job twice or one missing from the preview, a non-empty second `would_queue`, or a confirm
-made over an H3 or video entry is a **finding**.
-cleanup: `delete_output(job_id=…)` for each job step 3 queued.
 metrics: none.
 
 ### C-F1073 — a checked chain's shots carry `measures`: one entry per computed measure, each with value, ceiling, bound, warn_only and failed, agreeing with overrides, `words`, `check_failed` and `audio_dbfs`; an unchecked chain gets none
@@ -23048,7 +23009,7 @@ A stamp a client can set is a **finding**: it would let a write hide a change.
 cleanup: `delete_workspace(name="cf1206-req", acknowledged_cost=true)`.
 metrics: none.
 
-### C-F1207 — a variation take with no plan write stays `done`; arguments written back to the take's clear `revised`; a workflow change revises
+### C-F1207 — a variation take with no plan write stays `done`; arguments written back to the take's clear `revised`; a workflow change revises; accepting an older take makes a revised item `done` until the plan changes again
 source: tester, spec for #1557 from #1531's plan v1 (claude-opus-5-5 via anthropic)
 Two `split-takes` runs. Setup S1531 (C-F1205) in `cf1207-req`. (1) `run_workflow("templates/split-takes",
 arguments={"text":"One. Two.","max_seconds":8}, request="demo/a", note="variation", acknowledged_cost=…,
@@ -23057,6 +23018,11 @@ with `a`'s arguments changed to `{"text":"Something else.","max_seconds":8}`; re
 arguments set to J2's exactly (`{"text":"One. Two.","max_seconds":8}`); read. (4) `set_request` with `a`'s
 `workflow` changed to another catalog workflow (e.g. `templates/check-script`), arguments untouched; read.
 (5) `set_request` with `a`'s workflow back to `templates/split-takes`; read.
+Then acceptance, with no `accepted` on `a` so far: (6) `set_request` with `a`'s arguments changed to
+`{"text":"Changed.","max_seconds":8}`; read. (7) `set_request` with `a`'s `accepted: {"job": J1}` (J1 is the setup's
+take) and nothing else changed; read. (8) `set_request` with `a`'s arguments changed again (to
+`{"text":"Changed twice.","max_seconds":8}`), `accepted` echoed as read; read. (9) `set_request` with
+`accepted: {"job": J2}`; read.
 expected:
 - (1) `a` stays `done` (J2 is its result, the latest success); `b` stays `ready`. A take whose arguments differ
   from the item's, with no plan change after it, never revises the item.
@@ -23065,26 +23031,18 @@ expected:
 - (4) `a` reads `revised`; `revised_because` names the workflow change (`workflow`; the plan lists only an
   example, so any entry that names the workflow passes, but an empty list does not).
 - (5) `a` reads `done` again.
+- (6) `a` reads `revised`.
+- (7) `a` is `done`, J1 its result (the accepted take wins), the item carries an acceptance stamp (a time, at or
+  after the change); `b` is `ready`.
+- (8) `a` reads `revised` again, J1 still its result; `b` is not ready.
+- (9) `a` is `done` with J2 as its result; `b` is `ready`.
+The result must never move to a take other than the accepted one, then the latest success; a re-accept that leaves
+`a` revised, or one that stops a later change from revising it, is a **finding**.
 cleanup: `delete_workspace(name="cf1207-req", acknowledged_cost=true)`.
 metrics: none.
 
-### C-F1209 — accepting the old take of a revised item makes it `done` until the plan changes again
-source: tester, spec for #1557 from #1531's plan v1 (claude-opus-5-5 via anthropic)
-Two `split-takes` runs. Setup S1531 (C-F1205) in `cf1209-req`, with no `accepted` on `a`. Also run a variation J2
-on `demo/a` (arguments `{"text":"One. Two.","max_seconds":8}`) and wait; `a` is `done`, J2 its result.
-(1) Change `a`'s arguments to `{"text":"Changed.","max_seconds":8}`: `a` is `revised`. (2) `set_request` with `a`'s
-`accepted: {"job": J1}` and nothing else changed; read. (3) `set_request` with `a`'s arguments changed again (to
-`{"text":"Changed twice.","max_seconds":8}`), `accepted` echoed as read; read. (4) `set_request` with
-`accepted: {"job": J2}`; read.
-expected:
-- (2) `a` is `done`, J1 its result (the accepted take wins), the item carries an acceptance stamp (a time, at or
-  after the change); `b` is `ready`.
-- (3) `a` reads `revised` again, J1 still its result; `b` is not ready.
-- (4) `a` is `done` with J2 as its result; `b` is `ready`.
-The result must never move to a take other than the accepted one, then the latest success; a re-accept that leaves
-`a` revised, or one that stops a later change from revising it, is a **finding**.
-cleanup: `delete_workspace(name="cf1209-req", acknowledged_cost=true)`.
-metrics: none.
+absorbs: C-F1209 (merged 2026-12-24, suite review; Don's ruling)
+- C-F1209: tester, spec for #1557 from #1531's plan v1 (claude-opus-5-5 via anthropic)
 
 ### C-F1210 — only a done item becomes revised: dropped, planned and failed items keep their status
 source: tester, spec for #1557 from #1531's plan v1 (claude-opus-5-5 via anthropic)
@@ -23266,7 +23224,7 @@ expected:
   from reaching dw) whose body has `a`'s `accepted` naming J1 (the shown take's job), its other fields and `b`'s as
   read, and the `revision` read.
 - The page doesn't report a JS error (`page_errors` empty). The runner blocks the write, so `a` showing `done`
-  after it can't be seen here; the server half is C-F1209's.
+  after it can't be seen here; the server half is C-F1207's.
 cleanup: none (C-F1225).
 metrics: none.
 
@@ -26830,26 +26788,6 @@ expected:
 cleanup: none.
 metrics: none.
 
-### C-F1444 — a request item whose job writes only JSON shows that file as `result.output`, kind `text`
-source: tester, verified in #1740 (claude-opus-5-5 via anthropic)
-CPU only, a few seconds. Use `workspace="regression-complete"` on every call.
-1. `set_request(request="cf1444", revision=0, title="CF1444", goal="JSON-only item output", why="C-F1444 fixture",
-   items=[{key:"check-01", title:"JSON only", workflow:"templates/split-takes",
-   arguments:{text:"The sun rose over the hills. Birds began to sing."}}])`.
-2. `validate_workflow(name="templates/split-takes", arguments={"text":"The sun rose over the hills. Birds began to sing."})`,
-   then `run_workflow(workflow_path="templates/split-takes", arguments=<same>, request="cf1444/check-01",
-   acknowledged_cost=<bound>, wait_seconds=55)`. Call its job J; its manifest lists one `final/...json` file, F.
-3. `get_request(request="cf1444")`, then `get_output_text(name=<check-01's result.output.name>)`.
-4. `get_request()` (no id): the `cf1444` entry's `cover`.
-expected:
-- (3) `check-01` is `done`, `result.job` is J, and both `result.output` and `attempts[0].output` are
-  `{"name": F, "kind": "text"}`. `get_output_text` on that name returns the JSON with `content_type`
-  `application/json`.
-- (4) `cover` includes `{"name": F, "kind": "text"}`.
-It is a **finding** if `result.output` is `null`, the regression of #1740.
-cleanup: `delete_output(job_id=J)`; read the `revision` and `delete_request(request="cf1444", revision=<it>)`.
-metrics: none.
-
 ### C-F1445 — a cached repo whose `model_index.json` holds non-component list entries isn't listed in `downloads_required`
 source: tester, verified in #1741 (claude-opus-5-5 via anthropic)
 Free (validate only, no GPU). Use `workspace="regression-complete"` on every call. Precondition: `list_models`
@@ -28273,7 +28211,7 @@ source: moved from S-F146 (suite review 2026-11-26); tester, verified in #1253 o
 absorbs: C-F921 (merged 2026-11-26, suite review)
 - C-F921: tester, spec for #1386 from #1384's plan v2 (claude-opus-5-5 via anthropic)
 
-### C-F1533 — a `first_at_shape` cost row adds its `minutes` once per distinct unseen shape, after everything else, and names the shapes in `scaled`
+### C-F1533 — a `first_at_shape` cost row adds its `minutes` once per distinct unseen shape, after everything else, and names the shapes in `scaled`; the compact listing strips the key and `get_workflow` keeps it
 source: tester, spec for #1763 from #1615's plan v3 (claude-opus-5-5 via anthropic)
 
 Free: `save_workflow` and `validate_workflow` only. Workspace `regression-complete`. Two saved copies of
@@ -28289,6 +28227,8 @@ Setup:
    `"first_at_shape": {"minutes": 6, "keys": ["width", "height", "weights_dtype", "attention_backend"]}`. If the
    template's own cost row already carries a `first_at_shape` (it does from #1764 on), set `plain`'s rows **without**
    it and `key`'s with the value above.
+4. `get_workflow(name="qa-c-f1533-key")`, and `list_workflows(workspace="regression-complete")` in its compact default
+   form.
 
 Definitions:
 - `<base>` = `{"character_a_voice": "asset:qa-cast/priya-voice.wav", "character_b_voice":
@@ -28306,6 +28246,9 @@ Steps (arguments = `<base>` + the shown keys):
 5. `{"shots": [<shot(124, "a")>, <shot(141, "b")>, <shot(158, "c")>, <shot(175, "d")>]}`: four distinct counts.
 6. Step 1's arguments with `"weights_dtype": "{int8}"`: one shape, a different dtype.
 expected:
+- Setup 4: in `get_workflow`, every `cost` row carries `first_at_shape` exactly as saved. The string `first_at_shape`
+  appears nowhere in the compact listing, neither in `qa-c-f1533-key`'s entry (if saved workflows are listed) nor in
+  any catalog template's.
 - In every step, K.`minutes` − P.`minutes` is 6 × the step's distinct unseen shapes, within 0.1: step 1 → 6, step 2 →
   12, step 3 → 6, step 4 → 12, step 5 → 24, step 6 → 6. A repeated frame count is one shape.
 - K.`basis` equals P.`basis` and K.`low_confidence` equals P.`low_confidence` (both absent counts as equal) in every
@@ -28319,11 +28262,14 @@ expected:
 - P.`scaled` never carries a first-pass clause.
 It is a **finding** if the difference is 0 or a multiple other than the one listed (the term counted per entry rather
 than per distinct shape, or once per run whatever the count), if it scales with frames, or if `basis`,
-`low_confidence`, `warm_minutes` or `cached_minutes` moves. If every step answers a difference of 0 and `get_workflow`
-on `qa-c-f1533-key` shows no `first_at_shape`, the save dropped the key: that is C-F1535's finding, and this case is
-not checked.
+`low_confidence`, `warm_minutes` or `cached_minutes` moves. It is also a **finding** if setup 4's `get_workflow` lost
+the key or changed it (the save dropped it: report that, and the steps are not checked), or if the compact listing
+shows it.
 cleanup: `delete_workflow` both copies (`qa-c-f1533-plain`, `qa-c-f1533-key`) in `regression-complete`.
 metrics: none.
+
+absorbs: C-F1535 (merged 2026-12-24, suite review; Don's ruling)
+- C-F1535: tester, spec for #1763 from #1615's plan v3 (claude-opus-5-5 via anthropic)
 
 ### C-F1534 — a malformed `first_at_shape` is refused at save and at validate, naming the key
 source: tester, spec for #1763 from #1615's plan v3 (claude-opus-5-5 via anthropic)
@@ -28352,21 +28298,6 @@ expected:
 It is a **finding** if any of arms 1 to 9 saves or validates clean, in particular arm 5 or 6 (the undeclared name
 would be silently dropped and price nothing), or if a refusal doesn't name the key.
 cleanup: `delete_workflow(name="qa-c-f1534", workspace="regression-complete")` if arm 10 (or a failing arm) saved it.
-metrics: none.
-
-### C-F1535 — the compact catalog listing strips `first_at_shape`; the full `get_workflow` keeps it
-source: tester, spec for #1763 from #1615's plan v3 (claude-opus-5-5 via anthropic)
-
-Free. Workspace `regression-complete`. Run C-F1533's setup (or this case first, then C-F1533, sharing it).
-1. `get_workflow(name="qa-c-f1533-key")`.
-2. `list_workflows(workspace="regression-complete")` in its compact default form.
-expected:
-- Step 1: every `cost` row carries `first_at_shape` exactly as saved, `{"minutes": 6, "keys": ["width", "height",
-  "weights_dtype", "attention_backend"]}`.
-- Step 2: the string `first_at_shape` appears nowhere in the compact listing, neither in `qa-c-f1533-key`'s entry (if
-  saved workflows are listed) nor in any catalog template's.
-It is a **finding** if step 1 lost the key or changed it, or if step 2 shows it.
-cleanup: C-F1533's.
 metrics: none.
 
 ### C-F1536 — `templates/minimax/dialogue-short` declares no `first_at_shape`, and the compact listing shows none
@@ -28635,7 +28566,7 @@ cleanup: none.
 metrics: none.
 amended: 2026-11-27, suite review: landed from a suite-conflict branch where it was written as C-F1352; that number went to another case
 
-### C-F1563 — a request re-created under a deleted request's id starts with no attempts, and the old jobs are not its takes
+### C-F1563 — a request re-created under a deleted request's id starts with no attempts, and the old jobs are not its takes; a take that writes only JSON shows that file as its output
 source: tester, verified in #1761 (claude-opus-5-5 via anthropic, mini-ai mps, develop @ 12635ee5)
 CPU only. `templates/split-takes` needs no input. Use `workspace="regression-complete"` on every call, and bind each
 run's `acknowledged_cost` from its own `validate_workflow(..., arguments=...)`. Before step 1, if
@@ -28645,8 +28576,9 @@ arguments:{text:"One sentence. Two sentences."}}, {key:"take-02", title:"Take 2"
 arguments:{text:"Three. Four."}}]`.
 1. `set_request(request="cf1533", revision=0, title="CF1533", goal="id reuse", why="C-F1563 first instance", items=P)`.
    `run_workflow(workflow_path="templates/split-takes", arguments={"text":"One sentence. Two sentences."},
-   request="cf1533/take-01", wait_seconds=55)`. Call its job A. `get_request(request="cf1533")`, then
-   `delete_request(request="cf1533", revision=<it>)`. Keep A's output.
+   request="cf1533/take-01", wait_seconds=55)`. Call its job A; its manifest lists one `final/...json`
+   file, F. `get_request(request="cf1533")`, `get_output_text(name=<take-01's result.output.name>)` and `get_request()`
+   (no id), then `delete_request(request="cf1533", revision=<it>)`. Keep A's output.
 2. `set_request(request="cf1533", revision=0, title="CF1533", goal="id reuse", why="C-F1563 second instance", items=P)`,
    then `get_request(request="cf1533")` and `get_request()` (the list).
 3. `set_request` the same plan at revision 1, with `take-01` carrying `accepted:{job:"<A>"}`.
@@ -28655,7 +28587,9 @@ arguments:{text:"Three. Four."}}]`.
 5. `delete_request(request="cf1533", revision=<it>)`. Then `set_request(request="cf1533", revision=0, ..., items=P)`
    once more and `delete_request(request="cf1533", revision=1)` right away.
 expected:
-- (1) `take-01` reads `done` with `attempts` [A]. The delete reports `linked_jobs: 1`.
+- (1) `take-01` reads `done` with `attempts` [A]. Both `result.output` and `attempts[0].output` are
+  `{"name": F, "kind": "text"}`, `get_output_text` on that name returns the JSON with `content_type`
+  `application/json`, and the list's `cf1533` entry has `{"name": F, "kind": "text"}` in its `cover`. The delete reports `linked_jobs: 1`.
 - (2) Both items read `planned`, with `attempts: []`, `result: null` and `spent_minutes: 0`. The request's
   `spent_minutes` is 0, both in the `set_request` reply and in `get_request`. The list row shows
   `status_counts: {planned: 2}` and `cover: []`.
@@ -28665,9 +28599,13 @@ expected:
 - (5) The first delete reports `linked_jobs: 1` (B only). The third instance's delete reports `linked_jobs: 0`.
 It is a **finding** if A shows up in any later instance as an attempt, a `result`, in `spent_minutes` or in
 `linked_jobs`. That is #1761: a suite case with a fixed request id then fails on its next pass.
+It is also a **finding** if step 1's `result.output` is `null`, the regression of #1740.
 cleanup: `delete_output(job_id=A)`, `delete_output(job_id=B)`.
 metrics: none.
 amended: 2026-11-27, suite review: landed from a suite-conflict branch where it was written as C-F1533; that number went to another case
+
+absorbs: C-F1444 (merged 2026-12-24, suite review; Don's ruling)
+- C-F1444: tester, verified in #1740 (claude-opus-5-5 via anthropic)
 
 ### C-F1564 — a seedless compose-workflows run hands its drawn seed to the image child, and a rerun at that recorded seed makes the same still
 source: tester, spec for #1725 from #1642's plan v2 (claude-opus-5-5 via anthropic)
@@ -34243,20 +34181,6 @@ section uses differs from `get_task("text_card")`, or the security guides name `
 cleanup: none.
 metrics: none.
 
-### C-F1757 — the `script-to-video`, `long-form` and `series-episodes` skills each say how to make a card
-source: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic).
-Recovered 2026-12-24 from the spec session's commit 4f93795a, which never reached main; not run before then.
-Free: plugin reading. Invoke `dw:script-to-video` (its `references/joins.md`), `dw:long-form` and
-`dw:series-episodes` (its `references/look.md`, by the same-size check), then `list_tasks`.
-expected:
-- Each of the three says that a title or end card is `text_card` at the cut's width and height, then
-  `stills_to_video`.
-- `text_card` and `stills_to_video` are both in `list_tasks`.
-It is a **finding** if any of the three skills lacks the line, names a task or argument the server doesn't
-have, or omits that the card must be the cut's size.
-cleanup: none.
-metrics: none.
-
 ### C-F1758 — the Audio8 reference-length advice is the same in the `voice-clone` template, the `generate_speech` task, the over-cap refusal and the `long-form` skill
 source: tester, spec for #2192 from #2147's plan v2 (claude-fable-5-2 via anthropic)
 #2147 measured whether a 3 s, 8 s or longer reference clones a voice better, and #2192 either changed the
@@ -34767,22 +34691,27 @@ timing arguments or disagrees with `get_task`.
 cleanup: none.
 metrics: none.
 
-### C-F1772 — the `long-form`, `script-to-video` and `series-episodes` skills offer `text_overlay` for text over footage, beside the full-screen card
+### C-F1772 — the `long-form`, `script-to-video` and `series-episodes` skills offer `text_overlay` for text over footage, beside the full-screen `text_card` card, and say how to make each
 source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 Free: plugin reading. Invoke `dw:long-form` (its `references/run-and-repair.md`), `dw:script-to-video` (its
 `references/joins.md`) and `dw:series-episodes` (its `references/look.md`), reading each where it says how to
-make a title or end card (the lines C-F1757 checks). Then `get_task("text_overlay")`.
+make a title or end card (in `look.md`, by the same-size check). Then `get_task("text_overlay")` and
+`list_tasks`.
 expected:
 - Each of the three, where it offers the `text_card` card, also says that a title, lower third or other text
   over a still or over footage is `text_overlay`, and that on a clip `start_seconds` and `end_seconds` set
   when it shows.
 - Every task and argument name the three use for this is one `get_task("text_overlay")` lists, with a value
   the server accepts (a `position` it names, a `band` with its real keys).
-- The `text_card` then `stills_to_video` line that C-F1757 checks is still there in each.
+- Each of the three says that a title or end card is `text_card` at the cut's width and height, then
+  `stills_to_video`. Both tasks are in `list_tasks`.
 It is a **finding** if any of the three still offers only a full-screen card, names an argument or value
-the server doesn't have, or lost its `text_card` line.
+the server doesn't have, lacks its `text_card` line, or omits that the card must be the cut's size.
 cleanup: none.
 metrics: none.
+
+absorbs: C-F1757 (merged 2026-12-24, suite review; Don's ruling)
+- C-F1757: tester, spec for #2071 from #2054's plan v2 (claude-fable-5-2 via anthropic)
 
 ### C-F1774 — a removed task command is refused with the name of its replacement
 #2201: the `zoe_depth` image processor could not run with the packages dw installs, and was
