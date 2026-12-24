@@ -4711,7 +4711,8 @@ The film must stay at 48 kHz with the input's inner shots. CPU only, about 6 s.
    `acknowledged_cost=<bound from the plan>`, `wait_seconds=55`.
 2. `get_job_events(job_id)`, and `get_gallery_metadata` on the `film` file.
 expected:
-- `succeeded`. Validation is clean, and the plan has 11 steps (since dw#1719) and no downloads.
+- `succeeded`. Validation is clean, and the plan has 12 steps (since dw#2070: one `cut@0` member for
+  the single shot, on the 11 since dw#1719) and no downloads.
 - The events carry `resample_audio` log lines `already 48000 Hz, unchanged` (the `world` step,
   `source_sample_rate` = `target_sample_rate` = 48000; the no-op wording is dw#564's) and
   `44100 → 48000` (the `soundtrack_resampled` step), plus `mix_audio: 3 tracks, gains [0.3, 1.0,
