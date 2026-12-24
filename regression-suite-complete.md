@@ -34820,4 +34820,32 @@ the server doesn't have, or lost its `text_card` line.
 cleanup: none.
 metrics: none.
 
+### C-F1773 — a removed task command is refused with the name of its replacement
+#2201: the `zoe_depth` image processor could not run with the packages dw installs, and was
+removed in favour of `zoe`. A workflow that still names it must be told what to use instead,
+by the free pre-flight, and the hint must belong to the removed name only. S-F085 covers the
+plain unregistered-command refusal; this covers the replacement hint on top of it. Free:
+nothing runs.
+1. `list_tasks`.
+2. `validate_workflow(workflow={"id": "regression-removed-command", "steps": [{"name":
+   "depth", "task": {"command": "zoe_depth", "arguments": {"strength": 0.5}}}, {"name":
+   "bogus", "task": {"command": "zoe_depthx", "arguments": {"strength": 0.5}}}]})`.
+3. `run_workflow` with the same workflow cut to its first step, `acknowledged_cost=true`.
+4. `get_task("zoe_depth")`.
+expected:
+- 1: `image_processors` contains `zoe` and no list contains `zoe_depth`.
+- 2: `valid: false` with exactly two errors. The one at `steps[0].task.command` says
+  `zoe_depth` is not a registered task command and that it was removed, and names `zoe` as
+  what to use instead. The one at `steps[1].task.command` says `zoe_depthx` is not a
+  registered task command and carries no replacement hint.
+- 3: refused before anything is queued (no `job_id`), with the same removed-use-`zoe` words.
+- 4: refused as an unknown task command, with the same removed-use-`zoe` words.
+It is a **finding** if `zoe_depth` is listed or accepted, if any of the three refusals of
+`zoe_depth` does not name `zoe`, if the made-up command gets the hint, or if step 3 queues
+a job (cancel it).
+cleanup: none — nothing is written.
+metrics: none.
+source: tester, verified in #2201 on 2026-12-24 over MCP as model `claude-fable-5-2` via
+provider `anthropic`
+
 ## Performance
