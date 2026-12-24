@@ -17077,7 +17077,11 @@ The `prompts` list has two entries, so segment 3 reuses `D(L2)`: its line comes 
 The seed is pinned at 1262.
 expected:
 - `succeeded`. All three shot records carry a words measure with a numeric similarity. Segment 1's is included.
-- No `chain_check_failed` names `words`, and no re-roll event names `words`.
+- No segment's `check_failed` holds `words`, and no re-roll event names `words` as the failed measure. A
+  `words_opening` re-roll on segment 2 or 3 isn't a failure. Nor is a kept `words_opening` failure on segment 2 or 3,
+  provided the segment used 2 attempts, its `words.findings` holds `line_opening_missing` with the missing words, and
+  a `chain_check_failed` warning names the segment (dkackman/diffusers-workflow#1308). On segment 1 it is a finding:
+  nothing is trimmed or carried there.
 - Segment 3's line is L2. Where the record or events name the expected text, it is L2, not null.
 - A segment may still re-roll for a picture measure. That isn't a failure, provided the event names that measure.
 - If a segment does fail words at this seed, read its `heard` and `findings`. A failure carrying
@@ -17090,6 +17094,8 @@ Amended 2026-11-09 (harnest#201, ruled by Don): `pending: #1308`, and the seed c
 `line_clipped_at_head` failure to #1308 rather than to a seed re-pick. At seed 1262 segments 2 and 3 lose
 "In order" to the 22-frame head trim (measured in #1300). #1308's verify re-runs this case as written and removes
 the `pending:` line.
+Amended 2026-12-24 (harnest#537, ruled by the delegate for Don): a re-rolled, reported `words_opening` failure on a
+carried segment is accepted, per the #1308 ruling. The prompts, lines and seed stay as written (harnest#201).
 cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
