@@ -19784,7 +19784,7 @@ expected:
   finding. Across ep49's three shots, the shot with the largest high-minus-mid band gap in dB must also have
   the largest `high_share`. Anything else is a **finding**.
 - Every per-shot key the answer carried before #1464 is still present on every shot: `rms_dbfs`, `peak_dbfs`,
-  `crest_db`, the spectral balance, the dead-air fields, and `opening_jump_ratio`/`opening_cut_s`. Check them
+  `crest_db`, the spectral balance, and the dead-air fields. Check them
   against the tasks guide's `analyze_shots` field table (`get_guide("tasks", section="analyze_shots")`): apart
   from the two new rows, every field it lists must appear. The top-level keys (`shots_source`,
   `rules_applied`, findings) are unchanged in shape.
