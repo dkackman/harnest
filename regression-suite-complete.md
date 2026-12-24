@@ -25297,8 +25297,9 @@ create `demo` as in C-F1121 step (2) (it reads `revision: 1`, `state: open`). Ea
 `why="no-op state"`. (6) `state` left out, a changed item title, `why="retitle"`.
 expected:
 - (1) and (3) each refused with code `close_needs_user`; the message says only the user closes a request and names
-  `propose_close` (the plan's text: "only the user closes a request - propose it with close_proposal {state, reason}
-  and the user accepts or declines it in the UI", or words naming the same route). No traceback.
+  `propose_close` (for example "only the user closes a request - propose it with close_proposal {state, reason}
+  (set_request's propose_close) and the user accepts or declines it in the UI"; naming only close_proposal is a
+  finding). No traceback.
 - (2) and (4): `state: "open"`, `revision: 1` (a refused write does not bump it), no history entry for the refused
   write, and no `close_proposal` created by the refusal (absent or null).
 - (5) and (6) accepted, each bumping the revision by one; the state reads `open` throughout.
