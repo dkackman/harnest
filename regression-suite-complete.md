@@ -29522,8 +29522,8 @@ and `asset:qa-cast/priya-portrait.jpg` (a still). Each arm is
 `landing_still` = the jpg and `seed: 1166`: (1) `reference` = the mp4. (2) `reference` = the jpg.
 expected:
 1. (1) `valid: false`, with one error whose path ends in `.task.arguments.reference` (the `analyze_face_drift`
-   step's) and whose message says the value is a video, that the argument loads still images, and to take a still
-   with `get_first_frame`/`get_last_frame`. No plan or estimate.
+   step's), carrying `variable: "reference"`, whose message says it feeds an image argument, that the value is a
+   video, and to pass a still image to `reference`. No plan or estimate.
 2. (2) clean: no errors and a `plan.estimate` with `minutes` not null.
 It is a **finding** if (1) validates clean (the mp4 reaches a ~23 min paid run that can only fail at its last step),
 or if it is refused at the wrong argument.
