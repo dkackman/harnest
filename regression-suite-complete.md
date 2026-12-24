@@ -34627,7 +34627,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1767 — `text_overlay` with `start_seconds` and `end_seconds` shows the text only inside the window, leaves every other frame and the audio as they were, and an open or over-long window runs to the clip's end
-pending: #2190
 source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, one utility run plus the level reads. `workspace="regression-complete"`. Needs
 `asset:qa-cast/ep3-shot1-incident.mp4` (Fixtures). One workflow, `id` `qa-c-f1767`, every step saved as
@@ -34670,7 +34669,6 @@ cleanup: `delete_output(job_id=…)` for every job, the `slice_audio` ones inclu
 metrics: none.
 
 ### C-F1768 — `fade_seconds` fades the text and its band in and out inside the window: fainter near each end than in the middle, by the same amount at both ends
-pending: #2190
 source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, one utility run. `workspace="regression-complete"`. A flat clip, so that the difference from the source
 measures the overlay's strength directly. One workflow, `id` `qa-c-f1768`: `plate` (C-F1759's `text_card`
@@ -34708,7 +34706,6 @@ cleanup: `delete_output(job_id=…)` for the job.
 metrics: none.
 
 ### C-F1769 — `text_overlay` refuses a window outside the clip, an end at or before the start, fades longer than the window, negative times, and any timing on a still or on frames with no frame rate
-pending: #2190
 source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, up to fifteen short utility runs (one per arm that validates). `workspace="regression-complete"`.
 C-F1767's shape with one overlay step (`id` `qa-c-f1769`): the source is exactly 5 s, 120 frames at 24 fps.
@@ -34749,7 +34746,6 @@ cleanup: `delete_output(job_id=…)` for every job an arm queued.
 metrics: none.
 
 ### C-F1770 — two `text_overlay` steps in a row give two texts at different times, each inside its own window
-pending: #2190
 source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 CPU, one utility run. `workspace="regression-complete"`. One workflow, `id` `qa-c-f1770`: `src` as in C-F1767
 (5 s, 120 frames, with sound, saved `video/mp4`); `first`, `text_overlay` `{"media": "previous_result:src",
@@ -34774,7 +34770,6 @@ cleanup: `delete_output(job_id=…)` for the job.
 metrics: none.
 
 ### C-F1771 — `get_task("text_overlay")` shows the three timing arguments, and the tasks guide's `text_overlay` section explains them
-pending: #2190
 source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 Free, read-only.
 1. `get_task(command="text_overlay")`.
@@ -34794,7 +34789,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1772 — the `long-form`, `script-to-video` and `series-episodes` skills offer `text_overlay` for text over footage, beside the full-screen card
-pending: #2190
 source: tester, spec for #2190 from #2140's plan v1 (claude-fable-5-2 via anthropic)
 Free: plugin reading. Invoke `dw:long-form` (its `references/run-and-repair.md`), `dw:script-to-video` (its
 `references/joins.md`) and `dw:series-episodes` (its `references/look.md`), reading each where it says how to
