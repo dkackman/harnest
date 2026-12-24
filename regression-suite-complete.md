@@ -34278,4 +34278,41 @@ have, or omits that the card must be the cut's size.
 cleanup: none.
 metrics: none.
 
+### C-F1758 — the Audio8 reference-length advice is the same in the `voice-clone` template, the `generate_speech` task, the over-cap refusal and the `long-form` skill
+pending: #2192
+source: tester, spec for #2192 from #2147's plan v2 (claude-fable-5-2 via anthropic)
+#2147 measured whether a 3 s, 8 s or longer reference clones a voice better, and #2192 either changed the
+advice or kept it. "The advice" here is the recommended reference length (before #2192: "5-10 s of clean
+speech is plenty"), not the 20 s cap. This case holds under either outcome: it checks that every place a
+caller reads the advice gives the same one. Steps 1-3 are free reads. Step 4 makes one slice and should be
+refused before any model load. `workspace="regression-complete"`.
+1. `get_workflow("templates/voice-clone")`: read `description`.
+2. `get_task("generate_speech")`: read the `reference_audio` parameter's `description`.
+3. Invoke `dw:long-form` and read its SKILL.md and its `references/audio.md` (and any other reference file
+   of that skill that names Audio8 or `voice-clone`) for every sentence that gives a length for a cloning
+   reference clip.
+4. Make `OVER_CAP` as C-F602 does: a one-step `slice_audio` workflow over `asset:qa-cast/ep15-song.mp3`,
+   `start_seconds: 0`, `duration_seconds: 21.0`, saved as `audio/wav`. Then
+   `validate_workflow(name="templates/voice-clone", arguments={"reference_audio": "output:<the slice>",
+   "reference_text": "la la la", "text": "A short line.", "seed": 1112}, workspace="regression-complete")`.
+   If it validates, run it with `wait_seconds=55` and read `get_job` and `get_job_events`.
+expected:
+- Steps 1 and 2: each text states the cap ("at most 20 s") and a recommended length, and the two
+  recommended lengths are the same figures. The recommendation is either "5-10 s" in both (advice kept) or
+  one other length in both (advice changed), never above 20 s. One text saying 5-10 s while the other names
+  a different length is a failure.
+- Steps 1 and 2: if either text says a length is too short (the plan's "about 3 s is too short" outcome),
+  the other says so too, with the same figure.
+- Step 3: every length the skill recommends for a cloning reference agrees with step 1's. This includes the
+  narrated-long-take recipe line C-F855 W2 reads. No "5-10 s" remains when step 1 says otherwise, and no
+  floor from step 1 is contradicted (the skill does not suggest a clip step 1 calls too short).
+- Step 4: refused, at validate or as a failed job with no model load event before it, naming
+  `reference_audio` and the 20 s limit. If step 1's recommendation is not "5-10 s", the message states step
+  1's recommended length. If it is "5-10 s", the message need not give a recommendation, but any it gives
+  is 5-10 s.
+It is a **finding** if the template and the task disagree, the skill gives a different length from the
+template, the over-cap reference runs, or the refusal recommends a length the descriptions don't.
+cleanup: `delete_output(job_id=…)` for the slice job and for any job step 4 queued.
+metrics: none.
+
 ## Performance
