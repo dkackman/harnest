@@ -28,6 +28,10 @@
 @media (prefers-reduced-motion: reduce) { .s-running { animation: none; } }
 @keyframes stripe { to { background-position: 17px 0; } }
 td.barcell { width: 40%; min-width: 120px; }
+/* the By level/server/load cards are narrow: the bar takes what the text columns leave */
+.brk td { padding: 4px 6px; }
+.brk td:first-child { padding-left: 0; } .brk td:last-child { padding-right: 0; }
+.brk td.barcell { width: 100%; min-width: 52px; }
 
 /* the fleet's lanes, inside the fleet card */
 #lanes-wrap { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
@@ -151,10 +155,10 @@ function breakdown(cases, key, order) {
   const groups = {};
   for (const c of cases) (groups[c[key] ?? "–"] ??= []).push(c);
   const names = Object.keys(groups).sort((a, b) => (order ? order.indexOf(a) - order.indexOf(b) : 0) || a.localeCompare(b));
-  return `<table>${names.map((n) => { const t = tally(groups[n]); return `<tr>
+  return `<div class="scroll"><table class="brk">${names.map((n) => { const t = tally(groups[n]); return `<tr>
     <td><b>${esc(n)}</b></td><td class="barcell">${bar(t, "thin")}</td>
     <td class="num">${t.done}/${t.total}</td><td class="num muted">${pct(t.done, t.total)}%</td>
-    <td class="num">${t.fail ? `<span class="o-fail">${t.fail} failed</span>` : ""}</td></tr>`; }).join("")}</table>`;
+    <td class="num">${t.fail ? `<span class="o-fail">${t.fail} failed</span>` : ""}</td></tr>`; }).join("")}</table></div>`;
 }
 
 // held: kept back on purpose (the profile's regression_skip_cases); otherwise no server could take the case
