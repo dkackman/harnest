@@ -21200,8 +21200,9 @@ absorbs: C-F1090 (merged 2026-11-26, suite review)
 CPU tasks only, no model job unless A0 below has to be made. **Web UI, black-box**, Playwright as in C-F1028: found
 by visible text and role, never by selectors read from the UI source; a mock is built from the real answer with
 `route.fetch()`, overwriting only the fields named. Register `page.on("pageerror")`, `page.on("console")` and a
-`page.on("request")` log before loading. **Setup shared by C-F1088–C-F1094 and SE-F074**, in workspace `qa-1452`
-(`create_workspace` it if missing; pass `workspace="qa-1452"` on every call). Author small task-only workflows per
+`page.on("request")` log before loading. **Setup shared by C-F1088–C-F1094 and SE-F074**, in workspace `regression-complete`
+(SE-F074 builds its own in `regression-security`)
+(`create_workspace` it if missing; pass `workspace="regression-complete"` on every call). Author small task-only workflows per
 `get_guide("workflows", section="Authoring a workflow from an agent")`, `validate_workflow` each and bind its
 `acknowledged_cost` (`get_task` gives each command's arguments):
 - **I1**, an image: one `qr_code` step (any short text).
@@ -21210,10 +21211,10 @@ by visible text and role, never by selectors read from the UI source; a mock is 
   with sound in it. If the box holds none, make one with a single `generate_speech` step (validate first; it may
   download a model).
 - **A1**, a near-silent audio: `gain_audio` over A0 (`output:` reference) with `gain_db` -60. Confirm with
-  `get_gallery_metadata(name=A1, workspace="qa-1452")` that its `findings` carry a `near_silent` entry. If they don't,
+  `get_gallery_metadata(name=A1, workspace="regression-complete")` that its `findings` carry a `near_silent` entry. If they don't,
   rerun at -80. That `findings` list, in order, is **M1**.
 
-**Arm A (findings).** Open the web UI's gallery for workspace `qa-1452` (the UI's workspace selector, or its URL
+**Arm A (findings).** Open the web UI's gallery for workspace `regression-complete` (the UI's workspace selector, or its URL
 parameter) and select A1.
 Then select A1 again with `**/api/gallery/*/metadata**` (or whatever metadata request the request log shows the
 selection makes) mocked to set `findings` to three entries in this order: `{severity: "warn", rule: "full_scale",
@@ -21245,12 +21246,12 @@ metrics: none.
 ### C-F1089 — Assess on a video and on an audio lists the same findings, in the same order, as `assess_output`, and names what didn't apply
 source: tester, spec for #1477 from #1452's plan v1 (claude-opus-5-5 via anthropic)
 Free past the setup. Web UI as in C-F1088, routes **not** mocked, every request to `**/assess**` logged with its URL,
-method and status. First, over MCP: `assess_output(name=V1, workspace="qa-1452")` and `assess_output(name=A1,
-workspace="qa-1452")`; keep each reply (R_V, R_A). In the UI: select V1, press **Assess**, wait for it to finish; then
+method and status. First, over MCP: `assess_output(name=V1, workspace="regression-complete")` and `assess_output(name=A1,
+workspace="regression-complete")`; keep each reply (R_V, R_A). In the UI: select V1, press **Assess**, wait for it to finish; then
 select A1 and press **Assess**.
 expected:
 - Each press sends exactly one request: a `GET` whose path is `/api/gallery/<name>/assess` (the name URL-encoded as
-  the UI sends names elsewhere) and whose query carries `workspace=qa-1452`. It answers 200.
+  the UI sends names elsewhere) and whose query carries `workspace=regression-complete`. It answers 200.
 - After V1's press, the Findings list holds exactly R_V's `findings`: the same count, the same severities and `says`,
   in R_V's order. The same for A1 against R_A. A1's `near_silent` level finding appears **once**: the assess list
   replaced the metadata list, it wasn't appended to it.
@@ -21281,7 +21282,7 @@ metrics: none.
 ### C-F1092 — an assess error shows the server's detail inline, keeps the earlier list, and leaves the page usable
 source: tester, spec for #1477 from #1452's plan v1 (claude-opus-5-5 via anthropic)
 Free past the setup. Web UI as in C-F1088. Get a real refusal's text first: `assess_output` over MCP on a name that
-can't be assessed, such as `qa-1452`'s I1 or a non-media output (any JSON output, e.g. a `templates/split-takes`
+can't be assessed, such as `regression-complete`'s I1 or a non-media output (any JSON output, e.g. a `templates/split-takes`
 run's). Copy its error text as D; if every such call succeeds, use D = `could not decode the file: no media
 streams`. Then three arms, each on A1 (whose metadata findings M1 are already shown) with the request log on:
 - (a) `**/api/gallery/*/assess**` fulfilled with status **422**, JSON `{"detail": D}`.
@@ -21332,15 +21333,16 @@ expected:
 An unreadable badge, warn and info indistinguishable, a badge reusing the live or selected colour, or a broken
 layout
 is a **finding**.
-cleanup: the last stage A case run in a session: `delete_output(job_id=<id>, workspace="qa-1452")` for each setup job
-(I1, V1, A1; A0 too if it was made here), then `delete_workspace("qa-1452")` if this setup created it.
+cleanup: the last stage A case run in a session: `delete_output(job_id=<id>, workspace="regression-complete")` for each setup job
+(I1, V1, A1; A0 too if it was made here).
 metrics: none.
 
 ### C-F1095 — the Event log section is collapsed by default, on live and finished jobs alike, and makes no request until opened
 source: tester, spec for #1478 from #1452's plan v1 (claude-opus-5-5 via anthropic)
 Free past the setup. **Web UI, black-box**, Playwright as in C-F1028 (by visible text and role; mocks built from the
 real answer with `route.fetch()`). Register `page.on("pageerror")`, `page.on("console")` and a `page.on("request")`
-log before loading. **Setup shared by C-F1095–C-F1101 and SE-F075**, in workspace `qa-1452` (create if missing):
+log before loading. **Setup shared by C-F1095–C-F1101 and SE-F075**, in workspace `regression-complete` (create if missing;
+SE-F075 builds its own in `regression-security`):
 - **F**, a finished job. Pick from `list_jobs(workspace=<any>, ...)` a completed job whose `get_job_events(job_id=F,
   after=-1, limit=1000)` reply carries a `note` saying events were trimmed, or whose first event's `seq` is above 0.
   Any multi-step job with denoise steps is the likely candidate. If the box holds none, run one small
@@ -21463,7 +21465,7 @@ expected:
   overlap it.
 An unreadable theme or a broken layout is a **finding**.
 cleanup: the last stage B case run in a session: `delete_output(job_id=<id>, workspace=...)` for L and for any F made
-by C-F1095's setup; `delete_workspace("qa-1452")` if it is empty and this setup created it.
+by C-F1095's setup.
 metrics: none.
 
 ### C-F1103 — a preset template's tooltip follows the card's bundle-applied values, in the card's order

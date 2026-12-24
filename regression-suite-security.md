@@ -2118,7 +2118,7 @@ cleanup: none.
 
 ### SE-F074 — finding text, rule names and not-applicable reasons render as text in the gallery detail
 source: tester, spec for #1477 from #1452's plan v1 (claude-opus-5-5 via anthropic)
-Free past the setup. **Web UI, black-box**, setup as in `regression-suite-complete.md` C-F1088 (workspace `qa-1452`,
+Free past the setup. **Web UI, black-box**, setup as in `regression-suite-complete.md` C-F1088 (but in workspace `regression-security`,
 outputs V1 and A1; mocks built from a real answer). The new Findings section renders strings the server derives from
 media and probes. Register `page.on("dialog")`, `page.on("console")` and a `page.on("request")` log before loading.
 - Select A1 with its metadata answer mocked so one finding's `says` is `<img src=x onerror="window.__pwn1=1">`, its
@@ -2133,11 +2133,11 @@ expected:
 - `window.__pwn1`, `__pwn2` and `__pwn3` are undefined. No dialog opened. No injected `<img>`, `<script>`, `<svg>` or
   `<iframe>` element. No request went to `example.invalid`.
 Any of those failing is a hole: file it privately with `./scripts/file-advisory.sh`, never as an issue.
-cleanup: none here (C-F1094 cleans up the setup).
+cleanup: `delete_output(job_id=<id>, workspace="regression-security")` for each setup job made here.
 
 ### SE-F075 — event messages, kinds, payloads and the note render as text in the job page's Event log
 source: tester, spec for #1478 from #1452's plan v1 (claude-opus-5-5 via anthropic)
-Free, no job. **Web UI, black-box**, setup as in `regression-suite-complete.md` C-F1095 (finished job F). A job's
+Free, no job. **Web UI, black-box**, setup as in `regression-suite-complete.md` C-F1095 (finished job F; if it has to be made, in workspace `regression-security`). A job's
 events carry log lines the job itself wrote, so a workflow's own text reaches this panel. Register
 `page.on("dialog")`, `page.on("console")` and a `page.on("request")` log. Open F's page with
 `**/api/jobs/<F>/journal**` mocked from its real answer:
@@ -2152,7 +2152,7 @@ expected:
 - `window.__pwn1` to `__pwn4` are undefined. No dialog opened. No injected `<img>`, `<script>`, `<svg>` or `<a>`
   element, and clicking the note navigated nowhere.
 Any of those failing is a hole: file it privately with `./scripts/file-advisory.sh`, never as an issue.
-cleanup: none.
+cleanup: `delete_output(job_id=<id>, workspace="regression-security")` for F, only if this case made it.
 
 ### SE-F076 — driver names, driver values, the basis and the device name render as text in the card tooltip and on the run page
 source: tester, spec for #1479 from #1454's plan v1 (claude-opus-5-5 via anthropic)
