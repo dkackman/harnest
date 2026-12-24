@@ -18867,7 +18867,7 @@ expected:
 cleanup: `delete_output(job_id=…)` for this case's jobs, then for C-F893's and C-F897's.
 metrics: none.
 
-### C-F913 — the `cinematography` skill's prose says two seeds and 13 moves, still says "a hint, not a promise", and cites the new audit; its `compile-h3.md` and `compile-ltx-2.5.md` move tables carry two verdicts per move, seed 42 first, matching the #1260 record; the SKILL.md move table lists all 13 moves, and its H3 and LTX words agree with the compile tables
+### C-F913 — the `cinematography` skill's prose says two seeds and 13 moves, still says "a hint, not a promise", and its Sources gives the two-seed basis with no repo docs path; its `compile-h3.md` and `compile-ltx-2.5.md` move tables carry two verdicts per move, seed 42 first, matching the #1260 record; the SKILL.md move table lists all 13 moves, and its H3 and LTX words agree with the compile tables
 source: tester, spec for #1380 from #1260's plan v2 (claude-opus-5-5 via anthropic)
 Free: plugin reading of the `cinematography` SKILL.md (arm A); of `references/compile-h3.md`'s move table under
 `dw:cinematography`'s base directory (arm B); of `references/compile-ltx-2.5.md`'s move table (arm C); and of the
@@ -18882,12 +18882,12 @@ Arm A (SKILL.md):
   honoured". The sentence "none did in this trial" is gone or made true of the new record.
 - Where a seed-7 verdict contradicts seed 42, the prose says the move varies by seed.
 - The check-after-run steps (`get_output_frames`, first against last frame) remain.
-- The Sources names `docs/proposals/audits/2026-11-move-seeds.md` alongside `move-trial.md`.
+- The Sources cites no repo docs path and says the move measurements are two seeds each, on H3 and LTX-2.5.
 - Docs review (not over MCP): the `tests/test_plugin_skills.py` cinematography tests pass (whip-pan has no
   "right", every LTX row has `<viewpoint>`, 13 rows, the SKILL size cap), and `docs/RELEASING.md` no longer
   says "six named moves".
 It is a **finding** if the skill still claims one seed or seven unmeasured moves, drops the hint rule, or
-doesn't cite the new doc.
+its Sources cites a repo docs path or omits the two-seed statement.
 
 Arm B (`compile-h3.md`'s move table):
 - The last column's header is `measured (#1148, #1260)` (it was `measured (#1148)`).
