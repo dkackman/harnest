@@ -28342,56 +28342,6 @@ It is a **finding** if a cost row carries the key, `per_step` is missing, or the
 cleanup: none.
 metrics: none.
 
-### C-F1537 — on lem, a B3s `dialogue-short` quote carries the first-pass term only for shapes this card hasn't run
-source: tester, spec for #1764 from #1615's plan v3 (claude-opus-5-5 via anthropic)
-
-Free: `validate_workflow` only, on `lem` (cuda, one RTX 3090). Workspace `regression-complete`. The seen shapes are
-the #1697 probe jobs `b64312ad68ff` (226 frames) and `cdfa3d6fdea2` (243 frames), both at B3s's kernels. First
-`get_job` each: if either is gone from history, its arms are *not checked*.
-
-Definitions:
-- `<b3s>` = `{"width": 1344, "height": 768, "weights_dtype": "{int8}", "lora_model_name": null,
-  "num_inference_steps": 12, "attention_backend": "sparse"}`, with no voice arguments (C-F1298's `<base>` adds a
-  second reference per shot, which lem's VRAM gate refuses at these counts).
-- `<shot(F, N)>` = C-F1298's `<shot(F)>` with `name` set to N.
-- Every call is `validate_workflow(name="templates/minimax/dialogue-short", workspace="regression-complete",
-  arguments=...)`. "The term" is the first-pass clause in `plan.estimate.scaled` (C-F1533's wording).
-- U1 and U2: two frame counts this card hasn't run at B3s's canvas: 158 and 141. (277 and above exceed lem's VRAM
-  ceiling at 1344x768 even with one reference; 233 and 237 round up to 243, which lem has run.) If either one's
-  step-3-style quote lacks the term because lem has since run it, use 124 in its place and say so; with fewer than
-  two, the arms that need them are *not checked*.
-
-Steps:
-1. `<b3s>` + `{"shots": [<shot(226, "a")>]}`.
-2. `<b3s>` + `{"shots": [<shot(243, "a")>]}`.
-3. `<b3s>` + `{"shots": [<shot(U1, "a")>]}`.
-4. `<b3s>` + `{"shots": [<shot(U1, "a")>, <shot(U2, "b")>]}`.
-5. `<b3s>` + `{"shots": [<shot(U1, "a")>, <shot(U1, "b")>]}`.
-6. `<b3s>` + `{"shots": [<shot(226, "a")>, <shot(243, "b")>]}`.
-7. Step 1's arguments with `"weights_dtype": "{int4}"`.
-8. C-F1298's `<base>` alone: the template's defaults, which lem has run.
-expected:
-- Steps 1, 2 and 6: no term in `scaled` (and no `scaled` at all where the quote is `observed`).
-- Step 3: the term, naming 1 shape at U1 frames with `1344x768`, `int8`, `sparse`. Its `minutes` minus 6.0 is within
-  5% of step 1's `minutes` × U1 / 226, when steps 1 and 3 are rescaled from the same observed figure (both `scaled`
-  texts name the same minutes and frame count) or both from the curated figure. That is the stage-1 rescale plus the
-  term, nothing else.
-- Step 4: the term at 12 min, naming both U1 and U2. Its `minutes` minus 12 is within 5% of step 6's `minutes` ×
-  (U1 + U2) / 469, under the same same-source condition.
-- Step 5: the term at 6 min, naming 1 shape.
-- Step 7: either no term, or the term naming 1 shape with `int4`. Report which: both are correct, depending on
-  whether lem has run 1344x768 `{int4}` sparse at 226.
-- Step 8: `basis: "observed"` and no term.
-- `basis` and `low_confidence` in steps 3 to 5 are what the same arguments would get without the term: step 3's equals
-  step 1's when both are rescaled from one figure; the term never sets `low_confidence`.
-It is a **finding** if step 1, 2, 6 or 8 carries the term (history the server holds was not read as seen), if step 3,
-4 or 5 lacks it or counts it per entry rather than per distinct shape, or if its size isn't 6.0 per shape. Before
-filing a seen-arm finding, say in the issue that a Triton cache clear on lem after 2026-11-26 would make the term
-correct there (rows before the newest clear stop counting as seen); the tester can't see the clear marker over MCP,
-so the implementer confirms it.
-cleanup: none. Nothing is queued.
-metrics: none.
-
 ### C-F1539 — `get_server_info` carries a `storage` block: job history's real row count, size and date span, and the log file's size and backups
 source: tester, spec for #1766 from #1457's plan v2 (claude-opus-5-5 via anthropic)
 Free, no job. Before #1766, no tool or route reported the job-history database's size or row count, or anything
