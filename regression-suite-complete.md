@@ -16772,13 +16772,13 @@ arguments=...)`, one call per probe:
 - (b) `{"segments": 3, "num_frames": 345, "num_inference_steps": 12}`.
 expected:
 - Both are valid with `plan.estimate.basis` `derived` (unless this box has since observed those exact drivers), and
-  their `scaled` text says how much of the curated figure is fixed, e.g. "scaled from the curated 13.5 min (10 min of
-  it fixed)".
-- The quote equals `fixed + (curated - fixed) x factor`, where the factor is the product of the axes named in
-  `scaled` (steps, frames, segments): 64.5 min for (a) and 33.4 min for (b) while the curated entry is 13.5 / 10.
+  their `scaled` text says how much of the base figure is fixed, e.g. "scaled from the observed 5.3 min (1 min of it
+  fixed)". The base is this box's observed figure, or the curated one when it has no history.
+- The quote equals `fixed + (base - fixed) x factor`, where the factor is the product of the axes named in
+  `scaled` (steps, frames, segments): 68.0 min for (a) and 29.7 min for (b) while the base is 5.3 / 1 (#2181).
 - (a) is within 1.3x of the drill job `ab7f54f73b2f` (71.0 min) and (b) is within 1.3x of `8a669d31258e` (28.3 min).
-It is a **finding** if (a) quotes near `curated x factor` (about 210 min): the fixed share is being multiplied again,
-and long chains are over-quoted about 3x (#1224).
+It is a **finding** if (a) quotes near `base x factor` (about 83 min while the base is 5.3 / 1, which is still inside the
+1.3x bound): the fixed share is being multiplied again, and long chains are over-quoted (#1224).
 cleanup: none.
 metrics: none.
 
