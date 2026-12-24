@@ -23090,7 +23090,7 @@ expected:
 cleanup: `delete_workspace(name="cf1211-req", acknowledged_cost=true)`.
 metrics: none.
 
-### C-F1212 — the guide, the request tools' descriptions and the request skill reference name `revised`, and the guide and the skill reference name the prompt clause
+### C-F1212 — the guide the request tools point at and the request skill reference name `revised`, and the guide and the skill reference name the prompt clause
 source: tester, spec for #1557 from #1531's plan v1 (claude-opus-5-5 via anthropic)
 
 absorbs: C-F1221 (merged 2026-11-26, suite review)
@@ -23105,7 +23105,8 @@ expected:
   ignored on write); a re-accept (`accepted` written while revised) makes it `done` and keeps the old take as the
   result; `ready` true for a revised item whose dependencies are `done`; a dependent of a revised item is not ready;
   the review hold covers `revised` as well as `planned`.
-- `revised`: `get_request` or `set_request`'s description names `revised`.
+- `revised`: the `get_request` / `set_request` descriptions need not name it (#2084 left it to the guide to fit the
+  tool budget); the `set_request` description points at the Requests section, which does.
 - `revised`: the skill reference tells the agent to read `revised` before running dependents and that a re-accept
   keeps the old take. A skill still saying only `done`/`ready` is a **finding** against the skill.
 - Prompt clause: the Requests section says a done item also reads `revised` when a `prompt:` reference in its
