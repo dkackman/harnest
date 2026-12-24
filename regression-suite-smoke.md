@@ -131,6 +131,10 @@ nothing uses it anymore.
 - `asset:qa-cast/priya-hal-two-shot.mp4`: 121 frames, 24 fps. S-F147 trims it and needs at
   least 113 frames. C-F893 in the complete suite recreates it if missing. Read-only, never
   deleted.
+- S-F149 binds four of the assets above to `templates/minimax/reference-to-video` in
+  validate-only calls: `asset:qa-cast/priya-portrait.jpg`, `asset:qa-cast/hal-portrait.jpg`,
+  `asset:qa-cast/hal-voice.wav` and `asset:qa-cast/ep42-shot1-accuse.mp4`. It depends only on
+  their kinds (two stills, an audio file, a video with a soundtrack).
 
 ## Functional
 
@@ -1605,6 +1609,35 @@ cleanup: none (nothing queues; if step 3 did queue, `cancel_job` it and `delete_
 metrics: none.
 source: tester, verified in #1758 on 2026-11-26 over MCP as model `claude-opus-5-5` via provider
 `anthropic` against `develop @ 009256f1` on `lem`.
+
+### S-F149 — a typed reference fed a file of the wrong media kind is refused at validate, naming the variable
+A template variable that feeds a typed H3 reference's `from_file` takes a file of a kind that
+reference can be built from. Validation used to pass a `.jpg` as the audio reference of
+`templates/minimax/reference-to-video`, so the mistake surfaced only in a paid run (#2164).
+Free: validate only, nothing queues. The assets are in the shared library (Fixtures). Each call is
+`validate_workflow(name="templates/minimax/reference-to-video", workspace="regression-smoke",
+arguments={"subject": <subject>, "voice": <voice>, "num_frames": 124, "seed": 42})`.
+1. `<subject>` = `asset:qa-cast/priya-portrait.jpg`, `<voice>` = `asset:qa-cast/hal-portrait.jpg`.
+2. The same `<subject>`, `<voice>` = `asset:qa-cast/hal-voice.wav`.
+3. The same `<subject>`, `<voice>` = `asset:qa-cast/ep42-shot1-accuse.mp4`.
+4. `<subject>` = `asset:qa-cast/hal-voice.wav`, `<voice>` = `asset:qa-cast/hal-voice.wav`.
+expected:
+- Step 1: `valid: false` and no `plan`. One error whose `variable` is `voice`, at the audio
+  reference's `from_file` (`steps[0].pipeline.arguments.references[1].from_file` today). Its
+  message quotes the asset, says it is a still image, and says what `voice` takes: an audio
+  file, or a video for its soundtrack.
+- Step 2: `valid: true` with a `plan`, and no error.
+- Step 3: `valid: true` with a `plan`, and no error. A video is a valid voice, read for its
+  soundtrack.
+- Step 4: `valid: false`. One error whose `variable` is `subject`, at the image reference's
+  `from_file` (`references[0]` today). Its message says the value is an audio file and that
+  `subject` takes a still image.
+It is a **finding** if step 1 or step 4 validates, or if its error names neither the variable
+nor the kind it takes. It is also a finding if an audio or video file as `voice` is refused.
+cleanup: none (nothing queues).
+metrics: none.
+source: tester, verified in #2164 on 2026-12-24 over MCP as model `claude-fable-5-2` via provider
+`anthropic` against `develop @ 15db3873` on `lem`.
 
 ## Performance
 
