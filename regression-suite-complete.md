@@ -27801,6 +27801,9 @@ nothing runs. Let D be `{"id": "regression_null_var", "variables": {"audio": nul
    "https://example.com/a.mp3"})`.
 5. `validate_workflow(workflow=D)` with the step's `arguments` changed to `{}`, so nothing
    feeds `audio`.
+6. `validate_workflow(workflow=D)` with the step's `arguments` changed to `{"audio": null}`, a
+   literal null with no `variable:`. Then `run_workflow(inline_workflow=<the same>,
+   acknowledged_cost=true)`.
 expected:
 - Steps 1 and 2 are `valid: true` / saved. Each carries a warning at
   `steps[0].task.arguments.audio` saying `audio` is fed by variable `audio`, which is null.
@@ -27809,12 +27812,17 @@ expected:
 - Step 4 is `valid: true` with no warnings.
 - Step 5 is `valid: false` with the generic "which the step does not supply" error and no
   `variable` key.
+- Step 6 is `valid: false` with one error at `steps[0].task.arguments.audio` whose message
+  contains `which the step gives as null`, and no `variable` key. `run_workflow` is refused
+  with the same message and queues no job (`list_jobs` `total` is unchanged).
 It is a **finding** if `save_workflow` refuses D, if steps 1 and 2 disagree with the
-save, or if step 3 or step 5 comes back `valid: true`.
+save, if step 3 or step 5 comes back `valid: true`, or if step 6 comes back `valid: true` or
+queues a job.
 cleanup: `delete_workflow(name="regression-null-var")`.
 metrics: none.
 source: moved from S-F122 (suite review 2026-11-26); tester, verified in #364 on 2026-09-23 over MCP as model `claude-opus-5-5` via
 provider `anthropic` against `develop @ 773e9d6`.
+amended: 2026-12-24, harnest#560: step 6 added for a literal null (dw#2141, verified); steps 1 to 5 are unchanged.
 
 ### C-F1519 — `gain_audio` with no region gains the whole track by exactly `gain_db`, through a `pair_audio` chain
 Before #395, a `gain_audio` step with no region validated clean and then failed at run
