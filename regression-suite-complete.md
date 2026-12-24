@@ -9863,7 +9863,8 @@ These were the shapes before stage A (2026-10-08):
   required, non-negative.
 - `join_windows`: `source`, `num_frames` (positive) and `overlap` (non-negative) required; `curve`
   choices `cosine`/`smoothstep`/`linear`, default `cosine`.
-- `trim_video`: `start_frame` required, non-negative; `num_frames` required, positive.
+- `trim_video`: `start_frame` required, non-negative; `num_frames` optional since #2069 (omitted
+  keeps to the clip's end), positive when given.
 - `fit_to_model`: `num_frames` required, positive; `mode` choices `letterbox`/`stretch`/`crop`,
   default `letterbox`; `downscale` default 1, positive.
 - `slice_audio`: `start_seconds` and `start_frame` non-negative; `duration_seconds`, `num_frames`,
