@@ -12332,23 +12332,34 @@ metrics: none.
 
 ### C-F482 — A native-attention run gets its own bucket and isn't pooled into the default one
 source: tester, spec for #907 from #866's plan v2 (claude-opus-5-5 via anthropic)
-GPU, about 8 minutes (one H3 reference-to-video at defaults). Workspace `regression-complete`.
-1. `validate_workflow(name="templates/minimax/reference-to-video", arguments={seed: 42})`.
-   Record `runs` R and `minutes`.
-2. The same call with `attention_backend` set to the native SDPA value its description names.
-   Record the result.
-3. `run_workflow(...)` with call 2's arguments, plus `acknowledged_cost=true`, `wait_seconds=55`
-   and `note="C-F482 native attention run"`. Follow it with `wait_for_job` to completion, giving
-   J1.
+GPU, one H3 text-to-video at defaults on native attention (a few minutes). Workspace
+`regression-complete`.
+1. `validate_workflow(name="templates/minimax/video-with-audio", arguments={seed: 42})`. Record
+   `runs` R and `minutes`. It must answer `basis: "observed"`; otherwise report the case as not
+   checked, since there is no default bucket to protect.
+2. The same call with `attention_backend` set to `"native"`. Record K: its `runs` if `basis` is
+   `"observed"`, otherwise 0. A `derived` answer here carries the default bucket's `runs`, which is
+   not a native count. If it reports `cached_steps` 1, change the seed in this call until it reports
+   0, because a cached run isn't counted.
+3. Call `clear_memory()`, because the estimate learns only from cold runs. Then `run_workflow(...)`
+   with call 2's arguments, plus `acknowledged_cost=true`, `wait_seconds=55` and
+   `note="C-F482 native attention run"`. Follow it with `wait_for_job` to completion, giving J1. J1
+   must report `timing.load_cached: false`. If it doesn't, repeat this step once with a new seed; if
+   that run is warm too, report the case as not checked.
 4. Repeat calls 1 and 2.
+
 expected:
 - Call 1's repeat still reports `runs: R`, and its minutes are unchanged within rounding.
-- Call 2's repeat now reports `basis: "observed"` with `runs` ≥ 1, priced from J1's own time and
-  tempered toward the catalog figure while the bucket is thin (`low_confidence` may stay set until
-  the bucket fills).
+- Call 2's repeat reports `basis: "observed"` with `runs` greater than K. While `runs` is 1 or 2 it
+  is `tempered: true`, blended toward the default configuration's figure (`curated_minutes`), and
+  `low_confidence` may stay set. If K was 0, `observed_minutes` is J1's own time within rounding.
+
 It is a **finding** if the default bucket's `runs` grows to R+1, or its minutes shift toward J1's
-time.
-cleanup: `delete_output(job_id=J1, acknowledged_cost=true)`.
+time. First check `list_jobs` for another default run of this template that finished between steps 1
+and 4: the bucket pools every workspace, so a parallel session can grow it. If there was one, repeat
+steps 1 to 4 instead of filing.
+
+cleanup: `delete_output(job_id=<id>, acknowledged_cost=true)` for J1 and any warm run it replaced.
 metrics: none.
 
 ### C-F483 — A non-H3 duration driver off its default is never priced as the default bucket without a flag
