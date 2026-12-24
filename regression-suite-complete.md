@@ -12837,14 +12837,14 @@ cleanup: `delete_output(job_id=J1)` and `delete_output(job_id=J2)` (both `acknow
 then `delete_workflow("c-f499-t2i", acknowledged_cost=true)`.
 metrics: none.
 
-### C-F500 — On a freshly saved copy, `plan.estimate` scales the catalog figure by steps, canvas and frames (`basis: "derived"`)
+### C-F500 — On a freshly saved copy, `plan.estimate` is priced per step from the declared `per_step` block, by steps, canvas and frames (`basis: "derived"`)
 source: tester, spec for #906 from #866's plan v4 (claude-opus-5-5 via anthropic)
-Free (`save_workflow` writes, nothing runs). Workspace `regression-complete`. Run history is shared
-across the whole server, so the template itself is priced from its 33 observed runs. This case
-uses a copy with no runs of its own.
+Free (`save_workflow` writes, nothing runs). Workspace `regression-complete`. This case uses a copy
+with no runs of its own.
 
 Setup: take `get_workflow("templates/minimax/reference-to-video")`, drop `observed`, and save it
-unchanged otherwise as `c-f500-ref2v`. Read K, its cuda `cost` minutes (7.88 on 2026-10-14). Its
+unchanged otherwise as `c-f500-ref2v`. Read K, its cuda `cost` minutes (7.88 on 2026-10-14), and the
+`per_step` block on the same `cost` row (dw#1931), which prices every call instead of K. Its
 defaults are:
 - steps 9;
 - canvas 960x544, so w·h = 522240;
@@ -12855,36 +12855,36 @@ Each call is `validate_workflow(workflow="c-f500-ref2v", arguments={seed: 42, ..
 
 | Call | Arguments | Expected `minutes` (±0.15 for rounding) |
 |---|---|---|
-| 0 | none beyond seed | K, `basis: "catalog"` |
-| 1 | `num_inference_steps: 30` | K×30/9, ≈26.3 |
-| 2 | `width: 1344, height: 768` | K×1032192/522240, ≈15.6 |
-| 3 | steps 30 and 1344x768 together | ≈51.9 |
-| 4 | `num_frames: 192` | K×192/124, ≈12.2 |
-| 5 | `num_inference_steps: 5` (scaling down) | K×5/9, ≈4.4 |
-| 6 | `width: 1344` alone, height left at 544 | K×1.4, ≈11.0 |
-| 7 | `num_frames: 130`, which the template snaps up to 141 | K×141/124, ≈9.0, not K×130/124 ≈ 8.3 |
-| 8 | `num_frames: 345`, the top of the range | K×345/124, ≈21.9 |
-| 9 | the defaults passed explicitly: `num_inference_steps: 9, width: 960, height: 544, num_frames: 124` | K, `basis: "catalog"` |
+| 0 | none beyond seed | 4.4 |
+| 1 | `num_inference_steps: 30` | 8.8 |
+| 2 | `width: 1344, height: 768` | 6.2 |
+| 3 | steps 30 and 1344x768 together | 14.9 |
+| 4 | `num_frames: 192` | 6.6 |
+| 5 | `num_inference_steps: 5` (scaling down) | 3.5 |
+| 6 | `width: 1344` alone, height left at 544 | 5.1 |
+| 7 | `num_frames: 130`, which the template snaps up to 141 | 4.9 (priced at 141 frames) |
+| 8 | `num_frames: 345`, the top of the range | 11.4 |
+| 9 | the defaults passed explicitly: `num_inference_steps: 9, width: 960, height: 544, num_frames: 124` | 4.4, the same as call 0 |
 
 expected:
-- Calls 0 and 9 return K with `basis: "catalog"`, as today, and no `scaled`.
-- Calls 1 to 8 return `basis: "derived"` with the number in the table, not `unknown`. `scaled`
-  names exactly the axes that moved, along with the curated figure:
-  - steps for calls 1 and 5;
-  - width and height, or the canvas, for calls 2 and 6;
-  - steps and canvas for call 3;
-  - frames for calls 4, 7 and 8.
+- Every call, 0 and 9 included, returns `basis: "derived"` with the number in the table. Each is
+  `setup_s + steps × step_s`, where `step_s` = (`seconds_at` + `per_frame_s` × frames +
+  `per_reference_s` × references) × canvas area / `measured_at` area, with 1 reference (the image; the
+  voice isn't counted). The table uses the coefficients of develop @ e4fa8f45 (150, −67.2, 0.42, 40, at
+  1344x768). If the copy's `per_step` block carries others, recompute the table from them: the changed
+  coefficient is not a finding in itself.
+- `scaled` starts `priced per step` and names the steps, frames, references and canvas that call was
+  priced at, whether or not they moved. Call 7's names frames 141.
 - `low_confidence` is absent on every call. No unscalable driver moved.
 
-Call 0 may instead return `basis: "inherited"`, priced from the template's runs. The plan states
-a saved copy at its defaults is `catalog` "as today", so that is a **finding** against the plan's
-premise, and calls 1 to 8 can't be judged. Report it on #906. It is not a pass.
 It is a **finding** if:
-- any of calls 1 to 8 returns `minutes: null`, `basis: "unknown"` or the unscaled K;
-- call 7 scales by 130;
-- `scaled` names an axis that didn't move.
+- any call returns `minutes: null`, a `basis` other than `derived`, or the curated K;
+- any call's `minutes` is off the formula by more than 0.15;
+- call 7 is priced at 130 frames;
+- `scaled` leaves out one of the four inputs, or names a value that isn't the call's (141 frames for call 7).
 cleanup: `delete_workflow("c-f500-ref2v", acknowledged_cost=true)`.
 metrics: none.
+amended: 2026-12-24, suite review: dw#1931 (verified) prices this template from its declared `per_step` block, so the ratios of K and the `catalog` basis at the defaults are replaced (harnest#555)
 
 ### C-F501 — A saved copy of `dialogue-short` carries a ≈21 min catalog cost and is quoted per step, shot by shot
 source: tester, spec for #906 from #866's plan v4 (claude-opus-5-5 via anthropic)
