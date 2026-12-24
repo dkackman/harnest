@@ -19323,14 +19323,15 @@ Free, **validate only**, workspace `regression-complete`. A one-step workflow `q
 5. `"backend": ""`
 6. `"backend": "sam3", "max_people": 1`
 expected:
-- 1 is `valid: true`. Its plan's weights or downloads name `facebook/sam3`, with a size, and mark it gated (a gate
-  flag on the row or a gate warning naming the repo). It names **no** Grounding-DINO repo
-  (`IDEA-Research/grounding-dino-*`) and **no** SAM2 repo. Either one listed is a **finding**: the quote is for a
-  model the run won't load. If `facebook/sam3` is already cached here and so not a download, its row must still be
-  in the plan's weights listing, and the gate flag must still show wherever the plan reports gating. Record which.
+- 1 is `valid: true`. It names **no** Grounding-DINO repo (`IDEA-Research/grounding-dino-*`) and **no** SAM2 repo.
+  Either one listed is a **finding**: the quote is for a model the run won't load. Check `list_models` for
+  `facebook/sam3` and record which applies:
+  - not fully cached: `plan.downloads_required` names `facebook/sam3`, with a size and a truthy `gated`.
+  - cached: `plan.downloads_required` does not name it, and that is a pass. `get_task("track_people")` must then say
+    sam3's weights are gated under the SAM License.
 - 2 and 3 are `valid: true` and quote the same thing as each other, the Grounding-DINO repo and the SAM2 repo,
   exactly as before #1404. Neither mentions `facebook/sam3`; a sam3 row or gate warning on the default path is a
-  **finding**.
+  **finding**. A repo already cached is not listed, and that is a pass.
 - 4 and 5 are refused at validate (`valid: false`), not at run time, with an error that names `backend` and both
   allowed values, `grounding-dino` and `sam3`. A pass, or a refusal that doesn't name the allowed values, is a
   **finding**.
