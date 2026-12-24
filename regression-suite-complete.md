@@ -1728,14 +1728,17 @@ expected:
 - **The listing and the estimate agree.** `list_workflows(shape="shot",
   traits="identity-referenced")` → at least one entry carrying a non-null
   `observed_minutes` and `observed_runs` (at time of writing
-  `templates/minimax/reference-to-video` at 8.04/11 and `templates/minimax/storyboard`
-  at 11.84/7). `validate_workflow(name=<that entry>)` → `plan.estimate` with
+  `templates/minimax/storyboard` at 11.84/7). Pick an entry whose `cost` has no
+  `per_step` block: one that has it, such as `templates/minimax/reference-to-video`,
+  is priced per step as `derived` whatever its history (dw#1931).
+  `validate_workflow(name=<that entry>)` → `plan.estimate` with
   `basis: "observed"`, `minutes` equal to the listing's `observed_minutes` rounded to
   one decimal, `device: "cuda"`, `measured_on` naming the accelerator, and `runs`
   equal to `observed_runs`. A `basis: "unknown"` on a workflow the listing reports
   history for is the regression.
-- **`runs` is present and honest.** It is `null` on every other basis and an integer
-  on `observed`. `runs: 1` is a measurement of one run and has to be reported as one,
+- **`runs` is present and honest.** It is an integer on `observed`, and on a `derived`
+  or `inherited` figure scaled from observed history, where it is that history's count
+  (dw#1696, dw#1795). It is `null` on every other figure. `runs: 1` is a measurement of one run and has to be reported as one,
   not smoothed into a median — `templates/describe-and-regenerate` answers exactly
   that (5.7 minutes over 1 run, `low_confidence: true`, no curated `cost` block to
   blend toward). A basis of `observed` with `runs` absent or null is a finding: it is
@@ -1752,10 +1755,12 @@ expected:
   `tempered` nor `curated_minutes` does, and swap the name in if it no longer holds.
 - **Off the recorded bucket, it falls back rather than lying.**
   `validate_workflow(name="templates/minimax/storyboard", arguments={"num_frames":
-  175})` → **`runs: null`** and `basis` either `"unknown"` (`minutes: null`) or
-  `"derived"` with a `scaled` that names the frames (since #866 the curated figure is
-  scaled along the moved driver: 9.2 min, "scaled from the curated 10.1 min: frames 175
-  vs 192" on 2026-10-18; see C-F054). Resizing away from the driver values the history
+  175})` → `basis` either `"unknown"` (`minutes: null`, `runs: null`) or
+  `"derived"` with a `scaled` that names the frames. When `scaled` says "scaled from
+  the curated", `runs` is `null` (#866; see C-F054). When it says "scaled from the
+  observed", `runs` is that history's count, equal to the `observed_runs` the listing
+  reports (dw#1696, dw#1795: 10.9 min, `runs: 7`, "scaled from the observed 12.0 min:
+  frames 175 vs 192"). Resizing away from the driver values the history
   was bucketed on must not keep quoting 11.8 under an `observed` label. `basis:
   "observed"` on an overridden shape is the regression, and it is the dangerous one,
   because the answer still looks well-sourced. (`num_frames: 345`, this bullet's value
@@ -1763,7 +1768,7 @@ expected:
   #265.)
 It is a finding if any of the three fail, and specifically if `basis` and `runs`
 disagree in either direction — `observed` without a count, or a count on a figure
-nobody measured here.
+with no measurement from this box behind it (one scaled from the curated row).
 cleanup: none — `list_workflows` and `validate_workflow` are free and write nothing.
 source: moved from S-F030 (curation 2026-09-22, harnest#2); tester, model `opus` via provider `anthropic`, verified in #154 on 2026-09-14
 against dw 0.4.0-beta.4 on `lem`, workspace `qa-verify`. The implementer proposed the
@@ -1857,10 +1862,12 @@ expected:
   run it) with `minutes` > 0 — the template prices at its defaults.
 - Steps 2 and 3: **either** `basis: "unknown"`, `minutes: null`, `runs: null`,
   `measured_on: null` — neither the catalog nor the observed figure is quoted for a
-  driver value it was not measured at — **or** `basis: "derived"`, `runs: null`, with
-  `scaled` naming the moved driver (#866 scales the curated figure: on 2026-10-18 step 2
-  gave 3.6 min "frames 241 vs 121" and step 3 gave 3.1 min "canvas 1280x704 vs
-  960x544") — **or**, once this box has accumulated enough
+  driver value it was not measured at — **or** `basis: "derived"` with `scaled` naming
+  the moved driver: `runs: null` when `scaled` says "scaled from the curated" (#866: on
+  2026-10-18 step 2 gave 3.6 min "frames 241 vs 121" and step 3 gave 3.1 min "canvas
+  1280x704 vs 960x544"), or the observed history's `runs` when it says "scaled from the
+  observed" (dw#1696, dw#1795: step 3 gave 4.1 min, `runs: 48`, "scaled from the
+  observed 2.4 min") — **or**, once this box has accumulated enough
   real runs at that exact overridden value, `basis: "observed"` with
   `low_confidence: true` and `minutes` specific to *that* value's own bucket (#301/#319's
   small-n tempering, landed 2026-09-21, after this case was written). Either way
