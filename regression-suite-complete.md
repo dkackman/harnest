@@ -12886,7 +12886,7 @@ It is a **finding** if:
 cleanup: `delete_workflow("c-f500-ref2v", acknowledged_cost=true)`.
 metrics: none.
 
-### C-F501 — A saved copy of `dialogue-short` is ≈21 min at its own canvas and scales with the shots' total frames
+### C-F501 — A saved copy of `dialogue-short` carries a ≈21 min catalog cost and is quoted per step, shot by shot
 source: tester, spec for #906 from #866's plan v4 (claude-opus-5-5 via anthropic)
 Free (`save_workflow` writes, nothing runs). Workspace `regression-complete`.
 1. Take `get_workflow("templates/minimax/dialogue-short")`, drop `observed`, and save it unchanged
@@ -12900,19 +12900,19 @@ expected:
 - D is between 19 and 23.5. The plan re-prices the 42-minute figure measured at 1344x768 to the
   template's 960x544 canvas: 42×522240/1032192 ≈ 21.3. The template's own `cost` entry carries the
   same D, and its `vram_estimate.reason` no longer describes the figure as measured at 1344x768.
-- Call 1 returns D with `basis: "catalog"`.
-- Call 2 returns `basis: "derived"`, minutes ≈ D×705/637 (±5%), and `scaled` naming the frames or
-  shots.
-- Call 3 returns a number with `basis: "derived"`. Record it beside D×496/637 ≈ 0.78·D and
-  D×(4/5)×(496/637) ≈ 0.62·D. The plan doesn't settle whether list-length scaling and the
-  summed-frames ratio both apply to a dropped shot (see #866's spec note).
+- Call 1 returns 31.7 minutes (±5%), not D, with `basis: "derived"`, and `scaled` starts `priced per step over 5 shots`.
+  The copy carries the template's `per_step` cost block (dw#1931): each shot costs `setup_s + steps × step_s`, where
+  `step_s` = (`seconds_at` + `per_frame_s` × frames + `per_reference_s` × image references) × canvas area /
+  `measured_at` area. The shots sum, and the two portraits are added.
+- Call 2 returns `basis: "derived"` and call 1 + 2.2 minutes (±0.2), the price of 68 more frames in one shot.
+- Call 3 returns `basis: "derived"` and call 1 − 7.9 minutes (±0.2), the whole price of the dropped shot.
 
 Before #906, observed history was bucketed by shot count. Pinned 2026-10-14: 38.57 cold over five
 runs of the template.
 It is a **finding** if:
 - D is still ≈42;
-- call 2 or 3 returns `unknown`, or the unscaled D;
-- call 2 isn't within 5% of D×705/637.
+- any call's `basis` is not `derived`, or any call returns the unscaled D;
+- call 1, 2 or 3 is outside its band above.
 cleanup: `delete_workflow("c-f501-dialogue", acknowledged_cost=true)`.
 metrics: none.
 
