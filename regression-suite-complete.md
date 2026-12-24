@@ -4528,9 +4528,12 @@ only the last inner shot of input 1. It must mark only the first inner shot of i
    validate>, wait_seconds=55)`.
 4. `assess_output(name=<the film file>, probe="analyze_seams")`.
 expected:
-- Arm A: `succeeded`. Its warnings are the `bed` step's quiet-overall note and a
+- Arm A: `succeeded`. Its warnings are the `bed` step's quiet-overall note, a
   `match_levels_held` line on `edit` for each shot whose peak at the rms target would pass
-  −3.0 dBFS (dw#1248, dw#1291; `ep53-episode.mp4` here, −2.3 dBFS peak, held 0.7 dB short).
+  −3.0 dBFS (dw#1248, dw#1291; `ep53-episode.mp4` here, −2.3 dBFS peak, held 0.7 dB short), and
+  exactly one `shot_name_collision` line ("joined shots share a name", prefixed `edit:`, dw#1794),
+  because `ep53-episode.mp4` itself repeats `ep42-shot1-accuse.mp4`, `ep42-shot2-deflect.mp4` and
+  `ep37-shot1-receipt.mp4`.
 - Arm A: the `film` manifest entry lists eight shots at start_frame 0/124/248/372/496/608/720/832,
   num_frames 124/124/124/124/112/112/112/124, the last three with `overlap_frames: 12`
   (the same list `get_gallery_metadata` gives for `ep53-episode.mp4`).
