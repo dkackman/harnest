@@ -28329,17 +28329,16 @@ It is a **finding** if step 1 lost the key or changed it, or if step 2 shows it.
 cleanup: C-F1533's.
 metrics: none.
 
-### C-F1536 — `templates/minimax/dialogue-short` declares `first_at_shape` at 6.0 min over width, height, dtype and attention
+### C-F1536 — `templates/minimax/dialogue-short` declares no `first_at_shape`, and the compact listing shows none
 source: tester, spec for #1764 from #1615's plan v3 (claude-opus-5-5 via anthropic)
 
 Free.
 1. `get_workflow(name="templates/minimax/dialogue-short")`.
 2. `list_workflows(shape="sequence")` in its compact default form.
 expected:
-- Step 1: its cost row carries `"first_at_shape": {"minutes": 6.0, "keys": ["width", "height", "weights_dtype",
-  "attention_backend"]}`. Every name in `keys` is a variable step 1 also declares.
+- Step 1: no `cost` row carries a `first_at_shape` key (retired in #1959); the row's `per_step` block prices the shots.
 - Step 2: dialogue-short is listed and `first_at_shape` appears nowhere in the listing.
-It is a **finding** if the key is missing, the figure isn't 6.0, `keys` differs, or the compact listing carries it.
+It is a **finding** if a cost row carries the key, `per_step` is missing, or the compact listing carries the key.
 cleanup: none.
 metrics: none.
 
