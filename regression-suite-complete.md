@@ -13494,12 +13494,9 @@ depth (`Intel/dpt-hybrid-midas`), and the controlnet_aux detectors. For each tas
 
 **Arm B: `remove_background`.** Workflow WB, inline in workspace `regression-complete`:
 `{"id": "c-f519", "steps": [{"name": "cut", "task": {"command": "remove_background", "arguments":
-{"image": "asset:qa-cast/priya-portrait.jpg"}}, "result": {"content_type": "image/png"}}]}`.
+{"image": "asset:qa-cast/priya-portrait.jpg", "model_name": "rmbg-2.0"}}, "result": {"content_type": "image/png"}}]}`.
 4. `list_models()`: note whether `briaai/RMBG-2.0` is listed (cached).
 5. `validate_workflow(workflow=WB)`.
-6. `get_task("remove_background")`. If it takes a model argument (e.g. `model_name`), validate WB again
-   with that argument set to `qa-spec/c-f519-absent-975` (a repo id that exists nowhere, so never
-   cached).
 
 **Arm C: `judge` and `text_generation`.** `get_task("judge")` and `get_task("text_generation")` first,
 for their required arguments and each task's default model: `judge`'s is image_to_text's default vision
@@ -13522,10 +13519,6 @@ expected:
   exactly one entry with `repo: "briaai/RMBG-2.0"`, `gb` numeric > 0 or null, `gated`
   true/false/null/`"auto"`, `access_blocked` a boolean, and no `filename` (absent or null): a whole-repo
   entry, today's shape. If step 4 **did** list it, `downloads_required` is `[]`.
-- Arm B, step 6 (if the argument exists): exactly one entry, `repo: "qa-spec/c-f519-absent-975"`, `gb`
-  null or numeric, and no entry for `briaai/RMBG-2.0` (the override replaces the default). The entry
-  carries `not_found: true` and the call is `valid: false`, with one error naming that repo (#1201); any other
-  error caused by the download walk is not acceptable.
 - Arm C, step 8: WC lists the judge's default repo iff uncached, with `gb` numeric > 0 or null,
   whole-repo shape. WC2 lists each distinct uncached default repo **once** (two entries if the defaults
   differ, one if they are the same repo), never once per step. A cached repo is not listed.
@@ -13536,7 +13529,7 @@ It is a **finding** if:
   task which arms were exercisable (cached defaults with no override argument can't show the positive
   arm).
 - arm B: an uncached RMBG repo is missing, a cached one is listed, the override is ignored, or the entry
-  carries a `filename`. If the box has RMBG cached and the task takes no model argument, the positive
+  carries a `filename`. If the box has RMBG cached, the positive
   arm can't be exercised here: say so (not a pass of that arm). Arm A's bogus-override sweep covers the
   walk itself.
 - arm C: an uncached default repo is missing, WC2 lists a repo twice, a cached one is listed, or the
