@@ -344,6 +344,14 @@ smoke's Fixtures lists the asset too.
   shared=true, workspace="breaking-news")`. If that run is gone, report the cases blocked. A substitute needs unscripted
   babble before one scripted line, and `check_script` must flag it as `unscripted_speech`.
   (Added by the spec session for #1966, model `claude-opus-5-5` via `anthropic`.)
+- `asset:qa-1974/studio-tone.wav` (C-F1642, a hot generated room tone, 12 s, 44.1 kHz mono) is made by C-F1642's setup
+  when missing and reused by later cases. Keep it across runs.
+  (Added by the regression agent, model `claude-sonnet-5-6` via `anthropic`.)
+- `asset:qa-1974/studio-tone-16k.wav` (the same tone, 16 kHz mono, 4.96 s) is made by the bed-level case's arm 4 when
+  missing. Keep it across runs.
+- `asset:qa-2065/key-a-2688x1536.png`, `key-b-2688x1536.png`, `vid-a-1344x768.png`, `near-1920x1088.png` and
+  `over-1920x1104.png` (all under `qa-2065/`) are made by C-F1728 when missing. Keep them across runs, as its cleanup
+  line says. (Both entries added by the regression agent, model `claude-sonnet-5-6` via `anthropic`.)
 
 ## Functional
 

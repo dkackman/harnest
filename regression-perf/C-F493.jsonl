@@ -1,0 +1,1 @@
+{"ts":"2026-12-24T06:00:10Z","level":"complete","case":"C-F493","metric":"N","condition":"observed","value":45324,"unit":"MB","server":"0.28.0-alpha.1","model":"claude-sonnet-5-6","provider":"anthropic","ref":"validate_workflow templates/minimax/reference-to-video int4 after job 0db6fc02019b","note":"basis observed, runs 127; int8 M 66945 (runs 22)"}

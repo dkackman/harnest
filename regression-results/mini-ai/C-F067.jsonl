@@ -1,1 +1,2 @@
 {"ts": "2026-10-25T21:45:22Z", "level": "complete", "case": "C-F067", "outcome": "pass", "issue": null, "secs": 13.1, "session": "regression-mini-ai:complete.mini-ai-1.46", "head": "develop @ 68ae280a", "model": "claude-sonnet-5-5", "server": "mini-ai"}
+{"ts": "2026-12-24T01:08:53Z", "level": "complete", "case": "C-F067", "outcome": "pass", "issue": null, "secs": 16.9, "session": "regression-mini-ai:complete.mini-ai-1.5", "head": "develop @ 4804232b", "model": "claude-sonnet-5-6", "server": "mini-ai"}

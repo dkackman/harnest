@@ -1,1 +1,2 @@
 {"ts":"2026-11-27T19:20:03Z","level":"complete","case":"C-F100","metric":"level_spread_db","condition":"-","value":11.1,"unit":"dB","server":"0.23.0-alpha.4","model":"claude-sonnet-5-5","provider":"anthropic","ref":"job 8279f744c740"}
+{"ts":"2026-12-24T02:43:13Z","level":"complete","case":"C-F100","metric":"level_spread_db","condition":"-","value":11.1,"unit":"dB","server":"develop@4804232b","model":"claude-sonnet-5-6","provider":"anthropic","ref":"job 7ba90e980757"}

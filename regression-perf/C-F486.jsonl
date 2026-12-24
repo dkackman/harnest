@@ -1,0 +1,1 @@
+{"ts":"2026-12-24T12:00:00Z","level":"complete","case":"C-F486","metric":"projected_mb","condition":"saved-t2i-seed42","value":28675,"unit":"MB","server":null,"model":"claude-sonnet-5-6","provider":"anthropic","ref":"job 7aeca065e425","note":"time of day approximate; P unavailable (job peak null, mark not raised, #1754); runs 119"}

@@ -1,0 +1,1 @@
+{"ts": "2026-12-24T11:25:39Z", "level": "complete", "case": "C-F1691", "outcome": "pass", "issue": null, "secs": 17.7, "session": "regression:complete.lem-1.52", "head": "develop @ e4fa8f45", "model": "claude-sonnet-5-6", "server": "lem"}

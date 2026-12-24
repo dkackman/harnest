@@ -1,2 +1,3 @@
 {"ts": "2026-10-25T21:16:43Z", "level": "complete", "case": "C-F080", "outcome": "fail", "issue": 1003, "secs": null, "session": "regression:complete.lem-1.8", "head": "develop @ cb87cfe9", "model": "claude-sonnet-5-5", "server": "lem"}
 {"ts": "2026-11-27T19:16:45Z", "level": "complete", "case": "C-F080", "outcome": "pass", "issue": null, "secs": 17.8, "session": "regression:complete.lem-1.13", "head": "develop @ 53640084", "model": "claude-sonnet-5-5", "server": "lem"}
+{"ts": "2026-12-24T04:57:42Z", "level": "complete", "case": "C-F080", "outcome": "pass", "issue": null, "secs": 84.5, "session": "regression:complete.lem-2.21", "head": "develop @ e4fa8f45", "model": "claude-sonnet-5-6", "server": "lem"}

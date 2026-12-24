@@ -1,2 +1,3 @@
 {"ts": "2026-11-08T21:50:42Z", "level": "complete", "case": "C-F386", "outcome": "pass", "issue": null, "secs": 17.9, "session": "regression-mini-ai:complete.mini-ai-1.34", "head": "develop @ 39720f89", "model": "claude-sonnet-5-5", "server": "mini-ai"}
 {"ts": "2026-11-27T17:39:31Z", "level": "complete", "case": "C-F386", "outcome": "pass", "issue": null, "secs": 49.7, "session": "regression-mini-ai:complete.mini-ai-1.22", "head": "develop @ 53640084", "model": "claude-sonnet-5-5", "server": "mini-ai"}
+{"ts": "2026-12-24T02:36:01Z", "level": "complete", "case": "C-F386", "outcome": "pass", "issue": null, "secs": 13.1, "session": "regression-mini-ai:complete.mini-ai-1.52", "head": "develop @ 4804232b", "model": "claude-sonnet-5-6", "server": "mini-ai"}
