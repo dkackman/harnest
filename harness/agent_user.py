@@ -247,6 +247,8 @@ def open_drafts(path=CONTRACT_DRAFTS):
         st = os.lstat(path)
         if not stat.S_ISDIR(st.st_mode):
             return f"{path} is not a real directory"
+        if st.st_uid not in (0, os.getuid()):  # its owner could replace any draft, sticky or not
+            return f"{path} is owned by uid {st.st_uid}; remove it and restart the loop"
         if stat.S_IMODE(st.st_mode) != 0o1777:
             os.chmod(path, 0o1777, follow_symlinks=False)
     except OSError as e:

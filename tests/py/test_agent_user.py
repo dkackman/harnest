@@ -244,6 +244,14 @@ class OpenDrafts(unittest.TestCase):
         self.assertIn("not a real directory", agent_user.open_drafts(self.d))
         self.assertEqual(stat.S_IMODE(there.stat().st_mode), 0o700)
 
+    def test_refuses_a_folder_another_user_made(self):
+        # its owner could replace any draft in it, sticky or not
+        self.d.mkdir(mode=0o755)
+        me = os.getuid()
+        with mock.patch.object(agent_user.os, "getuid", return_value=me + 1):
+            self.assertIn("owned by uid %d" % me, agent_user.open_drafts(self.d))
+        self.assertEqual(self.mode(), 0o755)
+
     def test_a_folder_it_cannot_open_is_said_not_raised(self):
         self.d.mkdir(mode=0o755)
         with mock.patch.object(agent_user.os, "chmod", side_effect=PermissionError("not yours")):

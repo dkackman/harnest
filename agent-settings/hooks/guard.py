@@ -3721,6 +3721,10 @@ def consumer_python_rule(cmd, segs):
         os.path.realpath("/tmp"), os.path.basename(CONTRACT_DRAFTS)
     ):
         deny("%s is a symlink or not a directory in /tmp. " % CONTRACT_DRAFTS + msg)
+    # every session user can write there (1777, harnest#453): sticky keeps others off a
+    # draft, except the folder's owner, and a draft must be this session user's own
+    if st.st_uid not in (0, os.getuid(), os.stat(harness_main_root()).st_uid):
+        deny("%s belongs to another user, who could replace a draft. " % CONTRACT_DRAFTS + msg)
     for cid in m.group(2).split():
         draft = os.path.join(CONTRACT_DRAFTS, cid + ".json")
         try:
@@ -3729,6 +3733,8 @@ def consumer_python_rule(cmd, segs):
             deny("no draft case at %s: Write it first. " % draft + msg)
         if not stat.S_ISREG(st.st_mode) or st.st_size > CASE_MAX:
             deny("the draft %s is a symlink, not a regular file, or over 256 KB. " % draft + msg)
+        if st.st_uid != os.getuid():
+            deny("the draft %s belongs to another user: run only one you wrote. " % draft + msg)
 
 
 CONTRACT_IMPLEMENTER_MSG = (
