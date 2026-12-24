@@ -6131,7 +6131,7 @@ upscale C-F178 uses).
 2. Queue two jobs back to back, with no `wait_seconds`:
    - A: `templates/upscale-spandrel` with `arguments={"input_image": "asset:qa-cast/priya-portrait.jpg"}`
      and `acknowledged_cost` per its `validate_workflow` plan;
-   - B: C-F180's qr workflow with `qr_code_contents: "c-f181"` and `id: "c-f181-export"`.
+   - B: the qr workflow of C-F1514's token arm with `qr_code_contents: "c-f181"` and `id: "c-f181-export"`.
    Then at once call `export_job` on A and then on B. Right after each call, `get_job` it and
    record its status. A refusal counts only when the status was `running` or `queued` at the
    time. A job that already finished makes that arm **inconclusive**, not passed: say so.
@@ -6142,14 +6142,14 @@ expected:
 - Step 1 is refused as not found (404), naming the id.
 - Step 2: each export of an unfinished job is refused (409) with "only a finished job can be
   exported" or the same meaning.
-- Step 3 succeeds, with `auth_required: false` and a fetch `next` as in C-F180.
+- Step 3 succeeds, with `auth_required: false` and a fetch `next` as in C-F1514's token arm.
 - Step 4 is refused (409), saying the export already exists and pointing at `overwrite`.
 - Step 5 succeeds. Its `files` names the same files as step 3 (paths equal; sizes equal for the
   PNG), and its `auth_required`/`open_url`/`next` match step 3's.
 It is a **finding** if an unfinished job exports, if a repeat silently overwrites, or if
 `overwrite=true` is refused.
 Not asserted: how a `failed` or `cancelled` job is treated. The plan doesn't say.
-cleanup: `delete_output(job_id=…)` for A and B. Also delete what `export_job` wrote, as in C-F180.
+cleanup: `delete_output(job_id=…)` for A and B. Also delete what `export_job` wrote, as in C-F1514's token arm.
 metrics: none.
 
 ### C-F182 — the served `export_job` description and the multi-job skills point at fetching the export zip
@@ -6175,7 +6175,7 @@ expected:
 - Step 3: none of the three skills tells the agent not to fetch an export zip, or to hand it to
   the person, because of the server's token.
 It is a **finding** if any served text still says a token-gated zip can't be fetched. That
-contradicts C-F180's `auth_required: false`.
+contradicts C-F1514's `auth_required: false`.
 cleanup: none.
 metrics: none.
 
@@ -6434,7 +6434,7 @@ expected:
   (plan design point 5: that name would load bare frames and drop audio).
 - Step 2 (#1098) also lists `min_frames`, `max_frames` and `fps`, each **optional** with no
   default that turns a check on (null/absent), each with a positive domain. Every argument
-  C-F357 lists is unchanged, defaults included (`modulus` 8, `remainder` 1, `multiple` 32).
+  C-F196's `get_task` arm lists is unchanged, defaults included (`modulus` 8, `remainder` 1, `multiple` 32).
 - Step 2's descriptions say the window is checked against the crop count, and `fps` against
   the clip's rate within ±0.01.
 - Step 3 has a section for `crop_face_track`. It names the `{crops, track}` result, the 8n+1
@@ -6944,7 +6944,7 @@ metrics: none.
 
 ### C-F209 — one anchor and `tempo_bpm` give an exact even grid from the anchor
 source: tester, spec for #625 from #600's plan v2 (claude-opus-5-5 via anthropic)
-CPU only. Run on `asset:qa-cast/ep15-song.mp3` as in C-F207, once for each `anchors` form the
+CPU only. Run on `asset:qa-cast/ep15-song.mp3` as in C-F206's song arm, once for each `anchors` form the
 plan names.
 1. `analyze_beats` with `tempo_bpm: 120, anchors: [1.25]`.
 2. The same with `anchors: [{"beat_index": 0, "seconds": 1.25}]`.
@@ -6986,7 +6986,7 @@ metrics: none.
 ### C-F211 — `analyze_beats` refuses an empty or inverted tempo range and an anchor past the end before running
 source: tester, spec for #625 from #600's plan v2 (claude-opus-5-5 via anthropic)
 Free for the static arms. The anchor arm may reach run start. Each is an inline one-step
-workflow on `asset:qa-cast/ep15-song.mp3` (30.03 s), shaped as in C-F207.
+workflow on `asset:qa-cast/ep15-song.mp3` (30.03 s), shaped as in C-F206's song arm.
 1. `validate_workflow` with `min_bpm: 120, max_bpm: 120`.
 2. `validate_workflow` with `min_bpm: 150, max_bpm: 90`.
 3. `validate_workflow` with `anchors: [45.0]`, then `anchors: [{"beat_index": 0, "seconds":
@@ -7481,7 +7481,7 @@ belongs to the task, not to the template, so this case uses C-F229's RT, never
 2. **`output:` source.** Make a 124-frame file with a short CPU job:
    `concat_videos(videos: ["asset:qa-cast/ep6-cold-open.mp4"])` saved as `video/mp4`. Then
    validate RT with `source_video: "output:<that file>"` and 4 windows.
-3. **Unknowable source.** Use C-F232's form, where `source` is `"previous_result:frames"`,
+3. **Unknowable source.** Use C-F229 step 5's form, where `source` is `"previous_result:frames"`,
    with 4 windows.
 4. **Non-literal `num_frames`.** RT with 4 windows. Add a step `nf: get_dict_value(dict:
    {"n": 33}, key: "n")`, and give `join` `num_frames: "previous_result:nf"`.
@@ -8600,7 +8600,7 @@ expected:
 - Step 6 and both skills name `templates/check-script` for that check.
 - None of them still has the hand procedure for it: transcribe the take, `get_output_text`,
   compare to the script by eye, delete the scratch run.
-- Any argument they show (`input_audio`, `lines`, `shots`) exists in C-F291's
+- Any argument they show (`input_audio`, `lines`, `shots`) exists in C-F292's
   `variable_names`.
 It is a **finding** if any of the three places still carries the by-eye procedure, or doesn't
 name the template, or names a variable the template lacks.
@@ -9831,7 +9831,8 @@ metrics: none.
 ### C-F349 — plan.estimate names the card it priced for
 source: tester, spec for #677 from #462's plan v1 (claude-opus-5-5 via anthropic)
 Free, no job: `validate_workflow` on W by name, and on an inline copy of W with its top-level
-`cost` set as in C-F344 with `V = 20`.
+`cost` set to `[{"device": "cuda", "name": "RTX 3090", "vram_gb": 20, "minutes": 0.2}]`
+(the form of C-F365 step 6).
 expected:
 - Each `plan.estimate` carries a field that names one card: a GPU name, or a
   `cuda:<N>`+name string matching an entry of `get_health().workers`. It is the card the
@@ -9914,7 +9915,7 @@ expected:
 - Every argument above is still listed, with the same required flag, default, domain and
   choices. Wording may change, but the meaning may not.
 - Stage C (#775) adds `modulus`/`remainder`/`multiple` to `crop_face_track`. If C has merged by
-  the time this runs, those additions aren't a failure here (C-F357 covers them).
+  the time this runs, those additions aren't a failure here (C-F196 covers them).
 It is a **finding** if an argument is missing, or its default, domain, choices or required flag
 changed.
 cleanup: none.
@@ -10362,7 +10363,7 @@ Only asset/output/path sources take the new range read. An earlier step's frames
 must behave as before: the former windows the frames it was given, the latter gives a silent
 window.
 1. `previous_result:` arm: an inline workflow whose step `frames` is `video_frames` over
-   `asset:qa-cast/ep6-cold-open.mp4` (as C-F228 builds it), then `window_video` with `video:
+   `asset:qa-cast/ep6-cold-open.mp4` (as C-F226 step 5 builds it), then `window_video` with `video:
    "previous_result:frames"`, index 1, num_frames 33, overlap 8, fps 24, a `video/mp4` result.
    Run with `acknowledged_cost=true, wait_seconds=55`.
 2. URL arm: the same `window_video` (index 0, num_frames 33, overlap 8) with `video` set to a
@@ -10373,8 +10374,8 @@ window.
    for arm 1 also the source at frames 17 and 49.
 expected:
 - Arm 1 `succeeded`: 33 frames, window frame 0 = source 17 and frame 32 = source 49
-  (window 1 covers `[17, 50)`), and no audio stream, as C-F228 expects of a frames-only
-  source. If `window_video` refuses a frame array, use C-F228's `output:` fallback and say so.
+  (window 1 covers `[17, 50)`), and no audio stream, as C-F226 step 5 expects of a frames-only
+  source. If `window_video` refuses a frame array, use C-F226 step 5's `output:` fallback and say so.
 - Arm 2 `succeeded`: 33 frames of the clip, and no audio track (or a silent one).
 It is a **finding** if either arm is refused or fails where it ran before the stage, arm 1's
 frames are a different span, or arm 2 has non-silent audio.
@@ -10768,7 +10769,7 @@ amended: 2026-11-26, suite review: #834 landed so the members are exactly three;
 source: tester, spec for #834 from #828's plan v2 (claude-opus-5-5 via anthropic)
 Read side of the registry against real runs. Needs a server with `DW_QUANTIZED_CACHE=1` and one H3 config already
 cached by #826 (lem); on a server without it, skip and say why. GPU: one H3 run; quote `plan.estimate` first.
-1. `get_server_info()`; note `quantized`'s `bytes` and entry count (both > 0, per C-F391).
+1. `get_server_info()`; note `quantized`'s `bytes` and entry count (both > 0, per C-F389).
 2. Run the H3 template whose config is cached (`templates/minimax/video-with-audio` with its defaults, seed 42, unless
    the issue names another) with `acknowledged_cost=true, wait_seconds=55`, then `wait_for_job` until it ends.
 3. Read the run's per-component `quantized_cache` outcome where #826 reports it (`get_job`, or `get_job_events`).
@@ -11002,7 +11003,7 @@ setup: workspaces `qa-c-f403-a`/`-b`. In A, run `{"id": "qa-c-f403", "steps": [{
 `get_output_frames(name=<the run's mp4>, seams=true, workspace="qa-c-f403-a")`.
 1. `copy_to_workspace(destination="qa-c-f403-b", source="qa-c-f403-a", assets=["proj/"])`.
 2. `list_assets` in B. Then `assess_output(name="asset:proj/clip.mp4", workspace="qa-c-f403-b")`.
-3. Change the note on `proj/clip.mp4` in B to `"changed in B"`, with the server's note tool (as in C-F398). Then read
+3. Change the note on `proj/clip.mp4` in B to `"changed in B"`, with the server's note tool (as in C-F395's note arm). Then read
    both workspaces' notes for the asset (`list_assets`).
 expected:
 - 1: success. `copied.assets` lists `proj/clip.mp4`, and `copied.runs` is empty. The no-jobs note is absent or
@@ -11206,7 +11207,7 @@ absorbs: C-F416 (merged 2026-11-26, suite review)
 
 ### C-F418 — dropping the LoRA warns `lora_disabled`, and the section's base rung names the base schedule
 source: tester, spec for #882 from #862's plan v2 (claude-opus-5-5 via anthropic)
-Free. On `templates/minimax/dialogue-short`, with the voices from C-F416, run `validate_workflow` three times with
+Free. On `templates/minimax/dialogue-short`, with the voices from C-F415, run `validate_workflow` three times with
 `lora_model_name: null`, `video_shift` 12, `audio_shift` 3, and `num_inference_steps` 9, 12 and 30 in turn.
 expected:
 - All three: `valid: true`. At 9 steps there is a null-LoRA ("undertrained") warning saying the LoRA was dropped; at
@@ -11221,11 +11222,11 @@ metrics: none.
 source: tester, spec for #882 from #862's plan v2 (claude-opus-5-5 via anthropic)
 Free.
 1. `validate_workflow(name="templates/minimax/reference-to-video", arguments=<L1 from C-F415> + {"width": 1340})`.
-2. `validate_workflow(name="templates/minimax/dialogue-short", arguments=<B3 from C-F416> + {"width": 1340})`.
+2. `validate_workflow(name="templates/minimax/dialogue-short", arguments=<B3 from C-F415> + {"width": 1340})`.
 3. Read the section's cinema path again.
 expected:
 - 1, 2: refused before any GPU work, naming `width` and the multiple-of-32 rule (`32*n+0`). The section's own 1344
-  and 768 values are multiples of 32, so C-F415 and C-F416 pass.
+  and 768 values are multiples of 32, so C-F415 passes.
 - 3: no base-model rung (`lora_model_name: null`) has fewer than 12 steps. 12 is B3's own count.
 It is a **finding** if 1 or 2 is accepted, or if the section offers a base rung under 12 steps.
 cleanup: none.
@@ -11273,7 +11274,7 @@ absorbs: C-F424 (merged 2026-11-26, suite review)
 source: tester, spec for #883 from #865's plan v1 (claude-opus-5-5 via anthropic)
 Free. For each of the 15 new templates in C-F420, supply the inputs it requires from the Fixtures: an image or subject
 input gets `asset:qa-cast/priya-portrait.jpg`, a voice or audio input gets `asset:qa-cast/priya-voice.wav`
-(`dialogue-short` takes it as both `character_a_voice` and `character_b_voice`, as in C-F416). A required input this
+(`dialogue-short` takes it as both `character_a_voice` and `character_b_voice`, as in C-F415). A required input this
 list doesn't name is the one validate's refusal names; fill it the same way. Call that set `<base>`.
 1. `validate_workflow(name=..., arguments=<base>)` for each.
 2. `validate_workflow(name=..., arguments=<base> + {"attention_backend": "sage_hub"})` for each.
@@ -11755,7 +11756,7 @@ Validate only. Call `get_server_info` first and note `device`. `<NC>` is `<SC>` 
 4. `<NC>` with `configuration.attention_backend = "native"`.
 5. `<NC>` with `configuration.attention_backend = "_native_flash"`: "flash" in the name, but the native family.
 6. `validate_workflow(name="templates/minimax/video-with-audio", arguments={"attention_backend": "sage_hub"})`.
-7. `validate_workflow(name="templates/minimax/video-with-audio")`: its `attention_backend` default is null.
+7. `validate_workflow(name="templates/minimax/video-with-audio")`: its `attention_backend` default is `"sparse"`, which is not a CUDA-only backend.
 expected:
 - every call: `valid: true`, `errors: []`.
 - `device` is `"mps"` or `"cpu"`. 1, 2, 3 and 6 each carry exactly one `attention_backend_unavailable` warning.
@@ -11798,7 +11799,7 @@ Validate only, on any server, with each template's stored defaults (no `argument
    `templates/minimax/video-with-audio-768p` and `templates/minimax/image-to-video`.
 expected:
 - every call: no warning carries `cache_short_schedule`, `taylorseer_state_unestimated` or
-  `compile_fullgraph_with_cache`. With their `attention_backend` default null, the H3 templates also carry no
+  `compile_fullgraph_with_cache`. With their `attention_backend` default `"sparse"` (not a CUDA-only backend), the H3 templates also carry no
   `attention_backend_unavailable`.
 It is a **finding** if a shipped template warns one of these codes on its own defaults. Name the template and the
 warning.
@@ -11823,7 +11824,7 @@ metrics: none.
 
 ### C-F454 — `compare_outputs`: reruns side by side give a labelled grid and `identical`/high-PSNR metrics; the same name twice is `identical`; a different output scores lower, and `baseline` picks the reference row
 source: tester, spec for #889 from #871's plan v2 (claude-opus-5-5 via anthropic)
-**Fixture for C-F454–C-F465** (CPU utility tasks only, no model, so it holds on any server).
+**Fixture for C-F454–C-F464** (CPU utility tasks only, no model, so it holds on any server).
 Workflow W: `{"id": "c-f454-cmp", "variables": {"contents": "compare", "width": 512, "height": 512,
 "frames": 121, "grain": 0.0, "seed": 1, "fps": 24}, "steps": [{"name": "qr", "task": {"command":
 "qr_code", "arguments": {"qr_code_contents": "variable:contents", "width": "variable:width", "height":
@@ -13633,7 +13634,7 @@ template; confirm with `list_models`). Build inline workflows from its definitio
 4. W4: two identical `upscale` steps, `qa-spec/c-f529-975` + `a.safetensors`.
 5. (unsized/offline arm) Read W1's and W3's responses again for their file entries (unsizable files).
    Then C-F528's step 2 with size lookup off, if the interface offers a switch or the server is offline
-   (as in C-F526: the `validate_workflow` schema, from `get_schema` or the tool's own parameters,
+   (as in C-F520 step 6: the `validate_workflow` schema, from `get_schema` or the tool's own parameters,
    exposes a switch that turns size lookup off, e.g. `lookup_sizes`; or the server reports itself
    offline in `get_health` or a note in the plan, in which case validate it as is).
 expected:
@@ -13743,7 +13744,7 @@ fields to every seam record, measured between the 4 frames before the seam and t
 `look_ratio` (the largest |step| over that measure's own local rate, ≥ 0),
 `look_ratio_measure` (`saturation`, `lightness` or `contrast`) and `detail_ratio` (after ÷
 before high-frequency detail, or null when the before window is flat). They are measures
-only: no new rule or finding. Arms B–D below and C-F542–C-F544 reuse this case's workflow L.
+only: no new rule or finding. Arms B–D below and C-F542 and C-F543 reuse this case's workflow L.
 CPU only, no model.
 
 **Workflow L** (one inline `run_workflow` in this suite's workspace, id `qa-c-f538`;
@@ -15166,7 +15167,7 @@ absorbs: C-F582 (merged 2026-11-26, suite review)
 
 ### C-F626 — matched pairings warn when a paired phrase is under 1/4 or over 4× the median phrase, naming the line, and still pair
 source: tester, spec for #1105 from #1095's plan v3 (claude-opus-5-5 via anthropic)
-CPU only. C-F584's one-step `plan_cuts` workflow (`fps: 24`, `segment_by: "line"`, `min_scene_s: 1.0`,
+CPU only. C-F585's one-step `plan_cuts` workflow (`fps: 24`, `segment_by: "line"`, `min_scene_s: 1.0`,
 `include_instrumental_gaps: false`), 4 lyric lines (C-F585 arm a's) unless an arm says otherwise. Each
 arm's 4 phrases have equal middle durations, so the median is the same under either even-count
 convention. Run each with `wait_seconds=55` and read it.
@@ -15178,7 +15179,7 @@ c. At 1/4 exactly: phrases 1.0–7.0, 7.5–9.0, 9.5–15.5, 16.0–22.0 (6, 1.5
 d. At 4× exactly: phrases 1.0–3.0, 3.5–5.5, 6.0–8.0, 8.5–16.5 (2, 2, 2, 8 s), `duration_s: 20`.
 e. Arm a's phrases with **no** `lyrics`.
 f. Arm a's phrases with 5 lines (C-F585 arm c's): counts differ.
-g. C-F584's own phrases (2, 1.5, 2.5, 5 s; median 2.25) with the 4 lines.
+g. C-F585's own phrases (2, 1.5, 2.5, 5 s; median 2.25) with the 4 lines.
 expected:
 - a: a warning naming the line paired with the 1.2 s phrase ("Bravo line two" or line 2) as short
   for its phrase, saying to check the phrases by ear. The pairing still happens: four vocal shots
@@ -15187,7 +15188,7 @@ expected:
   pieces, if `max_scene_s` splits it, each carry the whole line).
 - c and d: no disproportion warning (the plan says "under 1/4" and "over 4×").
 - e: no disproportion warning (no lines are paired); one `lyric: null` shot per phrase.
-- f: the count-mismatch warning (C-F624 a's) and no disproportion warning (nothing is paired one to
+- f: the count-mismatch warning (C-F585 arm c's) and no disproportion warning (nothing is paired one to
   one); the even spread.
 - g: no disproportion warning.
 It is a **finding** if a or b gives no warning, names the wrong line or none, lacks the check-by-ear
@@ -15853,7 +15854,7 @@ expected:
 - 4: both rows' `texture` are equal band for band at every moment, and every one of the second row's 27
   `texture_ratio` values (9 × 3 moments) is 1.0 (to the printed precision; `1`, `1.0`, `1.000` all count),
   never null. Frame 123 (the last of 124) is measured, not past the end. Pairwise metrics read `identical`
-  as in C-F455.
+  as in C-F454's same-name arm.
 - 5: rows stay in the given order; `texture_ratio` sits on the first row (shot 1) and not on the baseline
   (shot 2); each ratio equals shot 1's band / shot 2's band. The `texture` values of both rows equal what
   C-F662 call 1 reported for those outputs at frame 60 (same box), so `baseline` moves only the ratios.
@@ -16386,21 +16387,21 @@ absorbs: C-F706, C-F707, C-F708, C-F709 (merged 2026-11-26, suite review)
 ### C-F710 — a second restart, a clean one, tombstones only what was in flight and leaves earlier tombstones alone
 source: tester, spec for #1245 from #1220's plan v1 (claude-opus-5-5 via anthropic)
 The design writes the record at submit and reconciles at startup, so a clean stop loses nothing either, and a sweep
-must not run twice over the same rows. This runs after C-F705-C-F708, before C-F705's cleanup, with
+must not run twice over the same rows. This runs after C-F705's phase B, before C-F705's cleanup, with
 `workspace="regression-complete"`. Phase A runs right before the stop, as C-F705 says.
 - A1. `list_jobs(status="cancelled", limit=1)` with no workspace, and record `total` as N0. Record `get_job(Q2)`'s
-  `error` and `finished_at`, and the status of C-F708's rerun job.
+  `error` and `finished_at`, and the status of the rerun job of C-F705 B5.
 - A2. R2: `templates/ltx2/text-to-video` with `{"seed": 1224}`, `wait_seconds=0`, until it is `running` (one per card,
   as in C-F705). Then Q3: `templates/text-to-image` with `{"seed": 1225}`, `wait_seconds=0`, still `queued`.
   Record both ids, as in C-F705 A5.
 - A3. Someone with box access stops `dw.serve` **cleanly** (SIGTERM or the service's own stop) and starts it again.
-- B. `get_job` on Q3, R2, Q2 and C-F708's rerun job, then `list_jobs(status="cancelled", limit=1)` for N1.
+- B. `get_job` on Q3, R2, Q2 and the rerun job of C-F705 B5, then `list_jobs(status="cancelled", limit=1)` for N1.
 expected:
 - Q3 is `cancelled` with `error` starting `server restart: queued, never started`.
 - R2 is terminal (`cancelled`, or `failed` if the clean shutdown stopped it with its own reason), and never "Unknown
   job" or `running`.
 - Q2's `error` and `finished_at` are as A1 recorded: not re-swept, and no doubled `server restart: server restart:`.
-- C-F708's rerun job is still `succeeded`. A job that finished after the first restart gets no tombstone.
+- the rerun job of C-F705 B5 is still `succeeded`. A job that finished after the first restart gets no tombstone.
 - N1 − N0 is exactly the number of R2 and Q3 jobs, so a restart adds a tombstone only for what was in flight.
 cleanup: `delete_output(job_id=<id>)` for each R2 and Q3, then C-F705's cleanup.
 metrics: none.
@@ -17005,7 +17006,7 @@ Free. `get_guide("workflows", section="check-script")`. The match is loose. If i
 expected:
 - The paragraph says number words and digits compare equal ("One" and "1"), and that a hyphenated compound such as
   "twenty-one" is split and then folded, so it matches "21".
-- What it says agrees with C-F741 and C-F742.
+- What it says agrees with C-F741.
 It is a **finding** if the note is missing, or if it says something the runs contradict.
 cleanup: none.
 metrics: none.
@@ -18055,7 +18056,7 @@ own new frames, after any `overlap_frames` or seam fade; `last` is the mean over
 next shot starts (the last 1 s of the take for the final shot). A window is clipped to its segment. It is
 a measure only: no rule reads it. With endpoint windows the parts telescope exactly: per measure,
 Σ(seam differences) + Σ(in-segment changes) = last segment's `last` − first segment's `first`.
-C-F836–C-F839 refer to this case's definitions. CPU only, no model.
+C-F836–C-F838 refer to this case's definitions. CPU only, no model.
 
 **Workflow A** (one inline `run_workflow` in this suite's workspace, id `qa-c-f835`; `validate_workflow`
 first and bind its `acknowledged_cost`; `wait_seconds=55`, then `wait_for_job` if `still_running`). `I` is
@@ -18715,12 +18716,12 @@ metrics: none.
 source: tester, spec for #1374 from #1194's plan v2 (claude-opus-5-5 via anthropic)
 Setup: source SRC = `ep49-episode.mp4` trimmed to its first two shots (`trim_video`, `start_frame=0`,
 `num_frames=248`). Run `replace-performer-cuts` on SRC as in C-F886 (two cuts, one mask of 248 frames). Shot 2's
-performer is Hal, so the reference is a portrait of neither performer: `asset:bench/t26-stranger.jpg` copied into the
-workspace, in place of `hal-portrait.jpg` here and in the drift bullet below. First confirm with `get_output_frames`
+performer is Hal, so the reference is a portrait of neither performer: `asset:bench/t26-stranger.jpg`, copied into the
+workspace under that name if it isn't there. First confirm with `get_output_frames`
 on SRC at `frame:60` and `frame:180` that each shot holds one person. `validate_workflow("replace-performer", arguments={"source_video": SRC, "mask_video": <prep mask>,
 "cuts": <prep cut list, each cut carrying its own `prompt` naming that cut's pose, action and framing, as the
 `dw:minimax-h3` skill's "Replace a performer" route says>, "references": [{"reference_type":
-"diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference", "from_file": "asset:qa-cast/hal-portrait.jpg"}],
+"diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference", "from_file": "asset:bench/t26-stranger.jpg"}],
 "prompt": "<the scene with the reference's person>", "seed": 7})`, then run with its `acknowledged_cost`.
 expected:
 - The output has SRC's frame count (248) and fps (24), at 960×544.
@@ -20793,7 +20794,7 @@ metrics: none.
 
 ### C-F1063 — the overrides chip: `changed: …` beside "rerun of", titled with each value, absent with no overrides
 source: tester, spec for #1471 from #1448's plan v2 (claude-opus-5-5 via anthropic)
-Free, no new job. Web UI as in C-F1056. Open the pages of R1 and R2 (C-F1053, C-F1054) and O; then R1's page with
+Free, no new job. Web UI as in C-F1056. Open the pages of R1 and R2 (C-F1053) and O; then R1's page with
 `**/api/jobs/<R1>` mocked from the real answer three ways: `overrides` = `{"prompt": "a green pear", "width": 320}`;
 `overrides` = `{}`; `overrides` removed. Then the jobs list.
 expected:
@@ -21440,9 +21441,9 @@ SE-F075 builds its own in `regression-security`):
   Any multi-step job with denoise steps is the likely candidate. If the box holds none, run one small
   `templates/text-to-image` job (validate first, smallest size it allows) and check again. If even that isn't trimmed,
   F is that job, and C-F1096's note arm is reported **not exercised**, with the event count it had.
-- **L**, a live job, made in the case that needs it (C-F1097): one small `templates/text-to-image` job, run with
+- **L**, a live job, made in the case that needs it (C-F1096 arm B): one small `templates/text-to-image` job, run with
   `wait_seconds` 0 or omitted, so its page is open while it runs.
-Open F's job page. Then open L's page while L is running (in C-F1097's run). Before anything is clicked, read the page
+Open F's job page. Then open L's page while L is running (in C-F1096 arm B's run). Before anything is clicked, read the page
 and the request log.
 expected:
 - Both pages show a section titled **Event log** (not "Full event log"), collapsed: no event rows visible.
@@ -21559,7 +21560,7 @@ metrics: none.
 
 ### C-F1103 — a preset template's tooltip follows the card's bundle-applied values, in the card's order
 source: tester, spec for #1479 from #1454's plan v1 (claude-opus-5-5 via anthropic)
-Free, no job, no job page opened past the catalog. Web UI, setup as in C-F1102. Read the live card for
+Free, no job, no job page opened past the catalog. Web UI, setup as in C-F1108. Read the live card for
 `templates/pika-h3/text-to-video` and the raw definition (`get_workflow("templates/pika-h3/text-to-video",
 variables_only=true)`, or a GET of `<base>/api/workflows/templates/pika-h3/text-to-video`). List every driver whose
 card value differs from the raw `variables` default. If it has none, look through the other live cards that have
@@ -21581,7 +21582,7 @@ metrics: none.
 
 ### C-F1104 — driver values are formatted by kind: a list as its entry count, `null` as "unset", an object as `{…}`, a long value cut at 40
 source: tester, spec for #1479 from #1454's plan v1 (claude-opus-5-5 via anthropic)
-Free, no job. Web UI, setup as in C-F1102.
+Free, no job. Web UI, setup as in C-F1108.
 1. Live: find any card whose `cost_drivers` holds a list value. If one exists, read its tooltip.
 2. Mock the listing so the `templates/text-to-image` card's `cost_drivers` is, in this order:
    `{"a_list": [1, 2, 3], "empty_list": [], "one_list": ["x"], "a_null": null, "an_obj": {"k": 1}, "an_int": 768,
@@ -21763,7 +21764,7 @@ Free. Plain HTTP GET of `/openapi.json` from the web root (or the path the web r
 `paths["/api/loras"].get.responses["200"].content["application/json"].schema` through its `$ref`s.
 expected:
 - A schema is declared (today none is): an object with `libraries`, `loras` and `resolved` (optional is fine).
-- `loras` is an array of a row schema that either declares every field C-F1109 and C-F1110 saw (`name`, `model_name`,
+- `loras` is an array of a row schema that either declares every field C-F1109 saw (`name`, `model_name`,
   `weight_name`, `revision`, `base_models`, `workflow`, `description`, `use_when`, `trigger`, `scale`, `status`,
   `license`, `tags`, `evidence`, `origin`, `writable`) or allows extra properties (`additionalProperties` not `false`).
 - The route's query parameters (`model`, `workflow`, and any others) are unchanged from the document's previous
@@ -23627,7 +23628,7 @@ metrics: none.
 ### C-F1247 — a gallery note being typed survives a new output landing
 source: tester, spec for #1565 from #1536's plan v2 (claude-opus-5-5 via anthropic)
 Cost: two CPU-only `templates/audio-trim-fade` runs. Setup: `create_workspace(name="cf1247-note")`; one run (as
-C-F1243's) and wait. S1536-BG spec: `record **/api/**`; `goto` the Gallery of `cf1247-note`; open that output's
+C-F1244's Assets arm) and wait. S1536-BG spec: `record **/api/**`; `goto` the Gallery of `cf1247-note`; open that output's
 note box; `fill` it with `"keeper because"`; `wait_text "cf1247 second"`; `press "X"`; `screenshot`. Write: a
 second run with `"duration_seconds":3` and `note="cf1247 second"`, no wait. If the open note box hides the grid, wait
 instead for text the reload changes (a run count, if the page shows one) and confirm the reload in `recorded`.
@@ -23652,7 +23653,7 @@ metrics: none.
 ### C-F1249 — the Compare page keeps its cells and their metadata through a new output
 source: tester, spec for #1565 from #1536's plan v2 (claude-opus-5-5 via anthropic)
 Cost: three CPU-only `templates/audio-trim-fade` runs. Setup: `create_workspace(name="cf1249-cmp")`; two runs (as
-C-F1243's, `duration_seconds` 2 and 3) and wait. S1536-BG spec: `record **/api/**`; open Compare with those two
+C-F1244's Assets arm, `duration_seconds` 2 and 3) and wait. S1536-BG spec: `record **/api/**`; open Compare with those two
 outputs as cells (as the gallery offers); `screenshot`; `wait_text` the third run's note `"cf1249 third"` if Compare
 shows it, else hold until the write has landed: `mock` `/api/memory` with `delay_ms` 10000 and `wait_text` the
 header memory readout's changed value (as #1565's verification did); `screenshot`. Write: a third run, `duration_seconds`
@@ -24407,10 +24408,10 @@ expected:
 - `differs` names `grain`, by step name, in every step. It names neither `look` nor `look2`, whose inputs resolved.
 - Step 1's `minutes` equals C-F1302 step 1's (±0.1). `grain` is priced at the 11.75 s that `look` resolved to, so the
   sum is the same as when both steps read the clip.
-- Step 2's `minutes` equals C-F1303's M3 (±0.1).
+- Step 2's `minutes` equals C-F1302's M3 (±0.1).
 - Step 3: `grain` is priced at 170.4 s, the longest resolved length (the plan's upper bound), not at 11.75 s. So
   `minutes` ≈ (`look` at 11.75 s + `look2` at 170.4 s + `grain` at 170.4 s), by C-F1302's arithmetic with the rates
-  `scaled` shows. If `scaled` shows no per-step lengths, check only that step 3's `minutes` is greater than C-F1303's M3
+  `scaled` shows. If `scaled` shows no per-step lengths, check only that step 3's `minutes` is greater than C-F1302's M3
   (three steps, two at 170.4 s, against M3's two).
 It is a **finding** if any step answers `unknown` or null, if `differs` misses `grain` or names a resolved step,
 or if step 3 prices `grain` at 11.75 s (an under-quote: the fallback isn't the longest length).
@@ -24802,7 +24803,7 @@ absorbs: C-F1319, C-F1321 (merged 2026-11-26, suite review)
 ### C-F1320 — Compare shows the missing-file state for a gone file and for a folder that no longer exists
 source: tester, spec for #1701 from #1670's plan v1 (claude-opus-5-5 via anthropic)
 Free, no job. Web UI as in C-F1318. Visits (Compare reached as in C-F1318 with {…} ticked):
-1. Tick F1 and G1 (G as in C-F1319), with
+1. Tick F1 and G1 (G as in C-F1318), with
    `mock {url_glob: "**/api/gallery?**folder=<G with / as %2F>**", set: {"files": [], "total": 0}}` placed before
    the Compare click. G1 is missing in a folder that lists nothing.
 2. The same, with the mock on `**/api/gallery?**folder=**`. Both names are missing.
@@ -25649,7 +25650,7 @@ metrics: none.
 
 ### C-F1394 — `shot_bed_drop` fires on a voiced shot whose gaps fall 27 dB under a loud bed on both sides (the storm cut)
 source: tester, spec for #1718 from #1620's plan v2 (claude-opus-5-5 via anthropic)
-This case builds **the bed-drop cut**, which C-F1395 through C-F1399 and C-F1402 through C-F1405 reuse with other
+This case builds **the bed-drop cut**, which C-F1396 through C-F1398 and C-F1402 through C-F1405 reuse with other
 `arguments`. It is CPU only and deterministic: fixed assets, fixed gains, no model. Workspace `regression-complete`.
 Calibration (free):
 1. `assess_output(name="asset:uploads/qa-cast/room-bed.wav", probe="analyze_shots", workspace="regression-complete")`.
@@ -34808,7 +34809,7 @@ the server doesn't have, or lost its `text_card` line.
 cleanup: none.
 metrics: none.
 
-### C-F1773 — a removed task command is refused with the name of its replacement
+### C-F1774 — a removed task command is refused with the name of its replacement
 #2201: the `zoe_depth` image processor could not run with the packages dw installs, and was
 removed in favour of `zoe`. A workflow that still names it must be told what to use instead,
 by the free pre-flight, and the hint must belong to the removed name only. S-F085 covers the
@@ -34833,6 +34834,7 @@ It is a **finding** if `zoe_depth` is listed or accepted, if any of the three re
 a job (cancel it).
 cleanup: none — nothing is written.
 metrics: none.
+amended: 2026-12-24, suite review: landed as a second C-F1773; renumbered. #2201's comments that say C-F1773 mean this case.
 source: tester, verified in #2201 on 2026-12-24 over MCP as model `claude-fable-5-2` via
 provider `anthropic`
 

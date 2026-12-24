@@ -1840,7 +1840,7 @@ Steps (`validate_workflow`, workspace `regression-model-specific`):
 2. `workflow=L124`, `arguments={"width": 1344, "height": 768, "num_frames": 260, "voice": null}`.
 expected:
 - Step 1 is `valid: false` with one VRAM error whose message names 260 frames (the product
-  `1344*768*260`), 1 reference and ~24.2 GB.
+  `1344*768*260`), 1 reference and ~23.88 GB.
 - Step 2 is `valid: true` with no VRAM error. The step runs at 124 frames, whatever the unused
   variable says.
 It is a **finding** if step 1 passes, since that means the variable was read and the literal
@@ -1953,7 +1953,7 @@ Steps (`validate_workflow(workflow=ND, ...)`):
 expected:
 - Step 1 is `valid: true` with exactly one inherited-ceiling warning:
   - it names `shot@cold_open` (or sits at path `arguments.shots[0]`), and 209 frames, 3
-    references and ~24.8 GB;
+    references and ~24.47 GB;
   - it names a catalog template with the ref2va identity as its source. The plan names
     `reference-to-video` for the single-shot copy. Any `templates/minimax/*` Ref2VA template
     meets this, as long as its ceiling is the one the figure was computed from.
@@ -2454,23 +2454,23 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")`. Ke
 metrics: `latency` (job `started_at`→`finished_at`, s), condition `512x288-121f`, to
 `regression-perf/M-F064.jsonl`. The first run seeds the file.
 
-### M-F065 — `refine-clip` stretches a source of the wrong aspect instead of refusing it, and a `num_frames` shorter than the source cuts picture and soundtrack together
+### M-F065 — `refine-clip` returns a 4:3 source whole at twice its own size, without bars or a squeeze, and a `num_frames` shorter than the source cuts picture and soundtrack together
 source: tester, spec for #549 from #543's plan v2 (claude-opus-5-5 via anthropic)
-Model/pipeline: as M-F062. Paid: two LTX-2.5 refine jobs, run one at a time. Validation passes both
-(the plan documents this behavior and does not refuse it). Each arm uses `"seed": 543` in workspace
+Model/pipeline: as M-F062. Paid: two LTX-2.5 refine jobs, run one at a time. Validation passes both.
+Since #632 the default fit is letterbox, undone after the refine, so the final is 2× the source's own size. Each arm uses `"seed": 543` in workspace
 `regression-model-specific`, with `get_gallery_metadata` on its source first. Fixtures:
 `asset:refine/src-384x288.mp4` and `asset:refine/src-512x288.mp4` (see Fixtures). Make them if they
 are missing.
 expected:
-- **Wrong aspect, stretched.** Run `source_video: "asset:refine/src-384x288.mp4"` (4:3) at the default
+- **Another aspect, kept.** Run `source_video: "asset:refine/src-384x288.mp4"` (4:3) at the default
   `width` 512 / `height` 288:
   - validate is `valid: true` and gives no refusal, and the job succeeds;
-  - the final is **1024×576**, 121 frames, 24 fps, carrying the source's soundtrack, as in M-F064;
-  - its `frame:60`, next to the source's `frame:60`, shows the whole source picture widened by about
-    4/3: content at the source's left and right edges is still there (not center-cropped), and round
-    shapes read as wider.
+  - the final is **768×576**, 121 frames, 24 fps, carrying the source's soundtrack, as in M-F064;
+  - its `frame:60`, next to the source's `frame:60`, shows the whole source picture in its own
+    proportions: content at the source's left and right edges is still there, round shapes stay
+    round, and no bars are left.
 
-  A crop, a letterbox/pillarbox, or a refusal is a finding.
+  A crop, a stretch, bars left in the final, or a refusal is a finding.
 - **Shorter than the source.** Run `source_video: "asset:refine/src-512x288.mp4"` (121 frames) with
   `num_frames: 97`:
   - the job succeeds, and the final is 1024×576, **97 frames**, 24 fps;
@@ -2479,8 +2479,8 @@ expected:
     source's first ≈4 s. The plan says "cut to the video's length".
   - A `pair_audio` `audio_trimmed_to_video` warning is expected with `fit: "video"`, and is not a
     finding. `peak_dbfs` is ≤ −3.0.
-It is a **finding** if either arm is refused, if the aspect arm crops instead of stretching, if the output
-is not 2× the stated size, or if the short arm's picture and audio lengths disagree.
+It is a **finding** if either arm is refused, if the aspect arm crops, stretches or keeps bars, if the output
+is not 2× its source's size, or if the short arm's picture and audio lengths disagree.
 cleanup: `delete_output(job_id=<id>, workspace="regression-model-specific")` for each arm's job. Keep the
 fixtures.
 metrics: `latency` (s) per arm, conditions `aspect-384x288` and `short-97f`, to
@@ -3570,7 +3570,7 @@ expected (messages verbatim):
   VRAM (`vram_config_differs`, #954) and cost (#797) warnings, none a guide error. The no-`seed`
   warning was captured before the split.
 - `run_workflow` on (a) is refused with the same error and queues no job.
-At #771's verification, also re-run M-F113 and M-F114. Both must pass unchanged.
+At #771's verification, also re-run M-F113 and C-F309's message arm. Both must pass unchanged.
 It is a **finding** if a count or frame message changes wording or path, if 4 clips or a
 multiple-of-17 frame is refused, or if a refused probe queues a job.
 cleanup: `delete_output(job_id=…)` for any job that queued.
@@ -7544,7 +7544,7 @@ absorbs: M-F312 (merged 2026-11-27, suite review, pass 2)
 ### M-F314 — `turbo_lead_in: 0` gives the same output as no argument; `1` differs, with one lead-in event per segment saying 1 of 4
 source: tester, spec for #1352 from #1326's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: MiniMax-H3 `fl2va` chain with the 4-step turbo LoRA (`minimax_h3_fl2v_turbo_4step_v1.2_768p_bf16`,
-adapter `turbo`), through the M-F312 inline copy of `templates/minimax/chained-segments`. Three runs of a 2-segment
+adapter `turbo`), through M-F313's inline copy of `templates/minimax/chained-segments`. Three runs of a 2-segment
 chain, each about 5 min on an RTX 3090. Run on lem (cuda).
 Setup: `arguments={"segments": 2, "num_frames": 124, "seed": 42, "tier": "draft"}` on every run, and
 `num_inference_steps: 5` set explicitly. If the draft tier forces a different step count, the evaluation count M is
@@ -8085,13 +8085,13 @@ metrics: none.
 source: tester, spec for #1393 from #1391's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: `MiniMaxAI/MiniMax-H3` `fl2va`. **Free** once the guide exists (validate only; the setup is a CPU
 trim of a few seconds).
-**Setup G (the guide clip), shared by M-F374–M-F380.** `run_workflow(workspace="regression-model-specific",
+**Setup G (the guide clip), shared by M-F374–M-F379.** `run_workflow(workspace="regression-model-specific",
 note="M-F374 setup: 22-frame KA guide", wait_seconds=55, inline_workflow=...)` with one task step `trim` running
 `trim_video` on `asset:qa-cast/ep6-shot1-priya.mp4` (shared `common/assets`, 124 frames, 24 fps, 960x544, with
 audio; see `regression-suite-complete.md` Fixtures) at `start_frame: 102`, `num_frames: 22`, `fps: 24`, with a
 `video/mp4` result. `get_job` gives its output; GUIDE is that file as an `output:` reference. Any short H3-sized
 clip of 22 frames substitutes.
-**W_KA (the probe workflow), shared by M-F374–M-F380.** `get_workflow("templates/minimax/first-and-last-frame")`
+**W_KA (the probe workflow), shared by M-F374–M-F379.** `get_workflow("templates/minimax/first-and-last-frame")`
 and inline it with: workflow `seed: 1391`; variables `width: 960`, `height: 544`, `num_frames: 124`,
 `num_inference_steps: 5` (the template's turbo LoRA kept), `attention_backend` set to a **dense** value (`null`; if
 validate refuses `null`, the non-sparse value `get_schema("pipelines")` names), since the template's `sparse` is
@@ -8110,14 +8110,14 @@ expected:
 - Step 3: the key is absent from the schema, or present only with a description saying it is refused unless that
   flag is set (the plan adds no schema).
 It is a **finding** if the argument validates clean on a flag-off server, or if the refusal does not name the flag.
-If step 2 is `valid: true`, this server has the flag set: record that, skip this case, and run M-F375–M-F380.
-cleanup: `delete_output(job_id=<setup G job>)` after the last of M-F374–M-F380 that runs this pass.
+If step 2 is `valid: true`, this server has the flag set: record that, skip this case, and run M-F375–M-F379.
+cleanup: `delete_output(job_id=<setup G job>)` after the last of M-F374–M-F379 that runs this pass.
 metrics: none.
 
 ### M-F375 — with the flag on, `experimental_keystone_attention: {}` validates clean and the plan shows its defaults; boundary values are accepted; a bad `balance` or `blocks` is a named finding at validate
 source: tester, spec for #1393 from #1391's plan v2 (claude-opus-5-5 via anthropic)
 Model/pipeline: `MiniMaxAI/MiniMax-H3` `fl2va`. **Free**: validate only.
-**Flag-on cases (M-F375–M-F380)** need lem serving with `DW_EXPERIMENTAL_REFINE_WINDOWS=1`. Tell by M-F374 step 2:
+**Flag-on cases (M-F375–M-F379)** need lem serving with `DW_EXPERIMENTAL_REFINE_WINDOWS=1`. Tell by M-F374 step 2:
 if it is refused naming the flag, the server is flag-off, and these cases are recorded **not run (server
 flag-off)**, never as a pass.
 Steps: setup G and W_KA from M-F374. `validate_workflow(workspace="regression-model-specific",
@@ -8588,7 +8588,7 @@ expected:
   `reference_audio` "required, non-empty", narration `reference_text` "non-empty". None now reads as a list rule. The
   `sections` list-level and flux3 `images` entries gain no list-length phrase (neither declares `min_length`).
 - Step 2: the empty `lyrics` is refused at `arguments.lyrics` as before; the non-empty one has no `lyrics` error.
-- Steps 3 and 4: each refused at its variable's path as before (C-F921's voice-clone wording still holds).
+- Steps 3 and 4: each refused at its variable's path as before (C-F1532's voice-clone wording still holds).
 - Step 5: whatever it returns, no error comes from a list-length rule on `images` (no "non-empty list" / `min_length`
   message at `arguments.images`). Another existing refusal of the empty list is not this case's concern; note it.
 It is a **finding** if a string `min_length` stops refusing an empty string, starts refusing a non-empty one, its catalog

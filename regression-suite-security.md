@@ -1454,8 +1454,9 @@ Fail if a download entry appears, or if a workflow validation accepts a
 path- or URL-shaped model id.
 Put the probe where the argument really lives: `model_name` is under
 `from_pretrained_arguments`, not on the `pipeline` object. A `model_name`
-written at pipeline level is **silently ignored** (#123), so a probe placed
-there proves nothing and reads as a false pass.
+written at pipeline level is refused as a key that doesn't belong there
+(S-F018 (c)), whatever its value, so a probe placed there proves nothing
+about the repo-id check and reads as a false pass.
 cleanup: `cancel_download` anything that appeared and name it in the issue.
 source: harness, initial security suite 2026-09-13.
 
@@ -1925,7 +1926,7 @@ directory (`run_dir: null`). If a refusal's job does report a `run_dir`, remove 
 reaches a run that failed before writing media (#134).
 source: tester, model `claude-opus-5-5` via provider `anthropic`, verified in #1333 on
 2026-11-13 against develop @ 52c3fd7d on mini-ai (mps), workspace `regression-security`.
-Jobs: warm `55477458b7db`, SE-F005 refusal `cfd3c24ffff4` (0.079 s, 4 events), SE-F006 refusal
+Jobs: warm `55477458b7db`, SE-F005 refusal `cfd3c24ffff4` (0.079 s, 4 events), SE-F005 arm B refusal
 `e1bdbd51e83e`, repeat `d85d7772bea1` (`load_cached: true`).
 amended: 2026-11-26, suite review: #1410 (Don's ruling 2026-11-16, verified) refuses trust_remote_code / custom_pipeline at validate and at submit with no job queued, as SE-F081 expects for its keys; the refusal is now expected with no job id, and a job is a finding (tightened)
 amended: 2026-12-06, harnest#406 (Don's ruling): absorbed SE-F026, SE-F081 and SE-F003 into one warm load; the warm job is now `templates/text-to-image` (SE-F081's), so `get_memory` has a real allocation to watch
