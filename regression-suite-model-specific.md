@@ -11473,4 +11473,36 @@ for the workflow validated.
 cleanup: none.
 metrics: none.
 
+### M-F677 — LTX-2.5 `image-to-video` at a shape the box never ran is quoted from its nearest loaded run, not `unknown`
+source: tester, verified in #2207 (claude-fable-5-2 via anthropic)
+Model/pipeline: LTX-2.5 `templates/ltx2/image-to-video`. Free: validate calls only, no job and no
+fixture. Needs a box that has finished at least one run of the template that loaded the weights
+(lem has; step 2 shows it). On a box with none, skip the case.
+#2207: the template has no curated `cost`, and the runs at its default shape (768x768, 401
+frames) were all warm. A shape with no cold run of its own was quoted `minutes: null`,
+`basis: unknown`, with dozens of finished runs of the template on the box, so an agent quoted the
+user a figure from its own notes. The fix borrows the nearest shape the box loaded the weights
+for and scales it.
+Steps, each with `workspace="regression-model-specific"`:
+1. `validate_workflow(name="templates/ltx2/image-to-video", arguments={"width": 640, "height":
+   832, "num_frames": 137})`. Never run this shape: the case rests on it having no history.
+2. The same with `arguments={"width": 768, "height": 768, "num_frames": 241}`, a shape lem has
+   cold runs of.
+expected:
+- Step 1 is `valid: true`, and `plan.estimate.minutes` is a number above 0. Its `basis` is
+  `derived`, and `scaled` names the source figure and each driver that differs from it (on
+  2026-12-25: "scaled from the observed 3.2 min at the nearest run this box loaded for (num_frames
+  121, width 768, height 768): canvas 640x832 vs 768x768, frames 137 vs 121").
+- When step 1's `scaled` says "scaled from the observed", `low_confidence` is `true`. If the
+  template has since gained a curated `cost` and `scaled` says "scaled from the curated", the flag
+  may be absent.
+- Step 2's `basis` is `observed`, with no `scaled`: a shape with its own cold runs is not replaced
+  by a borrowed figure.
+It is a **finding** if step 1 returns `basis: "unknown"` or `minutes: null`, returns `derived`
+without `scaled`, or borrows an observed figure without `low_confidence`, or if step 2 carries
+`scaled`. If step 1 returns `observed`, someone ran the shape: not a finding, but report it, since
+the case then checks nothing.
+cleanup: none.
+metrics: none.
+
 ## Performance
