@@ -9531,11 +9531,12 @@
     "templates/check-script"
    ],
    "models": [
-    "openai/whisper-large-v3-turbo"
+    "openai/whisper-large-v3-turbo",
+    "facebook/mms-tts-eng"
    ],
    "assets": [],
    "load": "light",
-   "note": "The <take> and control setup comes from C-F282, which is not in this prompt, so any model it uses to make them is not listed. The case is marked CPU.",
+   "note": "The <take> and control setup comes from C-F282, which is not in this prompt, so any model it uses to make them is not listed. The case is marked CPU. Added by hand from C-F282: facebook/mms-tts-eng.",
    "hash": "dfe116ccd29bb9f9",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -14719,10 +14720,13 @@
     "opencv/face_detection_yunet"
    ],
    "assets": [
-    "qa-cast/ep49-episode.mp4"
+    "qa-cast/ep49-episode.mp4",
+    "qa-cast/priya-portrait.jpg",
+    "qa-cast/hal-portrait.jpg",
+    "qa-cast/ep3-shot1-incident.mp4"
    ],
    "load": "light",
-   "note": "Inline workflow qa-c-f881. It also re-runs C-F825 to C-F833, which are not in this prompt and may need further assets.",
+   "note": "Inline workflow qa-c-f881. It also re-runs C-F825 to C-F833, which are not in this prompt and may need further assets. Added by hand from C-F825 to C-F833: qa-cast/priya-portrait.jpg, qa-cast/hal-portrait.jpg, qa-cast/ep3-shot1-incident.mp4.",
    "hash": "cd5050a9f4b74415",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -16182,11 +16186,12 @@
    ],
    "models": [
     "openai/whisper-base",
-    "speechbrain/spkrec-ecapa-voxceleb"
+    "speechbrain/spkrec-ecapa-voxceleb",
+    "adefossez/HTDemucs"
    ],
    "assets": [],
    "load": "light",
-   "note": "Needs an existing two-singer music-video render and its song on the server, otherwise the case is skipped. The ECAPA repo id is assumed and was not confirmed in list_models; htdemucs is also loaded.",
+   "note": "Needs an existing two-singer music-video render and its song on the server, otherwise the case is skipped. The ECAPA repo id is assumed and was not confirmed in list_models; htdemucs is also loaded. Added by hand from its earlier entry: adefossez/HTDemucs.",
    "hash": "e0bfc991d097c11a",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -18084,9 +18089,11 @@
   "M-F303": {
    "workflows": [],
    "models": [],
-   "assets": [],
+   "assets": [
+    "qa-cast/priya-portrait.jpg"
+   ],
    "load": "none",
-   "note": "Recommend, list and validate calls only. The carrier C(WF, LORAS) comes from M-F142, which is not in this prompt, so any asset it references is not listed.",
+   "note": "Recommend, list and validate calls only. The carrier C(WF, LORAS) comes from M-F142, which is not in this prompt, so any asset it references is not listed. Added by hand from M-F142: qa-cast/priya-portrait.jpg.",
    "hash": "783fa534722c9cbd",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -18456,9 +18463,12 @@
     "MiniMaxAI/MiniMax-H3",
     "lightx2v/Minimax-h3-Turbo"
    ],
-   "assets": [],
+   "assets": [
+    "qa-cast/ep6-shot1-priya.mp4",
+    "qa-cast/priya-portrait.jpg"
+   ],
    "load": "heavy",
-   "note": "Inline W_KA and setup G are defined in M-F374, which was not given, so any asset fixtures that setup needs are not listed. The LoRA repo is inferred from the case's 'turbo LoRA'.",
+   "note": "Inline W_KA and setup G are defined in M-F374, which was not given, so any asset fixtures that setup needs are not listed. The LoRA repo is inferred from the case's 'turbo LoRA'. Added by hand from M-F374: qa-cast/ep6-shot1-priya.mp4, qa-cast/priya-portrait.jpg.",
    "hash": "eeac7a8696908a40",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -19028,14 +19038,15 @@
     "templates/ltx2/face-repair"
    ],
    "models": [
-    "Lightricks/LTX-2.5-Diffusers"
+    "Lightricks/LTX-2.5-Diffusers",
+    "opencv/face_detection_yunet"
    ],
    "assets": [
     "qa-cast/priya-voice.wav",
     "qa-cast/priya-portrait.jpg"
    ],
    "load": "heavy",
-   "note": "The BLUR_A build is defined in C-F192, which I wasn't given. The portrait asset is inferred, and any model that build or the face tracker loads is not listed.",
+   "note": "The BLUR_A build is defined in C-F192, which I wasn't given. The portrait asset is inferred, and any model that build or the face tracker loads is not listed. Added by hand from M-F601, same template: opencv/face_detection_yunet.",
    "hash": "e218f796ee450565",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -19049,10 +19060,11 @@
     "opencv/face_detection_yunet"
    ],
    "assets": [
-    "qa-cast/priya-voice.wav"
+    "qa-cast/priya-voice.wav",
+    "qa-cast/priya-portrait.jpg"
    ],
    "load": "heavy",
-   "note": "The NEAR/NONE clips are built per C-F192, whose text was not provided, so any models or assets that build needs are not listed.",
+   "note": "The NEAR/NONE clips are built per C-F192, whose text was not provided, so any models or assets that build needs are not listed. Added by hand from C-F192: qa-cast/priya-portrait.jpg.",
    "hash": "d8842a0ea4a5170e",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -19737,16 +19749,19 @@
    "models": [
     "MiniMaxAI/MiniMax-H3",
     "Viggle/Viggle-Remake",
-    "lightx2v/Minimax-h3-Turbo"
+    "lightx2v/Minimax-h3-Turbo",
+    "IDEA-Research/grounding-dino-base",
+    "facebook/sam2-hiera-large"
    ],
    "assets": [
     "bench/2017/edit-remove-turbines/source-124.mp4",
     "bench/2017/edit-remove-turbines/ref1.png",
     "bench/2017/edit-remove-turbines/ref2.png",
-    "bench/t26-stranger.jpg"
+    "bench/t26-stranger.jpg",
+    "qa-cast/ep49-episode.mp4"
    ],
    "load": "heavy",
-   "note": "Arm 2's source take comes from C-F887's setup, which was not given, so its fixtures are not listed. The prep mask step also loads GroundingDINO and SAM2 models whose repo ids I did not confirm.",
+   "note": "Arm 2's source take comes from C-F887's setup, which was not given, so its fixtures are not listed. The prep mask step also loads GroundingDINO and SAM2 models whose repo ids I did not confirm. Added by hand from C-F887: IDEA-Research/grounding-dino-base, facebook/sam2-hiera-large, qa-cast/ep49-episode.mp4.",
    "hash": "babe0a67336f9e6b",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -21552,10 +21567,11 @@
    "workflows": [],
    "models": [],
    "assets": [
-    "qa-cast/priya-portrait.jpg"
+    "qa-cast/priya-portrait.jpg",
+    "uploads/qa-font/card-test.ttf"
    ],
    "load": "none",
-   "note": "Inline text_overlay task only, no model. uploads/qa-font/card-test.ttf is not listed because the case uploads it if absent, following C-F1753.",
+   "note": "Inline text_overlay task only, no model. uploads/qa-font/card-test.ttf is not listed because the case uploads it if absent, following C-F1753. Added by hand from its own step 4: uploads/qa-font/card-test.ttf.",
    "hash": "d685f27c0865bb56",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
