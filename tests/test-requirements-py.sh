@@ -88,6 +88,13 @@ sed -i '' 's/^### S-F001 — validate only/### S-F001 — validate only, now wit
 (cd "$T/h" && python3 -m harness.drivers.requirements --dry-run smoke) > "$T/dry.out"
 has "an edited case is asked about again" "S-F001 S-F003 S-F004" "$(cat "$T/dry.out")"
 
+# so does editing a case another one names, here in another suite
+eq  "an entry records the cases its case names" "C-F051" "$(side '.cases["S-F002"].context | keys | join(" ")')"
+fails "  current while that case is as it was" grep -q S-F002 "$T/dry.out"
+sed -i '' 's/^### C-F051 — .*/& (edited)/' "$T/h/regression-suite-complete.md"
+(cd "$T/h" && python3 -m harness.drivers.requirements --dry-run smoke) > "$T/dry.out"
+has "  asked about again once it changes, saying why" "S-F002 (C-F051)" "$(cat "$T/dry.out")"
+
 # a stopped generator takes its session down with it
 cat > "$T/bin/claude" <<EOS
 #!/usr/bin/env bash

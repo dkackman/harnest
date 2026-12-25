@@ -36,7 +36,8 @@ preflighted (health answers, hostname matches), lem included.
 
     {"cases": {"S-F003": {"workflows": ["templates/text-to-image"],
                           "models": ["stable-diffusion-v1-5/stable-diffusion-v1-5"], "assets": [],
-                          "load": "light", "hash": "<sha256 of the case block, whitespace-normalized>"}}}
+                          "load": "light", "hash": "<sha256 of the case block, whitespace-normalized>",
+                          "context": {"S-F001": "<the same hash, of each case this one refers to>"}}}}
 
 - `workflows`: what the case runs by name. Each server validates each one once per run
   (`validate_workflow`, free), and its `plan.downloads_required` is that server's own answer
@@ -50,7 +51,7 @@ preflighted (health answers, hostname matches), lem included.
   measurement needs the box to itself: host-memory and VRAM high-water cases, `-P` timings).
 - The suites are not edited. The sidecar decides only where a case runs, never whether
   or what it expects, so it isn't a suite change.
-- **Missing or stale (hash differs) → primary only.** lem has every model and may download,
+- **Missing or stale (its own hash or one in `context` differs) → primary only.** lem has every model and may download,
   so incomplete data is always safe, only slower.
 - It is produced by an agent pass over the case text (reading templates' models over MCP)
   and committed with the suites. A requirement it gets wrong shows up as a skip at run time

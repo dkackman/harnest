@@ -1077,7 +1077,8 @@ def coverage():
         side = req.load_sidecar(ROOT / "regression-requirements.json")
         for lv in load().levels:
             blocks = req.case_blocks(ROOT / lv.file)
-            needs = [req.need_for(c, b, side) for c, b in blocks.items()]
+            context = req.contexts(ROOT / lv.file)
+            needs = [req.need_for(c, b, side, context) for c, b in blocks.items()]
             loads = {}
             for n in needs:
                 k = n.load if n.known else "unknown"

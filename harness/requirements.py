@@ -2,9 +2,10 @@
 
 regression-requirements.json, keyed by case ID, records the models, assets
 and load a case needs, and a hash of the case's text when that was
-decided. The suites are never edited for it: it decides only where a case
+decided, and one of each case that text refers to ("setup as in C-F1394").
+The suites are never edited for it: it decides only where a case
 runs, never whether or what it expects. An entry that is missing, or whose
-hash no longer matches the case, sends the case to the primary only, which
+hashes no longer match, sends the case to the primary only, which
 holds every model and may download: incomplete data is slower, never wrong.
 
 Cases that name each other (a `cleanup:` holding an output for a later
@@ -67,23 +68,29 @@ def _range_ids(text, blocks):
     return out
 
 
-def context_cases(ids, blocks):
-    """The other cases of <blocks> a reader of <ids> needs, in <blocks>
-    order: those their text names, singly or as a range, up to
-    CONTEXT_STEPS away. A shared-setup note (a line opening `**` that names
-    the range of cases it is for) sits in the block of the case above it.
-    The cases in its range need that block too, and it counts as part of
-    them, not as a step."""
-    named, notes = {c: set() for c in blocks}, {}
+def _references(blocks):
+    """({case: the cases of <blocks> its text names, singly or as a range},
+    {case: the cases whose block holds a shared-setup note for it}). Such a
+    note (a line opening `**` that names the range of cases it is for) sits
+    in the block of the case above it."""
+    named, notes = {c: set() for c in blocks}, {c: set() for c in blocks}
     for c, block in blocks.items():
         for line in block.splitlines():
             if line.startswith("**") and _NOTE.search(line):
                 for user in _range_ids(line, blocks):
-                    notes.setdefault(user, set()).add(c)
+                    notes[user].add(c)
             elif not _RECORD.match(line):
                 named[c] |= {x for x in _ID.findall(line) if x in blocks}
         text = "\n".join(x for x in block.splitlines() if not x.startswith("**") and not _RECORD.match(x))
         named[c] |= _range_ids(text, blocks)  # a range can wrap onto the next line
+    return named, notes
+
+
+def context_cases(ids, blocks):
+    """The other cases of <blocks> a reader of <ids> needs, in <blocks>
+    order: those their text names, up to CONTEXT_STEPS away. The block with
+    a case's shared-setup note counts as part of the case, not as a step."""
+    named, notes = _references(blocks)
 
     def with_notes(cases):
         return cases | {n for c in cases for n in notes.get(c, ())}
@@ -93,6 +100,26 @@ def context_cases(ids, blocks):
         edge = with_notes({x for c in edge for x in named.get(c, ())}) - seen
         seen = seen | edge
     return [c for c in blocks if c in seen and c not in set(ids)]
+
+
+def contexts_of(blocks):
+    """{case: {a case it leans on: that one's hash}} for <blocks>: the cases
+    it names and its shared-setup note's. One step only: an edit then sends
+    about one other case back to the generator, where two steps would send
+    every case around a much-named one."""
+    named, notes = _references(blocks)
+    hashes = {c: block_hash(b) for c, b in blocks.items()}
+    return {c: {x: hashes[x] for x in sorted((named[c] | notes[c]) - {c})} for c in blocks}
+
+
+def contexts(suite_file):
+    """contexts_of the suite files beside <suite_file>, and it: a case can
+    name one in another suite."""
+    suite_file = Path(suite_file)
+    blocks = {}
+    for f in sorted({*suite_file.parent.glob("regression-suite-*.md"), suite_file}):
+        blocks.update(case_blocks(f))
+    return contexts_of(blocks)
 
 
 def block_hash(text):
@@ -137,12 +164,26 @@ def load_sidecar(path=None):
 NO_ENTRY = "no requirements entry"
 
 
-def need_for(case_id, block, sidecar):
+def changed_context(entry, now):
+    """The cases <entry> was decided from that have changed, gone or come
+    since; <now> is the case's own contexts() row. An entry from before
+    these were recorded has none to compare."""
+    was = entry.get("context")
+    if not isinstance(was, dict):
+        return []
+    return sorted(c for c in was.keys() | now.keys() if was.get(c) != now.get(c))
+
+
+def need_for(case_id, block, sidecar, context=None):
+    """<context>: contexts() of the suites; without it only the case's own
+    text is checked."""
     e = sidecar.get(case_id)
     if not isinstance(e, dict):
         return Need(load="heavy", why_unknown=NO_ENTRY)
     if e.get("hash") != block_hash(block):
         return Need(why_unknown="the case changed since its entry")
+    if context is not None and changed_context(e, context.get(case_id, {})):
+        return Need(why_unknown="a case it refers to changed since its entry")
     load = e.get("load", "light")
     if load not in LOADS:
         return Need(why_unknown=f"unknown load '{load}'")
@@ -183,6 +224,7 @@ def groups(suite_file, sidecar, skip=()):
     naming another case of the same suite joins its group; <skip> (script
     cases, held-back cases) are left out, and so are their links."""
     blocks = case_blocks(suite_file)
+    context = contexts(suite_file) if sidecar else None
     ids = [i for i in blocks if i not in skip]
     parent = {i: i for i in ids}
 
@@ -202,7 +244,7 @@ def groups(suite_file, sidecar, skip=()):
     out = {}
     for i in ids:
         r = find(i)
-        n = need_for(i, blocks[i], sidecar)
+        n = need_for(i, blocks[i], sidecar, context)
         if r in out:
             out[r].cases.append(i)
             out[r].need = out[r].need.union(n)

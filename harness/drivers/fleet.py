@@ -472,8 +472,9 @@ class Fleet:
             self.suite_files[lv] = p.suite_file
             self.script[lv] = p.script_cases
             blocks = requirements.case_blocks(p.suite_file)
+            context = requirements.contexts(p.suite_file)
             for c, b in blocks.items():
-                self.case_need[c] = requirements.need_for(c, b, self.sidecar)
+                self.case_need[c] = requirements.need_for(c, b, self.sidecar, context)
             self.unplaced += [(lv, *u) for u in p.unplaced]
             missing += p.missing
         if missing:

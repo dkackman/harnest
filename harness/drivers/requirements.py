@@ -10,7 +10,8 @@ its prompt and only read-only dw tools (no shell, no files, no runs), and
 answers one `REQUIREMENT: {...}` line per case. The driver hashes each case
 from the very text it sent, merges the answers, and commits the file. By
 default only cases without a current entry are asked about, so a rerun
-after a suite edit costs only what changed. An answer of `unknown`, or no
+after a suite edit costs only what changed: the edited cases, and those
+that name one of them. An answer of `unknown`, or no
 answer, leaves the case without an entry: it then runs on the primary only.
 A case that names others ("as in C-F1394") gets their text too, as context
 (requirements.context_cases), from whichever suite holds them.
@@ -111,10 +112,11 @@ def todo(level_files, sidecar, force=False, only=()):
     out = []
     for level, path in level_files:
         blocks = req.case_blocks(path)
+        context = req.contexts(path)
         cases = [
             (c, b)
             for c, b in blocks.items()
-            if (not only or c in only) and (force or not req.need_for(c, b, sidecar).known)
+            if (not only or c in only) and (force or not req.need_for(c, b, sidecar, context).known)
         ]
         if cases:
             out.append((level, cases))
@@ -160,6 +162,7 @@ def main(argv=None):
         every = {}
         for n in profile.expand("all"):
             every.update(req.case_blocks(REPO / profile.level(n).file))
+        context = req.contexts_of(every)
         per = int(env("REQUIREMENTS_CASES_PER_SESSION", "12"))
         if per < 1:
             raise ProfileError("REQUIREMENTS_CASES_PER_SESSION must be at least 1")
@@ -173,6 +176,12 @@ def main(argv=None):
         print(f"{total} case(s) to ask about, in {len(chunks)} session(s) of up to {per}")
         for lv, c in chunks:
             print(f"  {lv}: {' '.join(x for x, _ in c)}")
+        for _, cases in work:
+            for c, b in cases:
+                e = entries.get(c) or {}
+                changed = req.changed_context(e, context.get(c, {}))
+                if changed and e.get("hash") == req.block_hash(b):
+                    print(f"  only a case it refers to changed: {c} ({' '.join(changed)})")
         return 0
 
     server = profile.servers[0]
@@ -249,7 +258,13 @@ def main(argv=None):
         day = time.strftime("%Y-%m-%d")
         for c, b in cases:
             if c in got:
-                entries[c] = {**got[c], "hash": req.block_hash(b), "by": f"{provider}/{by}", "on": day}
+                entries[c] = {
+                    **got[c],
+                    "hash": req.block_hash(b),
+                    "context": context[c],
+                    "by": f"{provider}/{by}",
+                    "on": day,
+                }
         write_sidecar(sidecar_path, entries)
         added += len(got)
         unknown += len(cases) - len(got)
