@@ -34755,7 +34755,6 @@ source: tester, verified in #2201 on 2026-12-24 over MCP as model `claude-fable-
 provider `anthropic`
 
 ### C-F1775 — `get_output_audio(spectrogram=true)` answers with one labelled picture and a text, no audio and no job
-pending: #2215
 source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
 #2208: a client that can't hear gets a soundtrack as a picture it can read. Free: nothing is
 queued, and that is part of what is checked. `workspace="regression-complete"` on every call.
@@ -34793,7 +34792,6 @@ cleanup: none — nothing is written (the kept fixture stays).
 metrics: none.
 
 ### C-F1776 — a zoomed spectrogram is labelled in the original track's seconds, and the text gives the span and the full length
-pending: #2215
 source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
 #2208: `start` and `duration` zoom the picture, and the time axis keeps the track's own clock,
 so a client can name where in the film a sound is. Free. `workspace="regression-complete"`,
@@ -34828,7 +34826,6 @@ cleanup: none — nothing is written.
 metrics: none.
 
 ### C-F1777 — the spectrogram works on an audio output, a video output and `asset:` references, and its text states its limits without naming the sound
-pending: #2215
 source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
 #2208: the picture is offered for every source `get_output_audio` plays, and its text says
 what a picture can't tell. Two task-only CPU jobs as setup; the reads are free.
@@ -34876,7 +34873,6 @@ cleanup: `delete_output(job_id=…)` for both setup jobs.
 metrics: none.
 
 ### C-F1778 — the spectrogram's refusals are clear, carry no picture, and hold the 300 s bound exactly
-pending: #2215
 source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
 #2208: a call that can't be drawn is refused with a message that says why, and one picture
 covers at most 300 s. One task-only CPU job as setup when the long track is missing; the reads
@@ -34931,7 +34927,6 @@ cleanup: none beyond the setup job's (the kept fixture stays).
 metrics: none.
 
 ### C-F1779 — a digitally silent track returns a picture, and the text says it is silent
-pending: #2215
 source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
 #2208: silence is an answer, not an error. A client that sees an empty picture must be told
 the track is silent, not left to wonder whether the picture failed. One task-only CPU job as
@@ -34965,7 +34960,6 @@ cleanup: none beyond the setup job's (the kept fixture stays).
 metrics: none.
 
 ### C-F1780 — without `spectrogram`, and with `spectrogram=false`, `get_output_audio` still returns the sound, whole and excerpted
-pending: #2215
 source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
 #2208 adds an argument; a client that never passes it must see no change. Free.
 `workspace="regression-complete"` and `name="asset:qa-cast/trex-face-roar.mp4"` (C-F1775's
@@ -34989,7 +34983,6 @@ cleanup: none — nothing is written.
 metrics: none.
 
 ### C-F1781 — the authoring guide tells a client that can't hear about the spectrogram, and the call it gives works
-pending: #2215
 source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
 #2208: a text-only client finds the picture where it already looks for how to judge a
 soundtrack: step 6 of "The loop", reached through its `##` section as in C-F117. Free.
