@@ -11547,7 +11547,6 @@ cleanup: `delete_output(job_id=<id>)` for both jobs.
 metrics: none.
 
 ### M-F679 — the face-performance bench workflow is served in workspace `bench` and validates for all three arms, each holding the performer's soundtrack; the footage arm is quoted at about 4x the control and the full-length guide arm is not quoted as free
-pending: #2214
 source: tester, spec for #2214 from #2203's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 ref2va (turbo ref2v LoRA, int4), bench workflow `face-performance` in workspace `bench`
 (file `bench/workflows/face-performance.json`; a copy of `motion-transfer`, M-F629, plus `guides`, `hold_audio` and a
