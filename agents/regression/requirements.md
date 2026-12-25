@@ -8,6 +8,10 @@ change what a case expects or whether it runs.
 ## What you have
 
 - The cases, in your prompt: each one's heading and text, exactly as the suite has it.
+- Often, `<context>` blocks: the text of other cases yours refer to ("as in C-F1394",
+  "C-F1095's setup"). When your case reuses a setup, workflow or fixture from one, list
+  what that part needs as your case's own. Leave out what your case doesn't reuse, and
+  give no answer line for a context case.
 - Read-only dw tools on a server that holds every model the suites use: `list_workflows`
   (`include_models=true` lists each template's checkpoint configs), `get_workflow`,
   `list_models`, `list_assets`, `list_tasks`, `get_task`, `list_pipelines`,

@@ -12,6 +12,8 @@ from the very text it sent, merges the answers, and commits the file. By
 default only cases without a current entry are asked about, so a rerun
 after a suite edit costs only what changed. An answer of `unknown`, or no
 answer, leaves the case without an entry: it then runs on the primary only.
+A case that names others ("as in C-F1394") gets their text too, as context
+(requirements.context_cases), from whichever suite holds them.
 
 Knobs: REQUIREMENTS_MODEL (claude-sonnet-5-6), REQUIREMENTS_PROVIDER
 (PROVIDER), REQUIREMENTS_EFFORT (EFFORT), REQUIREMENTS_BUDGET_USD (2 per
@@ -119,13 +121,20 @@ def todo(level_files, sidecar, force=False, only=()):
     return out
 
 
-def prompt_for(level, cases, server_text):
+def prompt_for(level, cases, server_text, context=()):
     body = "\n".join(f'<case id="{c}">\n{b.rstrip()}\n</case>' for c, b in cases)
+    background = "\n".join(f'<context id="{c}">\n{b.rstrip()}\n</context>' for c, b in context)
+    if background:
+        background = (
+            "\n\nThe cases above refer to these. They are context only: read them for the setups, workflows and "
+            "fixtures the cases above reuse, and give no answer for them.\n\n" + background
+        )
     return (
         f"These {len(cases)} cases are from the '{level}' regression suite. For each, say what a dw server "
         f"must have to run it, as your system prompt describes. The server you can query is {server_text}, "
         "which holds every model the suites use. Run nothing.\n\n"
         + body
+        + background
         + f"\n\nAnswer with exactly {len(cases)} REQUIREMENT lines, one per case, in this order: "
         + " ".join(c for c, _ in cases)
         + ". Then stop."
@@ -148,6 +157,9 @@ def main(argv=None):
         levels = [profile.level(n) for n in names]
         sidecar_path = os.environ.get("HARNEST_REQUIREMENTS") or str(req.SIDECAR)
         entries = req.load_sidecar(sidecar_path)
+        every = {}
+        for n in profile.expand("all"):
+            every.update(req.case_blocks(REPO / profile.level(n).file))
         per = int(env("REQUIREMENTS_CASES_PER_SESSION", "12"))
         if per < 1:
             raise ProfileError("REQUIREMENTS_CASES_PER_SESSION must be at least 1")
@@ -220,7 +232,9 @@ def main(argv=None):
             "requirements",
             str(REPO),
             prompt_file,
-            prompt_for(lv, cases, server_text),
+            prompt_for(
+                lv, cases, server_text, [(c, every[c]) for c in req.context_cases([c for c, _ in cases], every)]
+            ),
             flags,
             model_env=model_env,
             session_env={"HARNEST_ROLE": "requirements"},

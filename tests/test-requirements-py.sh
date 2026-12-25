@@ -17,7 +17,7 @@ none
 ### S-F001 — validate only
 steps
 ### S-F002 — an image
-steps
+steps, on the clip C-F051 names
 ### S-F003 — something odd
 steps
 ### S-F004 — the agent forgets this one
@@ -55,6 +55,7 @@ side() { jq -r "$1" "$T/h/regression-requirements.json"; }
 gen REQUIREMENTS_CASES_PER_SESSION=3
 eq  "generator: exits cleanly" 0 $?
 eq  "  two sessions for four cases at three a session" 2 "$(grep -c '^Answer with exactly' "$FAKE_PROMPTS" | tr -d ' ')"
+has "  a case another one names comes along, from another suite too" '<context id="C-F051">' "$(cat "$FAKE_PROMPTS")"
 eq  "  answers recorded" "S-F001 S-F002" "$(side '.cases | keys | join(" ")')"
 eq  "  as given, asset: prefix dropped" "light templates/text-to-image sd15 qa-cast/a.wav" \
     "$(side '.cases["S-F002"] | [.load, .workflows[0], .models[0], .assets[0]] | join(" ")')"

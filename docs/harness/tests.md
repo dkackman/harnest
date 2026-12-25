@@ -149,7 +149,7 @@ Twenty files:
 - `test-release.sh`: `lib/release.sh`'s gate markers, board check, findings validation and
   notes insertion.
 - `test-requirements-py.sh`: the requirements generator (`harness/drivers/requirements.py`)
-  end to end.
+  end to end. Which other cases a prompt carries as context is in `tests/py/test_requirements.py`.
 - `test-setup.sh`: `scripts/setup-mac-loop.sh` (twice, the second a no-op) and
   `scripts/install-schedules.sh` (retro, digest, suite audit, the weekly bench) under a throwaway `HOME`.
 - `test-sync.sh`: `scripts/sync-fixtures.sh` with fake curl, rsync and ssh.

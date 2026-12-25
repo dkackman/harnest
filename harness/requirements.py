@@ -26,6 +26,10 @@ from .suite import CASE_HEADING
 SIDECAR = REPO / "regression-requirements.json"  # HARNEST_REQUIREMENTS overrides it
 LOADS = ("none", "light", "heavy", "exclusive")
 _ID = re.compile(r"\b([A-Z]+-[A-Z][0-9]+)\b")
+_RANGE = re.compile(r"\b([A-Z]+-[A-Z])([0-9]+)(?:\s*[–-]\s*|\s+(?:to|through)\s+)\1([0-9]+)\b")
+_NOTE = re.compile(r"\b(for|by) [A-Z]+-[A-Z][0-9]")
+_RECORD = re.compile(r"(source|amended|absorbs):")  # history, not what the case uses
+CONTEXT_STEPS = 2  # a case, and the one its setup is built on
 
 
 _HEADING = re.compile(r"#{1,6}\s")
@@ -51,6 +55,44 @@ def case_blocks(suite_file):
     if cur:
         blocks[cur] = "".join(lines)
     return blocks
+
+
+def _range_ids(text, blocks):
+    """The cases of <blocks> inside each `C-F825–C-F833` range in <text>."""
+    out = set()
+    for prefix, first, last in _RANGE.findall(text):
+        for c in blocks:
+            if c.startswith(prefix) and c[len(prefix) :].isdigit() and int(first) <= int(c[len(prefix) :]) <= int(last):
+                out.add(c)
+    return out
+
+
+def context_cases(ids, blocks):
+    """The other cases of <blocks> a reader of <ids> needs, in <blocks>
+    order: those their text names, singly or as a range, up to
+    CONTEXT_STEPS away. A shared-setup note (a line opening `**` that names
+    the range of cases it is for) sits in the block of the case above it.
+    The cases in its range need that block too, and it counts as part of
+    them, not as a step."""
+    named, notes = {c: set() for c in blocks}, {}
+    for c, block in blocks.items():
+        for line in block.splitlines():
+            if line.startswith("**") and _NOTE.search(line):
+                for user in _range_ids(line, blocks):
+                    notes.setdefault(user, set()).add(c)
+            elif not _RECORD.match(line):
+                named[c] |= {x for x in _ID.findall(line) if x in blocks}
+        text = "\n".join(x for x in block.splitlines() if not x.startswith("**") and not _RECORD.match(x))
+        named[c] |= _range_ids(text, blocks)  # a range can wrap onto the next line
+
+    def with_notes(cases):
+        return cases | {n for c in cases for n in notes.get(c, ())}
+
+    seen = edge = with_notes(set(ids))
+    for _ in range(CONTEXT_STEPS):
+        edge = with_notes({x for c in edge for x in named.get(c, ())}) - seen
+        seen = seen | edge
+    return [c for c in blocks if c in seen and c not in set(ids)]
 
 
 def block_hash(text):
