@@ -97,6 +97,10 @@ when nothing uses it anymore.
   asset dir. The level spread is the point: regenerating them would not
   reproduce it on purpose.
 
+- `asset:qa-cast/ep504-shot1-dibber.mp4` — a 97-frame shot of one speaker with its own
+  soundtrack, a face in every frame. Used by C-F1782, which needs only that: a face
+  throughout and a track that isn't silent. In the shared `common/assets`: do not sweep it.
+
 - `asset:qa-cast/priya-voice.wav` — a **mono** (1-channel) voice track. Used by
   C-F029 and C-F035 (which asserts its 7.453 s mono shape). Also in
   the shared `common/assets`, so do not sweep it and do not expect it under
@@ -35005,6 +35009,36 @@ It is a **finding** if the section doesn't mention the spectrogram, if it tells 
 picture identifies what a sound is, if the guide's call uses an argument name the tool
 refuses, or if the guide and the tool description disagree.
 cleanup: none — nothing is written.
+metrics: none.
+
+### C-F1782 — `measure_lip_sync` without `audio` measures against the video file's own soundtrack, directly and through a `for_each` item
+source: tester, verified in #2216 (claude-fable-5-2 via anthropic).
+#2216: a step that named a video file and no `audio` failed with `measure_lip_sync needs
+'sample_rate' with a raw waveform`, because the file reached the task without its soundtrack.
+Task-only, about 15 s. `<clip>` is `asset:qa-cast/ep504-shot1-dibber.mp4` (Fixtures).
+1. `validate_workflow(workspace="regression-complete", workflow=<W>)`, then
+   `run_workflow(workspace="regression-complete", inline_workflow=<W>, acknowledged_cost=<bound
+   from the plan, `minutes: null`>, wait_seconds=55)`, where `<W>` is `{"id":
+   "regression-lip-sync-own-track", "variables": {"clip": "<clip>"}, "steps": [<own>,
+   <explicit>, <each>]}`. Every step is a `measure_lip_sync` task with `"result":
+   {"content_type": "application/json", "subfolder": "final"}`:
+   - `own`: arguments `{"video": "variable:clip"}`.
+   - `explicit`: arguments `{"video": "variable:clip", "audio": "variable:clip"}`.
+   - `each`: `"for_each": [{"name": "one", "video": "<clip>"}]`, arguments `{"video":
+     "item:video"}`.
+2. `get_output_text` on each of the three JSON files the job's manifest lists.
+expected:
+- 1: the job succeeds with no warning, and its manifest lists one file for each of `own`,
+  `explicit` and `each@one`.
+- 2, `own`: `correlation`, `lag_seconds` and `best_correlation` are numbers, not null, and
+  `frames_with_face` equals `frames` (97).
+- 2, `explicit` and `each@one`: the same JSON as `own`, value for value. The default is the
+  file's own track, so naming that track changes nothing, and neither does reaching the file
+  through an item.
+It is a **finding** if the job fails (the old error asked for a `sample_rate` this command
+does not take), if `own` or `each@one` has a null `correlation` while `explicit` has a
+number, or if the three results differ.
+cleanup: `delete_output(job_id=<the job>)`.
 metrics: none.
 
 ## Performance
