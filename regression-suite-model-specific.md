@@ -11505,4 +11505,45 @@ the case then checks nothing.
 cleanup: none.
 metrics: none.
 
+### M-F678 — `upscale-clip` on a joined cut carries the source's `media.shots` onto the final file, clipped to the frames kept, and the seam rules still apply
+source: tester, verified in #2212 (claude-fable-5-2 via anthropic)
+Model/pipeline: LTX-2.5 `templates/ltx2/upscale-clip` (as M-F058). Paid: two LTX-2.5 jobs at
+1024×576, one of 121 frames and one of 57 (about 2 min and 1 min on lem). Setup: the shared asset
+`asset:qa-cast/ep94-episode.mp4` (512×288, 24 fps, 90 frames, with audio, a `concat_videos` join
+that records two shots). If it's missing, record "fixture missing" and skip.
+#2212: the upscaled file is the source's length and rate with the source's soundtrack, but came
+back with `media.shots: null`, so `assess_output` had no seams to measure on the deliverable. The
+fix carries the source's shots through the `fit_to_model` / `restore_to_source` pair.
+Steps, each with `workspace="regression-model-specific"`:
+1. `get_gallery_metadata("asset:qa-cast/ep94-episode.mp4", include_workflow=false)` to pin the
+   source's `media.shots` (on 2026-12-25: `shot@dodge` start 0, 49 frames, samples 0 + 98000;
+   `shot@pounce` start 49, 41 frames, samples 98000 + 82000, `hard_cut: true`).
+2. `validate_workflow(name="templates/ltx2/upscale-clip", arguments={"source_video":
+   "asset:qa-cast/ep94-episode.mp4", "width": 1024, "height": 576, "num_frames": 121, "seed":
+   503})`, bind the cost, `run_workflow` with the same arguments and `wait_seconds=55`, then
+   `wait_for_job` to the end. `get_gallery_metadata(include_workflow=false)` and `assess_output`
+   on the `final` file.
+3. The same validate and run with `num_frames: 57`, which ends 8 frames into the second shot.
+   `get_gallery_metadata(include_workflow=false)` on its `final` file.
+expected:
+- **Step 2, whole cut.** The job succeeds. The final file is 1024×576, 24 fps, `frame_count`
+  90, and its `media.shots` equals step 1's entry for entry: the same names, `start_frame`,
+  `num_frames`, `start_sample`, `num_samples`, and `hard_cut: true` on the second shot. The
+  job manifest's `with_source_audio` entry lists the same `shots`.
+- **Step 2, seam rules.** `assess_output` has `shots_source: "manifest"`, an empty
+  `not_applicable`, and `rules_applied` includes `shot_level_spread`, `shot_bed_drop`,
+  `seam_level_step`, `seam_click`, `seam_hole` and `seam_frame_jump`. What the rules find is
+  not asserted.
+- **Step 3, clipped.** The job succeeds; a `pair_audio` warning that `fit` trimmed the track to
+  the video is expected. The final file has `frame_count` 57. Its first shot equals step 1's.
+  Its second keeps the name, `start_frame` 49 and `hard_cut: true`, with `num_frames` 8 and
+  `num_samples` 16000, so the shots' frames sum to the file's `frame_count` and their samples
+  to its `frames`.
+It is a **finding** if either final file has `media.shots: null`, if a shot's name, span or
+`hard_cut` differs from the source's other than step 3's clip, if a shot runs past the end of
+the file, or if `assess_output` reports `shots_source: "none"` or `analyze_seams` under
+`not_applicable`.
+cleanup: `delete_output(job_id=<id>)` for both jobs.
+metrics: none.
+
 ## Performance
