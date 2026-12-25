@@ -178,7 +178,8 @@ td a { color: var(--accent-ink); cursor: pointer; }
 
 /* ---- event lists: newest first, a coloured rule per row ---- */
 .evlist { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; font-size: 13px; }
-.evlist div { border-left: 3px solid var(--accent); padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* flex: none, or a list longer than its box squashes its rows instead of scrolling */
+.evlist div { flex: none; border-left: 3px solid var(--accent); padding: 1px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .evlist div.fail { border-color: var(--bad); } .evlist div.pass { border-color: var(--ok); }
 .evlist time { color: var(--muted); font-family: var(--mono); font-size: 12px; margin-right: 6px; }
 
