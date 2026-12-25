@@ -34914,7 +34914,7 @@ expected:
 - 3 and 4: the message names `start` and the track's length (about 10.04 s).
 - 5 and 6: the message names `duration` and says it must be above zero.
 - 7: the message names `start` and says it can't be negative.
-- 8, 9 and 10: the message gives the 300 s limit and the length asked for, and names both
+- 8, 9 and 10: the message gives the 300 s limit and names both
   `start` and `duration` as the way to draw a shorter span. Each comes back promptly, no
   slower than arm 1.
 - 11 to 14: one picture and one text each, no audio block. The time axis and the text's span
