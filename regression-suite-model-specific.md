@@ -11546,4 +11546,55 @@ the file, or if `assess_output` reports `shots_source: "none"` or `analyze_seams
 cleanup: `delete_output(job_id=<id>)` for both jobs.
 metrics: none.
 
+### M-F679 — the face-performance bench workflow is served in workspace `bench` and validates for all three arms, each holding the performer's soundtrack; the footage arm is quoted at about 4x the control and the full-length guide arm is not quoted as free
+pending: #2214
+source: tester, spec for #2214 from #2203's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 ref2va (turbo ref2v LoRA, int4), bench workflow `face-performance` in workspace `bench`
+(file `bench/workflows/face-performance.json`; a copy of `motion-transfer`, M-F629, plus `guides`, `hold_audio` and a
+guide cost factor). **Free**: `get_workflow`, `list_assets`, `get_gallery_metadata` and `validate_workflow` only, no
+run. Pass `workspace="bench"` on every call that takes one.
+Fixtures (made once by #2214, kept in workspace `bench`): the performer clip P, a generated head-and-shoulders
+close-up with speech. Its `asset:` name is whichever the served workflow's video-reference, guide or `hold_audio`
+variable defaults to; if no default names it, `list_assets(workspace="bench")` and take the performer clip #2214 kept
+(its note names it; `bench/records/face-performance-ref2va.md` links it). The cast still C is
+`asset:cast/mara-face.png` (2048x2048 today).
+Steps:
+1. `get_workflow("face-performance", workspace="bench")` (if it is not served by that name, `list_workflows` in
+   workspace `bench` and find the entry whose file is `bench/workflows/face-performance.json`), then the same with
+   `variables_only=true`.
+2. `get_gallery_metadata` on P and on C, each with `include_workflow=false`.
+3. Validate three arms from the served workflow by `arguments` alone, seed, size and frame count at the workflow's
+   defaults, and P's soundtrack in `hold_audio` on all three:
+   - **A1 footage**: P as the `<Video 1>` reference, no guide (`guides: []`, or the guide variable left at none);
+   - **A2 guide**: no video reference, P as the one guide at frame 0 covering the whole render;
+   - **A3 control**: no video reference and no guide.
+   Use the workflow's own variables for the video reference, the guide, the held audio and the prompt; if the arms
+   are selected some other way the workflow states (an arm variable, say), use that. For each arm's prompt use the
+   one #2214 posted for it, or the workflow's default when it carries one per arm; the prompt's wording is not what
+   this case checks.
+expected:
+1. **Served.** The workflow is served from workspace `bench` (`origin: "workspace"`). Its H3 step is `ref2va` with
+   the turbo ref2v LoRA (`lightx2v/Minimax-h3-Turbo`, `minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors`),
+   int4 weights, 9 steps, sparse attention, `num_frames` 124, 960x544, 24 fps: `motion-transfer`'s settings. It
+   loads no other LoRA. Its image reference (`<Picture 1>`) defaults to C. It carries a way to give `guides` and
+   `hold_audio` by argument.
+2. **Fixtures.** P exists and is a video of 960x544, 124 frames, 24 fps, with a soundtrack (`media` reports audio:
+   a sample rate and channels). C exists and is an image.
+3. **All three arms validate.** A1, A2 and A3 each come back `valid: true` with a `plan` and no error. None needs
+   a download. No arm's estimate basis is `unknown`.
+4. **The footage arm is priced as a video reference.** A1's `plan.estimate` minutes are between 3x and 5x A3's
+   (M-F629's "about 4x").
+5. **The guide arm is not free.** A2's `plan.estimate` minutes are at least 1.5x and at most 3x A3's (the plan
+   works it out as A3 doubled, the `guide_factor` of 2.0 that `templates/minimax/reference-to-video` carries).
+6. **The arms differ only in how the performer goes in.** In the three validated workflows the seed, size, frame
+   count, steps, LoRA, weights, attention settings, image reference and the held audio are the same. A1 alone has a
+   video reference entry, with `fps: 24` and `audio: null` (the performer's soundtrack enters through `hold_audio`
+   only, never through the reference). A2 alone has a guide: exactly one, at frame 0. A3 has neither.
+It is a **finding** if the workflow is not in workspace `bench`, if any arm is refused, if A2 is quoted at A3's
+price (the guide cost factor is missing, so a guide is quoted as free), if A1 is quoted at about A3's price, if an
+arm's held audio differs from the others' or is absent, if A1's video reference carries the performer's audio, or
+if the workflow loads a LoRA other than the turbo one.
+cleanup: none. Validation only.
+metrics: none.
+
 ## Performance
