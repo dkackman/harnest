@@ -358,6 +358,18 @@ smoke's Fixtures lists the asset too.
   sans (a serif, slab or monospace face), uploaded with `upload_asset(asset_name="qa-font/card-test.ttf",
   shared=true)`. It is shared and read-only: never sweep it. The face itself is not load-bearing.
   (Added by the spec session for #2054, model `claude-fable-5-2` via `anthropic`.)
+- `asset:qa-cast/trex-face-roar.mp4` is the clip #2208's spectrogram cases (C-F1775 on) read: an LTX-2 image-to-video
+  run of Don's, 10.04 s, 241 frames at 24 fps, 768x1024, 48 kHz stereo, quiet (about -30 dBFS per second) except one
+  loud stretch from about 5 s to 9 s (per-second RMS about -12, -9, -9, -14 dBFS in seconds 5 to 8). It does not exist
+  until the first session that runs C-F1775 keeps it: `keep_output(name="templates/ltx2/image-to-video/20261225-162037-027d7f20/final/LTX2I2V-image_to_video.0-0.0.mp4",
+  asset_name="qa-cast/trex-face-roar.mp4", shared=true, workspace="trex-blizzard")`. It is shared and read-only: never
+  sweep it. If that run is gone before the asset was kept, a substitute is any video with sound of 8 to 30 s whose
+  `get_gallery_metadata(envelope=true)` shows one stretch of 2 s or more at least 15 dB louder than the rest; keep it
+  under the same asset name and read "5 to 8 s" in the cases as that stretch.
+- `asset:qa-2215/long-315s.wav` (a 315.0 s loop of `ep15-song.mp3`, 44.1 kHz stereo) and `asset:qa-2215/silent-6s.wav`
+  (6.48 s of digital silence, 24 kHz mono) are made by C-F1778's and C-F1779's setup when missing, in
+  `regression-complete`'s own assets. Keep them across runs.
+  (Both entries added by the spec session for #2208, model `claude-fable-5-2` via `anthropic`.)
 
 ## Functional
 
@@ -34741,5 +34753,265 @@ metrics: none.
 amended: 2026-12-24, suite review: landed as a second C-F1773; renumbered. #2201's comments that say C-F1773 mean this case.
 source: tester, verified in #2201 on 2026-12-24 over MCP as model `claude-fable-5-2` via
 provider `anthropic`
+
+### C-F1775 — `get_output_audio(spectrogram=true)` answers with one labelled picture and a text, no audio and no job
+pending: #2215
+source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
+#2208: a client that can't hear gets a soundtrack as a picture it can read. Free: nothing is
+queued, and that is part of what is checked. `workspace="regression-complete"` on every call.
+The clip is `asset:qa-cast/trex-face-roar.mp4` (Fixtures: 10.04 s, 48 kHz stereo, one loud
+stretch from about 5 s to about 9 s); keep it as the Fixtures line says when `list_assets(prefix="qa-cast/trex")`
+lacks it.
+1. Load the tool's definition (`ToolSearch("select:mcp__dw__get_output_audio")`).
+2. `list_jobs(workspace="regression-complete")`; note the newest job's id. `get_health`; note what
+   each card is running or holds queued.
+3. `get_output_audio(name="asset:qa-cast/trex-face-roar.mp4", spectrogram=true)`.
+4. Step 2's two calls again.
+5. Step 3's call a second time.
+expected:
+- 1: the definition has a boolean `spectrogram` argument that defaults to false, beside
+  `name`, `start`, `duration` and `workspace`, and its description says what the argument returns.
+- 3: the reply holds exactly one image block (a PNG the client can see) and one text part, and
+  no audio block. The reply carries no `job_id`.
+- 3, the picture: a time axis labelled in seconds that runs from 0 to about 10; a frequency
+  axis with tick labels in Hz and kHz, low frequencies spread out (a log axis), reaching from a
+  few tens of Hz to 20 kHz; a colour bar labelled in dB with numbers on it. Every label is
+  legible at the size returned. The stretch from about 5 s to about 9 s is plainly brighter
+  (louder on the colour bar) than the seconds before 5 and after 9, across a wide band.
+- 3, the text: it names the clip, the span shown (0 to about 10.04 s) and the track's full
+  length (about 10.04 s), the frequency range drawn, the dB range of the colour bar and the
+  channel count (2). It does not say the track is silent.
+- 4: the newest job id and each card's running and queued work are what step 2 saw: the call
+  queued nothing.
+- 5: the same text as step 3, and a picture of the same size with the same axes and the same
+  numbers on the colour bar.
+It is a **finding** if the reply carries an audio block or more than one image, if any axis or
+the colour bar has no readable labels or units, if the time axis is in frames or in anything
+but seconds, if the loud stretch can't be found from the picture alone, if the text lacks any
+of the six facts above, or if a job appears.
+cleanup: none — nothing is written (the kept fixture stays).
+metrics: none.
+
+### C-F1776 — a zoomed spectrogram is labelled in the original track's seconds, and the text gives the span and the full length
+pending: #2215
+source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
+#2208: `start` and `duration` zoom the picture, and the time axis keeps the track's own clock,
+so a client can name where in the film a sound is. Free. `workspace="regression-complete"`,
+`name="asset:qa-cast/trex-face-roar.mp4"` (C-F1775's clip, 10.04 s) and `spectrogram=true` on
+every call. Arms:
+1. `start=5, duration=3`.
+2. `start=8` (no `duration`).
+3. `duration=3` (no `start`).
+4. `start=8, duration=5` (the span runs 2.96 s past the end).
+5. `start=9.5, duration=0.25` (a very short span).
+6. No `start` or `duration` (the whole clip, for comparison).
+expected:
+- 1: one picture and one text, no audio block. The time axis runs from 5 to 8 with tick labels
+  between 5 and 8, not 0 to 3. The picture shows only that part: it is loud nearly edge to
+  edge, without arm 6's quiet first five seconds. The text gives the span as 5 to 8 s (or
+  start 5 s, 3 s long) and the full length as about 10.04 s.
+- 2: the axis runs from 8 to about 10.04; the text gives that span and the full length.
+- 3: the axis runs from 0 to 3; the text gives that span and the full length.
+- 4: either a picture whose axis and text both stop at the track's end (8 to about 10.04 s,
+  the text giving the span actually shown), or a refusal that names `duration` and the track's
+  length. Whichever it is, it matches what `get_output_audio` does with the same `start` and
+  `duration` and no `spectrogram` (run that call to compare).
+- 5: a picture labelled within 9.5 to 9.75 s with the text giving that span, or a refusal
+  naming `duration` and the shortest span it draws. Not an internal error, and not an empty or
+  unlabelled picture.
+- 1 to 6: every picture is the same size, with the same frequency axis and the same numbers
+  on the colour bar; only the time axis differs.
+It is a **finding** if a zoomed axis restarts at 0, if a text omits the span or the full
+length, if a span past the end is drawn as though the track went on, or if the colour bar's
+range moves with the zoom.
+cleanup: none — nothing is written.
+metrics: none.
+
+### C-F1777 — the spectrogram works on an audio output, a video output and `asset:` references, and its text states its limits without naming the sound
+pending: #2215
+source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
+#2208: the picture is offered for every source `get_output_audio` plays, and its text says
+what a picture can't tell. Two task-only CPU jobs as setup; the reads are free.
+`workspace="regression-complete"` on every call.
+Setup:
+- `<wav>`: `validate_workflow(workflow={"id": "qa-c-f1777-wav", "seed": 1, "steps": [{"name":
+  "cut", "task": {"command": "slice_audio", "arguments": {"audio": "asset:qa-cast/ep15-song.mp3",
+  "start_seconds": 0, "duration_seconds": 8}}, "result": {"content_type": "audio/wav",
+  "file_base_name": "song-8s"}}]})`, then `run_workflow` with the same workflow,
+  `acknowledged_cost=<bound from that plan>`, `wait_seconds=55`. `<wav>` is the job's `.wav`
+  output name.
+- `<mp4>`: the same two calls with `{"id": "qa-c-f1777-mp4", "seed": 1, "steps": [{"name":
+  "join", "task": {"command": "concat_videos", "arguments": {"videos":
+  ["asset:qa-cast/ep6-cold-open.mp4", "asset:qa-cast/ep6-cold-open.mp4"]}}, "result":
+  {"content_type": "video/mp4", "file_base_name": "cold-open-twice"}}]}`. `<mp4>` is the job's
+  `.mp4` output name (about 10.3 s, 32 kHz stereo).
+Arms, each `get_output_audio(name=…, spectrogram=true)`:
+1. `<wav>` (an audio-only output, 44.1 kHz stereo, music).
+2. `<mp4>` (a video output).
+3. `asset:qa-cast/ep15-song.mp3` (an audio asset, 30.0 s, 44.1 kHz stereo, a song).
+4. `asset:qa-cast/ep6-cold-open.mp4` (a video asset, 32 kHz stereo).
+5. `asset:qa-cast/priya-voice.wav` (mono, 7.45 s, speech).
+6. `asset:uploads/qa-cast/room-bed.wav` (16 kHz mono, 4.96 s, quiet room tone).
+7. `asset:qa-cast/trex-face-roar.mp4` (C-F1775's clip).
+expected:
+- 1 to 7: one picture and one text each, no audio block, nothing queued. Each text names its
+  clip and gives a span and full length that match the fixture's length (8 s, about 10.3 s,
+  30.0 s, about 5.2 s, 7.45 s, 4.96 s, 10.04 s), and each time axis ends there.
+- Channel count in the text: 2 for arms 1 to 4 and 7, 1 for arms 5 and 6.
+- Frequency range: arms 1 to 3 and 7 reach 20 kHz; arm 4 stops at or below 16 kHz and arm 6
+  at or below 8 kHz (half the sample rate), in the text and on the axis. No picture draws a
+  band above half its track's sample rate as though it held sound.
+- Every text gives the same dB range, and every picture is the same size with the same
+  numbers on its colour bar.
+- Every text carries the limits line: that the picture shows sustained tones and transients
+  and does not identify them, that wind can look tonal, and that if it looks wrong the user
+  should be asked to listen.
+- No text says what the sound is or contains: not "music", "song", "speech", "voice", "wind",
+  "roar" or the like as a description of this track (the limits line's own mention of wind is
+  not one). Arms 1 and 3 are music and arm 5 is speech, where naming it would be easiest.
+It is a **finding** if any source is refused or answered with audio, if a mono or 16 kHz track
+errors, if the dB range differs between arms, if any text lacks the limits line, or if any
+text classifies the sound.
+cleanup: `delete_output(job_id=…)` for both setup jobs.
+metrics: none.
+
+### C-F1778 — the spectrogram's refusals are clear, carry no picture, and hold the 300 s bound exactly
+pending: #2215
+source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
+#2208: a call that can't be drawn is refused with a message that says why, and one picture
+covers at most 300 s. One task-only CPU job as setup when the long track is missing; the reads
+are free. `workspace="regression-complete"` and `spectrogram=true` on every numbered call.
+Setup, when `list_assets(prefix="qa-2215/")` lacks `qa-2215/long-315s.wav`:
+`validate_workflow(workflow={"id": "qa-c-f1778-long", "seed": 1, "steps": [{"name": "long",
+"task": {"command": "loop_audio", "arguments": {"audio": "asset:qa-cast/ep15-song.mp3",
+"duration_seconds": 315}}, "result": {"content_type": "audio/wav", "file_base_name":
+"long-315s"}}]})`, `run_workflow` with the same workflow, `acknowledged_cost=<bound from that
+plan>`, `wait_seconds=55`, then `keep_output(name=<the job's .wav>,
+asset_name="qa-2215/long-315s.wav")` and `delete_output(job_id=…)`.
+`get_gallery_metadata(name="asset:qa-2215/long-315s.wav")` must report 315.0 s; the arms below
+assume it. `asset:qa-fit/src-640x480-50f-silent.mp4` is the video with no audio stream
+(Fixtures; C-F238's setup makes it when missing).
+Arms that must be refused:
+1. `name="asset:qa-cast/priya-portrait.jpg"` (an image).
+2. `name="asset:qa-fit/src-640x480-50f-silent.mp4"` (a video with no audio track).
+3. `name="asset:qa-cast/trex-face-roar.mp4", start=11` (past the 10.04 s end).
+4. The same clip, `start=10.05, duration=1` (just past the end).
+5. The same clip, `duration=0`.
+6. The same clip, `duration=-1`.
+7. The same clip, `start=-1`.
+8. `name="asset:qa-2215/long-315s.wav"` with no `start` or `duration` (315 s).
+9. The long track, `duration=300.5`.
+10. The long track, `start=14` with no `duration` (301 s to the end).
+Arms that must work:
+11. The long track, `start=0, duration=300`.
+12. The long track, `start=10, duration=300`.
+13. The long track, `start=20` with no `duration` (295 s to the end).
+14. The long track, `start=200, duration=30`.
+expected:
+- 1 to 10: an error with no image block and no audio block, and nothing queued.
+- 1: the message says the name is an image, or has no soundtrack to draw.
+- 2: the message says the video has no audio track.
+- 3 and 4: the message names `start` and the track's length (about 10.04 s).
+- 5 and 6: the message names `duration` and says it must be above zero.
+- 7: the message names `start` and says it can't be negative.
+- 8, 9 and 10: the message gives the 300 s limit and the length asked for, and names both
+  `start` and `duration` as the way to draw a shorter span. Each comes back promptly, no
+  slower than arm 1.
+- 11 to 14: one picture and one text each, no audio block. The time axis and the text's span
+  are 0 to 300, 10 to 310, 20 to 315 and 200 to 230 s, and every text gives the full length as
+  315 s. Tick labels on the 300 s pictures are still legible and don't overlap.
+- Each refusal matches, in kind, what `get_output_audio` without `spectrogram` says for the
+  same bad `name`, `start` or `duration` (arms 1 to 7): the argument doesn't change which
+  inputs are valid, apart from the 300 s limit.
+It is a **finding** if any of arms 1 to 10 returns a picture, an empty or blank picture, or an
+internal error in place of a message; if a 300 s refusal doesn't name `start` and `duration`;
+if a span of exactly 300 s is refused; or if an excerpt of the long track is refused because
+the whole track is over the limit.
+cleanup: none beyond the setup job's (the kept fixture stays).
+metrics: none.
+
+### C-F1779 — a digitally silent track returns a picture, and the text says it is silent
+pending: #2215
+source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
+#2208: silence is an answer, not an error. A client that sees an empty picture must be told
+the track is silent, not left to wonder whether the picture failed. One task-only CPU job as
+setup when the fixture is missing; the reads are free. `workspace="regression-complete"` on
+every call.
+Setup, when `list_assets(prefix="qa-2215/")` lacks `qa-2215/silent-6s.wav`:
+`validate_workflow(workflow={"id": "qa-c-f1779-silent", "seed": 1, "steps": [{"name": "mute",
+"task": {"command": "mix_audio", "arguments": {"audios": ["asset:qa-cast/hal-voice.wav"],
+"gains": [0.0]}}, "result": {"content_type": "audio/wav", "file_base_name": "silent-6s"}}]})`,
+`run_workflow` with the same workflow, `acknowledged_cost=<bound from that plan>`,
+`wait_seconds=55`, then `keep_output(name=<the job's .wav>,
+asset_name="qa-2215/silent-6s.wav")` and `delete_output(job_id=…)`. Confirm with
+`get_gallery_metadata(name="asset:qa-2215/silent-6s.wav")` that the track is digital silence
+(no peak above the floor; a silence finding if the server reports one). If `mix_audio` can't
+make it, `upload_asset` a 6 s WAV of all-zero samples under the same asset name instead.
+1. `get_output_audio(name="asset:qa-2215/silent-6s.wav", spectrogram=true)`.
+2. The same with `start=2, duration=2`.
+3. `get_output_audio(name="asset:qa-cast/hal-voice.wav", spectrogram=true)` (the same clip
+   before muting).
+expected:
+- 1: one picture and one text, no audio block, no error. The picture has the same axes, size
+  and colour bar as any other, drawn at the bottom of the colour bar throughout. The text says
+  in plain words that the track is silent, and still gives the span (0 to 6.48 s), the full
+  length and the channel count (1).
+- 2: the same, with the span 2 to 4 s on the axis and in the text, and the text says silent.
+- 3: a picture with visible sound in it, and a text that does not say the track is silent.
+It is a **finding** if the silent track errors (a log of zero, an empty array), if its picture
+comes back without a text saying it is silent, if the picture's colours are stretched to show
+noise that isn't there, or if a track with sound is called silent.
+cleanup: none beyond the setup job's (the kept fixture stays).
+metrics: none.
+
+### C-F1780 — without `spectrogram`, and with `spectrogram=false`, `get_output_audio` still returns the sound, whole and excerpted
+pending: #2215
+source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
+#2208 adds an argument; a client that never passes it must see no change. Free.
+`workspace="regression-complete"` and `name="asset:qa-cast/trex-face-roar.mp4"` (C-F1775's
+clip) on every call to `get_output_audio`:
+1. No other argument.
+2. `spectrogram=false`.
+3. `start=5, duration=3`.
+4. `start=5, duration=3, spectrogram=false`.
+5. `name="asset:qa-cast/priya-voice.wav"` with no other argument, then with `spectrogram=false`.
+expected:
+- 1 to 5: each reply carries an audio block the client can play and the tool's usual text,
+  and no image block.
+- 1 and 2 return the same text and the same audio (same format and length, the whole 10.04 s).
+  So do 3 and 4 (the 3 s excerpt from 5 s), and so do arm 5's two calls.
+- 3 and 4: the text gives the excerpt's span as it did before #2208 (start 5 s, 3 s long, of
+  10.04 s).
+- No text in arms 1 to 5 carries the spectrogram's dB range, frequency range or limits line.
+It is a **finding** if any of these replies carries a picture, lacks the audio, or differs
+between the argument left out and `spectrogram=false`.
+cleanup: none — nothing is written.
+metrics: none.
+
+### C-F1781 — the authoring guide tells a client that can't hear about the spectrogram, and the call it gives works
+pending: #2215
+source: tester, spec for #2215 from #2208's plan v1 (claude-fable-5-2 via anthropic).
+#2208: a text-only client finds the picture where it already looks for how to judge a
+soundtrack: step 6 of "The loop", reached through its `##` section as in C-F117. Free.
+1. `get_guide(name="workflows", section="Authoring a workflow from an agent")`.
+2. Load `get_output_audio`'s definition (`ToolSearch("select:mcp__dw__get_output_audio")`).
+3. Make the call the guide gives for a client that can't hear, exactly as the guide words it,
+   on `asset:qa-cast/trex-face-roar.mp4` in `workspace="regression-complete"`.
+expected:
+- 1: the section's advice for a client that can't play audio names
+  `get_output_audio` with `spectrogram` set true as a way to see a soundtrack, alongside the
+  levels from `get_gallery_metadata` and the words from `templates/check-script` it already
+  named. It says what the picture is good for (where sustained tones and transients fall in
+  time) and that it does not identify a sound, so a doubt goes to the user to listen.
+- 2: the tool's own description says the same in short: the argument, what comes back, and
+  that it suits a client that can't hear. It does not contradict the guide (same argument
+  name, same limit on span if either states one).
+- 3: the call, written from the guide's words alone, returns the picture and text C-F1775
+  describes.
+It is a **finding** if the section doesn't mention the spectrogram, if it tells a client the
+picture identifies what a sound is, if the guide's call uses an argument name the tool
+refuses, or if the guide and the tool description disagree.
+cleanup: none — nothing is written.
+metrics: none.
 
 ## Performance
