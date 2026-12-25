@@ -3192,9 +3192,11 @@
     "templates/audio-trim-fade"
    ],
    "models": [],
-   "assets": [],
+   "assets": [
+    "uploads/qa-cast/room-bed.wav"
+   ],
    "load": "none",
-   "note": "The input follows C-F1244's Assets arm, which is not in the prompt, so no fixture asset is listed.",
+   "note": "Input is C-F1244's Assets arm's: asset added by hand, the session was not given that case.",
    "hash": "47244a33f70ed38e",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
@@ -3213,9 +3215,11 @@
     "templates/audio-trim-fade"
    ],
    "models": [],
-   "assets": [],
+   "assets": [
+    "uploads/qa-cast/room-bed.wav"
+   ],
    "load": "none",
-   "note": "The input follows C-F1244's Assets arm, which is not in the prompt, so no fixture asset is listed.",
+   "note": "Input is C-F1244's Assets arm's: asset added by hand, the session was not given that case.",
    "hash": "8fa09ce27a82b28a",
    "by": "anthropic/claude-sonnet-5-6",
    "on": "2026-12-24"
