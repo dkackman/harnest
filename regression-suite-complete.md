@@ -35333,4 +35333,41 @@ frames, if the composed workflow is refused or needs two jobs, or if its film la
 cleanup: `delete_output(job_id=...)` for the four jobs.
 metrics: none.
 
+### C-F1793 — a task-only job's committed peak covers memory used between phase events, its shape gets an `observed` host-RAM projection, and the gate holds a job that doesn't fit beside it
+source: tester, verified in #2235 (claude-fable-5-2 via anthropic)
+
+CPU, about two minutes in all. Workspace `regression-complete`, set on every call. Run it only when `get_health` shows
+no other job running or queued, and say so if it isn't. A = `{"id": "qa-c-f1793", "variables": {"clip":
+"asset:qa-cast/trex-face-roar.mp4", "w": 2304, "h": 3072}, "steps": [{"name": "frames", "task": {"command":
+"video_frames", "arguments": {"video": "variable:clip"}}, "result": {"content_type": "video/mp4", "save": false}},
+{"name": "big", "task": {"command": "resize_rescale", "arguments": {"image": "previous_result:frames", "width":
+"variable:w", "height": "variable:h"}}, "result": {"content_type": "video/mp4", "subfolder": "final"}}]}`. A2 = A with
+`id: "qa-c-f1793-other"`, the steps named `f` and `r`, and no variables: the clip `asset:qa-cast/ep503-shot1-weedfork.mp4`
+and `width`/`height` 256 written in the steps. B = `{"id": "qa-c-f1793-b", "host_ram_gb": G, "steps": [{"name": "qr",
+"task": {"command": "qr_code", "arguments": {"qr_code_contents": "c-f1793"}}, "result": {"content_type":
+"image/png"}}]}`, G the largest whole number whose validate warning's "needs ~N GB" stays under the idle
+`host_memory_available_mb` `get_health` reports (108 on lem: "needs ~119 GB of 126 GB").
+1. `validate_workflow(workflow=A)`, then `run_workflow` with the bound cost (`minutes: null` at basis `unknown`) and
+   `wait_seconds=55`: J1. Note J1's `host_memory_job_peak_committed_mb`, P.
+2. `get_job_events(J1, kinds=["memory"])`. Note the largest `host_memory_committed_mb`, M, and the last event's
+   `host_memory_peak_rss_mb`, R.
+3. `validate_workflow(workflow=A)` and `validate_workflow(workflow=A2)`.
+4. `validate_workflow(workflow=B)`. `run_workflow` A again with `wait_seconds=0` (J2), then at once `run_workflow` B
+   with `wait_seconds=0` (J3), then `get_job_events(J3)` and `get_health`. `wait_for_job` J2, then J3.
+expected:
+1. J1 succeeds. P is above M (13,255 against 8,275 MB when added) and at least half of R (13,577): the peak is sampled
+   during the run, not read at phase events only.
+2. Both validates in call 3 have `plan.host_memory` with `basis: "observed"`, `runs` ≥ 1 and the same `projected_mb`,
+   which is no less than M: the key is the task commands, not the name, the step names or the inputs.
+3. B's validate has `host_memory.basis: "declared"` and `concurrent: 1`.
+4. While J2 runs, J3 is `queued` with a `queue_wait` event whose `reason` is `host_ram` and whose message starts
+   `waiting for host RAM`, and `get_health` shows a card with `current_job: null` (on a host with two cards): it waits
+   for RAM, not for a card. The message's "~N GB free" is below the host's available memory less J2's
+   `host_memory_rss_mb` at that moment by several GB: J2 is charged its projection, not only what it holds.
+5. J3's `started_at` is no earlier than J2's `finished_at`, and J3 succeeds.
+It is a **finding** if P is at or below M, if either validate in call 3 has no `host_memory`, or if J3 starts while J2
+runs. If J2 finished before J3 was queued, arm 4 didn't run: say so, and run call 4 again.
+cleanup: `delete_output(job_id=...)` for J1, J2 and J3.
+metrics: none.
+
 ## Performance
