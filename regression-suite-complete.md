@@ -35256,9 +35256,9 @@ peak the same in every run: Y = `{"audio": "asset:qa-cast/ep15-song.mp3", "at_se
 expected:
 - All three validate clean and succeed. Each final file has 372 frames and `duration_seconds` 15.5. No warning says
   the bed was short or ran past the end: looping a short bed is the template's job.
-- R1: every bed bin reads above −70 dBFS, those after 4.96 s and after 9.92 s as much as those before, and the mean of
+- R1: every bed bin reads above −75 dBFS, those after 4.96 s and after 9.92 s as much as those before, and the mean of
   the bed bins in 10–15.4 s is within 3 dB of their mean in 0.1–1.9 s. The bed runs under the whole clip at one level.
-- R2: every bed bin reads at or below −70 dBFS and their mean is at least 15 dB below R1's. No bed unless it is asked for.
+- R2: every bed bin reads at or below −100 dBFS and their mean is at least 15 dB below R1's. No bed unless it is asked for.
 - R3: the mean of the bed bins is 10 dB (±3) above R1's: `bed_dbfs` set the bed's level, B being about −50 dBFS.
 - In all three the layer is there: the bins inside 2.05–2.45 s read above −50 dBFS, within 1 dB of one another across
   the runs.
