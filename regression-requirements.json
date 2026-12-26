@@ -11355,26 +11355,6 @@
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
-  "C-F270": {
-   "workflows": [],
-   "models": [],
-   "assets": [],
-   "load": "none",
-   "note": "Reads a GitHub issue comment and list_jobs. It depends on jobs already existing in workspace qa-h3-dialogue-probes, which is data, not an asset.",
-   "hash": "9f282be21f7f2c16",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
-  },
-  "C-F271": {
-   "workflows": [],
-   "models": [],
-   "assets": [],
-   "load": "none",
-   "note": "Reads get_job and get_job_workflow for jobs already in qa-h3-dialogue-probes. Nothing runs.",
-   "hash": "0f52e830644e83f7",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
-  },
   "C-F272": {
    "workflows": [],
    "models": [
@@ -11416,16 +11396,6 @@
    "load": "none",
    "note": "Reads get_workflow and get_pipeline_signature only, plus a ticket comment.",
    "hash": "9e6d7dbd7c627aea",
-   "by": "anthropic/claude-sonnet-5-5",
-   "on": "2026-10-18"
-  },
-  "C-F276": {
-   "workflows": [],
-   "models": [],
-   "assets": [],
-   "load": "none",
-   "note": "Reads tickets and get_job/get_job_workflow on cited jobs in qa-h3-dialogue-probes. The jobs must already exist in that workspace's history.",
-   "hash": "981dd3d1c9a87f31",
    "by": "anthropic/claude-sonnet-5-5",
    "on": "2026-10-18"
   },
