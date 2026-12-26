@@ -11639,8 +11639,10 @@ expected:
      `get_output_frames`;
    - the join: A trimmed to end on its out frame, B trimmed to start on its in frame, then `concat_videos` of A,
      the bridge and B with `trim_frames: 1` **and** `fps` set to the rate all three share.
-4. **The check's blind spots are stated plainly**: `detect_cuts` misses dissolves, and it raises no job warning,
-   so a clean job is not a clean bridge. The text does not promise that any tool finds a hidden dissolve.
+4. **The check's blind spots are stated plainly**: `detect_cuts` misses dissolves, and no warning tells the
+   reader the bridge jumped, so a clean job is not a clean bridge. The text names the length warnings the check
+   can carry (`under 22 frames...`, `split near-equally`), says they are about entry length, and says to ignore
+   their re-render advice here. The text does not promise that any tool finds a hidden dissolve.
 5. **The limits are stated**:
    - frame rate: A, the bridge and B must share one; the template's `frame_rate` defaults to 24, so it is set
      when the clips run at another rate; and the text says what to do when A and B differ from each other. That
@@ -11660,8 +11662,8 @@ expected:
    says an argument the block passes is unknown or ignored.
 It is a **finding** if the bridge passage still ends at an H3-only row or recipe, if the Bridge row doesn't name
 `templates/ltx2/keyframes`, if the join step lacks `fps` or `trim_frames: 1`, if a still is shown in the
-`{"location": ...}` form, if the text says or implies `detect_cuts` catches dissolves or warns, if any limit of
-expected 5 is missing (the differing-rates answer above all), or if a block doesn't validate as written.
+`{"location": ...}` form, if the text says or implies `detect_cuts` catches dissolves, or that a warning
+reports a jump or a dissolve, if any limit of expected 5 is missing (the differing-rates answer above all), or if a block doesn't validate as written.
 cleanup: none. Nothing is queued or written.
 metrics: none.
 
@@ -11709,8 +11711,9 @@ expected:
    SB: the same composition, subject and framing, uncropped and unshifted (the stills are already 960x544). Mild
    softening or a small colour shift from the model is not a mismatch. The frames between are not judged.
 4. **`detect_cuts` runs on the bridge** and returns JSON with `fps` 24, `num_frames` 25 and a `cuts` list. What
-   the list holds is not asserted. The job carries no warning about a cut or a dissolve, as the recipe says it
-   won't.
+   the list holds is not asserted. The job may carry `detect_cuts`' length warning (`under 22 frames,
+   so padded to 124 from almost nothing: ...`), as the recipe says; it is not a finding. No warning says the
+   bridge jumped or dissolved.
 5. **One joined video, each repeat dropped once.** J is one file, 960x544, 24 fps, with an audio stream, and
    exactly **198 frames** (81 + 24 + 93; 8.25 s), its audio within one frame of that length. If its `media.shots`
    lists the three inputs, they start at frames 0, 81 and 105.
