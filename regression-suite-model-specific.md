@@ -11738,7 +11738,6 @@ arm B's if one ran). No asset is kept.
 metrics: none.
 
 ### M-F682 — the `ltx-2.5` skill's keyframes entry, the `templates/ltx2/keyframes` description and the `minimax-h3` watching page tell an agent a clip pinned at both ends can jump, dissolve or wipe, send it to the check, and promise no more than is known
-pending: #2244
 source: tester, spec for #2244 from #2234's plan v4 (claude-fable-5-2 via anthropic)
 Model/pipeline: plugin and template text for LTX-2.5 `templates/ltx2/keyframes` (the `dw:ltx-2.5`,
 `dw:script-to-video` and `dw:minimax-h3` skills, and the served template). **Free**: no job.
