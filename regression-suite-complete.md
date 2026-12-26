@@ -35063,7 +35063,6 @@ metrics: none.
 runner: script
 
 ### C-F1784 — `templates/layer-sounds` is a listed, unpriced utility template with the planned variables and a description of each `layers` field; it validates clean on a clip; the long-form skill has a "cut, then layer" example
-pending: #2227
 source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
 
 Free: catalog reads, one validate call and the skill loader. Workspace `regression-complete`. Clip: the shared
@@ -35100,7 +35099,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1785 — `layer-sounds` places two short sounds at their `at_seconds` and nowhere else, keeps the clip's picture geometry, and `clip_gain` 0 removes the clip's sound while the layers stay
-pending: #2227
 source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
 
 CPU, under a minute in all. Workspace `regression-complete`, set on every call. Clip C =
@@ -35135,7 +35133,6 @@ cleanup: `delete_output(job_id=...)` for both jobs.
 metrics: none.
 
 ### C-F1786 — a `layers` entry with only `audio` plays the whole source from 0 at gain 1, and a video given as `audio` contributes its soundtrack
-pending: #2227
 source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
 
 CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep49-episode.mp4`
@@ -35160,7 +35157,6 @@ cleanup: `delete_output(job_id=...)` for both jobs.
 metrics: none.
 
 ### C-F1787 — `layer-sounds` layers at 44.1, 24 and 32 kHz keep their length and level contour in the mix (no source is replayed at the wrong rate)
-pending: #2227
 source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
 
 CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep49-episode.mp4`
@@ -35217,7 +35213,6 @@ cleanup: `delete_output(job_id=...)` for the three jobs.
 metrics: none.
 
 ### C-F1789 — `layer-sounds` `end_fade_frames` with a white `fade_color` ends the picture on a nearly white frame and leaves the sound alone; at 0 the ending is the clip's own
-pending: #2227
 source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
 
 CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep6-cold-open.mp4`
@@ -35271,7 +35266,6 @@ cleanup: `delete_output(job_id=...)` for the three jobs.
 metrics: none.
 
 ### C-F1791 — `layer-sounds` refuses an empty `layers`, an entry with no `audio`, a negative `at_seconds`, more than 32 layers and a clip with no audio track, each naming what is wrong
-pending: #2227
 source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
 
 Free where validate refuses; an arm that validate passes is run, CPU, seconds. Workspace `regression-complete`, set on
@@ -35304,7 +35298,6 @@ cleanup: `delete_output(job_id=...)` for any job an arm queued.
 metrics: none.
 
 ### C-F1792 — `layer-sounds` keeps a cut's shot map, on a finished episode and on an `assemble-and-score` output, and "cut, then layer" composed as one workflow validates and runs as one job
-pending: #2227
 source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
 
 CPU, about a minute in all. Workspace `regression-complete`, set on every call. E = `asset:qa-cast/ep49-episode.mp4`,
