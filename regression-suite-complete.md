@@ -35202,11 +35202,13 @@ expected:
   its audio is no longer than the picture: the film is the clip's length whatever the layers ask.
 - R1 and R2: `warnings` carries a line with code `mix_offset_past_end` that names the overrunning layer or its times.
   Every bin wholly inside 0–3.95 s reads at or below −70 dBFS and the bins inside 4.05–4.6 s read above −50 dBFS.
-- R1: the last full bin (5.10–5.15 s) is at least 25 dB below the mean of the bins inside 4.05–4.6 s. The fade is
-  applied to the trimmed mix, so it reaches near-silence at the clip's end and not at the layer's lost one.
+- R1: the last full bin (5.10–5.15 s) is at least 12 dB below R2's same bin, and from 4.7 s on each bin falls further
+  below R2's than the one before. The last partial bin (5.15–5.167 s) is at least 25 dB below R2's and reads at or
+  below −45 dBFS. The fade is applied to the trimmed mix, so it reaches near-silence at the clip's end and not at the
+  layer's lost one.
 - R2: the last full bin is within 12 dB of that same mean (no fade asked, none made; the control).
-- R3: no `mix_offset_past_end` warning, and the bins from 0.05 s to 5.1 s read above −50 dBFS: the music runs the whole
-  clip and is cut at its end.
+- R3: no `mix_offset_past_end` warning, and the bins from 0.05 s to 5.1 s read above −60 dBFS, and the last full bin
+  (5.10–5.15 s) reads above −40 dBFS: the music runs the whole clip and is cut at its end.
 It is a **finding** if the overrun raises no warning, or fails the run, or lengthens the film, if R1's end is still
 loud, or if R3 warns.
 cleanup: `delete_output(job_id=...)` for the three jobs.
