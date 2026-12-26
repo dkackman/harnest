@@ -35062,4 +35062,281 @@ cleanup: none.
 metrics: none.
 runner: script
 
+### C-F1784 — `templates/layer-sounds` is a listed, unpriced utility template with the planned variables and a description of each `layers` field; it validates clean on a clip; the long-form skill has a "cut, then layer" example
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+Free: catalog reads, one validate call and the skill loader. Workspace `regression-complete`. Clip: the shared
+`asset:qa-cast/ep6-cold-open.mp4` (see Fixtures; 124 frames, 24 fps, 960×544, 5.167 s, with sound).
+1. `list_workflows(shape="utility")`.
+2. `get_workflow(name="templates/layer-sounds")`.
+3. `validate_workflow(name="templates/layer-sounds", workspace="regression-complete", arguments={"clip":
+   "asset:qa-cast/ep6-cold-open.mp4", "layers": [{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds": 1.0,
+   "start_seconds": 4.0, "duration_seconds": 0.5}]})`.
+4. Load the `dw:long-form` skill and read the file that holds *Finish the cut in one job* (the skill loader's base
+   directory).
+expected:
+- Step 1: `templates/layer-sounds` is listed. Its traits include `needs-input-media`, and its cost carries an unpriced
+  reason (task-only) or, once it has run history, an observed figure. It is never a pipeline's minutes.
+- Step 2: the variables and defaults are `clip` (`asset:clip.mp4`), `clip_gain` (1), `layers` (a list whose default is
+  one example entry), `bed_audio` (default: the clip's own sound), `bed_gain` (0), `bed_dbfs` (null),
+  `end_fade_frames` (0), `fade_color` (black), `end_fade_ms` (0), `target_lufs` (null) and `limit` (false). Every step
+  is a task. There is no pipeline step. The final step is a `pair_audio` with `fit: "video"` whose result is saved in
+  `final`. The picture goes through a `dissolve_videos` step.
+- Step 2, the description (or the `layers` variable's own text) explains every field of an entry: `audio` (the only
+  required one, and that it may be a video, whose soundtrack is used), `at_seconds` (default 0), `start_seconds`
+  (default: from the start), `duration_seconds` (default: to the source's end), `gain` (default 1), `fade_in_ms` and
+  `fade_out_ms` (default 10). It says `clip_gain` 0 replaces the clip's sound, that the clip must have an audio track,
+  that `bed_gain` 0 means no bed, and that a layer at 0 s longer than the clip is trimmed to the clip's length without a
+  warning.
+- Step 3: clean, with no errors. The estimate is unpriced with a reason, or `basis: observed` with minutes.
+- Step 4: beside *Finish the cut in one job* there is a "cut, then layer" example: one workflow whose first step is the
+  cut (a `workflow` step on `templates/assemble-and-score`) and whose second is a `workflow` step on
+  `templates/layer-sounds` taking the cut as `clip`. Every variable name and default it states matches step 2.
+It is a **finding** if the template is missing from the utility shape, lacks a listed variable or has another default,
+leaves a `layers` field unexplained, doesn't validate on a clip with sound, or if the skill has no such example or its
+example names a variable the template doesn't have.
+cleanup: none.
+metrics: none.
+
+### C-F1785 — `layer-sounds` places two short sounds at their `at_seconds` and nowhere else, keeps the clip's picture geometry, and `clip_gain` 0 removes the clip's sound while the layers stay
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+CPU, under a minute in all. Workspace `regression-complete`, set on every call. Clip C =
+`asset:qa-cast/ep6-cold-open.mp4` (124 frames, 24 fps, 960×544, 5.166667 s). Sounds: two half-second slices of
+`asset:qa-cast/ep15-song.mp3` (30 s of continuous music, every second above −32 dBFS RMS). Layers L =
+`[{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds": 1.0, "start_seconds": 4.0, "duration_seconds": 0.5},
+{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds": 3.0, "start_seconds": 8.0, "duration_seconds": 0.5}]`.
+The template holds the peak at −3 dBFS, so a run may sit at one constant gain from its sources: every level below is
+compared after removing one constant offset per run, never as an absolute figure.
+1. **R1.** `validate_workflow(name="templates/layer-sounds", arguments={"clip": C, "layers": L, "clip_gain": 0})`, then
+   `run_workflow` with the bound cost and `wait_seconds=55`.
+2. **R2.** The same without `clip_gain` (the default, 1).
+3. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on R1's and R2's `final` file
+   and on C.
+4. `get_output_audio` on R2's final file, listening across the whole clip.
+expected:
+- Steps 1–2: validate is clean and both jobs succeed with no warning. Each final file is a video with 124 frames at
+  24 fps, 960×544 and `duration_seconds` 5.166667, with an audio stream (the plan mixes at 48 kHz, so `sample_rate`
+  48000).
+- R1, the layers are there: every 0.05 s bin wholly inside 1.05–1.45 s and 3.05–3.45 s reads above −50 dBFS, and the
+  mean of those bins is above −35 dBFS.
+- R1, and nowhere else: every bin wholly inside 0–0.95 s, 1.55–2.95 s and 3.55 s to the end reads at or below −70 dBFS.
+  That is both "not before their time" and "the clip's own sound is gone".
+- R2, the clip's sound is kept: over the bins outside 0.95–1.55 s and 2.95–3.55 s where C reads above −40 dBFS, R2 minus
+  C is one constant (the spread of the differences is within 1.5 dB).
+- R2, the layers are on top of it: the mean of the bins inside 1.05–1.45 s and 3.05–3.45 s is higher, by at least 3 dB
+  against that constant, than C's same bins.
+- Step 4: the clip's own sound all through, with the two musical stabs at about 1 s and 3 s and no click at their edges.
+It is a **finding** if a layer is heard at another time, early or late by more than one bin, if the frame count, rate,
+size or length differs from C's, if `clip_gain` 0 leaves the clip's sound in, or if the default drops or bends it.
+cleanup: `delete_output(job_id=...)` for both jobs.
+metrics: none.
+
+### C-F1786 — a `layers` entry with only `audio` plays the whole source from 0 at gain 1, and a video given as `audio` contributes its soundtrack
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep49-episode.mp4`
+(372 frames, 24 fps, 960×544, 15.5 s). `asset:qa-cast/hal-voice.wav` is 6.48 s of speech whose last 0.48 s is silent;
+`asset:qa-cast/ep6-cold-open.mp4` is a 5.167 s video with sound. Levels are compared after one constant offset per run,
+as in C-F1785.
+1. **R1.** `validate_workflow(name="templates/layer-sounds", arguments={"clip": C, "clip_gain": 0, "layers":
+   [{"audio": "asset:qa-cast/hal-voice.wav"}]})`, then `run_workflow` with the bound cost and `wait_seconds=55`.
+2. **R2.** The same with `"layers": [{"audio": "asset:qa-cast/ep6-cold-open.mp4"}]`.
+3. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on both final files and on the
+   two sources.
+expected:
+- Both validate clean and succeed with no warning. Each final file has 372 frames at 24 fps and `duration_seconds` 15.5.
+- R1: over 0.05–5.95 s, on the bins where `hal-voice.wav` reads above −40 dBFS, R1 minus the source is one constant
+  (spread within 2 dB): the whole source, from its start, placed at 0. Every bin wholly inside 6.6 s to the end reads at
+  or below −70 dBFS.
+- R2: over 0.05–5.1 s, on the bins where `ep6-cold-open.mp4`'s own sound reads above −40 dBFS, R2 minus that source is
+  one constant (spread within 2 dB). Every bin wholly inside 5.3 s to the end reads at or below −70 dBFS.
+It is a **finding** if an entry with only `audio` is refused or asks for another field, if the sound starts anywhere but
+0 or stops before its source does, or if a video given as `audio` is refused or contributes nothing.
+cleanup: `delete_output(job_id=...)` for both jobs.
+metrics: none.
+
+### C-F1787 — `layer-sounds` layers at 44.1, 24 and 32 kHz keep their length and level contour in the mix (no source is replayed at the wrong rate)
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep49-episode.mp4`
+(15.5 s). Three two-second layers, each from a source at another sample rate: `asset:qa-cast/ep15-song.mp3` (44.1 kHz),
+`asset:qa-cast/hal-voice.wav` (24 kHz) and `asset:qa-cast/ep6-cold-open.mp4` (32 kHz). A source read at the mix's
+48 kHz without resampling would play fast and high: 2.0 s would last about 1.84 s, 1.0 s and 1.33 s.
+1. `validate_workflow(name="templates/layer-sounds", arguments={"clip": C, "clip_gain": 0, "layers":
+   [{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds": 1.0, "start_seconds": 4.0, "duration_seconds": 2.0},
+   {"audio": "asset:qa-cast/hal-voice.wav", "at_seconds": 6.0, "start_seconds": 0.0, "duration_seconds": 2.0},
+   {"audio": "asset:qa-cast/ep6-cold-open.mp4", "at_seconds": 10.0, "start_seconds": 0.0, "duration_seconds": 2.0}]})`,
+   then `run_workflow` with the bound cost and `wait_seconds=55`.
+2. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on the final file and on the
+   three sources.
+3. `get_output_audio` on the final file, listening across 0–13 s.
+expected:
+- Step 1: clean, and the job succeeds with no warning. The final file has 372 frames and `duration_seconds` 15.5.
+- Length: each layer fills its two seconds. In each of 1.0–3.0 s, 6.0–8.0 s and 10.0–12.0 s, the last 0.25 s holds a
+  bin within 12 dB of that window's loudest bin whenever the source's own matching 0.25 s does. Every bin wholly inside
+  0–0.95 s, 3.1–5.9 s, 8.1–9.9 s and 12.1 s to the end reads at or below −70 dBFS.
+- Contour: within each window, on the bins where the source's slice (the song's 4.0–6.0 s, the voice's 0–2.0 s, the
+  clip's 0–2.0 s) reads above −35 dBFS, the mix minus the source is one constant per window (spread within 3 dB). The
+  three constants agree within 1 dB: all three layers ran at gain 1.
+- Step 3: the music, the voice and the clip's sound each at natural pitch and speed.
+It is a **finding** if a window ends early or its contour is squeezed or stretched against its source, if a voice or
+tune is audibly high, low, fast or slow, or if a source at one of these rates is refused.
+cleanup: `delete_output(job_id=...)`.
+metrics: none.
+
+### C-F1788 — a `layer-sounds` layer that overruns the clip's end warns `mix_offset_past_end` and is cut at the clip's length; `end_fade_ms` still brings the end to near-silence; a long layer at 0 s is trimmed without a warning
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep6-cold-open.mp4`
+(124 frames, 5.166667 s). O = `{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds": 4.0, "start_seconds": 4.0,
+"duration_seconds": 3.0}`: it starts at 4 s and would end at 7 s, 1.83 s past the clip.
+1. **R1.** `validate_workflow(name="templates/layer-sounds", arguments={"clip": C, "clip_gain": 0, "layers": [O],
+   "end_fade_ms": 500})`, then `run_workflow` with the bound cost and `wait_seconds=55`. Read `get_job`'s `warnings`.
+2. **R2.** The same with `"end_fade_ms": 0` (the control for the fade).
+3. **R3.** The same as R2 with `"layers": [{"audio": "asset:qa-cast/ep15-song.mp3"}]` (30 s of music placed at 0).
+4. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on the three final files.
+expected:
+- All three validate clean and succeed. Each final file has 124 frames at 24 fps and `duration_seconds` 5.166667, and
+  its audio is no longer than the picture: the film is the clip's length whatever the layers ask.
+- R1 and R2: `warnings` carries a line with code `mix_offset_past_end` that names the overrunning layer or its times.
+  Every bin wholly inside 0–3.95 s reads at or below −70 dBFS and the bins inside 4.05–4.6 s read above −50 dBFS.
+- R1: the last full bin (5.10–5.15 s) is at least 25 dB below the mean of the bins inside 4.05–4.6 s. The fade is
+  applied to the trimmed mix, so it reaches near-silence at the clip's end and not at the layer's lost one.
+- R2: the last full bin is within 12 dB of that same mean (no fade asked, none made; the control).
+- R3: no `mix_offset_past_end` warning, and the bins from 0.05 s to 5.1 s read above −50 dBFS: the music runs the whole
+  clip and is cut at its end.
+It is a **finding** if the overrun raises no warning, or fails the run, or lengthens the film, if R1's end is still
+loud, or if R3 warns.
+cleanup: `delete_output(job_id=...)` for the three jobs.
+metrics: none.
+
+### C-F1789 — `layer-sounds` `end_fade_frames` with a white `fade_color` ends the picture on a nearly white frame and leaves the sound alone; at 0 the ending is the clip's own
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep6-cold-open.mp4`
+(124 frames, last frame index 123). One layer throughout: Y = `{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds":
+1.0, "start_seconds": 4.0, "duration_seconds": 0.5}`. White is written the way the template's description says a
+colour is written; where it shows no form, use `[255, 255, 255]` (the form `dissolve_videos` takes).
+1. **R1.** `validate_workflow(name="templates/layer-sounds", arguments={"clip": C, "layers": [Y], "end_fade_frames": 12,
+   "fade_color": <white>})`, then `run_workflow` with the bound cost and `wait_seconds=55`.
+2. **R2.** The same with neither `end_fade_frames` nor `fade_color` (the defaults: 0, black).
+3. `get_output_frames` for frames 100 and 123 of R1's final file, of R2's, and of C.
+4. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on R1's and R2's final files.
+expected:
+- Both validate clean and succeed with no warning. Each final file has 124 frames at 24 fps, 960×544,
+  `duration_seconds` 5.166667: the fade is inside the clip's length, not added to it.
+- R1, frame 123: nearly white all over, with at most a faint trace of the scene. Frame 100, before the fade starts at
+  frame 112, shows the same picture as C's frame 100.
+- R2, frame 123: the same picture as C's frame 123, with no darkening or tint. Frame 100 matches C's too.
+- Sound is a separate fade (plan Q2): over the last 0.5 s, on the bins where R2 reads above −50 dBFS, R1 is within
+  1.5 dB of R2. A picture fade with `end_fade_ms` 0 does not fade the sound.
+It is a **finding** if R1 ends on the scene or on black, if the fade changes the frame count, if R2's ending differs
+from the clip's, if a documented white is refused, or if the picture fade pulls the sound down.
+cleanup: `delete_output(job_id=...)` for both jobs.
+metrics: none.
+
+### C-F1790 — a `bed_audio` shorter than the clip runs under the whole of it at `bed_gain` 1, `bed_dbfs` levels it, and with the default `bed_gain` there is no bed
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep49-episode.mp4`
+(15.5 s). Bed B = `asset:uploads/qa-cast/room-bed.wav` (4.96 s of steady room tone, about −50 dBFS mean, 16 kHz mono):
+under a third of the clip, so it must be repeated to reach the end. One layer throughout, which also sets the mix's
+peak the same in every run: Y = `{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds": 2.0, "start_seconds": 4.0,
+"duration_seconds": 0.5}`. "Bed bins" below are the 0.05 s bins wholly inside 0.1–1.9 s and 2.6–15.4 s.
+1. **R1.** `validate_workflow(name="templates/layer-sounds", arguments={"clip": C, "clip_gain": 0, "layers": [Y],
+   "bed_audio": B, "bed_gain": 1})`, then `run_workflow` with the bound cost and `wait_seconds=55`.
+2. **R2.** The same without `bed_gain` (the default, 0), `bed_audio` still given.
+3. **R3.** The same as R1 with `"bed_dbfs": -40`.
+4. `get_gallery_metadata(include_workflow=false, envelope=true, interval_seconds=0.05)` on the three final files.
+expected:
+- All three validate clean and succeed. Each final file has 372 frames and `duration_seconds` 15.5. No warning says
+  the bed was short or ran past the end: looping a short bed is the template's job.
+- R1: every bed bin reads above −70 dBFS, those after 4.96 s and after 9.92 s as much as those before, and the mean of
+  the bed bins in 10–15.4 s is within 3 dB of their mean in 0.1–1.9 s. The bed runs under the whole clip at one level.
+- R2: every bed bin reads at or below −70 dBFS and their mean is at least 15 dB below R1's. No bed unless it is asked for.
+- R3: the mean of the bed bins is 10 dB (±3) above R1's: `bed_dbfs` set the bed's level, B being about −50 dBFS.
+- In all three the layer is there: the bins inside 2.05–2.45 s read above −50 dBFS, within 1 dB of one another across
+  the runs.
+It is a **finding** if the bed stops at its own length, leaves a gap at a repeat, is present at the default
+`bed_gain`, ignores `bed_dbfs`, or if a short bed is refused.
+cleanup: `delete_output(job_id=...)` for the three jobs.
+metrics: none.
+
+### C-F1791 — `layer-sounds` refuses an empty `layers`, an entry with no `audio`, a negative `at_seconds`, more than 32 layers and a clip with no audio track, each naming what is wrong
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+Free where validate refuses; an arm that validate passes is run, CPU, seconds. Workspace `regression-complete`, set on
+every call. Clip C = `asset:qa-cast/ep6-cold-open.mp4`. Silent clip S = `asset:qa-fit/src-640x480-50f-silent.mp4` in
+`regression-complete`'s own assets (640×480, 50 frames, no audio stream; C-F238's setup makes it when
+`list_assets(prefix="qa-fit/", workspace="regression-complete")` doesn't show it). Y = `{"audio":
+"asset:qa-cast/ep15-song.mp3", "start_seconds": 4.0, "duration_seconds": 0.1}`. Each arm is
+`validate_workflow(name="templates/layer-sounds", arguments=...)`. When an arm validates clean, bind its cost and
+`run_workflow` it with `wait_seconds=55`, and judge the job instead (a mistake given through a variable may only show
+when the step runs, as in C-F1764).
+1. `{"clip": C, "layers": []}`.
+2. `{"clip": C, "layers": [{"at_seconds": 1.0, "gain": 1}]}`.
+3. `{"clip": C, "layers": [{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds": -0.5}]}`.
+4. `{"clip": S, "layers": [Y]}`.
+5. `{"clip": C, "layers": [Y × 33]}` (33 copies of Y).
+6. `{"clip": C, "layers": [Y × 32]}` (32 copies; validate only, the accepted side of arm 5's bound).
+expected:
+- 1: refused, the message naming `layers` and that it needs at least one entry.
+- 2: refused, the message naming `audio` as the missing field (and, ideally, which entry).
+- 3: refused, the message naming `at_seconds` and that it can't be negative.
+- 4: refused, the message saying the clip has no audio track (naming `clip` or the file), not a bare decoder or
+  ffmpeg error.
+- 5: refused, the message naming `layers` and the limit of 32.
+- 6: validates clean.
+- For arms 1–5, "refused" is a validate error, or a run that ends `failed` with that message, no `final` file saved
+  and nothing left in the gallery for it. Arms 1, 2 and 5 are plain shapes of `layers` and are refused at validate.
+It is a **finding** if an arm succeeds and writes a film, if a message doesn't say which of the five things is wrong,
+if arm 6 is refused, or if arm 1, 2 or 5 gets past validate.
+cleanup: `delete_output(job_id=...)` for any job an arm queued.
+metrics: none.
+
+### C-F1792 — `layer-sounds` keeps a cut's shot map, on a finished episode and on an `assemble-and-score` output, and "cut, then layer" composed as one workflow validates and runs as one job
+pending: #2227
+source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
+
+CPU, about a minute in all. Workspace `regression-complete`, set on every call. E = `asset:qa-cast/ep49-episode.mp4`,
+a cut whose `media.shots` holds three entries (`ep42-shot1-accuse.mp4` at frames 0–123, `ep42-shot2-deflect.mp4` at
+124–247, `ep37-shot1-receipt.mp4` at 248–371). Cut arguments A = `{"shots": ["asset:qa-cast/ep6-cold-open.mp4",
+"asset:qa-cast/ep3-shot2-reply.mp4"], "score": "asset:qa-cast/ep20-score.wav", "total_frames": 248}` (two 124-frame
+shots). Layer Y = `{"audio": "asset:qa-cast/ep15-song.mp3", "at_seconds": 6.0, "start_seconds": 4.0,
+"duration_seconds": 0.5}`.
+1. **R1.** `validate_workflow(name="templates/layer-sounds", arguments={"clip": E, "layers": [Y]})`, then `run_workflow`
+   with the bound cost and `wait_seconds=55`.
+2. **R2.** `templates/assemble-and-score` with A (validate, then run). Note its final file, F.
+3. **R3.** `templates/layer-sounds` with `{"clip": "output:<F>", "layers": [Y], "end_fade_frames": 12, "end_fade_ms":
+   500}` (validate, then run).
+4. **R4.** One inline workflow, validated and then run with the bound cost and `wait_seconds=55`:
+   `{"id": "qa-c-f1792", "seed": 1, "steps": [{"name": "cut", "workflow": {"path": "templates/assemble-and-score",
+   "arguments": A}}, {"name": "layered", "workflow": {"path": "templates/layer-sounds", "arguments": {"clip":
+   "previous_result:cut", "layers": [Y]}}}]}`. If the `dw:long-form` skill's "cut, then layer" example passes the cut
+   on in another form, use the example's form and say so in the run's record.
+5. `get_gallery_metadata(include_workflow=false)` on E, F and the final files of R1, R3 and R4.
+expected:
+- R1: `media.shots` has E's three entries with the same names, `start_frame` and `num_frames`. The film has 372 frames.
+- R2: F's `media.shots` has two entries, 124 frames each (the control; without it R3 and R4 prove nothing, so report
+  the case blocked).
+- R3: its final file's `media.shots` equals F's entry for entry (names, `start_frame`, `num_frames`), with 248 frames.
+  A picture fade at the end doesn't cost the last shot its entry or its length.
+- R4: validate is clean. It runs as one job, which succeeds; the job's outputs include a `final` film of 248 frames
+  whose `media.shots` has the same two entries as F's. Nobody had to run the cut first and paste its name in.
+- In R1, R3 and R4 the layer is audible at 6.0–6.5 s (`get_gallery_metadata` with `envelope=true,
+  interval_seconds=0.05` on one of them is enough: those bins sit above the bins either side).
+It is a **finding** if a layered film has no `media.shots`, one entry for the whole film, or entries with other
+frames, if the composed workflow is refused or needs two jobs, or if its film lacks the map.
+cleanup: `delete_output(job_id=...)` for the four jobs.
+metrics: none.
+
 ## Performance
