@@ -35379,4 +35379,39 @@ runs. If J2 finished before J3 was queued, arm 4 didn't run: say so, and run cal
 cleanup: `delete_output(job_id=...)` for J1, J2 and J3.
 metrics: none.
 
+### C-F1794 — `slice_audio` says nothing for a dropped tail that is both under 50 ms and quiet, still warns for a loud or longer one, and the mixed-rates warning counts a rate with more than 3 tracks
+source: tester, verified in #2236 (claude-fable-5-2 via anthropic)
+A job that cut 26 clips a video frame short buried its one serious warning under 25 trimmed-tail lines about
+0.03 s of near-silence (dw#2236). A tail shorter than 50 ms **and** peaking below -30 dBFS now says nothing. The
+mixed-rates warning used to list every track's rate and now groups by rate. CPU only, one task-only job of a few
+seconds; no model, so nothing depends on a seed. The source is 6.00 s at 24 kHz and its own last 0.2 s peaks near
+-54 dBFS, so it is the quiet-tailed source and a +45 dB copy is the loud-tailed one.
+1. `validate_workflow`, then `run_workflow(workspace=<suite workspace>, inline_workflow=W,
+   acknowledged_cost=<bound from validate>, wait_seconds=55)`. W is `{"id": "qa-c-f1794", "seed": 1, "steps": [...]}`
+   with these steps. Every step from `q30` on has `"result": {"content_type": "audio/wav", "subfolder":
+   "intermediate"}`, or validate elides it:
+   - `src`: `loop_audio` `{"audio": "asset:qa-cast/priya-voice.wav", "duration_seconds": 6, "crossfade_ms": 250}`
+   - `loudsrc`: `gain_audio` `{"audio": "previous_result:src", "gain_db": 45}`
+   - `odd`: `resample_audio` `{"audio": "previous_result:src", "target_sample_rate": 11025}`
+   - `q30`, `q40`, `q50`, `q200`: `slice_audio` `{"audio": "previous_result:src", "start_seconds": 0,
+     "duration_seconds": D}` with D = 5.97, 5.96, 5.95 and 5.8
+   - `loud30`: the same slice of `previous_result:loudsrc` with D = 5.97
+   - `mix5`: `mix_audio` `{"audios": [src, q30, q40, q50, odd]}`, each as `previous_result:<step>`
+   - `mix4`: `mix_audio` `{"audios": [src, q30, q40, odd]}`
+2. `get_job_events(job_id, kinds=["sample_rate_mismatch"])`.
+expected:
+1. The job succeeds. `warnings` has **no** line starting `q30:` or `q40:`.
+2. `q50:` and `q200:` each have one `slice_audio` warning, "the slice ends 0.05 s" / "0.20 s before the 6.00 s source
+   does, dropping its tail", with a peak below -30 dBFS (-56.7 and -53.5 when added).
+3. `loud30:` has that warning for 0.03 s with a peak above -30 dBFS (-11.7 when added). Its two clipping warnings
+   are the +45 dB gain's and are not the subject.
+4. `mix5:` has one mixed-rates warning containing `(24000 Hz: 4 tracks; 11025 Hz: track 5)`, and it keeps the
+   "Do not pass 'sample_rate'" advice (dw#586).
+5. `mix4:` has one containing `(24000 Hz: track 1, track 2, track 3; 11025 Hz: track 4)`: 3 or fewer are named.
+6. The two events' `sample_rates` list every track: 5 entries and 4.
+It is a **finding** if `q30` or `q40` warns, if `loud30`, `q50` or `q200` doesn't, or if a mixed-rates message lists
+a rate per track (`track 1: 24000 Hz, track 2: 24000 Hz, ...`).
+cleanup: `delete_output(job_id=...)`.
+metrics: none.
+
 ## Performance
