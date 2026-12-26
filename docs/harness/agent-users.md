@@ -195,7 +195,7 @@ sudo -u harnest-agent -H sh -c '. ~/.config/harnest/env; /opt/homebrew/bin/gh au
 ## 8. The spike
 
 ```sh
-cd /tmp && ~/testing/harnest/scripts/r18-spike.sh
+cd /tmp && ~/src/dkackman/harnest/scripts/r18-spike.sh
 ```
 
 It needs lem's MCP token (`DW_TOKEN_LEM` in your shell or in the harness `.env`). It prints `F0`
@@ -223,7 +223,7 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
 2. Lay out `AGENT_ROOT`, from that checkout:
 
    ```sh
-   cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh
+   cd /tmp && ~/src/dkackman/harnest/scripts/agent-root-setup.sh
    ```
 
    It clones the dw clones and harnest from their GitHub origins, and copies `.env` (0600) and
@@ -245,8 +245,8 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
 
    ```sh
    rmdir /Users/Shared/harnest/harnest/logs
-   mv ~/testing/harnest/logs /Users/Shared/harnest/harnest/logs
-   cd /tmp && ~/testing/harnest/scripts/agent-root-setup.sh
+   mv ~/src/dkackman/harnest/logs /Users/Shared/harnest/harnest/logs
+   cd /tmp && ~/src/dkackman/harnest/scripts/agent-root-setup.sh
    cd /Users/Shared/harnest/harnest/tools/ui-check && npm install --no-audit --no-fund
    cd /Users/Shared/harnest/harnest && scripts/install-schedules.sh --load
    AGENT_USERS=0 scripts/loop.zsh start
@@ -269,13 +269,13 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    ```
 
    The node lands in `/opt/homebrew/bin`, which is already on agent-exec's PATH. Repeat the Chromium install whenever `playwright-core` is upgraded: the runner wants the
-   build that version names. `install-schedules.sh --load` rewrites the launchd jobs to the new checkout and reloads them (without `--load`, launchd keeps running the old ones from `~/testing/harnest`), and
+   build that version names. `install-schedules.sh --load` rewrites the launchd jobs to the new checkout and reloads them (without `--load`, launchd keeps running the old ones from `~/src/dkackman/harnest`), and
    `loop.zsh` starts the dashboard from there.
 4. Check: `lsof -a -d cwd -p "$(pgrep -f harness.drivers.loop | head -1)"` shows
    `/Users/Shared/harnest/harnest`, and `scripts/loop.zsh log` shows the plugin tree refreshed.
    `AGENT_USERS` is still `0`: nothing runs as an agent yet. That is plan Task 9.
 
-Your `~/testing/harnest` stays your working clone. Pull there and push as before; the loop's
+Your `~/src/dkackman/harnest` stays your working clone. Pull there and push as before; the loop's
 checkout pulls `main` like any other clone.
 
 ## 10. Adding a server: harnest-agent on a dw host
@@ -307,7 +307,7 @@ and mini-ai have it (2026-12-14). For a new host, in order:
 3. **Print the commands**, on minid:
 
    ```sh
-   cd /tmp && ~/testing/harnest/scripts/server-agent-setup.sh <host>
+   cd /tmp && ~/src/dkackman/harnest/scripts/server-agent-setup.sh <host>
    ```
 
    It applies nothing. Its header says what it grants on each OS and why.
@@ -348,8 +348,8 @@ What went wrong the first time, so it doesn't again:
 ## 11. The boundary check
 
 ```sh
-cd /tmp && ~/testing/harnest/scripts/r18-boundary-check.sh harnest-tester
-cd /tmp && ~/testing/harnest/scripts/r18-boundary-check.sh harnest-agent
+cd /tmp && ~/src/dkackman/harnest/scripts/r18-boundary-check.sh harnest-tester
+cd /tmp && ~/src/dkackman/harnest/scripts/r18-boundary-check.sh harnest-agent
 ```
 
 Run it as you. Each probe runs as the agent user through the driver's own launch path
@@ -469,7 +469,7 @@ minid the tester runs it as `python3 $HARNEST_ROOT/tools/dw-setup/dw-setup.py
 2. **Print the commands**, on minid:
 
    ```sh
-   cd /tmp && ~/testing/harnest/scripts/server-tester-setup.sh lem
+   cd /tmp && ~/src/dkackman/harnest/scripts/server-tester-setup.sh lem
    ```
 
    It applies nothing. The first time, it stops after block 1 because the runner key does not

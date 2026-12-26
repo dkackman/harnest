@@ -6,7 +6,7 @@ The commands you run day to day, how a cycle goes, what a run needs, and the sch
 
 Since R18 (2026-12-14) the loop, its `logs/`, the dashboard and the launchd schedules run from
 `/Users/Shared/harnest/harnest` (`AGENT_ROOT/harnest`), which the agent users can read. Your
-`~/testing/harnest` is your working clone: edit, commit and push there, and run the commands
+`~/src/dkackman/harnest` is your working clone: edit, commit and push there, and run the commands
 below in the loop's checkout.
 
 After you push `main`, bring the loop's checkout up to date between runs. Items source

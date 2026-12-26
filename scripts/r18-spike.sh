@@ -12,6 +12,7 @@
 set -u
 CODE=harnest-agent
 CONS=harnest-tester
+MINE=/Users/don/src/dkackman/harnest   # the working clone the agents must not read
 SERVER="${SPIKE_SERVER:-lem}"
 URL="${SPIKE_DW_URL:-http://$SERVER:8765/mcp}"
 TOKEN="${DW_TOKEN_LEM:-${DW_TOKEN:-}}"
@@ -41,7 +42,8 @@ say "== F0 the agents cannot read don's home"
 for u in "$CODE" "$CONS"; do
   if dseditgroup -o checkmember -m "$u" staff >/dev/null 2>&1; then info "F0 $u counts as a member of staff"; fi
   if sudo -n -u "$u" /bin/ls /Users/don >/dev/null 2>&1; then fail "F0 $u can list /Users/don"; else pass "F0 $u cannot list /Users/don"; fi
-  if sudo -n -u "$u" /bin/test -r /Users/don/testing/harnest/README.md; then fail "F0 $u can read the harnest checkout"; else pass "F0 $u cannot read the harnest checkout"; fi
+  if [ ! -r "$MINE/README.md" ]; then fail "F0 no checkout at $MINE to probe (moved?)"
+  elif sudo -n -u "$u" /bin/test -r "$MINE/README.md"; then fail "F0 $u can read the harnest checkout"; else pass "F0 $u cannot read the harnest checkout"; fi
 done
 
 say "== F1-F3 process groups and signals across sudo (as $CONS)"
