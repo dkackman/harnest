@@ -11597,7 +11597,6 @@ cleanup: none. Validation only.
 metrics: none.
 
 ### M-F680 — from the `ltx-2.5` skill, "bridge these two finished LTX clips" leads to the LTX bridge recipe in `joins.md` with no H3-only instruction on the way, and the recipe states its four steps, its check's blind spots and its limits
-pending: #2241
 source: tester, spec for #2241 from #2238's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: plugin text for LTX-2.5 `templates/ltx2/keyframes` (the `dw:ltx-2.5`, `dw:long-form` and
 `dw:script-to-video` skills), and the server's validation of the recipe's JSON. **Free**: no job.
@@ -11667,7 +11666,6 @@ cleanup: none. Nothing is queued or written.
 metrics: none.
 
 ### M-F681 — the LTX bridge recipe, followed as written on two clips with sound and cut points inside each, gives one joined video with each repeated frame dropped once and no re-timing; the same join with a clip of another size is refused
-pending: #2241
 source: tester, spec for #2241 from #2238's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: LTX-2.5 `templates/ltx2/keyframes` (one short render, 960x544, 25 frames; about 2-3 GPU-min cold
 on a 24 GB card), plus CPU utility jobs (`get_frame`, `detect_cuts`, the trims, `concat_videos`). Workspace
