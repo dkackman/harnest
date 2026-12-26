@@ -12510,23 +12510,30 @@ Free. Workspace `regression-complete`.
    inline. If it reports `basis: "observed"`, look in `list_jobs`, across all workspaces, for a
    successful run of that pair: if there is one, try another pair; if there is none, the figure
    leaked from another key, which is a finding.
-2. A task-only inline workflow: one `qr_code` step, as in C-F040, with no list.
+2. A task-only inline workflow: one `qr_code` step, as in C-F040, with no list. A task-only shape is keyed by its
+   task commands and `model_name` values, not its name or inputs (#2235). If it reports `basis: "observed"`, look in
+   `list_jobs`, across all workspaces, for a successful job with the same task commands since #2235 deployed
+   (2026-12-26 on lem). If there is none, the figure leaked from another key, which is a finding. If there is one,
+   validate a one-step workflow of another command (`list_tasks`) that has no such run, trying up to three, and say
+   which was used.
 3. A named, non-list workflow whose `list_workflows` entry shows `observed_runs` ≥ 1, but which
    `list_jobs` shows has no successful run since stage A deployed. Pick one in any workspace with
    `validate_workflow(..., workspace=<ws>)`, or `use_workspace` first if the name doesn't resolve.
    Skip this call, and say so, if there is none.
 expected:
-- Every call is `valid: true` with a non-null `plan`. Call 2 has no `host_memory` key: absent, not
-  `null`, not `{}`. Calls 1 and 3 have either no `host_memory` key, or one with `basis: "inherited"`
+- Every call is `valid: true` with a non-null `plan`. Call 2, on a command with no successful run since #2235, has no
+  `host_memory` key: absent, not `null`, not `{}`. On a command that has run, it has `basis: "observed"` with
+  `runs` ≥ 1; if every command tried has run, report the no-key half **not exercised**. Calls 1 and 3 have either no `host_memory` key, or one with `basis: "inherited"`
   (a catalog entry loading the same single pipeline identity has runs here, #1436); never `observed`
   or `fit`.
 - No call has an error or warning that mentions host memory.
 - Call 3 still has its usual `plan.estimate` (`observed` from the old rows). Pre-column rows count
   for minutes but not for RAM.
 It is a **finding** if any call errors or returns `plan: null`, if call 1 or 3 reports `basis`
-`observed` or `fit`, or if call 2 gains any `host_memory` figure.
+`observed` or `fit`, or if call 2 has a `host_memory` figure that no successful run of the same task commands explains.
 cleanup: none.
 metrics: none.
+amended: 2026-12-26, harnest#590: #2235 (verified) keys a task-only shape by its task commands, so call 2 expects no figure only for a command with no successful run since then, and `observed` for one that has run.
 
 ### C-F490 — a cancelled run never feeds the figure
 source: tester, spec for #909 from #869's plan v2 (claude-opus-5-5 via anthropic)
@@ -29572,7 +29579,7 @@ observed peak is ~28 GB, so a declared g above 28 sets P = g × 1024, `basis: "d
 5. The largest need that still validates: W(114) (P 116736 + 11674 = 128410 ≤ 128712 → 1). On another T, the largest
    whole g whose P + M ≤ T.
 6. Past the host: W(120), which today is refused at `host_ram_gb` ("... 132 GB with the gate's margin ... this host has
-   126 GB in total"). And a task-only inline workflow with no `host_memory` (C-F489's call 2: one `qr_code` step).
+   126 GB in total"). And a task-only inline workflow (C-F489's call 2: one `qr_code` step).
 7. One-card host only (mini-ai, or any server whose `get_health().workers` has one entry): arm 3's call there.
 expected:
 1. Arm 1: `valid: true`, `plan.host_memory.concurrent` = 1 (an integer), and the rule gives 1 from its P. The reply
@@ -29589,8 +29596,9 @@ expected:
    what an `acknowledged_cost` binds to; both were `sha256:9454836...` on 2026-12-13).
 5. Arm 5: `valid: true`, `concurrent` 1, the line present. `concurrent` is never 0 on a valid reply.
 6. Arm 6: W(120) is refused exactly as before (`valid: false`, the error at `host_ram_gb`), with no `concurrent`
-   anywhere in the reply. The task-only workflow is `valid: true` with no `host_memory` key, so no `concurrent`, and no
-   line.
+   anywhere in the reply. The task-only workflow is `valid: true` with no line, and has either no `host_memory` key (so
+   no `concurrent`), or, once a job of that shape has succeeded here (#2235), `basis: "observed"` with `concurrent`
+   equal to C.
 7. Arm 7: no `concurrent` key in `plan.host_memory` (absent, not `null`), and no line.
 8. `list_jobs` shows no job newer than the one noted.
 It is a **finding** if: `concurrent` differs from the rule for the reply's own P; the line is missing where
@@ -29599,6 +29607,7 @@ error because of `concurrent`; a valid reply carries `concurrent: 0`; W(57) and 
 one-card host reports `concurrent`.
 cleanup: none (nothing runs or is saved).
 metrics: none.
+amended: 2026-12-26, harnest#590: #2235 (verified) gives a task-only shape an `observed` figure after its first successful run, so arm 6's task-only workflow may carry `host_memory`, with `concurrent` = C.
 
 ### C-F1601 — the `validate_workflow` description, the OpenAPI schema and the minimax-h3 skill say what `concurrent` means and how to quote a batch
 source: tester, spec for #1926 from #1909's plan v1 (claude-opus-5-5 via anthropic)
