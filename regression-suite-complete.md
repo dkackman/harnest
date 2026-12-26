@@ -35041,4 +35041,25 @@ number, or if the three results differ.
 cleanup: `delete_output(job_id=<the job>)`.
 metrics: none.
 
+### C-F1783 — `get_task` names a multi-value task's result keys and the `previous_result:<step>.<key>` form
+source: tester, verified in #2221 (claude-fable-5-2 via anthropic).
+#2221: `get_task("fit_to_model")` described three returned values and never said a later step
+reads one as `previous_result:<step>.video`, so an author passed the whole result on and the
+next step failed on a dict. Read-only, no job. Each arm reads the reply's `summary`.
+1. `get_task(command="fit_to_model")`.
+2. `get_task(command="separate_stems")`.
+3. `get_task(command="crop_face_track")`.
+expected:
+- 1: `summary` contains `Returns {video, fit, mask`, `previous_result:<step>.<key>` and
+  `previous_result:<step>.video`.
+- 2: `summary` contains `Returns {vocals, drums, bass, other}`, `previous_result:<step>.<key>`
+  and `previous_result:<step>.vocals`.
+- 3: `summary` contains `Returns {crops, track}`, `previous_result:<step>.<key>` and
+  `previous_result:<step>.crops`.
+It is a **finding** if a summary drops its keys or the reference form, or names a key the
+task does not return.
+cleanup: none.
+metrics: none.
+runner: script
+
 ## Performance

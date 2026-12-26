@@ -1,0 +1,32 @@
+{
+ "id": "C-F1783",
+ "level": "complete",
+ "title": "get_task names a multi-value task's result keys and the previous_result:<step>.<key> form",
+ "note": "Read-only, no job. Three tasks that return named values: each summary must name its keys and show the reference a later step reads one by. Verified in #2221.",
+ "steps": [
+  {
+   "label": "1: fit_to_model",
+   "call": "get_task",
+   "args": {"command": "fit_to_model"},
+   "expect": [
+    {"path": "summary", "contains": ["Returns {video, fit, mask", "previous_result:<step>.<key>", "previous_result:<step>.video"]}
+   ]
+  },
+  {
+   "label": "2: separate_stems",
+   "call": "get_task",
+   "args": {"command": "separate_stems"},
+   "expect": [
+    {"path": "summary", "contains": ["Returns {vocals, drums, bass, other}", "previous_result:<step>.<key>", "previous_result:<step>.vocals"]}
+   ]
+  },
+  {
+   "label": "3: crop_face_track",
+   "call": "get_task",
+   "args": {"command": "crop_face_track"},
+   "expect": [
+    {"path": "summary", "contains": ["Returns {crops, track}", "previous_result:<step>.<key>", "previous_result:<step>.crops"]}
+   ]
+  }
+ ]
+}
