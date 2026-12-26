@@ -35186,7 +35186,6 @@ cleanup: `delete_output(job_id=...)`.
 metrics: none.
 
 ### C-F1788 — a `layer-sounds` layer that overruns the clip's end warns `mix_offset_past_end` and is cut at the clip's length; `end_fade_ms` still brings the end to near-silence; a long layer at 0 s is trimmed without a warning
-pending: #2227
 source: tester, spec for #2227 from #2223's plan v1 (claude-fable-5-2 via anthropic)
 
 CPU, under a minute. Workspace `regression-complete`, set on every call. Clip C = `asset:qa-cast/ep6-cold-open.mp4`
