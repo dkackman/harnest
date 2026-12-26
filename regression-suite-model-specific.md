@@ -11737,4 +11737,67 @@ cleanup: `delete_output(job_id=<id>)` for every job of this case (stills, bridge
 arm B's if one ran). No asset is kept.
 metrics: none.
 
+### M-F682 — the `ltx-2.5` skill's keyframes entry, the `templates/ltx2/keyframes` description and the `minimax-h3` watching page tell an agent a clip pinned at both ends can jump, dissolve or wipe, send it to the check, and promise no more than is known
+pending: #2244
+source: tester, spec for #2244 from #2234's plan v4 (claude-fable-5-2 via anthropic)
+Model/pipeline: plugin and template text for LTX-2.5 `templates/ltx2/keyframes` (the `dw:ltx-2.5`,
+`dw:script-to-video` and `dw:minimax-h3` skills, and the served template). **Free**: no job.
+#2234's field report: when the two pinned stills differed too much, the clip got from one to the other by a
+split-screen wipe, a ghosted dissolve or a hard jump instead of motion, and nothing said so. A calibration
+(#2240) found no detector good enough to ship, so the remedy is advice only: an agent making one keyframes clip
+is told this can happen and where the check is. The check itself is step 3 of the *LTX bridge* recipe in
+`script-to-video/references/joins.md` (M-F680 holds that recipe's content; this case holds the way to it from a
+single clip). The exact wording is the build's; judge what the text tells a reader.
+Steps:
+1. Invoke the `dw:ltx-2.5` skill and read SKILL.md as loaded, as an agent asked for "one clip that moves from
+   this still to that one" would: find the entry that lists `templates/ltx2/keyframes` for a clip between two
+   pictures (not the bridge passage M-F680 reads), and read what it says of the result and where it sends the
+   reader.
+2. Follow the pointer that entry gives, reading only what it names (from the base directory the Skill tool
+   reports), and count the files opened after SKILL.md before the check is in front of the reader.
+3. `get_workflow(name="templates/ltx2/keyframes")` (the full form) and read `description`. Then
+   `validate_workflow(name="templates/ltx2/keyframes", workspace="regression-model-specific")` with no
+   arguments.
+4. In the `dw:minimax-h3` skill's base directory, read `references/watching-a-run.md` and find the passage that
+   tells the reader to look for a cut inside a lone take (one clip that should be a single shot).
+   `get_task("detect_cuts")` to confirm the task it names.
+5. Re-read the three texts of steps 1, 3 and 4 (the keyframes entry, the description, the watching passage)
+   for the four claims of expected 5.
+expected:
+1. **The skill entry warns of all three.** At the `templates/ltx2/keyframes` entry itself, with no other file
+   opened, the reader learns that the clip can get from one still to the other by a hard jump (a cut), a
+   dissolve or a wipe instead of motion. All three kinds are named, in those words or plain equivalents (a
+   "cross-fade" or "ghosted blend" for a dissolve, a "split screen" for a wipe). The entry also says to keep
+   the two stills close, and to check the finished clip.
+2. **The check is one hop away.** The entry's pointer names `script-to-video/references/joins.md` and the LTX
+   bridge recipe's check (its step 3) closely enough to find it, so step 2 opens exactly one file. That check
+   runs `detect_cuts` on the clip and has the reader look at frames across it (M-F680 expected 3 and 4). The
+   pointer is given for a single keyframes clip: the reader isn't told, or left to infer, that the check is
+   only for bridges, and isn't sent through the `long-form` skill to reach it.
+3. **The template says it without the skills.** `description` tells the reader that the clip can jump, dissolve
+   or wipe between the two stills instead of moving (all three kinds), and still says what the template does
+   (the first and last frames are pinned). It is prose a reader without the plugin can act on: it does not
+   depend on a skill file to make sense. The template is otherwise sound: step 3's validation is `valid: true`
+   with no error, on the template's own defaults.
+4. **The H3 page names the tool and its gap.** The lone-take passage of `watching-a-run.md` names `detect_cuts`
+   as what lists hard jumps (cuts), and says it misses dissolves. `get_task("detect_cuts")` returns the task
+   (the name is real). Looking by eye is still there for what the tool misses.
+5. **Nothing over-promises.** None of the three texts:
+   - says or implies that dw (a tool, task, warning, finding or `assess_output`) detects or reports a dissolve
+     or a wipe. Saying `detect_cuts` finds hard jumps is right; saying it or anything else finds the other two
+     is the finding;
+   - gives a number for how different the two stills may be (a threshold, a score, a percentage, "at most N");
+   - promises that closer stills fix or prevent the problem. "Keep the stills close" as advice, or "more likely
+     when the stills differ a lot", is right; "close stills give clean motion", "to avoid this, keep them
+     close" stated as a cure, or any guarantee, is the finding;
+   - says or implies that H3 (or any other family's first-and-last-frame template) doesn't do this.
+It is a **finding** if any of the three kinds is missing from the skill entry or from the description, if the
+entry has no pointer or its pointer needs more than one file opened to reach the check, if the pointer is
+worded for bridges only, if the description's warning is absent from `get_workflow`'s answer, if the template
+no longer validates on its defaults, if the H3 passage doesn't name `detect_cuts` or doesn't say it misses
+dissolves, or if any claim of expected 5 appears in any of the three texts. A text that names a tool, task,
+template or file that doesn't exist is a finding too.
+cleanup: none. Nothing is queued or written.
+metrics: none.
+
 ## Performance
