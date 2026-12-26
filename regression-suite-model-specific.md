@@ -11596,4 +11596,144 @@ if the workflow loads a LoRA other than the turbo one.
 cleanup: none. Validation only.
 metrics: none.
 
+### M-F680 — from the `ltx-2.5` skill, "bridge these two finished LTX clips" leads to the LTX bridge recipe in `joins.md` with no H3-only instruction on the way, and the recipe states its four steps, its check's blind spots and its limits
+pending: #2241
+source: tester, spec for #2241 from #2238's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: plugin text for LTX-2.5 `templates/ltx2/keyframes` (the `dw:ltx-2.5`, `dw:long-form` and
+`dw:script-to-video` skills), and the server's validation of the recipe's JSON. **Free**: no job.
+#2238's field report: a production bridged finished clips on LTX sixteen times by hand, uploading edge frames,
+because the `ltx-2.5` skill sent "a bridge" to `long-form`, whose Bridge row named only the two MiniMax H3
+templates, and the lead-in recipe in `script-to-video/references/joins.md` was H3 only and took only a clip's
+first or last frame. The plan writes the LTX recipe into `joins.md` and points both skills at it.
+Fixtures (shared library, read-only): A = `asset:qa-cast/ep6-cold-open.mp4` and B =
+`asset:qa-cast/ep6-shot1-priya.mp4`, each 960x544, 124 frames, 24 fps, with a 32 kHz stereo soundtrack.
+Steps:
+1. Invoke the `dw:ltx-2.5` skill and read SKILL.md as loaded, as an agent asked to "bridge these two finished
+   LTX clips" would: find the passage that covers a bridge (a connecting shot between two clips), and follow
+   each pointer it gives, in order, reading only what it names.
+2. Where the route passes through the `dw:long-form` skill, read its Bridge row (the table row for a bridge
+   between two shots).
+3. Read the section the pointers end at, in the `dw:script-to-video` skill's `references/joins.md` (from the base
+   directory the Skill tool reports).
+4. For every tool, task and template the section names, confirm it exists: `get_task` for each task
+   (`get_frame`, `detect_cuts`, `concat_videos` and whatever it trims the clips with), `get_workflow(
+   "templates/ltx2/keyframes", variables_only=true)` for the variables it passes.
+5. `validate_workflow(workspace="regression-model-specific", ...)` on every JSON block in the section, as
+   written, with only its placeholders filled: A and B for the two clips, 80 for A's out frame, 30 for B's in
+   frame, 24 for the rate, 960x544 for the size, 25 for `num_frames`. A block that names an `output:` file of an
+   earlier job can't resolve without that job: fill it with A, B or `asset:qa-cast/priya-portrait.jpg` (a still)
+   as the kind requires, and say so in the report.
+expected:
+1. **The route holds.** From SKILL.md's bridge passage, the pointers reach the LTX recipe section in at most two
+   hops (straight to `joins.md`, or by the `long-form` Bridge row). No instruction on that route is H3 only:
+   nothing the reader is told to follow names only `templates/minimax/...` templates, or the H3 lead-in recipe,
+   as the way to bridge LTX clips.
+2. **The Bridge row names LTX.** The `long-form` Bridge row names `templates/ltx2/keyframes` beside the MiniMax
+   templates and points at the `joins.md` section.
+3. **Four steps, in order**, each with the real names:
+   - both stills taken in one run with two `get_frame` steps, A at its out frame and B at its in frame; the
+     text says the index is a frame number, not seconds, and that a negative number counts from the end;
+   - the bridge rendered with `templates/ltx2/keyframes`, the stills as `first_image` and `last_image`, each a
+     plain `"output:<file>"` string and not a `{"location": ...}` object (S-F128 is the refusal), and
+     `frame_rate` set to the clips' rate;
+   - the check: `detect_cuts` on the bridge, reading its `cuts` list, and frames looked at across the clip with
+     `get_output_frames`;
+   - the join: A trimmed to end on its out frame, B trimmed to start on its in frame, then `concat_videos` of A,
+     the bridge and B with `trim_frames: 1` **and** `fps` set to the rate all three share.
+4. **The check's blind spots are stated plainly**: `detect_cuts` misses dissolves, and it raises no job warning,
+   so a clean job is not a clean bridge. The text does not promise that any tool finds a hidden dissolve.
+5. **The limits are stated**:
+   - frame rate: A, the bridge and B must share one; the template's `frame_rate` defaults to 24, so it is set
+     when the clips run at another rate; and the text says what to do when A and B differ from each other. That
+     is a concrete action (which clip to bring to which rate and with what, or not to bridge them as they are),
+     together with what happens otherwise: `concat_videos` re-times any clip whose rate isn't `fps`, so it plays
+     faster or slower, with an `fps_overrides_input` warning;
+   - size: `width` and `height` match both clips and are multiples of 32; `concat_videos` refuses mixed sizes, so
+     a 1920x1080 pair can't take a bridge directly;
+   - a still of another shape is scaled and centre-cropped, so the framing jumps at the join;
+   - `num_frames` is `8k + 1`;
+   - sound: LTX writes its own soundtrack for the bridge, so the background sound can change at both joins;
+   - one end may be a new picture instead of a clip frame.
+6. **Everything named exists** (step 4): each task and variable the section uses is in `get_task` or the
+   template's variables under that name, and the section names no template, task, tool or warning made for this
+   recipe (the plan adds none).
+7. **Every JSON block validates** (step 5): `valid: true` with no error. A warning is not a finding unless it
+   says an argument the block passes is unknown or ignored.
+It is a **finding** if the bridge passage still ends at an H3-only row or recipe, if the Bridge row doesn't name
+`templates/ltx2/keyframes`, if the join step lacks `fps` or `trim_frames: 1`, if a still is shown in the
+`{"location": ...}` form, if the text says or implies `detect_cuts` catches dissolves or warns, if any limit of
+expected 5 is missing (the differing-rates answer above all), or if a block doesn't validate as written.
+cleanup: none. Nothing is queued or written.
+metrics: none.
+
+### M-F681 — the LTX bridge recipe, followed as written on two clips with sound and cut points inside each, gives one joined video with each repeated frame dropped once and no re-timing; the same join with a clip of another size is refused
+pending: #2241
+source: tester, spec for #2241 from #2238's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: LTX-2.5 `templates/ltx2/keyframes` (one short render, 960x544, 25 frames; about 2-3 GPU-min cold
+on a 24 GB card), plus CPU utility jobs (`get_frame`, `detect_cuts`, the trims, `concat_videos`). Workspace
+`regression-model-specific`; pass `workspace=` on every call.
+M-F680 reads the recipe; this case runs it. The plan's author traced the recipe through the code and never ran
+it, so the frame arithmetic at the joins is what this case holds. How good the bridge's motion looks is **not**
+judged: it depends on the model and the prompt.
+Fixtures (shared library, read-only): A = `asset:qa-cast/ep6-cold-open.mp4` and B =
+`asset:qa-cast/ep6-shot1-priya.mp4`, each 960x544, 124 frames, 24 fps, with a 32 kHz stereo soundtrack; L =
+`asset:qa-cast/ep75-shot-ltx2stage-hal.mp4` (1536x896, S-F132's odd-size clip). Confirm A and B with
+`get_gallery_metadata(include_workflow=false)` first; any two clips with sound that share a size (multiples of
+32) and a rate substitute, with the numbers below re-derived. Cut points, both inside the clips: A's out frame
+is **80**, B's in frame is **30**.
+Follow the recipe section of `script-to-video/references/joins.md` (M-F680 step 3) **as written**, with only
+these values put in. Where the text and this case's wording differ on a call's shape, the text wins; where a
+step can't be done as the text says, that is the finding. `validate_workflow` before each run and bind its
+`acknowledged_cost`; `wait_seconds=55` on each run.
+Arm A, the bridge:
+1. **Stills.** One job with two `get_frame` steps: A at `frame_index` 80, B at `frame_index` 30. Note the two
+   image files, SA and SB.
+2. **Bridge.** `templates/ltx2/keyframes` with `arguments={"first_image": "output:<SA>", "last_image":
+   "output:<SB>", "width": 960, "height": 544, "num_frames": 25, "frame_rate": 24, "seed": 2238, "prompt": "A
+   slow continuous camera move carries the view from the first scene to the second. Quiet room tone."}`, each
+   still in the plain string form the recipe gives. Note the bridge file, V.
+3. **Check.** `detect_cuts` on V as the recipe says, its result saved as JSON; then
+   `get_output_frames` on V at `["frame:0", "frame:12", "frame:24"]`.
+4. **Join.** As the recipe says: A trimmed to end on frame 80 (81 frames), B trimmed to start on frame 30
+   (94 frames), then `concat_videos` of A, V and B with `trim_frames: 1` and `fps: 24`. Note the joined file, J.
+5. `get_gallery_metadata(J, include_workflow=false)`; `get_job` and `get_job_events` on the join job;
+   `get_output_frames` on J at `["frame:80", "frame:81", "frame:104", "frame:105"]`; `get_output_image` on SA
+   and SB.
+Arm B, the size refusal (CPU only, no render; V is not needed):
+6. The recipe's join exactly as step 4 built it, with B replaced by L and V replaced by B (so the three clips
+   are 960x544, 960x544, 1536x896): `validate_workflow`, and only if that is `valid: true`, run it.
+expected:
+1. **Every step runs as written.** Steps 1-4 each validate clean and succeed, with no argument renamed, added
+   or reshaped beyond the values above. The stills job takes both frames in one run. Step 2's `checked_arguments`
+   (or the job's arguments) hold both stills as plain strings.
+2. **The bridge is the shape asked for.** V is 960x544, 25 frames, 24 fps, with an audio stream.
+3. **The bridge's ends are the chosen frames.** V's frame 0 visibly matches SA and V's frame 24 visibly matches
+   SB: the same composition, subject and framing, uncropped and unshifted (the stills are already 960x544). Mild
+   softening or a small colour shift from the model is not a mismatch. The frames between are not judged.
+4. **`detect_cuts` runs on the bridge** and returns JSON with `fps` 24, `num_frames` 25 and a `cuts` list. What
+   the list holds is not asserted. The job carries no warning about a cut or a dissolve, as the recipe says it
+   won't.
+5. **One joined video, each repeat dropped once.** J is one file, 960x544, 24 fps, with an audio stream, and
+   exactly **198 frames** (81 + 24 + 93; 8.25 s), its audio within one frame of that length. If its `media.shots`
+   lists the three inputs, they start at frames 0, 81 and 105.
+6. **Neither chosen frame is shown twice.** J's frame 80 matches SA and frame 81 is the bridge already moving,
+   not a second copy of SA's frame; J's frame 104 matches SB and frame 105 is B's next frame, not a second copy.
+   With 198 frames and expected 3 holding, exactly the two repeats were dropped.
+7. **No error and no re-timing.** The join job succeeds, and neither `job.warnings` nor its events carry
+   `fps_overrides_input`. A warning about the loudness spread between the three clips is expected (the recipe's
+   join doesn't level them) and is not a finding.
+8. **Arm B is refused.** Step 6 is `valid: false`, or its job fails before writing a joined file. Either way the
+   error names `concat_videos` and both sizes (today, for file inputs: `concat_videos needs every video at one
+   size: video 0 is 960x544, video 2 is 1536x896`, with the index of the odd clip). No joined video is written,
+   and nothing is resized to fit.
+It is a **finding** if a step has to be changed to run, if the join stops with an error (the pre-amendment
+recipe did, for want of `fps` on clips with sound), if J has 199 or 200 frames (a repeat kept) or fewer than 198
+(a real frame lost), if `fps_overrides_input` appears, if J has no soundtrack, if V's first or last frame is a
+different picture from its still or the two are swapped, or if arm B produces a joined video. A wrong frame
+count is a fix to the recipe's text, per the plan; report which join is off by reading J around frames 80 and
+104.
+cleanup: `delete_output(job_id=<id>)` for every job of this case (stills, bridge, check, trims and join, and
+arm B's if one ran). No asset is kept.
+metrics: none.
+
 ## Performance
