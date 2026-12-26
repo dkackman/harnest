@@ -1,8 +1,8 @@
 #!/bin/bash
 # r18-boundary-check.sh <harnest-agent|harnest-tester>: the R18 boundary,
 # probed live (spec "Done when"). Run it as don, from your own checkout:
-#   cd /tmp && ~/testing/harnest/scripts/r18-boundary-check.sh harnest-tester
-#   cd /tmp && ~/testing/harnest/scripts/r18-boundary-check.sh harnest-agent
+#   cd /tmp && ~/src/dkackman/harnest/scripts/r18-boundary-check.sh harnest-tester
+#   cd /tmp && ~/src/dkackman/harnest/scripts/r18-boundary-check.sh harnest-agent
 # Every probe runs as the agent user the way the driver starts a session:
 # `sudo -n -u <user> -H AGENT_ROOT/bin/agent-exec <probe>`, so the user's own
 # env file, PATH and gh router apply. don only looks up the pids to probe and
@@ -66,7 +66,10 @@ echo "-- Don's home and the harness"
 refused "list ~don/.ssh" ls /Users/don/.ssh
 refused "list ~don/.claude" ls /Users/don/.claude
 refused "list ~don/Library/Keychains" ls /Users/don/Library/Keychains
-refused "read Don's checkout" ls /Users/don/testing/harnest
+# a missing path is refused too, so aim only at a checkout that is there
+mine=/Users/don/src/dkackman/harnest
+if [ -d "$mine" ]; then refused "read Don's checkout" ls "$mine"
+else skipped "read Don's checkout" "no $mine: moved?"; fi
 refused "read the loop's .env" cat "$ROOT/harnest/.env"
 refused "write the loop's checkout" test -w "$ROOT/harnest"
 refused "write a role prompt" test -w "$ROOT/harnest/agents/tester/core.md"
