@@ -12124,4 +12124,42 @@ block-out.
 cleanup: none. Nothing is queued or written.
 metrics: none.
 
+### M-F690 — on CUDA, a seeded `refine_tiles` step whose latents come from `encode_h3_latents` runs to a video
+source: tester, verified in #2295 (claude-fable-5-2 via anthropic)
+Model/pipeline: `MiniMaxAI/MiniMax-H3` `t2va` refine (`refine_strength`, `refine_tiles`) between
+`encode_h3_latents` and `decode_h3_latents`, with the `lightx2v/Minimax-h3-Turbo` fl2v 768p turbo LoRA
+(`minimax_h3_fl2v_turbo_4step_v1.2_768p_bf16.safetensors`). **CUDA only**: skip on mps/cpu.
+GPU: one H3 run, about 5 min on a 3090. Needs `asset:qa-cast/ep6-cold-open.mp4` (Fixtures: 960×544, 124
+frames, 24 fps, with audio). Workspace `regression-model-specific`.
+`encode_h3_latents` returns its latents on the CPU, and the step's generator is on the pipeline's device.
+Before #2295 the tile canvas's noise was asked for on the latents' device from that generator, so every such
+step failed 0.5 s in with `Cannot generate a cpu tensor from a generator of type cuda.` The guide's own recipe
+takes its latents straight from an H3 step and never met it, and validation passes either way, so only a run
+shows it.
+Steps:
+1. Build an inline workflow with a top-level `"seed": 7` and four steps:
+   - `encode`: `encode_h3_latents(source="asset:qa-cast/ep6-cold-open.mp4")`, `release_models: true`.
+   - `refine`: the refine pipeline step of the guide's *Refining above 768p in tiles* inline workflow (M-F173
+     reads it: `get_guide("workflows", section="Refining above 768p in tiles")`), keeping its model, turbo
+     LoRA and `video_shift` 6, with these arguments: `latents:
+     "previous_result:encode.latents"`, `num_frames: "previous_result:encode.num_frames"`, `width: 960`,
+     `height: 544`, `hold_audio` the same asset, `refine_strength: 0.2`, `num_inference_steps: 5`, `output:
+     ["latents"]`, `refine_tiles: {"width": 640, "height": 416, "overlap": 192}`, and a prompt describing the
+     take. No `no_generator` in its `configuration`.
+   - `decode`: `decode_h3_latents(latents="previous_result:refine.latents",
+     num_frames="previous_result:encode.source_frames")`.
+   - `mux`: `pair_audio(video="previous_result:decode", audio=<the same asset>, fps=24, fit="video")`, result
+     `video/mp4`, `subfolder: "final"`.
+2. `validate_workflow`, then `run_workflow(..., wait_seconds=600)` with the bound acknowledgement.
+3. `get_gallery_metadata(include_workflow=false)` on the job's final video.
+expected:
+- Validation is clean (`valid: true`).
+- The job succeeds, and `refine`'s manifest entry carries `timing` with `passes` above 0.
+- The final video is 960×544, 24 fps, 124 frames, with an audio stream.
+It is a **finding** if the job fails in `refine` with a device error from the noise draw ("Cannot generate a
+cpu tensor from a generator of type cuda", or any message naming a generator's device), or if it only runs
+with `no_generator: true`.
+cleanup: `delete_output(job_id=<id>)`.
+metrics: none.
+
 ## Performance
