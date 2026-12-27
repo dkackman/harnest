@@ -36303,7 +36303,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1821 — `get_task("paste_face_track")` lists `source_matte`, `repaired_matte`, `grow` and `soften`, with their defaults and units
-pending: #2287
 source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 Free and read-only. `get_task("paste_face_track")`.
 expected:
@@ -36322,7 +36321,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1822 — `paste_face_track` refuses one matte without the other, `grow` or `soften` without mattes, and negative values at validate, naming the argument
-pending: #2287
 source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 Every one of these mistakes can be seen from the arguments alone, so each refusal must come from
 `validate_workflow`, before any job. Free: validate only, plus one refused `run_workflow`. All calls use
@@ -36372,7 +36370,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1823 — a paste with both mattes changes the person and leaves the crop's background as the source; `grow` and `soften` move the mask's edge; without mattes the paste is as before
-pending: #2287
 source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 The stage's positive behavior. The "redraw" is C-F199's bright greyscale crop, which is impossible to miss, and
 the matte is BEN3's own matte of the source crops, used for both matte arguments (the mask joins the two, so
@@ -36424,7 +36421,6 @@ cleanup: `delete_output(job_id=…)` for the build and this job.
 metrics: none.
 
 ### C-F1824 — mattes of the wrong frame count or size fail the job at the paste step with both numbers, and write no pasted clip
-pending: #2287
 source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 A matte that comes from a step can't be measured at validate, so the refusal is the job failing, before any
 pasting, with a message that gives both numbers. CPU only: the "mattes" are plain clips of the stated shape (a
@@ -36460,7 +36456,6 @@ cleanup: `delete_output(job_id=…)` for the build and every job that ran.
 metrics: none.
 
 ### C-F1825 — all-black mattes give back the source picture with a warning that counts the frames; one black matte beside a real one does not
-pending: #2287
 source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 Mattes with nothing in them mean the matting step found no person. That is a legal input: the paste keeps the
 source frame, says how many frames it kept, and does not fail. GPU for `matte_video` only (arm 2).
@@ -36496,7 +36491,6 @@ cleanup: `delete_output(job_id=…)` for the build and this job.
 metrics: none.
 
 ### C-F1826 — the mask's three-frame average stops at a recorded cut: no ghost of one shot's outline on the next shot's first frames
-pending: #2287
 source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 The mask is averaged over three frames, and the average must not reach across a cut the track recorded. The
 build makes a two-shot clip whose matte is a white shape all through shot A and black all through shot B, so a
