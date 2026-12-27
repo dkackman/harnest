@@ -35998,7 +35998,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1814 — `text_overlay` with three literal `captions` shows each caption alone inside its own window and nothing in the gaps, and keeps the clip's length, frame rate and audio
-pending: #2282
 source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
 CPU, one utility run plus the level reads. `workspace="regression-complete"`. Needs
 `asset:qa-cast/ep3-shot1-incident.mp4` (Fixtures). One workflow, `id` `qa-c-f1814`, every step saved as
@@ -36039,7 +36038,6 @@ cleanup: `delete_output(job_id=…)` for every job, the `slice_audio` ones inclu
 metrics: none.
 
 ### C-F1815 — a clip transcribed in the same workflow and passed whole as `captions` shows the transcript's words at the transcript's times, for segment and for word timestamps
-pending: #2282
 source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
 One short transcription (whisper-base) plus CPU work. `workspace="regression-complete"`. Needs
 `asset:qa-cast/priya-voice.wav` (Fixtures: 7.453 s of mono speech). One workflow, `id` `qa-c-f1815`. D is the
@@ -36084,7 +36082,6 @@ cleanup: `delete_output(job_id=…)` for both jobs.
 metrics: none.
 
 ### C-F1816 — captions wrap to two lines at most, a longer entry becomes successive captions inside its own time, and every caption of a clip is drawn at one size: about 5% of the shorter side, smaller only when a word can't fit, or the `font_size` given
-pending: #2282
 source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
 CPU, one utility run plus one run that must fail. `workspace="regression-complete"`. One workflow, `id`
 `qa-c-f1816`: `plate` (C-F1759's `text_card` plate, 960×544); `hold`, `stills_to_video` `{"images":
@@ -36140,7 +36137,6 @@ cleanup: `delete_output(job_id=…)` for both jobs.
 metrics: none.
 
 ### C-F1817 — `captions` skips an entry marked `suspect` as `no_words`, `repetition`, `stock_phrase` or `silent` and says so, draws one marked `long`, ends an overlapping entry where the next starts, and leaves out an entry that covers no frame or starts after the clip
-pending: #2282
 source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
 CPU, one utility run. `workspace="regression-complete"`. C-F1816's `plate` and 6 s `hold` (144 frames at 24
 fps), `id` `qa-c-f1817`, then one `text_overlay` step per arm with `"media": "previous_result:hold"`, `"band":
@@ -36188,7 +36184,6 @@ cleanup: `delete_output(job_id=…)` for the job.
 metrics: none.
 
 ### C-F1818 — `text_overlay` refuses `captions` given with `text`, neither of the two, an empty list, an entry with no text or no time or ending before it starts (named by its position), captions on a still, captions with a timing argument, and captions none of which can be shown
-pending: #2282
 source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
 Free unless a refusal fails to happen, plus one control run and the run-time arms (14 to 16, up to eight short
 CPU runs). `workspace="regression-complete"`. C-F1767's shape with one overlay step (`id` `qa-c-f1818`; `src`
@@ -36252,7 +36247,6 @@ cleanup: `delete_output(job_id=…)` for every job an arm queued.
 metrics: none.
 
 ### C-F1819 — `get_task("text_overlay")` shows `captions` beside `text`, and the tasks guide's `text_overlay` section explains timed captions with a transcribe-then-caption example
-pending: #2282
 source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
 Free, read-only, plus two validates. `workspace="regression-complete"`.
 1. `get_task(command="text_overlay")`.
@@ -36287,7 +36281,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1820 — the `long-form`, `script-to-video` and `series-episodes` skills point at `text_overlay`'s `captions` for timed captions
-pending: #2282
 source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
 Free: plugin reading. Invoke `dw:long-form` (its `references/run-and-repair.md`), `dw:script-to-video` (its
 `references/joins.md`) and `dw:series-episodes` (its `references/look.md`), reading each where it offers
