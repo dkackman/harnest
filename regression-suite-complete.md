@@ -36533,7 +36533,6 @@ cleanup: `delete_output(job_id=…)` for the builds and this job.
 metrics: none.
 
 ### C-F1827 — `templates/minimax/face-repair-ref` is a catalog `shot` template (crop → ref2va redraw from the cast picture → a matte of each set of crops → paste with both mattes), its description says when to choose it, and `face-repair`'s points to it
-pending: #2288
 source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 Free and read-only.
 1. `list_workflows(shape="shot")`.
@@ -36568,7 +36567,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1828 — `minimax/face-repair-ref` validates clean at its defaults on lem with a time and memory estimate, and refuses a missing video, picture or prompt and a crop size off the 32 grid
-pending: #2288
 source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 Free: validate only, plus one refused `run_workflow`. All calls are `validate_workflow` on
 `templates/minimax/face-repair-ref` with `workspace="regression-complete"`. FULL is `{"source_video":
@@ -36605,7 +36603,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1829 — `minimax/face-repair-ref` on a small-face take: the source's size, frames, fps and sound, a face that is the cast picture's, and the source's own background round the head
-pending: #2288
 source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 GPU (H3 ref2va, about the template's quoted cost; `wait_seconds=600`, then `wait_for_job`).
 `workspace="regression-complete"`. The take is built, so that it is the same on every pass: a far small face
@@ -36646,7 +36643,6 @@ cleanup: `delete_output(job_id=…)` for the build and the run; `delete_asset("q
 metrics: none.
 
 ### C-F1830 — `minimax/face-repair-ref` on a take with no face gives the same clear answer `minimax/face-repair` gives
-pending: #2288
 source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 GPU if either template runs H3 on a faceless take (up to both templates' quoted costs; `wait_seconds=600`).
 `workspace="regression-complete"`. Setup, one workflow: C-F192's `qr_a` and `qr_b`; `none124`: `loop_frames`
@@ -36674,7 +36670,6 @@ cleanup: `delete_output(job_id=…)` for the build and both runs; `delete_asset(
 metrics: none.
 
 ### C-F1831 — the `minimax-h3`, `script-to-video` and `long-form` skills send a small face that needs a cast picture to `templates/minimax/face-repair-ref`
-pending: #2288
 source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
 Free: plugin reading. Invoke `dw:minimax-h3`, `dw:script-to-video` and `dw:long-form`, reading each where it
 offers `templates/minimax/face-repair` (C-F575 reads `minimax-h3`'s line), following a pointer into the skill's
