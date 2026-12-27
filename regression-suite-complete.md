@@ -35739,7 +35739,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1805 — `templates/composite-video` and `templates/matte-video` are priced: a curated cost in the catalog and a time estimate at validate, with no `unpriced_reason`
-pending: #2269
 source: tester, spec for #2269 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 `matte_video` had no cost of its own, so a host that had never run it could quote nothing. On a host that has
 run it, validate already answers from observed runs (`basis: "observed"`), which hides a missing curated cost.
@@ -35793,7 +35792,6 @@ cleanup: `delete_output(job_id=<job>)` for both runs.
 metrics: none.
 
 ### C-F1807 — the tasks guide carries the background advice for `composite_video`, and names `grade` as a hand adjustment, not a match
-pending: #2269
 source: tester, spec for #2269 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 A composite reads as false when the background doesn't suit the foreground, and no tool here matches one to the
 other. The guide has to say how to choose a background and has to be straight about what `grade` does. Free.
