@@ -35492,7 +35492,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1797 — `composite_video` over a still puts the subject on the new picture and keeps the foreground's frames, size, fps and sound
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 The task's main use. No model: CPU only, no download. All calls use `workspace="regression-complete"`. F, M
 and S are the `composite_video` set in "Fixtures"; make M first if it is missing. S is 2688×1536, so this also
@@ -35525,7 +35524,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1798 — `composite_video` with `background_clip` gives a moving background, keeps the foreground's sound, and uses a longer or different-size clip from its start
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 The second background kind. CPU only. All calls use `workspace="regression-complete"`; F and M as in C-F1797.
 W(B) is C-F1797's W with `"background"` replaced by `"background_clip": B`, and the id `c-f1798-clip`.
@@ -35554,7 +35552,6 @@ cleanup: `delete_output(job_id=<job>)` for each run.
 metrics: none.
 
 ### C-F1799 — `shrink=0` and `feather=0` run, and give a different edge from the defaults and nothing else
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 `shrink` pulls the matte in by whole pixels and `feather` softens it; 0 is the legal bottom of both, and means
 the matte is used as it is. CPU only. `workspace="regression-complete"`; F, M and S as in C-F1797.
@@ -35660,7 +35657,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1802 — a matte or foreground from an earlier step that doesn't fit fails the job before compositing, with both numbers, and writes no composite
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 When the matte or the foreground comes from a step, validate can't read its length or size, so the refusal
 moves to run time. It has to come before any compositing and say the same thing C-F1801's refusals say. CPU
@@ -35692,7 +35688,6 @@ cleanup: `delete_output(job_id=<job>)` for every job that ran.
 metrics: none.
 
 ### C-F1803 — an all-black matte gives the background alone, with a warning that says so
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 A matte with nothing in it is almost always a mistake (the wrong file, or a matting step that found no
 subject), but it is a legal input: the task runs, and warns. CPU only. `workspace="regression-complete"`; F and
@@ -35716,7 +35711,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1804 — `templates/composite-video` is in the catalog with its five variables, and its description says what it needs and that the camera should be locked
-pending: #2269
 source: tester, spec for #2269 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 The template is how most callers reach the task: one clip in, matte made and composite written. Free: two
 read-only calls.
@@ -35761,7 +35755,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1806 — `templates/composite-video` runs with only a clip and a still, and with a background clip instead, each saving a matte and a composite with the clip's sound
-pending: #2269
 source: tester, spec for #2269 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 The template's two ways in. Each run is about 0.4 min of GPU (BEN3 over 124 frames) plus the CPU composite.
 `workspace="regression-complete"`; F and S as in C-F1797. Validate each arm, bind its cost, run with
@@ -35817,7 +35810,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1808 — `composite_video` carries a joined foreground's shots onto the composite
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 A cut that has been composited must still say where its shots are, or `assess_output` and a later recut lose
 the joins. About 0.7 min of GPU (BEN3 over 235 frames). `workspace="regression-complete"`. The foreground is
