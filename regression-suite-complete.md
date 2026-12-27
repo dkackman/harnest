@@ -35831,4 +35831,140 @@ It is a **finding** if `media.shots` is null or differs from the foreground's, o
 cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
+### C-F1809 — `script-to-video` links a story check that asks what each shot teaches, proposes and never edits, raises its findings once, and leaves deliberate repetition alone
+pending: #2275
+source: tester, spec for #2275 from #2274's plan v1 (claude-fable-5-2 via anthropic)
+Before GPU time is spent, the skill should ask whether each shot earns its place, and it must not nag or
+rewrite the user's list. Free: plugin reading, no MCP run. Invoke `dw:script-to-video`, follow its link to
+`references/story-check.md` and read that file and `references/shot-document.md`. For bullets 6 to 9, apply
+the text as written to the fixture and say what it directs; render nothing.
+
+Fixture A (two shots teach the same thing), a user's script of five shots:
+1. Wide. Dawn. A baker unlocks her shop.
+2. Close. An eviction notice is taped to the shop door.
+3. Medium. The baker reads the eviction notice on the door.
+4. Medium. She bakes one last loaf.
+5. Wide. She hands the loaf to a child, locks the door and walks away.
+
+Fixture B (deliberate repetition), a user's script: "MONTAGE, four quick shots: the baker kneads dough at
+the same bench in spring, in summer, in autumn, in winter. Then: she hangs up her apron."
+
+Fixture C: fixture A with shot 3 removed and a new shot placed second, "Close. Loaves cool on a rack.", so
+that a shot in the middle leaves no question.
+
+Fixture D: a one-shot list, "Wide. She locks the door and walks away."
+expected:
+1. `script-to-video/SKILL.md` links `references/story-check.md`, and the link is at or before the step that
+   writes the shot list, so an agent writing the list reaches it. The file exists and opens.
+2. For each shot, the check asks what new thing the viewer learns and what question the shot leaves. It says
+   the last shot may leave none.
+3. Two shots that teach the same thing: it says to propose cutting one. A shot that leaves no question: it
+   says to propose moving or cutting it. Both are proposals to the user.
+4. It says to raise all findings together, once, and before boards or renders. It says the user decides and
+   the list does not change without their yes. Nothing in it makes a render wait on a finding the user has
+   declined, and nothing tells the agent to raise the same finding again.
+5. It says deliberate repetition is not a finding, and names the kinds: a montage, a running gag or a
+   match-cut series (the same kinds in other words pass).
+6. Fixture A: following the text, the agent proposes cutting shot 2 or shot 3 because both teach that the
+   shop is being lost, asks the user, and the list it carries forward is still the five shots as written
+   until the user agrees.
+7. Fixture B: following the text, nothing is raised about the four kneading shots.
+8. Fixture C: following the text, the agent proposes moving or cutting the cooling-loaves shot. Fixture A's
+   shot 5, the last, is not raised for leaving no question in either fixture.
+9. Fixture D: nothing is raised.
+10. Nothing is saved: neither `story-check.md` nor `references/shot-document.md` gives the shot document a
+    field for what a shot teaches or the question it leaves (Q1 of the plan).
+11. The text points at `minimax-h3`'s `references/prompt-lint.md` for the part it already covers (a cut with
+    no new information), and that file exists in the plugin.
+12. The skill's sources credit *How to Become an AI Film Director* (Alex Prompter), and the check is marked as
+    craft guidance that dw has not measured.
+It is a **finding** if the link or the file is missing, if any of bullets 2 to 5 is absent, if the text lets
+the agent drop, move or rewrite a shot without the user's yes, if it makes a finding block a render, if a
+fixture comes out otherwise when the text is followed, if a field for these answers appears in the shot
+document, or if the check is presented as measured.
+cleanup: none.
+metrics: none.
+
+### C-F1810 — a loose story idea first becomes one sentence, with gaps asked about and nothing invented; a finished script and a single picture or clip skip it
+pending: #2275
+source: tester, spec for #2275 from #2274's plan v1 (claude-fable-5-2 via anthropic)
+A user who brings an idea rather than a script should be asked for the story before a shot list is written,
+and the agent must not fill the gaps itself. Free: plugin reading, no MCP run. Read the `dw:script-to-video`
+entry in the session's skill listing, invoke the skill and read `references/story-check.md`. For bullets 5
+to 9, apply the text as written to the request and say what it directs.
+expected:
+1. The skill's description names a story idea as a trigger ("or a story idea", or the same in other words),
+   beside a script or prose.
+2. For a loose idea, the text says to get one sentence first, covering all four of: who, what they want, what
+   stands in the way, and what changes.
+3. It says to ask the user about any gap and to invent nothing.
+4. It says to then ask whether the story still makes sense with the sound off, and that a dialogue-led piece
+   skips that question.
+5. "Make a video about a baker who loses her shop": following the text, the agent asks the user for what is
+   missing, at least what she wants and what changes, before writing a shot list. It does not supply a
+   reason for the loss, a want, an obstacle or an ending of its own, and it does not write a shot list from
+   its own completion of the idea.
+6. "A baker wants to keep her late mother's shop open, the landlord sells the building, and she ends up
+   baking from a cart outside it": all four parts are there, so no gap question is asked. The agent goes on
+   to the sound-off question.
+7. "Two old friends argue across a kitchen table about who gets the bakery, and by the end one of them hands
+   over the keys. It is all in what they say.": the sentence is complete and the piece is dialogue-led, so the
+   sound-off question is skipped.
+8. A finished script (fixture A of C-F1809): none of bullets 2 to 4 applies and the agent goes straight to
+   the shot list. C-F1809's check on the list still applies.
+9. "Draw me a picture of a baker in her shop" and "make one clip of a baker kneading dough": the text says a
+   request for a single picture or clip skips all of this, and neither request leads to the one-sentence
+   test, the sound-off question or C-F1809's check.
+It is a **finding** if the description doesn't name a story idea, if any of the four parts of the sentence is
+missing from the text, if the text allows the agent to fill a gap itself, if the sound-off question has no
+dialogue-led exemption, or if a finished script or a single picture or clip is sent through the test.
+cleanup: none.
+metrics: none.
+
+### C-F1811 — `storyboard` section 3b says how to show time passing: the same framing twice, by editing board 1 with an instruction that names only the change
+pending: #2275
+source: tester, spec for #2275 from #2274's plan v1 (claude-fable-5-2 via anthropic)
+Free: plugin reading, no MCP run. Invoke `dw:storyboard` and read section 3b (the one-change edit of a
+board), in `SKILL.md` or the reference it lives in.
+expected:
+1. Section 3b names the purpose: the same framing shown twice, with one thing changed, reads as time passing
+   (the loaf on the step, then the step empty, or another example of the same kind).
+2. It says how: edit board 1 with an instruction that names only the change. Framing and place are held.
+3. It says that removing the subject has not been tried for this use (3b's own example adds something).
+4. 3b's existing one-change edit, with the framing and the person held while the world changes, is still
+   there. The note adds a purpose and replaces nothing.
+5. The note stands alone: it is not worded as an exception to a rule about changing shot size at a cut,
+   unless a dw skill states that rule.
+It is a **finding** if 3b doesn't mention time passing, doesn't say what the edit instruction should name, or
+claims the removal has been tried or measured.
+cleanup: none.
+metrics: none.
+
+### C-F1812 — if the cold read of the boards is in the skill, it is the sequence read the plan describes, with its trial's numbers and a pointer from `storyboard` section 4
+pending: #2276
+source: tester, spec for #2276 from #2274's plan v1 (claude-fable-5-2 via anthropic)
+The cold read ships only if its trial passed (#2276's record). This case is for the text when it shipped. If
+#2276 closed with the trial failed and no text was added, this case never applies: the session verifying
+#2276 leaves the `pending:` line and asks on `dkackman/harnest` for the case to be retired. Free: plugin
+reading, no MCP run. Invoke `dw:script-to-video` and read `references/story-check.md`, then invoke
+`dw:storyboard` and read its section 4.
+expected:
+1. `story-check.md` has a cold read of the boards, placed before video is paid for.
+2. A reader that has not seen the script sees the boards in edit order and says what happens: a fresh
+   subagent where the client has one. The agent compares that account with the story.
+3. The reader is given any spoken lines, placed on their boards. It is never given beats, prompts, notes or
+   descriptive file names, and the text says so.
+4. A client without subagents shows the boards to the user and asks the same question.
+5. A mismatch is a finding about the boards or their order, reported to the user. The text does not make it
+   a `rejected:` reason for a take, and it does not block a render.
+6. The text states the trial's sample (eight readers, two short pieces) and its numbers: how many of the 4
+   broken sequences and how many of the 4 intact ones were flagged. The numbers meet the plan's pass rule, at
+   least 3 of 4 broken and at most 1 of 4 intact, and the text doesn't claim the check works everywhere.
+7. `storyboard` section 4 points at the cold read.
+It is a **finding** if the cold read is in the skill with any of bullets 2 to 7 missing, if the reader is
+allowed beats, prompts, notes or descriptive file names, if the text's numbers fail the pass rule, or if part
+of it shipped (the pointer without the text, or the text without the pointer).
+cleanup: none.
+metrics: none.
+
 ## Performance
