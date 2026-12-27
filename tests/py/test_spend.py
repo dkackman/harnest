@@ -25,11 +25,20 @@ class SpendTest(unittest.TestCase):
 
     def test_a_session_with_a_usage_line_is_recorded(self):
         last = session(
-            self.d, "hello\nusage: turns=3 duration=4s cost=$1.25 ctx_peak=1k\n  claude-x: in=1 cost=$9.99\n"
+            self.d,
+            "model: claude-a-1\nmodel: said by the session\nusage: turns=3 duration=4s cost=$1.25 ctx_peak=1k\n"
+            "  claude-x: in=1 cost=$9.99\n",
         )
         self.assertEqual(1.25, spend.record(self.d, "tester:#1", last, day="2026-11-22", clock=lambda: 5))
         with open(os.path.join(self.d, spend.NAME), encoding="utf-8") as fh:
-            self.assertEqual("2026-11-22\t5\t1.25\ttester:#1\n", fh.read())
+            self.assertEqual("2026-11-22\t5\t1.25\ttester:#1\tclaude-a-1\n", fh.read())
+
+    def test_a_session_whose_log_names_no_model(self):
+        last = session(self.d, "usage: turns=3 cost=$1.25\n")
+        spend.record(self.d, "x", last, day="2026-11-22", clock=lambda: 5)
+        with open(os.path.join(self.d, spend.NAME), encoding="utf-8") as fh:
+            self.assertEqual("2026-11-22\t5\t1.25\tx\t-\n", fh.read())
+        self.assertEqual(1.25, spend.today(self.d, "2026-11-22"))
 
     def test_a_session_that_died_records_nothing(self):
         self.assertIsNone(spend.record(self.d, "x", session(self.d, "hello\n")))

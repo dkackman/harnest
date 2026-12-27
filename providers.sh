@@ -1498,19 +1498,21 @@ session_flags() {
 
 # run_claude_session <label> <log-name> <cwd> <prompt-file> <prompt> [claude flags...]
 # spend_record <label> <rendered-session-log>
-# Appends the session's cost to $LOGS/spend.tsv as date, epoch, dollars and
-# label, tab-separated. It is the dated record DAY_BUDGET_USD is checked
+# Appends the session's cost to $LOGS/spend.tsv as date, epoch, dollars,
+# label and model (the first model: line; `-` when there is none),
+# tab-separated. It is the dated record DAY_BUDGET_USD is checked
 # against (loop.log carries HH:MM:SS only), and every driver's sessions land
 # in it: run_claude_session calls this after each attempt, harness/spend.py
 # does the same for the Python drivers. A session with no usage: line (it
 # died, or the rate limit turned it away) records nothing.
 spend_record() {
-  local cost
+  local cost model
   [ -r "$2" ] || return 0
   cost="$(awk '/^usage: / { for (i = 1; i <= NF; i++) if ($i ~ /^cost=\$/) { s += substr($i, 7); f = 1 } }
                END { if (f) printf "%.2f", s }' "$2" 2>/dev/null)" || return 0
   [ -n "$cost" ] || return 0
-  printf '%s\t%s\t%s\t%s\n' "$(date +%F)" "$(date +%s)" "$cost" "$1" >> "$LOGS/spend.tsv" 2>/dev/null || true
+  model="$(awk '/^model: / { print $2; exit }' "$2" 2>/dev/null)" || model=""
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%F)" "$(date +%s)" "$cost" "$1" "${model:--}" >> "$LOGS/spend.tsv" 2>/dev/null || true
 }
 
 # spend_today: the dollars recorded in $LOGS/spend.tsv on today's local date.

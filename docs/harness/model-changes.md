@@ -42,6 +42,11 @@ scripts/model-shift.py <epoch> -14    # the 14 days before
 grep '\[audit\] WARNING' logs/loop.log | tail -40   # drift from the prompts shows up here
 ```
 
+Bugs that surface later are the other half. Since 2026-12-27 a fix's hand-off comment carries
+`introduced-by: #<issue> <commit>` (or `unknown`), and `logs/spend.tsv` has each session's model
+as its last field, so a later bug can be traced to the models that worked on the issue behind it
+(harnest#596). Give both windows the same time for bugs to surface before comparing them.
+
 A second session on one issue is often normal (a stage's design, build and close-out; a verify
 after a hand-back), so read that column as a change from the baseline, not as a failure rate.
 The mix of work moves these numbers too: check that both windows hold similar issues before

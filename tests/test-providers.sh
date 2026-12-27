@@ -30,11 +30,13 @@ sleep_if_rate_limited "$T/done"; eq "rate limit: returns 0 when not rejected" 0 
 # --- the spend record and the day budget (DAY_BUDGET_USD)
 keep_logs="${LOGS:-}"; LOGS="$T/spendlogs"; mkdir -p "$LOGS"
 eq "spend: nothing recorded reads as 0.00" "0.00" "$(spend_today)"
-printf 'usage: turns=3 duration=4s cost=$1.25 ctx_peak=1k\n  claude-x: in=1 cost=$9.99\n' > "$T/paid"
-spend_record "tester:#1" "$T/paid"; spend_record "lead:#2" "$T/paid"
+printf 'model: claude-a-1\nmodel: said by the session\nusage: turns=3 duration=4s cost=$1.25 ctx_peak=1k\n  claude-x: in=1 cost=$9.99\n' > "$T/paid"
+grep -v '^model: ' "$T/paid" > "$T/paid-nomodel"
+spend_record "tester:#1" "$T/paid"; spend_record "lead:#2" "$T/paid-nomodel"
 spend_record "tester:#3" "$T/died"
 eq "spend: one line per session with a usage: line" 2 "$(wc -l < "$LOGS/spend.tsv" | tr -d ' ')"
 eq "spend: date, epoch, dollars, label" "$(date +%F) 1.25 tester:#1" "$(awk -F'\t' 'NR == 1 { print $1, $3, $4 }' "$LOGS/spend.tsv")"
+eq "spend: the session's model, or - when the log names none" "claude-a-1 -" "$(awk -F'\t' '{ printf "%s%s", s, $5; s = " " }' "$LOGS/spend.tsv")"
 printf '2001-01-01\t978307200\t50.00\told\n' >> "$LOGS/spend.tsv"
 eq "spend: today's total leaves out another day's" "2.50" "$(spend_today)"
 DAY_BUDGET_USD=0 day_budget_reached; eq "day budget: 0 is uncapped" 1 $?
