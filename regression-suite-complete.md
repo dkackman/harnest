@@ -34271,8 +34271,10 @@ Free, read-only.
 2. `get_task(command="text_overlay")`.
 expected:
 - 1: the listing names `text_overlay`, and still names `text_card` and `add_watermark`.
-- 2: `summary` is one non-empty line saying the task puts text over a still or a clip. `media` and `text` are
-  required. These are optional, each with this default: `font` null, `font_size` null, `color` `"white"`,
+- 2: `summary` is one non-empty line saying the task puts text over a still or a clip. `media` is
+  required. `text` is listed directly after it and is not `required` on its own: its description says exactly
+  one of `text` and `captions` is given. These are optional, each with this default: `font` null,
+  `font_size` null, `color` `"white"`,
   `line_spacing` 1.2, `position` `"lower_third"`, `align` `"center"`, `margin` 0.05, `band` null.
 - Where `get_task` reports an argument's allowed values, `align`'s are `left`, `center` and `right`. The
   description of `position` names `top`, `center`, `bottom`, `lower_third` and the box form `{x, y, w, h}` in
@@ -34280,7 +34282,7 @@ expected:
   `width`. The description of `font` says it is an uploaded `.ttf`/`.otf` (an `asset:` reference), never a
   system font name.
 It is a **finding** if the task is missing, the summary is empty, an argument above is absent or has another
-default, `media` or `text` is optional, or a description names a value the server then refuses.
+default, `media` is optional, or a description names a value the server then refuses.
 cleanup: none.
 metrics: none.
 
@@ -36101,7 +36103,7 @@ romeo sierra tango uniform victor whiskey xray yankee zulu amber birch"` (about 
    long word at the default size).
 4. `spaced`: `"captions": CAPS, "line_spacing": 2, "margin": 0.15`.
 5. Its own workflow (`plate`, `hold`, one overlay), which must not save an overlay: `"captions": [{"text":
-   "SHORT", "start": 0, "end": 1}, {"text": "EXTRAORDINARILY", "start": 1, "end": 2}], "font_size": 200`.
+   "SHORT", "start": 0, "end": 1}, {"text": "EXTRAORDINARILY", "start": 1, "end": 2}], "font_size": 110`.
 Validate, run with `wait_seconds=55`, `get_job`. On `default`, `big` and `spaced`, `get_output_frames` at
 `["frame:9", "frame:27"]` and at every sixth frame from 38 to 128 (`frame:38`, `frame:44`, … `frame:128`: 16
 frames inside LONG's window), and at `frame:138`. On `narrow` at frames 12 and 36. `compare_outputs` of `hold`
@@ -36218,15 +36220,16 @@ arm's arguments>}`. OK is `{"text": "FINE", "start": 0, "end": 1}` and OK2 is `{
     "end_seconds": 3, "fade_seconds": 0.25` (timing with `text` still works). All three as steps of one
     workflow: validate, then run it.
 expected:
-- 1–13 are `valid: false`: every one is a literal mistake, and none needs a run to be refused. Each error is at
-  the step's `task.arguments` (at `captions`, or the timing argument for 11–13) and its message names
-  `captions` (2 names both `text` and `captions`).
+- 1–9 and 11–13 are `valid: false`: every one is a literal mistake, and none needs a run to be refused. Each
+  error is at the step's `task.arguments` (at `captions`, at `text` or `captions` for 2, or the timing argument
+  for 11–13) and its message names `captions` (2 names both `text` and `captions`).
 - 1 and 2: the message says exactly one of `text` and `captions` is needed. 3: it says the list is empty.
 - 4–8: the message names the entry by its position (the second entry: "entry 2", `captions[1]` or the like, the
   same convention in every arm) and what is wrong with it: no `text`; no `start` or `end`; an end (1.5) before
   its start (2.5), giving both numbers; a time that isn't a number; an entry that isn't an object. It does not
   blame the first or third entry.
-- 10: the message says captions need a clip, not a still.
+- 10: refused at validate or its job fails before saving an overlay output (`media` is a reference, checked when
+  the job runs). The message names `captions` and says captions need a clip, not a still.
 - 11–13: the message names the timing argument sent and says it can't be combined with `captions` (each
   caption carries its own times).
 - 14: each is refused at validate or its job fails before saving. The message names `text_overlay` and
