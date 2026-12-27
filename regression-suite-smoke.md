@@ -1639,6 +1639,36 @@ metrics: none.
 source: tester, verified in #2164 on 2026-12-24 over MCP as model `claude-fable-5-2` via provider
 `anthropic` against `develop @ 15db3873` on `lem`.
 
+### S-F150 — a manifest entry the step cache serves (`reused: true`) keeps its `role`
+A caller picks a run's deliverable or its scratch files by `role`. An entry served from the step
+cache used to drop the key, so an unchanged rerun reported no deliverable at all (#2272). Task
+steps only, a few seconds; the asset is in the shared library (Fixtures).
+1. `validate_workflow(workflow=<W>, workspace="regression-smoke")`, then
+   `run_workflow(inline_workflow=<W>, workspace="regression-smoke", acknowledged_cost=<its plan>,
+   wait_seconds=55)`. `<W>` is: `id: "s-f150-reused-role"`, `seed: 7`, variables
+   `score="asset:qa-cast/ep68-score.mp3"`, `total_frames=240`, `fps=24`, and three steps:
+   - `bed`: `loop_audio` with `audio: "variable:score"`, `target_frames: "variable:total_frames"`,
+     `fps: "variable:fps"`, `crossfade_ms: 500`; result `audio/wav`, subfolder `intermediate`.
+   - `deliver`: `fade_audio` with `audio: "previous_result:bed"`, `fade_out_ms: 400`,
+     `sample_rate: 48000`; result `audio/wav`, subfolder `final`.
+   - `plain`: `fade_audio` with `audio: "previous_result:bed"`, `fade_out_ms: 200`,
+     `sample_rate: 48000`; result `audio/wav`, no subfolder.
+2. `rerun_job(job_id=<step 1's>, acknowledged_cost=<the same plan>)`, `wait_for_job`, then
+   `get_job` on the rerun.
+expected:
+- Step 1: succeeds. The manifest's roles are `bed` `intermediate`, `deliver` `final`, `plain`
+  `final`, and no entry is `reused`.
+- Step 2: succeeds. All three entries carry `reused: true` and name step 1's files, and each
+  carries the same `role` as its step 1 entry: `intermediate`, `final`, `final`. `wait_for_job`
+  and `get_job` agree.
+If a step of the rerun isn't `reused` (the step cache didn't serve it), record that in the report
+and check the entries that are. It is a **finding** if any `reused: true` entry with files has no
+`role`, or a role other than its step 1 entry's.
+cleanup: `delete_output(job_id=...)` for the rerun, then for step 1's job.
+metrics: none.
+source: tester, verified in #2272 on 2026-12-27 over MCP as model `claude-fable-5-2` via provider
+`anthropic` against `develop @ 8a2593b3` on `lem`.
+
 ## Performance
 
 ### S-P001 — default image generation latency
