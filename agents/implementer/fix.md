@@ -54,6 +54,13 @@ repro text if you can verify independently.
   - **The hand-off comment will match the diff.** Every claim you are about
     to make ("crops source pixels", "warns on mismatch") must be true of the
     code as committed; if something is only partly done, say so.
+  - **The architecture map holds** (a diff under `dw/` or `dw_mcp/`). Read
+    the `docs/ARCHITECTURE.md` rows for the files and rules you touched.
+    Before keeping a new helper or check, search for code that already
+    answers the same question, and call it instead of writing a second one.
+    Then search the map and the owning module's docstring for every name you
+    moved and every rule you changed, and correct what is no longer true in
+    this same change. The architecture reviewer still reviews after you.
 - When the fix is committed and its tests pass, land it on `develop` (see
   "Landing on develop"). Do this
   *before* handing off, not "once verified": your session ends before the
