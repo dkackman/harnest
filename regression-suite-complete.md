@@ -35485,8 +35485,8 @@ expected:
    `background_clip` (a clip) must be given.
 4. `matte`'s description says which value shows which picture: white keeps the foreground, black shows the
    background.
-5. `list_tasks` lists `composite_video`, and its summary line says it composites a clip over a background with
-   a matte. It names no model to download.
+5. `list_tasks` lists `composite_video` by name, and `get_task`'s `summary` says it composites a clip over a
+   background with a matte. It names no model to download.
 It is a **finding** if an argument is missing or extra, if a default is absent or differs from 2 and 1, or if
 nothing says that one and only one background is needed.
 cleanup: none.
@@ -35667,13 +35667,13 @@ only: `fit_to_model` and `video_frames` stand in for the earlier step. `workspac
 and S as in C-F1797. Each arm is one inline workflow: validate it, and run it only if validate is clean
 (`wait_seconds=55`), then `get_job`.
 1. Arm 1, frame count: step `short` = `fit_to_model(video=M, width=960, height=544, num_frames=97,
-   mode="crop")`; step `comp` = `composite_video(foreground=F, matte="previous_result:short", background=S)`.
+   mode="crop")`; step `comp` = `composite_video(foreground=F, matte="previous_result:short.video", background=S)`.
 2. Arm 2, size: step `small` = `fit_to_model(video=M, width=640, height=480, num_frames=124, mode="crop")`;
-   step `comp` with `matte="previous_result:small"`.
+   step `comp` with `matte="previous_result:small.video"`.
 3. Arm 3, bare frames: step `frames` = `{"name": "frames", "task": {"command": "video_frames", "arguments":
    {"video": F}}}`; step `comp` = `composite_video(foreground="previous_result:frames", matte=M, background=S)`.
 4. Control: step `same` = `fit_to_model(video=M, width=960, height=544, num_frames=124, mode="crop")`; step
-   `comp` with `matte="previous_result:same"`.
+   `comp` with `matte="previous_result:same.video"`.
 expected:
 1. Arm 1: refused, at validate or by the job failing. Either way the message names `matte` and `foreground` and
    both frame counts, 97 and 124. If it ran, the job's `status` is `failed`, `error` holds that message, and the
