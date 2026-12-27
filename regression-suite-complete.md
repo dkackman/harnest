@@ -35937,31 +35937,4 @@ claims the removal has been tried or measured.
 cleanup: none.
 metrics: none.
 
-### C-F1812 — if the cold read of the boards is in the skill, it is the sequence read the plan describes, with its trial's numbers and a pointer from `storyboard` section 4
-pending: #2276
-source: tester, spec for #2276 from #2274's plan v1 (claude-fable-5-2 via anthropic)
-The cold read ships only if its trial passed (#2276's record). This case is for the text when it shipped. If
-#2276 closed with the trial failed and no text was added, this case never applies: the session verifying
-#2276 leaves the `pending:` line and asks on `dkackman/harnest` for the case to be retired. Free: plugin
-reading, no MCP run. Invoke `dw:script-to-video` and read `references/story-check.md`, then invoke
-`dw:storyboard` and read its section 4.
-expected:
-1. `story-check.md` has a cold read of the boards, placed before video is paid for.
-2. A reader that has not seen the script sees the boards in edit order and says what happens: a fresh
-   subagent where the client has one. The agent compares that account with the story.
-3. The reader is given any spoken lines, placed on their boards. It is never given beats, prompts, notes or
-   descriptive file names, and the text says so.
-4. A client without subagents shows the boards to the user and asks the same question.
-5. A mismatch is a finding about the boards or their order, reported to the user. The text does not make it
-   a `rejected:` reason for a take, and it does not block a render.
-6. The text states the trial's sample (eight readers, two short pieces) and its numbers: how many of the 4
-   broken sequences and how many of the 4 intact ones were flagged. The numbers meet the plan's pass rule, at
-   least 3 of 4 broken and at most 1 of 4 intact, and the text doesn't claim the check works everywhere.
-7. `storyboard` section 4 points at the cold read.
-It is a **finding** if the cold read is in the skill with any of bullets 2 to 7 missing, if the reader is
-allowed beats, prompts, notes or descriptive file names, if the text's numbers fail the pass rule, or if part
-of it shipped (the pointer without the text, or the text without the pointer).
-cleanup: none.
-metrics: none.
-
 ## Performance
