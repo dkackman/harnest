@@ -11799,4 +11799,162 @@ template or file that doesn't exist is a finding too.
 cleanup: none. Nothing is queued or written.
 metrics: none.
 
+### M-F683 — the Alissonerdx H3 `vfx-edit`, `style-transfer` and `lms` entries say what they need and why they are untried, not "#611"
+pending: #2280
+source: tester, spec for #2280 from #2279's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 LoRA catalog, the `Alissonerdx/Minimax-H3-ComfyUI` entries `minimax-h3/vfx-edit`,
+`minimax-h3/style-transfer` and `minimax-h3/lms`. Free: catalog reads only, no job, no download.
+Why: the three entries were parked as "blocked on #611" (no full-length aligned guide). #611 is closed and
+`ref2va` takes a whole-render guide, so that reason is false. The two video-to-video LoRAs stay `rejected`
+only because nobody has tried them on dw, and the entry has to say so, with what a first try needs.
+Steps:
+1. `list_loras(model="MiniMaxAI/MiniMax-H3", status="rejected")`. Read the three entries by `name`. Every
+   check below reads the entry's own fields (`description`, `use_when`, `trigger`, `weight_name`, `workflow`,
+   `evidence`, `tags`, `scale`).
+2. `list_loras(model="MiniMaxAI/MiniMax-H3", workflow="ref2va")`.
+3. `list_loras(model="MiniMaxAI/MiniMax-H3", workflow="t2va")`.
+4. `list_loras(model="MiniMaxAI/MiniMax-H3", tag="blocked")`.
+expected:
+1. **Status and partition.** All three are `status: "rejected"` with `workflow: "ref2va"`. All three are in
+   step 2's list and none is in step 3's.
+2. **Triggers.** `vfx-edit` has `trigger: "vfx_edit:"` and `style-transfer` has `trigger: "style_transfer:"`,
+   as the `trigger` field (the live-wallpaper entries' `trigger: "live_wallpaper:"` is the shape), not only
+   inside the description.
+3. **vfx-edit's file.** Its `weight_name` is the repo's `_ffp` file (the name contains `_ffp`), not
+   `loras/minimax_h3_vfx_edit_v1.0_r128.safetensors`. The entry's text says why the plain r128 file can't be
+   used on dw.
+4. **Inputs.** Each of the two says what a run needs. `vfx-edit`: the source clip as a guide, and an edited
+   first frame as the reference picture (`<Picture 1>`). `style-transfer`: the source clip as a guide and a
+   style picture as the reference. A reader with only the entry can tell which inputs to prepare.
+5. **The author's limits and strengths.** `vfx-edit` repeats the author's limits: faces can drift, and text
+   and logos get rewritten. `style-transfer` gives the author's strength: 1.0, or about 0.7 (in `scale` or in
+   the text).
+6. **The "not tried" note.** For each of the two, `evidence[0].note` says all of: it has not been tried on dw
+   and is not judged on merit; #611 no longer blocks it; the inputs the author documents; what the repo says
+   about the file's licence. `use_when` says it is not tried, and has no "until ... #611" wording.
+7. **No #611 block claimed.** Nowhere in either entry (`description`, `use_when`, any `evidence` note) does
+   the text say #611 blocks it, that it waits for a full-length or aligned guide, or "Do not use ... until".
+   Naming #611 to say it is closed or no longer blocks is right. No evidence row presents #611 as the reason
+   for the status.
+8. **Tags.** Neither of the two carries the `blocked` tag, and neither is in step 4's list. `minimax-h3/lms`
+   is in step 4's list.
+9. **lms.** Its reason is the missing reference: it uses the clip as a guide with no reference picture, and
+   `ref2va` needs one, so it is not judged. Its text doesn't give #611 or a missing guide as the reason.
+It is a **finding** if any of the three is `trial` or `proven` (nothing was run, so nothing earned a
+promotion), if either trigger is missing or only in prose, if `vfx-edit` still names the plain r128 file, if
+an entry leaves out an input, the limits or the strength, if the first evidence note misses one of its four
+parts, if either entry still claims a #611 block in any field, if `blocked` is still on either or gone from
+`lms`, or if `lms` blames #611. An entry that claims a result ("works", "tested", a job id) is a finding too:
+no job exists behind it.
+cleanup: none.
+metrics: none.
+
+### M-F684 — no `Alissonerdx/Minimax-H3-ComfyUI` entry carries the dead `849fb3d4` pin or an unsupported `apache-2.0`
+pending: #2280
+source: tester, spec for #2280 from #2279's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 LoRA catalog, every entry whose `model_name` is `Alissonerdx/Minimax-H3-ComfyUI`
+(six at the time of writing: `minimax-h3/head-swap`, `minimax-h3/lms`, `minimax-h3/style-transfer`,
+`minimax-h3/vfx-edit`, `minimax-h3/live-wallpaper-r32`, `minimax-h3/live-wallpaper-r64`; an LMS upscaler
+entry counts too if the catalog has one). Free: catalog reads only.
+Why: the repo's history was rewritten, so the commit `849fb3d4f434f2e9b4a4d4f7253471bf5e6719f9` no longer
+exists and a download pinned to it fails. The catalog also called every file `apache-2.0`, which the repo's
+`LICENSES.md` doesn't say.
+Steps:
+1. `list_loras(model="MiniMaxAI/MiniMax-H3")`. Keep every entry with `model_name`
+   `Alissonerdx/Minimax-H3-ComfyUI`. Read `revision`, `license`, `weight_name` and `evidence` on each.
+expected:
+1. **No dead pin.** No kept entry has a `revision` starting `849fb3d4`. One exception: a live-wallpaper (or
+   LMS upscaler) entry may keep it only when #2280's own record says the file at the new commit differed from
+   the pinned one, so the pin was left and the question went to Don. Without that record, it is a finding.
+2. **The new pins.** `minimax-h3/vfx-edit` has `revision` `b84ce193cd24b95d49bd4b60287492329bc3a773`. Every
+   other kept entry (bar expected 1's exception) has `6121334513f6d8d406f2d36118a3845d602c13e2`. Each is a
+   full 40-character commit, never a branch name (`main`) or empty.
+3. **Licences.** No kept entry has `license: "apache-2.0"`, unless that entry's own text says the repo's
+   `LICENSES.md` gives that file Apache-2.0. Otherwise each is `other`, or names the specific licence the
+   repo gives the file. `license` is never missing or null.
+4. **History may name the old commit.** `minimax-h3/head-swap`'s evidence note saying it was re-pinned from
+   `849fb3d4` is right and is not a finding. The check is on `revision`, not on prose.
+It is a **finding** if any `revision` is the dead commit outside the exception, is a branch or is missing, if
+`vfx-edit`'s pin and its `_ffp` `weight_name` (M-F683) disagree with expected 2, or if any entry still says
+`apache-2.0` with nothing in the entry to support it.
+cleanup: none.
+metrics: none.
+
+### M-F685 — `recommend_loras` for H3 `ref2va` offers none of the rejected Alissonerdx entries, still offers live wallpaper, and doesn't call the repo rejected
+pending: #2280
+source: tester, spec for #2280 from #2279's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: `recommend_loras` on MiniMax H3 `ref2va`
+(`templates/minimax/reference-to-video`, which resolves to `{"repo": "MiniMaxAI/MiniMax-H3", "workflow":
+"ref2va"}`). Free: no job, no download.
+Why: stage 1 moves `vfx-edit` and `style-transfer` onto the `ref2va` partition, where the live-wallpaper
+`trial` entries of the same repo already sit. A rejected entry must still never be offered, and the Hub half
+must stop reporting the whole repo as rejected when one of its entries is a fit that isn't.
+Steps:
+1. `recommend_loras(model="templates/minimax/reference-to-video", query="add a vfx effect to an existing
+   video, edit the clip", limit=25)`.
+2. `recommend_loras(model="templates/minimax/reference-to-video", query="restyle a video in a painted style,
+   style transfer", limit=25)`.
+3. `recommend_loras(model="templates/minimax/reference-to-video", query="animate a still into a looping live
+   wallpaper", limit=25)`.
+4. `list_loras(model="MiniMaxAI/MiniMax-H3")`. Find a `model_name` whose every entry is `rejected` (a
+   rejected-only repo). Skip expected 5 if there is none.
+expected:
+1. **No rejected entry offered.** In steps 1, 2 and 3, no `catalog` row is named `minimax-h3/vfx-edit`,
+   `minimax-h3/style-transfer`, `minimax-h3/lms` or `minimax-h3/head-swap`, and no `catalog` row has
+   `status: "rejected"`.
+2. **Live wallpaper still offered.** Step 3's `catalog` has `minimax-h3/live-wallpaper-r32` and
+   `minimax-h3/live-wallpaper-r64`, each `status: "trial"`. In steps 1 and 2 they may rank lower or drop off
+   under the limit; their absence there alone is not a finding.
+3. **The repo isn't reported rejected.** In steps 1, 2 and 3, nothing in the reply says
+   `Alissonerdx/Minimax-H3-ComfyUI` is rejected: no `hub` row for that repo with a rejected status or a
+   warning calling the repo rejected, and no line in the reply's `warnings` or `note` saying so. A `hub` row
+   for the repo as an ordinary `candidate`, or no `hub` row for it at all, both pass.
+4. **Still resolved to `ref2va`.** `resolved` is `[{"repo": "MiniMaxAI/MiniMax-H3", "workflow": "ref2va"}]`
+   in each reply, and no `catalog` row is an entry of another partition (`workflow` `t2va` or `fl2va`).
+5. **A rejected-only repo still is.** If step 4's repo appears anywhere in the three replies (a `hub` row,
+   `warnings` or `note`), it is reported as rejected there, not as a plain candidate with no warning.
+It is a **finding** if any of the four rejected entries is offered, if step 3 loses either live-wallpaper
+entry, if the reply calls the Alissonerdx repo rejected in any field, or if a rejected-only repo is offered
+as a plain candidate. A reply that errors on any of the three queries is a finding.
+cleanup: none.
+metrics: none.
+
+### M-F686 — a `ref2va` workflow with a whole-render guide, one picture reference and the vfx-edit `_ffp` LoRA validates
+pending: #2280
+source: tester, spec for #2280 from #2279's plan v2 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 `ref2va` (`templates/minimax/reference-to-video`, step
+`reference_to_video_audio`, 124 frames) with the catalog's `minimax-h3/vfx-edit` LoRA. Free:
+`validate_workflow` only. Never run it and never download the LoRA: nothing here is acknowledged.
+Why: the entry is `rejected` only as "not tried". That is honest only if dw accepts the shape a first try
+needs, so the validator must not refuse it. A `rejected` entry warns and never refuses (M-F152).
+Setup: C-F974's carrier and fixtures (`regression-suite-complete.md`): the assets
+`asset:qa-cast/ep6-cold-open.mp4` (124 frames), `asset:qa-cast/priya-portrait.jpg` and
+`asset:qa-cast/priya-voice.wav`. Use `workspace="regression-model-specific"` if `list_assets` shows them
+there, else `workspace="regression-complete"`, and pass that workspace on every call.
+Steps:
+1. `list_loras(model="MiniMaxAI/MiniMax-H3", status="rejected")`. Take `minimax-h3/vfx-edit`'s `model_name`
+   and `weight_name` (M-F683: the `_ffp` file).
+2. `get_workflow("templates/minimax/reference-to-video")`. `save_workflow` a copy as `mf686-vfx-guide` with
+   the step's `pipeline.arguments.guides` set to `[{"video": "asset:qa-cast/ep6-cold-open.mp4", "frame":
+   0}]`, nothing else changed.
+3. `validate_workflow("mf686-vfx-guide", arguments={"subject": "asset:qa-cast/priya-portrait.jpg", "voice":
+   "asset:qa-cast/priya-voice.wav", "seed": 686, "lora_model_name": <step 1's model_name>,
+   "lora_weight_name": <step 1's weight_name>})`.
+4. Control: the same call without the two `lora_*` arguments.
+expected:
+1. Step 3 returns `valid: true` with a `plan`, and no error. The plan's LoRA is the `_ffp` file at the
+   entry's pinned `revision` (M-F684), listed as a download if the host doesn't hold it.
+2. A warning that names `minimax-h3/vfx-edit` and its `rejected` status is right and expected. It is a
+   warning, not an error.
+3. No warning or error says the LoRA is for another partition, another transformer or another `workflow`
+   than `ref2va`.
+4. Step 4 is `valid: true` too, with no LoRA warning: the guide and the reference validate on their own
+   (C-F974), so any refusal in step 3 is about the LoRA.
+It is a **finding** if step 3 is refused for the LoRA's catalog status, if it is refused or warned for a
+partition mismatch, if the plan pins the dead `849fb3d4` commit or the plain r128 file, or if the guide or
+the reference is refused with the LoRA present but accepted without it. If step 4 fails as well, the fault
+is the carrier's, not this case's: report it against C-F974.
+cleanup: `delete_workflow("mf686-vfx-guide")` in the workspace used. Nothing is queued.
+metrics: none.
+
 ## Performance
