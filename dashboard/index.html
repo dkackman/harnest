@@ -11,7 +11,6 @@
    tables, folds, controls) is dashboard/ui.css. */
 
 /* events: one line (the latest) until opened */
-#events-card summary .lbl { flex: none; }
 #events-count { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11.5px; font-weight: 600; flex: none; }
 #events-latest { flex: 1; }
 #events-card[open] #events-latest { visibility: hidden; }
@@ -40,9 +39,8 @@ tr.note td { color: var(--muted); }
 #log .w { color: var(--bad-ink); }
 
 /* needs you */
-#attn table td { vertical-align: top; }
 #attn td.title { white-space: normal; width: 100%; }
-#attn td.title .badge { margin-left: 4px; }
+#attn td.title .badge { margin: 1px 4px 1px 0; }
 #attn tr.parked { opacity: .55; }
 #attn tr.grp th { padding-top: 10px; color: var(--ink); font-weight: 650; font-family: var(--mono); font-size: 12px; position: static; }
 #attn tr.grp:first-child th { padding-top: 2px; }
@@ -93,7 +91,9 @@ tr.note td { color: var(--muted); }
 .lslot .m, .m { color: var(--muted); font-size: 12px; }
 .spark { font-family: var(--mono); color: var(--accent); white-space: nowrap; letter-spacing: -.5px; }
 .spark.w { color: var(--ok); }
-.lbusy { color: var(--ok); }
+/* the word takes the text step of green, the mark beside it the status colour */
+.lbusy { color: var(--ok-ink); }
+.lbusy.mark { color: var(--ok); }
 .lbad { color: var(--bad-ink); } .lwarn { color: var(--warn-ink); } .lok { color: var(--ok-ink); }
 .lsrv-d h3 .m, .lane-h .m { font-weight: 400; }
 /* Now: the GPU lanes and the Mac lanes, side by side on a wide screen; within each, the lanes side by side
@@ -124,6 +124,13 @@ tr.note td { color: var(--muted); }
 .lane-f b { color: var(--ink); }
 .doing { display: block; flex: 1 0 100%; min-width: 0; width: 100%; font: 11.5px var(--mono); color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+/* a landing: one line, its commit subject cut short (whole in the tooltip); wraps on a phone */
+.lland { flex-wrap: nowrap; }
+.lland .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lland .num { flex: none; }
+@media (max-width: 760px) { .lland .who { white-space: normal; } }
+/* five figures: narrow enough that a phone gets three and two, not a lone last tile */
+#board .kpis { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
 .lrecent { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 #loop h2 .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; }
 
@@ -145,7 +152,7 @@ tr.note td { color: var(--muted); }
   <span class="spacer"></span>
   <div id="drivers" aria-label="running drivers"></div>
   <div class="actions">
-    <button type="button" class="btn" id="notify" title="Browser notifications when a driver exits or a gate result lands">🔕 notify</button>
+    <button type="button" class="btn" id="notify" title="Browser notifications when a driver exits or a gate result lands" aria-pressed="false">Notify</button>
     <button type="button" class="btn" id="control-toggle" hidden aria-expanded="false" aria-controls="control">Controls</button>
     <section class="card" id="control" hidden aria-label="controls"></section>
   </div>
@@ -154,7 +161,7 @@ tr.note td { color: var(--muted); }
 <main>
   <details class="card fold" id="events-card" hidden>
     <summary><span class="lbl">Events</span><span id="events-count">0</span>
-      <span class="meta" id="events-latest"></span><span class="link" id="events-clear">clear</span></summary>
+      <span class="meta" id="events-latest"></span><button type="button" class="link" id="events-clear">clear</button></summary>
     <div class="evlist" id="events"></div>
   </details>
 
@@ -169,7 +176,7 @@ tr.note td { color: var(--muted); }
     <section class="card">
       <h2>Needs you <span id="attn-count" class="zero">–</span>
         <span class="meta end"><span id="attn-when"></span> ·
-          <span class="link" id="attn-refresh">refresh</span></span></h2>
+          <button type="button" class="link" id="attn-refresh">refresh</button></span></h2>
       <div id="attn"><p class="empty">asking GitHub…</p></div>
     </section>
     <section class="card" id="board" hidden aria-label="board"></section>
@@ -181,7 +188,7 @@ tr.note td { color: var(--muted); }
   </section>
 
   <details class="card fold" id="servers-fold" hidden>
-    <summary>GPU servers &amp; pools <span class="meta" id="servers-sum"></span></summary>
+    <summary><span class="lbl">GPU servers &amp; pools</span> <span class="meta" id="servers-sum"></span></summary>
     <div id="servers"></div>
   </details>
 
@@ -227,7 +234,7 @@ async function pollState() {
     return stateUnknown("dashboard server unreachable");
   }
   try {
-    render(st);
+    keepFocus(() => render(st));
     UI.stamp(st.now);
   } catch (e) {
     stateUnknown(`dashboard render error: ${e && e.message || e}`);
@@ -296,7 +303,8 @@ $("events-card").open = LS.get("events-open", "") === "1";
 function paintNotify() {
   const on = LS.get("notify", "") === "1" && "Notification" in window && Notification.permission === "granted";
   $("notify").classList.toggle("on", on);
-  $("notify").textContent = on ? "🔔 notifying" : "🔕 notify";
+  $("notify").setAttribute("aria-pressed", String(on));
+  $("notify").textContent = on ? "Notifying" : "Notify";
 }
 $("notify").addEventListener("click", async () => {
   if (!("Notification" in window)) { alert("This browser has no notifications."); return; }
@@ -359,7 +367,7 @@ function renderAttention(a) {
     const age = i.updated ? now - Date.parse(i.updated) / 1000 : null;
     rows += `<tr class="${live(i) ? "" : "parked"}">
       <td class="mono"><a href="${esc(i.url)}" target="_blank" rel="noopener" title="${esc(i.number)}">${i.repo === "advisory" ? esc(String(i.number).slice(0, 9)) + "…" : "#" + i.number}</a></td>
-      <td class="title">${esc(i.title)}${i.tags.map((t) => `<span class="badge ${HOT.test(t) ? "hot" : ""}">${esc(t.replace(/^status:/, ""))}</span>`).join("")}${i.waiting.length ? `<span class="badge">waiting on ${i.waiting.map((b) =>
+      <td class="title">${esc(i.title)} ${i.tags.map((t) => `<span class="badge ${HOT.test(t) ? "hot" : ""}">${esc(t.replace(/^status:/, ""))}</span>`).join("")}${i.waiting.length ? `<span class="badge">waiting on ${i.waiting.map((b) =>
         `<a href="${esc(b.url)}" target="_blank" rel="noopener">#${b.number}</a>`).join(", ")}</span>` : ""}</td>
       <td class="num ${age > STALE_SECS ? "stale" : "muted"}" title="last activity ${age == null ? "unknown" : ago(age) + " ago"}">${age == null ? ""
         : age >= 2 * 86400 ? `${Math.floor(age / 86400)}d ${Math.floor(age % 86400 / 3600)}h` : ago(age).replace(/ \d+s$/, "")}</td></tr>`;
@@ -368,13 +376,13 @@ function renderAttention(a) {
     $("attn").innerHTML = errs + (items.length ? `<div class="scroll"><table>${rows}</table></div>`
       : '<p class="empty">nothing waiting on you</p>')
       + (hidden ? `<p class="muted hidden-note">${hidden} parked or waiting on another issue ·
-          <span class="link" id="attn-all">${all ? "hide" : "show"}</span></p>` : "");
+          <button type="button" class="link" id="attn-all">${all ? "hide" : "show"}</button></p>` : "");
   });
 }
 $("attn").addEventListener("click", (e) => {
   if (e.target.id !== "attn-all") return;
   LS.set("attn-all", LS.get("attn-all", "") === "1" ? "" : "1");
-  renderAttention(lastAttn);
+  keepFocus(() => renderAttention(lastAttn));
 });
 $("attn-refresh").addEventListener("click", async () => {
   $("attn-when").textContent = "asking…";
@@ -397,12 +405,12 @@ function macCard(st) {
   const running = xs.filter((x) => !seen.has(x.tag) && seen.add(x.tag) && live.has(x.tag) && !x.usage);
   const total = xs.reduce((a, x) => a + (x.usage ? x.usage.cost : 0), 0);
   return { key: "this-mac", label: "this Mac", cls: running.length ? "ok" : "", n: running.length ? `${running.length} running` : "",
-    html: `<p class="sub">code · lead · review · delegate: ${running.length ? `<b class="lbusy">${running.length} running in parallel</b>` : "nothing running"} · none waits on a GPU</p>
+    html: `<p class="sub">code · lead · review · delegate: ${running.length ? `<b class="lbusy">${running.length} running${running.length > 1 ? " in parallel" : ""}</b>` : "nothing running"} · none waits on a GPU</p>
     <div class="scroll"><table class="sess">
       <tr><th>start</th><th>session</th><th>model</th><th class="num">turns</th><th class="num">time</th><th class="num">ctx peak</th><th class="num">cost</th></tr>
       ${xs.map((x) => { const on = running.includes(x); return `<tr class="${on ? "live" : ""}">
         <td class="mono" title="${esc(x.time)}">${esc(String(x.time || "").replace(/:\d\d$/, ""))}</td>
-        <td><a data-file="${esc(x.file)}" data-tag="${esc(x.tag)}">${esc(x.tag)}</a>${on ? ' <span class="lbusy" title="running now">●</span>' : ""}</td>
+        <td><button type="button" class="link" title="show in the log" data-file="${esc(x.file)}" data-tag="${esc(x.tag)}">${esc(x.tag)}</button>${on ? ' <span class="lbusy mark" title="running now">●</span>' : ""}</td>
         <td class="muted">${esc((x.model || "").replace(/^claude-/, ""))}</td>
         <td class="num">${x.usage ? x.usage.turns : x.turns}</td>
         <td class="num">${x.usage ? dur(x.usage.duration) : on ? ago(st.now - x.at) : "–"}</td>
@@ -483,7 +491,7 @@ function render(st) {
         <tr><th>start</th><th>session</th><th>model</th><th class="num">turns</th><th class="num">time</th><th class="num">ctx peak</th><th class="num">cost</th></tr>
         ${rows.map((x) => `<tr class="${x === cur && running ? "live" : ""}">
           <td class="mono" title="${esc(x.time)}">${esc(String(x.time || "").replace(/:\d\d$/, ""))}</td>
-          <td><a data-file="${esc(s.file)}" data-tag="${esc(x.tag)}">${esc(x.tag)}</a></td>
+          <td><button type="button" class="link" title="show in the log" data-file="${esc(s.file)}" data-tag="${esc(x.tag)}">${esc(x.tag)}</button></td>
           <td class="muted">${esc((x.model || "").replace(/^claude-/, ""))}</td>
           <td class="num">${x.usage ? x.usage.turns : x.turns}</td>
           <td class="num">${x.usage ? dur(x.usage.duration) : (x === cur && running ? "…" : "–")}</td>
@@ -498,8 +506,8 @@ function render(st) {
   const lh = renderLoop(st);
   document.querySelectorAll(".burn").forEach(drawBurn);
   const runs = Object.values(st.streams).filter((s) => s.loop_run);
-  $("hcost").textContent = st.loop ? `· $${(st.loop.totals.cost || 0).toFixed(2)} this run`
-    : runs.length ? `· $${runs.reduce((a, s) => a + s.loop_run.cost, 0).toFixed(2)} this run` : "";
+  $("hcost").textContent = st.loop ? `$${(st.loop.totals.cost || 0).toFixed(2)} this run`
+    : runs.length ? `$${runs.reduce((a, s) => a + s.loop_run.cost, 0).toFixed(2)} this run` : "";
 
   // release
   const rel = st.release;
@@ -593,7 +601,7 @@ function sessionRow(st, x, res, extra = "") {
   const what = sub && !String(x.label).includes(sub) ? ` ${sub}` : "";
   const d = doingOf(st, x.label), act = d && (d.last_tool || d.last_line);
   return `<div class="lslot"><span class="m">${esc(res.join("+"))}</span>
-    <span class="who"><span class="lbusy">●</span> ${esc(x.label)}${esc(what)} <span class="m">${esc((x.model || "").replace(/^claude-/, ""))}</span></span>
+    <span class="who"><span class="lbusy mark">●</span> ${esc(x.label)}${esc(what)} <span class="m">${esc((x.model || "").replace(/^claude-/, ""))}</span></span>
     <span class="num">${ago(st.now - x.started)}</span>${x.cost_so_far != null ? `<span class="num">$${(+x.cost_so_far).toFixed(2)}</span>` : ""}${extra}${act
       ? `<span class="doing" title="${esc([d.last_tool, d.last_line].filter(Boolean).join("\n\n"))}">${esc(act)}</span>` : ""}</div>`;
 }
@@ -648,10 +656,12 @@ function measuresHTML(lp) {
 }
 function landingsHTML(lp, st) {
   const ls = (lp.landings || []).slice(-5).reverse();
-  return ls.map((l) => `<div class="lslot">${l.issue != null ? issueLink(lp, l.issue) : "–"}
+  // commits are the landed subjects, newest first (harness/landing.py); an old state file may hold SHAs
+  const subject = (c) => /^[0-9a-f]{7,40}$/.test(c) ? `<span class="mono">${esc(shortSha(c))}</span>` : esc(c);
+  return ls.map((l) => `<div class="lslot lland" title="${esc((l.commits || []).join("\n"))}">${l.issue != null ? issueLink(lp, l.issue) : "–"}
     <span class="who">${(l.commits || []).length ? "landed" : "<b class='lwarn'>ended, nothing landed</b>"}${l.refused ? ` after ${+l.refused} refused push${l.refused === 1 ? "" : "es"}` : ""}
-      <span class="m muted">${esc(l.label || "")} · ${esc(l.server || "")}${(l.commits || []).length ? ` · <span class="mono">${esc(shortSha(l.commits[l.commits.length - 1]))}</span>` : ""}</span></span>
-    <span class="num">${ago(st.now - l.at)} ago</span></div>`).join("");
+      <span class="m muted">${esc(l.label || "")} · ${esc(l.server || "")}${(l.commits || []).length ? ` · ${subject(l.commits[0])}${l.commits.length > 1 ? ` (+${l.commits.length - 1} more)` : ""}` : ""}</span></span>
+    <span class="num">${ago(st.now - l.at).replace(/ \d+s$/, "")} ago</span></div>`).join("");
 }
 const heldHTML = (lp) => (lp.held || []).map((h) => `${issueLink(lp, h.issue)} <span class="m muted">until develop moves from ${esc(shortSha(h.until_develop_moves_from))}</span>`).join("<br>");
 // the coarse 24 h series (5-minute buckets: [start, value...]); its label says the span it covers until it covers a day
@@ -782,7 +792,7 @@ function renderLoop(st0) {
   const sharedOnly = [...sharedBy.values()].filter((x) => !poolKeys.has(sessionKey(x.s)));
   const alsoAbove = [...freeKeys].filter((k) => shown.has(k)).length;
   const codeUse = code ? poolUse(lp, "code", code.cap) : "", freeUse = poolUse(lp, "shared", 0);
-  const landed = landingsHTML(lp, st), held = heldHTML(lp);
+  const landed = landingsHTML(lp, st), held = heldHTML(lp), measures = measuresHTML(lp);
   const t = lp.totals || {}, perClose = t.closed ? "$" + (t.cost / t.closed).toFixed(2) : "—";
   const history = (lp.board || {}).history || [];
   const strayProbs = ((lp.suite || {}).problems || []).filter((p) => !lp.servers[p.server]);
@@ -794,10 +804,10 @@ function renderLoop(st0) {
     : lp.status === "paused-day-budget" && lp.health === "live" ? `<p class="banner">Paused: DAY_BUDGET_USD is spent for today; sessions resume at midnight.</p>`
     : lp.status === "draining" && lp.health === "live" ? `<p class="banner quiet">Draining: no new sessions start; running ones finish.</p>` : "";
   const lanes = [
-    code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? lane("code", "implementer sessions: one per issue, each in its own branch", code, codeRows(st, code), codeWaiting(lp, st, code) + measuresHTML(lp)) : "",
+    code && (+code.cap || (code.slots || []).length || (code.waiting || []).length) ? lane("code", "implementer sessions: one per issue, each in its own branch", code, codeRows(st, code), codeWaiting(lp, st, code)) : "",
     lead && (+lead.cap || (lead.slots || []).length || (lead.waiting || []).length) ? lane("lead", "design and decompose", lead, codeRows(st, lead, "lead"), leadWaiting(lp, st, lead)) : "",
     lane("review", "the free pool: reviews, spec and handoff checks, the curator", { slots: sharedOnly.map((x) => x) },
-      (sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("") : '<span class="muted">○ idle</span>')
+      (sharedOnly.length ? sharedOnly.map((x) => sessionRow(st, x.s, x.res)).join("") : '<div class="lslot"><span class="who muted">○ idle</span></div>')
       + (alsoAbove > 0 ? ` <span class="m muted">(${alsoAbove} more shown under a GPU as +free)</span>` : ""),
       (lp.shared || {}).waiting !== undefined ? poolWaiting(lp, st, lp.shared, "a review slot") : ""),
     dlg && (+dlg.cap || (dlg.slots || []).length || (dlg.waiting || []).length) ? lane("delegate", "rules on Don's asks", dlg, codeRows(st, dlg, "delegate"), poolWaiting(lp, st, dlg, "a delegate slot")) : "",
@@ -813,16 +823,17 @@ function renderLoop(st0) {
       <div class="lgroup lshared"><div class="lsec">this Mac · lanes run in parallel; none waits on a GPU</div>
         <div class="lanes">${lanes}</div></div>
     </div>
-    ${landed || held || strayProbs.length ? `<div class="lgrid lrecent">
+    ${landed || held || measures || strayProbs.length ? `<div class="lgrid lrecent">
       ${landed ? `<div class="k">landed</div><div class="v">${landed}</div>` : ""}
       ${held ? `<div class="k lwarn">held</div><div class="v">${held}</div>` : ""}
       ${strayProbs.length ? `<div class="k lwarn">landing</div><div class="v">${strayProbs.map(landing(lp, st)).join("<br>")}</div>` : ""}
+      ${measures ? `<div class="k">pushes</div><div class="v m">${measures}</div>` : ""}
     </div>` : ""}`;
   // Board: this run's totals and the ticket board after each cycle
   const bf = (lp.board || {}).fetched;
   $("board").innerHTML = `<h2>Board <span class="meta">this run${bf ? ` · read ${ago(Date.now() / 1000 - bf)} ago` : ""}</span></h2>
-    <div class="kpis">${kpi(((lp.board || {}).rows || []).length, "open")}${kpi(t.closed || 0, "closed")}
-      ${kpi("$" + (t.cost || 0).toFixed(2), "spent")}${kpi(perClose, "per close", "cost / closed issues this run")}
+    <div class="kpis">${kpi(((lp.board || {}).rows || []).length, "open")}${kpi(t.closed || 0, "completed", "issues closed as completed this run; “closed” on the chart is every ticket that left the board, for any reason")}
+      ${kpi("$" + (t.cost || 0).toFixed(2), "spent")}${kpi(perClose, "per close", "cost / completed issues this run")}
       ${kpi(t.sessions || 0, "sessions")}</div>
     ${loopChart(lp, history) || '<p class="empty">the chart starts once a cycle logs its board</p>'}`;
   // the fold: each GPU server's figures, and the Mac pools' use
@@ -841,7 +852,7 @@ function loopChart(lp, history) {
   const last = pts[pts.length - 1];
   burns.loop = { start: pts[0].time, cycle: pts.length, points: pts, repo: lp.repo, unit: "board" };
   return `<div class="prog" style="margin:0"><div class="legend">${legendItems(burns.loop, last)}
-      <span>· <b>${last.arrived}</b> arrived</span></div>
+      <span title="tickets that joined the board since this run began"><b>${last.arrived}</b> arrived</span></div>
     <div class="burn" data-stream="loop" role="img" aria-label="${esc(`${pts.length} boards: ${last.closed} closed, ${last.agents} with agents, ${last.don} waiting on you`)}"></div></div>`;
 }
 
@@ -965,10 +976,10 @@ document.addEventListener("toggle", (e) => {
 window.addEventListener("resize", () => document.querySelectorAll(".burn").forEach(drawBurn));
 
 $("targets").addEventListener("click", (e) => {
-  const a = e.target.closest("a[data-tag]"); if (!a) return;
+  const a = e.target.closest("button[data-tag]"); if (!a) return;
   $("filter").value = "[" + a.dataset.tag + "]";
   if ($("logfile").value !== a.dataset.file) { $("logfile").value = a.dataset.file; resetLog(); } else redrawLog();
-  $("log").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("log").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
 });
 
 // ---- log ---------------------------------------------------------------
@@ -977,7 +988,7 @@ let logOffset = -1, logLines = [], logBusy = false;
 async function loadFiles() {
   const files = await (await fetch("/api/logs")).json();
   const sel = $("logfile"), keep = sel.value || LS.get("file", "loop.log");
-  sel.innerHTML = files.map((f) => `<option value="${esc(f.name)}">${esc(f.name)}  (${(f.size / 1024).toFixed(0)} KB)</option>`).join("");
+  sel.innerHTML = files.map((f) => `<option value="${esc(f.name)}">${esc(f.name)}  (${f.size < 1048576 ? (f.size / 1024).toFixed(0) + " KB" : (f.size / 1048576).toFixed(1) + " MB"})</option>`).join("");
   if (files.some((f) => f.name === keep)) sel.value = keep;
 }
 

@@ -27,6 +27,20 @@ function keepScroll(el, draw, sel = ".scroll, .prog ul, .evlist") {
   el.querySelectorAll(sel).forEach((x, n) => { if (tops[n]) x.scrollTop = tops[n]; });
 }
 
+// A redraw also replaces the control the keyboard is on: put focus back on its successor
+// (the same button or link by what it points at, and by place among equals)
+function keepFocus(draw) {
+  const key = (x) => [x.tagName, x.id, x.dataset.tag, x.dataset.tab, x.dataset.series, x.getAttribute("href")].join("|");
+  const was = document.activeElement;
+  if (!was || was === document.body || !was.dataset) return draw();
+  const k = key(was), same = () => [...document.querySelectorAll(was.tagName)].filter((x) => key(x) === k);
+  const n = same().indexOf(was);
+  draw();
+  if (was.isConnected) return;
+  const now = same(), next = now[n] || now[0];
+  if (next) next.focus({ preventScroll: true });
+}
+
 const UI = {
   // the header's dot and sentence: cls is "" (idle), ok, warn or bad
   status(cls, text) {

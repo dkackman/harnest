@@ -43,7 +43,7 @@ td.barcell { width: 40%; min-width: 120px; }
 .lane .meta { font-size: 12px; color: var(--muted); display: flex; gap: 4px 12px; flex-wrap: wrap; margin-top: 4px; }
 
 /* failures: each failed case with the issues it raised */
-.fails td { white-space: normal; vertical-align: top; }
+.fails td { white-space: normal; }
 .fails td.note { color: var(--muted); max-width: 520px; }
 .issue { display: inline-flex; gap: 6px; align-items: baseline; margin: 0 12px 3px 0; text-decoration: none; color: var(--ink); }
 .issue b { color: var(--accent-ink); font-family: var(--mono); font-size: 12px; }
@@ -55,6 +55,7 @@ td.barcell { width: 40%; min-width: 120px; }
 .unplaced { margin: 10px 0 0; }
 .gen { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; }
 td.wrap { white-space: normal; }
+@media (max-width: 760px) { td.barcell { min-width: 64px; } }
 </style>
 </head>
 <body>
@@ -217,8 +218,8 @@ function renderFleet(st) {
         <b>${esc(l.name)}</b>${srv.down ? '<span class="badge bad">server down</span>' : ""}
         ${excl ? '<span class="badge pend">exclusive</span>' : ""}<span class="st">${esc(l.status)}</span></div>
       ${bar(lt, "thin")}
-      <div class="live">${l.live_case ? `▶ <b>${esc(l.live_case)}</b>` : busy ? "▶ starting…" : ""}
-        ${l.batch && l.batch.length ? `<span class="muted">${esc(l.level || "")}: ${esc(l.batch.join(" "))}</span>` : ""}</div>
+      ${busy || l.live_case ? `<div class="live">${l.live_case ? `▶ <b>${esc(l.live_case)}</b>` : busy ? "▶ starting…" : ""}
+        ${l.batch && l.batch.length ? `<span class="muted">${esc(l.level || "")}: ${esc(l.batch.join(" "))}</span>` : ""}</div>` : ""}
       <div class="meta"><span>${lt.done}/${lt.total} cases</span><span>${l.sessions} sessions</span>
         <span>$${(l.cost || 0).toFixed(2)}</span>${busy && l.since ? `<span>this session ${ago(st.now - l.since)}</span>` : ""}
         <span class="mono" title="${esc(srv.summary)}">${esc(srv.head || "")}</span></div>
@@ -290,12 +291,12 @@ function renderCoverage(st) {
   const cov = st.coverage || [];
   const req = Object.entries(st.requirements).flatMap(([s, rs]) => rs.map((r) => ({ s, ...r })));
   const live = req.find((r) => r.status === "running");
-  $("coverage").innerHTML = (cov[0] && cov[0].error ? `<p class="o-fail">${esc(cov[0].error)}</p>` : `<table>
+  $("coverage").innerHTML = (cov[0] && cov[0].error ? `<p class="o-fail">${esc(cov[0].error)}</p>` : `<div class="scroll"><table>
     ${cov.map((c) => `<tr><td><b>${esc(c.level)}</b></td>
       <td class="barcell"><div class="bar thin"><span class="s-pass" style="width:${pct(c.current, c.cases)}%"></span></div></td>
       <td class="num">${c.current}/${c.cases}</td><td class="num muted">${pct(c.current, c.cases)}%</td>
       <td class="muted wrap">${Object.entries(c.loads).map(([k, n]) => `${n} ${esc(k)}`).join(" · ")}</td></tr>`).join("")}
-    </table>`) + (live ? `<p class="gen"><span class="dot ok"></span> generating ${esc(live.level)}:
+    </table></div>`) + (live ? `<p class="gen"><span class="dot ok"></span> generating ${esc(live.level)}:
       session ${live.sessions_done}${live.sessions_total ? " of " + live.sessions_total : ""},
       ${live.recorded} recorded · $${live.cost.toFixed(2)}</p>
       ${bar({ pass: live.sessions_done, fail: 0, skip: 0, pending: 0, other: 0, running: 0, total: live.sessions_total || 1, done: live.sessions_done }, "thin")}` : "");
@@ -321,16 +322,19 @@ async function poll() {
     return UI.status("bad", "dashboard server unreachable");
   }
   try {
-    UI.drivers(st);
-    const fl = renderFleet(st);
-    renderFailures(st);
-    const single = renderSingle(st);
-    const gen = renderCoverage(st);
-    renderRuns(st);
+    let fl, single, gen;
+    keepFocus(() => {
+      UI.drivers(st);
+      fl = renderFleet(st);
+      renderFailures(st);
+      single = renderSingle(st);
+      gen = renderCoverage(st);
+      renderRuns(st);
+    });
     const busy = (fl && fl.live) || single || gen;
     UI.status(busy ? "ok" : "", fl && fl.live ? `fleet ${fl.f.id}: ${fl.t.done}/${fl.t.total} cases, ${fl.t.fail} failed`
       : single ? "a one-server run is going" : gen ? "generating requirements" : "idle");
-    $("hcost").textContent = fl && fl.live ? `· $${fl.cost.toFixed(2)} this run` : "";
+    $("hcost").textContent = fl && fl.live ? `$${fl.cost.toFixed(2)} this run` : "";
     UI.stamp(st.now);
   } catch (e) {
     UI.status("bad", `dashboard render error: ${e && e.message || e}`);
