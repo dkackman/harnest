@@ -35467,7 +35467,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1796 — `get_task("composite_video")` lists its six arguments with their defaults and says exactly one background is needed
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 `composite_video` puts a clip's subject over a new background, using a matte clip. A caller learns its shape
 from `get_task` alone, so the six arguments, the two defaults and the one-background rule have to be there.
@@ -35573,7 +35572,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1800 — `matte_video` then `composite_video` run as two steps of one job, and a silent foreground gives a silent composite
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 The matte usually comes from the step before, not from a file, so the task has to take a `previous_result:`
 matte. This case uses a foreground with no audio stream, which the task must leave silent, not fail on or give
@@ -35601,7 +35599,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1801 — `composite_video` refuses mismatched or mis-typed file inputs at validate, each naming the numbers or the argument to change
-pending: #2268
 source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
 Every refusal the task makes can be seen from files alone, so each must come from `validate_workflow`, before
 any job, and say what to change. Free: validate only, plus one refused `run_workflow`. All calls use
