@@ -35937,4 +35937,64 @@ claims the removal has been tried or measured.
 cleanup: none.
 metrics: none.
 
+### C-F1812 — if the cold read of the boards is in the skill, it is the sequence read the plan describes, with its trial's numbers and a pointer from `storyboard` section 4
+pending: #2276
+source: tester, spec for #2276 from #2274's plan v1 (claude-fable-5-2 via anthropic)
+The cold read ships only if its trial passed (#2276's record). This case is for the text when it shipped. If
+#2276 closed with the trial failed and no text was added, this case never applies: the session verifying
+#2276 leaves the `pending:` line and asks on `dkackman/harnest` for the case to be retired. Free: plugin
+reading, no MCP run. Invoke `dw:script-to-video` and read `references/story-check.md`, then invoke
+`dw:storyboard` and read its section 4.
+expected:
+1. `story-check.md` has a cold read of the boards, placed before video is paid for.
+2. A reader that has not seen the script sees the boards in edit order and says what happens: a fresh
+   subagent where the client has one. The agent compares that account with the story.
+3. The reader is given any spoken lines, placed on their boards. It is never given beats, prompts, notes or
+   descriptive file names, and the text says so.
+4. A client without subagents shows the boards to the user and asks the same question.
+5. A mismatch is a finding about the boards or their order, reported to the user. The text does not make it
+   a `rejected:` reason for a take, and it does not block a render.
+6. The text states the trial's sample (eight readers, two short pieces) and its numbers: how many of the 4
+   broken sequences and how many of the 4 intact ones were flagged. The numbers meet the plan's pass rule, at
+   least 3 of 4 broken and at most 1 of 4 intact, and the text doesn't claim the check works everywhere.
+7. `storyboard` section 4 points at the cold read.
+It is a **finding** if the cold read is in the skill with any of bullets 2 to 7 missing, if the reader is
+allowed beats, prompts, notes or descriptive file names, if the text's numbers fail the pass rule, or if part
+of it shipped (the pointer without the text, or the text without the pointer).
+cleanup: none.
+metrics: none.
+
+### C-F1813 — a `loras` entry's pinned `revision` reaches `plan.downloads_required`; no pin, `main` and a null `variable:` pin stay `revision: null`
+source: tester, verified in #2281 (claude-fable-5-2 via anthropic)
+Free and instant, validate only. Before #2281 the plan listed a pinned LoRA with `revision: null` and sized and
+cache-checked it at the repo's head. One inline workflow, `workspace="default"`: a single step with
+`pipeline.configuration.component_type: "StableDiffusionPipeline"`, `from_pretrained_arguments.model_name:
+"stable-diffusion-v1-5/stable-diffusion-v1-5"`, `arguments: {"prompt": "a cat", "num_inference_steps": 2}`,
+`result.content_type: "image/png"`, and one `loras` entry with `model_name: "Alissonerdx/Minimax-H3-ComfyUI"`.
+`FILE` is `loras/minimax_h3_vfx_edit_v1.0_r128_ffp.safetensors`, `PIN` is
+`b84ce193cd24b95d49bd4b60287492329bc3a773`, and `GONE` is `0123456789abcdef0123456789abcdef01234567` (a commit
+the repo does not have, so it can never be cached). `validate_workflow` once per arm, changing only the entry:
+1. `weight_name: FILE`, `revision: GONE`.
+2. `weight_name: FILE`, `revision: PIN`.
+3. `weight_name: FILE`, `revision: "variable:rev"`, with `variables.rev: {"type": "string", "default": null}` and
+   `arguments={"rev": PIN}`.
+4. `weight_name: FILE`, no `revision`.
+5. `weight_name: FILE`, `revision: "main"`.
+6. Arm 3's workflow with no `arguments`.
+7. No `weight_name`, `revision: PIN`.
+expected: every arm is `valid: true`. "The entry" is the `plan.downloads_required` entry whose `repo` is the LoRA
+repo. Arms 2 to 7 may have no such entry when the host already holds the file; that is a pass for the arm.
+1. The entry is always present, with `filename: FILE`, `revision: GONE` and `gb: null`. The missing commit is not a
+   validation error.
+2. The entry, when present, has `filename: FILE` and `revision: PIN` (`gb` about 1.16).
+3. As arm 2: the resolved `variable:` pin is carried.
+4. The entry, when present, has `filename: FILE` and `revision: null`.
+5. As arm 4.
+6. As arm 4.
+7. The entry, when present, has no `filename` and `revision: PIN` (the whole repo, about 18.8 GB).
+It is a **finding** if arm 1's entry is missing or carries `revision: null`, if arm 2, 3 or 7 lists the entry with
+`revision: null`, or if arm 4, 5 or 6 lists it with a commit.
+cleanup: none.
+metrics: none.
+
 ## Performance
