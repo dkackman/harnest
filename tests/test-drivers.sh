@@ -205,7 +205,7 @@ rm -f "$T/h/qa-bible.md"
 git -C "$T/seed" push -q origin HEAD:master 2>/dev/null
 git -C "$T/src" fetch -q origin
 rel() { (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
-          SOURCE_DIR="$T/src" RELEASE_TREE="$T/reltree" ./run-release.sh "$@") > "$T/rel.out" 2>&1; }
+          SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" RELEASE_TREE="$T/reltree" ./run-release.sh "$@") > "$T/rel.out" 2>&1; }
 board '[{"number": 50, "state": "OPEN", "labels": [{"name": "owner:implementer"}]}]'
 rel 0.9.0 freeze
 eq  "release: freeze opens the release issue as Don's" "owner:don,release" "$(labels_of 51)"
