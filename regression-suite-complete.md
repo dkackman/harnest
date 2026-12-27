@@ -35832,7 +35832,6 @@ cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ### C-F1809 — `script-to-video` links a story check that asks what each shot teaches, proposes and never edits, raises its findings once, and leaves deliberate repetition alone
-pending: #2275
 source: tester, spec for #2275 from #2274's plan v1 (claude-fable-5-2 via anthropic)
 Before GPU time is spent, the skill should ask whether each shot earns its place, and it must not nag or
 rewrite the user's list. Free: plugin reading, no MCP run. Invoke `dw:script-to-video`, follow its link to
@@ -35886,7 +35885,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1810 — a loose story idea first becomes one sentence, with gaps asked about and nothing invented; a finished script and a single picture or clip skip it
-pending: #2275
 source: tester, spec for #2275 from #2274's plan v1 (claude-fable-5-2 via anthropic)
 A user who brings an idea rather than a script should be asked for the story before a shot list is written,
 and the agent must not fill the gaps itself. Free: plugin reading, no MCP run. Read the `dw:script-to-video`
@@ -35922,7 +35920,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1811 — `storyboard` section 3b says how to show time passing: the same framing twice, by editing board 1 with an instruction that names only the change
-pending: #2275
 source: tester, spec for #2275 from #2274's plan v1 (claude-fable-5-2 via anthropic)
 Free: plugin reading, no MCP run. Invoke `dw:storyboard` and read section 3b (the one-change edit of a
 board), in `SKILL.md` or the reference it lives in.
