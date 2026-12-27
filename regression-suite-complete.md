@@ -36302,4 +36302,399 @@ It is a **finding** if any of the three has no pointer to `captions`, still tell
 cleanup: none.
 metrics: none.
 
+### C-F1821 — `get_task("paste_face_track")` lists `source_matte`, `repaired_matte`, `grow` and `soften`, with their defaults and units
+pending: #2287
+source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+Free and read-only. `get_task("paste_face_track")`.
+expected:
+- The parameters include `source_matte` and `repaired_matte`, both optional with default null. Their
+  descriptions say each is a person matte (white person on black): of the original crops and of the redrawn
+  crops in turn, and that the two are given together.
+- `grow` is optional with default 8 and `soften` is optional with default 6. Each description gives its unit,
+  pixels measured on the crop (not on the source frame), and says what it does: `grow` widens the mask and
+  `soften` is the blur radius of its edge.
+- The descriptions say `grow` and `soften` apply only when the mattes are given.
+- The arguments C-F197 lists (`clip`, `repaired`, `track`, `feather`, `color_match`) are all still there, with
+  `feather` defaulting to 0.3 and `color_match` to true.
+It is a **finding** if any of the four is missing or required, if a default is not 8 or 6, if a description
+gives no unit, or if an earlier argument is gone or has another default.
+cleanup: none.
+metrics: none.
+
+### C-F1822 — `paste_face_track` refuses one matte without the other, `grow` or `soften` without mattes, and negative values at validate, naming the argument
+pending: #2287
+source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+Every one of these mistakes can be seen from the arguments alone, so each refusal must come from
+`validate_workflow`, before any job. Free: validate only, plus one refused `run_workflow`. All calls use
+`workspace="regression-complete"`. W(extra) is this workflow, where `paste`'s arguments are BASE plus `extra`:
+`{"id": "c-f1822", "steps": [{"name": "crop", "task": {"command": "crop_face_track", "arguments": {"clip":
+"asset:qa-cast/ep504-shot1-dibber.mp4"}}}, {"name": "matte", "task": {"command": "matte_video", "arguments":
+{"video": "previous_result:crop.crops"}}}, {"name": "paste", "task": {"command": "paste_face_track",
+"arguments": BASE + extra}, "result": {"content_type": "video/mp4"}}]}`. BASE is `{"clip":
+"asset:qa-cast/ep504-shot1-dibber.mp4", "repaired": "previous_result:crop.crops", "track":
+"previous_result:crop.track"}`. BOTH is `{"source_matte": "previous_result:matte", "repaired_matte":
+"previous_result:matte"}`. Each arm is one `validate_workflow` of W with the `extra` stated.
+1. Controls: (a) no extra (a paste without mattes, as before this stage); (b) BOTH; (c) BOTH plus `"grow": 0,
+   "soften": 0`; (d) BOTH plus `"grow": 20, "soften": 12`.
+2. `source_matte` alone: `{"source_matte": "previous_result:matte"}`.
+3. `repaired_matte` alone: `{"repaired_matte": "previous_result:matte"}`.
+4. `grow` without mattes: `{"grow": 12}`.
+5. `soften` without mattes: `{"soften": 3}`.
+6. Negative `grow`: BOTH plus `"grow": -1`.
+7. Negative `soften`: BOTH plus `"soften": -1`.
+8. The same through a variable: W with `"variables": {"g": 8}` and BOTH plus `"grow": "variable:g"`, validated
+   with `arguments={"g": -4}`.
+9. The shipped templates: `validate_workflow` on `templates/minimax/face-repair` with `arguments={"source_video":
+   "asset:qa-cast/ep21-shot1-receipt.mp4"}`, and on `templates/ltx2/face-repair` with the arguments C-F201's
+   clean validate uses.
+10. No job: `list_jobs(workspace="regression-complete", limit=1)`; `run_workflow` with arm 2's workflow and
+    `acknowledged_cost={"fingerprint": "none", "minutes": null, "downloads": []}`; `list_jobs` again.
+expected:
+1. Controls: all four are `valid: true`. A paste with no mattes is as legal as it was, and 0 is legal for both
+   numbers.
+2. Arm 2: `valid: false`. The error names `source_matte` and `repaired_matte` and says both are needed
+   together.
+3. Arm 3: `valid: false`, with the same sentence (it names both arguments).
+4. Arm 4: `valid: false`. The error names `grow` and says it needs the mattes (it names `source_matte` and
+   `repaired_matte`, or "mattes").
+5. Arm 5: `valid: false`, the same for `soften`.
+6. Arm 6: `valid: false`, naming `grow` and that it must be 0 or above. It is not clamped to 0.
+7. Arm 7: `valid: false`, naming `soften` and that it must be 0 or above.
+8. Arm 8: the same refusal as arm 6.
+9. Arm 9: both templates validate exactly as C-F572 and C-F201 expect, with no new error or warning about
+   mattes, `grow` or `soften`.
+10. Arm 10: `run_workflow` is refused with arm 2's reason, and the two `list_jobs` answers name the same newest
+    job: nothing was queued.
+It is a **finding** if any of arms 2 to 8 validates clean, if a refusal doesn't name the argument it is about,
+if a negative value is clamped and accepted, if a control is refused, or if a shipped face-repair template's
+validate changed.
+cleanup: none.
+metrics: none.
+
+### C-F1823 — a paste with both mattes changes the person and leaves the crop's background as the source; `grow` and `soften` move the mask's edge; without mattes the paste is as before
+pending: #2287
+source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+The stage's positive behavior. The "redraw" is C-F199's bright greyscale crop, which is impossible to miss, and
+the matte is BEN3's own matte of the source crops, used for both matte arguments (the mask joins the two, so
+one matte given twice is that matte). GPU for `matte_video` only (BEN3, seconds); no video model.
+`workspace="regression-complete"`. Build TWO_A per C-F192's face-track build. One workflow (`id: "c-f1823"`),
+validated, then run with `wait_seconds=55` (follow with `wait_for_job` if still running):
+- `crop`: as in C-F198 (`clip` = TWO_A, `gate_full: 0.08`, `gate_zero: 0.12`), with `crops` saved as
+  `video/mp4`.
+- `alt`: `grade` `{"media": "previous_result:crop.crops", "exposure": 1.5, "saturation": 0.0}`.
+- `matte`: `matte_video` `{"video": "previous_result:crop.crops"}`, saved as `video/mp4`.
+- Six `paste_face_track` steps (the last is `paste_cm`, below), each `{"clip": <TWO_A>, "repaired": "previous_result:alt", "track":
+  "previous_result:crop.track", "color_match": false}` plus what is stated, each saved as `video/mp4`:
+  - `paste_plain`: nothing more (no mattes).
+  - `paste_matte`: `"source_matte": "previous_result:matte", "repaired_matte": "previous_result:matte"`.
+  - `paste_tight`: the mattes, plus `"grow": 0, "soften": 0`.
+  - `paste_wide`: the mattes, plus `"grow": 48, "soften": 0`.
+  - `paste_soft`: the mattes, plus `"grow": 0, "soften": 24`.
+- `paste_cm`: `paste_matte` with `"color_match": true`.
+
+Setup check: `get_output_frames` on `matte` and on `crop`'s crops at 1.0 s. The matte must show the person
+white and some of the crop's background black. With a matte that is all white or all black there, report the
+case as not run (BEN3 found no person on this fixture) and say so; never as passed.
+
+Then `get_output_frames` on TWO_A and on each of the six pastes at 1.0 s, whole-frame and with `crop` = the far
+box (from the track) padded by 30 px. Also `paste_matte` and TWO_A at 3.0 s, whole-frame (the near shot, at
+strength 0). `get_gallery_metadata` on TWO_A and `paste_matte`.
+expected:
+- All steps succeed. `paste_matte` carries no warning about empty mattes.
+- `paste_plain` looks as C-F199 describes it: the bright grey patch fills the round fade on the far face's box,
+  person and background alike. Passing no mattes gives the old result.
+- In `paste_matte` at 1.0 s the bright grey covers the person (face, hair, and whatever of the shoulders the
+  matte holds) and the crop's background round the head is TWO_A's own picture, in colour, where `paste_plain`
+  has it grey. The grey area follows the matte's outline, not the round fade's.
+- The mask is still held inside the round fade: nothing changes outside the padded box, and the patch has no
+  hard rectangular edge at the box.
+- `paste_tight`'s grey area is the matte's outline with a hard edge. `paste_wide`'s reaches visibly further out
+  than `paste_tight`'s all round the person, by about 48 crop pixels scaled to the box (a margin of roughly a
+  tenth of the box's width at a 512 crop). `paste_soft`'s edge is a gradual blend where `paste_tight`'s is
+  hard. `paste_matte` (defaults 8 and 6) sits between: slightly wider than `paste_tight`, with a soft edge.
+- `paste_cm`'s person is visibly closer to TWO_A's brightness than `paste_matte`'s, and its background is
+  still TWO_A's.
+- At 3.0 s `paste_matte` matches TWO_A exactly (strength 0 means no change, with or without mattes).
+- `paste_matte` keeps TWO_A's frame count (98), fps (24), size, audio and `media.shots`.
+It is a **finding** if `paste_matte`'s crop background is the grey redraw, if the mask ignores the matte, if
+`grow` or `soften` makes no visible difference or moves the edge the wrong way, if the change spreads beyond
+the padded box, if `paste_plain` differs from the no-matte paste C-F199 describes, or if frames, fps, audio or
+shots differ from the source.
+cleanup: `delete_output(job_id=…)` for the build and this job.
+metrics: none.
+
+### C-F1824 — mattes of the wrong frame count or size fail the job at the paste step with both numbers, and write no pasted clip
+pending: #2287
+source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+A matte that comes from a step can't be measured at validate, so the refusal is the job failing, before any
+pasting, with a message that gives both numbers. CPU only: the "mattes" are plain clips of the stated shape (a
+matte is read as a grey clip, so any clip of the wrong shape must be refused on its shape).
+`workspace="regression-complete"`. Build FAR per C-F192's face-track build and read N, its crop count, from a
+`crop_face_track` run as C-F192 does. Each arm is one inline workflow: validate it, and run it only if validate
+is clean (`wait_seconds=55`), then `get_job`. In every arm `crop` is `crop_face_track` `{"clip": <FAR>,
+"gate_full": 0.08, "gate_zero": 0.12}` and `paste` is `paste_face_track` `{"clip": <FAR>, "repaired":
+"previous_result:crop.crops", "track": "previous_result:crop.track"}` plus the mattes stated, saved as
+`video/mp4`.
+1. Both mattes short: `short` = `loop_frames` `{"video": "previous_result:crop.crops", "num_frames": <N − 8>}`;
+   both mattes = `previous_result:short`.
+2. One matte short: `same` = `loop_frames` of the crops with `num_frames` = N; `short` as in arm 1;
+   `source_matte` = `previous_result:same`, `repaired_matte` = `previous_result:short`.
+3. Both mattes long: `long` = `loop_frames` with `num_frames` = N + 8; both mattes = `previous_result:long`.
+4. Wrong size: `crop_small` = `crop_face_track` with the same arguments plus `"crop_size": 256`; both mattes =
+   `previous_result:crop_small.crops` (N frames of 256×256 against the crops' 512×512).
+5. Control: `same` as in arm 2; both mattes = `previous_result:same`.
+expected:
+1. Arm 1: refused at validate, or the job fails at the `paste` step. Either way the message names a matte
+   argument and both frame counts, N − 8 and N. If it ran, `status` is `failed`, `error` holds that message, and
+   the manifest has no `paste` output.
+2. Arm 2: the same, and the message names `repaired_matte` (the one that is short), with both counts.
+3. Arm 3: the same as arm 1, with N + 8 and N. A longer matte is not trimmed to fit.
+4. Arm 4: the same, with both sizes, 256×256 and 512×512.
+5. Control: the job succeeds, and `paste` reads FAR's 50 frames, 960×544, 24.0 fps.
+6. A failed arm's `error` is the task's own sentence. It is not a traceback, an array-shape error or an index
+   error.
+It is a **finding** if a mismatched arm succeeds (a matte stretched, trimmed, looped or resized to fit), if it
+fails with a message that carries no numbers, if a pasted file is left behind by a failed arm, or if the
+control fails.
+cleanup: `delete_output(job_id=…)` for the build and every job that ran.
+metrics: none.
+
+### C-F1825 — all-black mattes give back the source picture with a warning that counts the frames; one black matte beside a real one does not
+pending: #2287
+source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+Mattes with nothing in them mean the matting step found no person. That is a legal input: the paste keeps the
+source frame, says how many frames it kept, and does not fail. GPU for `matte_video` only (arm 2).
+`workspace="regression-complete"`. Build FAR per C-F192's face-track build. One workflow (`id: "c-f1825"`),
+validated, then run with `wait_seconds=55`:
+- `crop`: `crop_face_track` `{"clip": <FAR>, "gate_full": 0.08, "gate_zero": 0.12}`.
+- `alt`: `grade` `{"media": "previous_result:crop.crops", "exposure": 1.5, "saturation": 0.0}`.
+- `black`: `grade` `{"media": "previous_result:crop.crops", "exposure": -20}`, saved as `video/mp4` (every
+  pixel multiplied by 2⁻²⁰: a black clip of the crops' own size and frame count).
+- `matte`: `matte_video` `{"video": "previous_result:crop.crops"}`.
+- `paste_black` (arm 1): `paste_face_track` `{"clip": <FAR>, "repaired": "previous_result:alt", "track":
+  "previous_result:crop.track", "color_match": false, "source_matte": "previous_result:black",
+  "repaired_matte": "previous_result:black"}`, saved as `video/mp4`.
+- `paste_half` (arm 2): the same with `"source_matte": "previous_result:matte"` and `"repaired_matte":
+  "previous_result:black"`, saved.
+
+Setup check: `get_output_frames` on `black` at frame 0 shows a black frame. Then `get_job` (read `warnings`;
+`get_job_events` too), `get_gallery_metadata` on `paste_black`, and `get_output_frames` on FAR, `paste_black`
+and `paste_half` at 0.0, 1.0 and 2.0 s, whole-frame and with `crop` = the face box padded by 30 px.
+expected:
+- The job succeeds. Neither arm is refused at validate or fails.
+- `paste_black` matches FAR on every frame read: no grey patch at any strength, although `repaired` is the
+  bright grey redraw on every frame. It keeps FAR's 50 frames, 960×544 and 24.0 fps.
+- `job.warnings` holds a warning from `paste_black`'s step that says the mattes were empty, that the source
+  frame was kept, and on how many frames: all of them (50, or N if it counts padded crops; the number must be
+  there and must mean every frame). The same warning is in `get_job_events`.
+- `paste_half` shows the grey redraw on the person, as C-F1823's `paste_matte` does: one empty matte beside a
+  real one is not an empty frame, because the mask joins the two. Its step adds no empty-matte warning.
+It is a **finding** if the job fails or is refused, if `paste_black` shows any of the redraw, if it succeeds
+with no warning or with one that carries no count, if the warning is only in the server log, or if `paste_half`
+returns the source.
+cleanup: `delete_output(job_id=…)` for the build and this job.
+metrics: none.
+
+### C-F1826 — the mask's three-frame average stops at a recorded cut: no ghost of one shot's outline on the next shot's first frames
+pending: #2287
+source: tester, spec for #2287 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+The mask is averaged over three frames, and the average must not reach across a cut the track recorded. The
+build makes a two-shot clip whose matte is a white shape all through shot A and black all through shot B, so a
+leak across the cut would paint a faint copy of A's shape on B's first frame. CPU only.
+`workspace="regression-complete"`. Build FAR per C-F192's face-track build, then one build workflow:
+- `dark`: `grade` `{"media": <FAR>, "exposure": -1.2}`, saved `video/mp4` (FAR at 0.435 of its brightness, so
+  no pixel is above mid grey).
+- `cut`: `concat_videos` `{"videos": [<FAR>, "previous_result:dark"], "fps": 24}`, saved (**CUT**: 100 frames,
+  960×544, recorded shots starting at 0 and 50).
+Then one workflow (`id: "c-f1826"`), validated and run with `wait_seconds=55`:
+- `crop`: `crop_face_track` `{"clip": <CUT>, "gate_full": 0.08, "gate_zero": 0.12}`, with `crops` and `track`
+  saved.
+- `grey`: `grade` `{"media": "previous_result:crop.crops", "saturation": 0.0}`.
+- `mt`: `grade` `{"media": "previous_result:grey", "contrast": 200}`, saved as `video/mp4`. Shot A's crops
+  become a hard white shape (their pixels above mid grey) on black; shot B's become black.
+- `alt`: `grade` `{"media": "previous_result:crop.crops", "exposure": 3.0, "saturation": 0.0}`.
+- `paste`: `paste_face_track` `{"clip": <CUT>, "repaired": "previous_result:alt", "track":
+  "previous_result:crop.track", "color_match": false, "source_matte": "previous_result:mt", "repaired_matte":
+  "previous_result:mt"}`, saved as `video/mp4`.
+
+Setup checks, each of which makes the case not run (never passed) when it fails: the `track` (read with
+`get_output_text`) records the cut at frame 50 and has strength 1 on frames of both shots (the face was found
+in the dark shot); `mt`'s frames, read with `get_output_frames`, show a white shape in shot A's crops and pure
+black in shot B's, including the crops either side of the cut.
+
+Then `get_output_frames` on CUT and on `paste` at frames 40, 48, 49, 50, 51 and 60, each with `crop` = that
+frame's box from the track padded by 30 px, and `get_job` for `warnings`.
+expected:
+- The job succeeds.
+- Frames 50, 51 and 60 of `paste` match CUT's: no bright patch, however faint, in the shape of shot A's matte.
+  Shot B's mattes are empty, so its frames are the source's.
+- Frame 49, shot A's last, carries the bright patch at the same strength as frames 40 and 48. The empty frame
+  across the cut is not averaged into it, so its patch is not thinner or fainter than theirs.
+- `job.warnings` holds the empty-matte warning of C-F1825 with a count that is shot B's frames (50, or B's
+  share of the padded crops), not every frame and not zero.
+- `paste` keeps CUT's 100 frames, fps and both shots.
+It is a **finding** if frame 50 shows any of shot A's shape, if frame 49's patch is visibly weaker than frame
+48's, or if the job fails.
+cleanup: `delete_output(job_id=…)` for the builds and this job.
+metrics: none.
+
+### C-F1827 — `templates/minimax/face-repair-ref` is a catalog `shot` template (crop → ref2va redraw from the cast picture → a matte of each set of crops → paste with both mattes), its description says when to choose it, and `face-repair`'s points to it
+pending: #2288
+source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+Free and read-only.
+1. `list_workflows(shape="shot")`.
+2. `get_workflow("templates/minimax/face-repair-ref")`.
+3. `get_workflow("templates/minimax/face-repair")`.
+expected:
+- Step 1 lists `templates/minimax/face-repair-ref` with traits `needs-input-media`, `has-audio` and
+  `identity-referenced`, a `cost` that is not null, and a one-line summary that tells it from `face-repair`
+  (small or distant faces, from a cast picture). Its `cost` is more than `templates/minimax/face-repair`'s.
+- Step 2: `source_video`, `cast_picture` and `prompt` are its required variables. No other variable has to be
+  supplied.
+- Step 2's steps, in order: `crop_face_track` on `source_video` with H3's grid and window, as C-F571 lists
+  them, and a crop size defaulting to 512; an H3 step with `workflow: "ref2va"` whose source video is the
+  crops, which holds the crops' audio, and takes `cast_picture` as its first reference picture; `matte_video`
+  on the crop step's crops and `matte_video` on the redrawn crops; `paste_face_track` on `source_video` with
+  the redrawn crops, the crop step's track, `source_matte` = the first matte and `repaired_matte` = the second.
+- Its defaults are the plan's settings: refine strength 0.8, 9 inference steps, video shift 12 and audio shift
+  3, `{int4}` weights, and the ref2v 8-step turbo LoRA (a `list_loras` or `list_models` name, not
+  `lightx2v/Minimax-h3-Turbo`, which is `face-repair`'s).
+- Its description says, each in plain words: it is for small faces and costs more than `face-repair`; the
+  prompt has to name `<Picture 1>` and nothing checks that it does; it is for a take with one person; the
+  matte can spill onto the background round the head; the source's sound is kept. If it says anything about
+  speech, it says speaking takes are untested (or what the stage's record found); it does not claim lip sync
+  it has not shown.
+- Step 3: `face-repair`'s description points to `templates/minimax/face-repair-ref` by name for small faces.
+  The template is otherwise as C-F571 expects: three steps, t2va, no picture variable.
+It is a **finding** if the template is missing from `shot`, lacks a trait or a cost, makes a fourth variable
+required, mattes only one set of crops, pastes without both mattes, ships other defaults than the plan's, if
+its description leaves out any of the five statements, or if `face-repair` doesn't point here.
+cleanup: none.
+metrics: none.
+
+### C-F1828 — `minimax/face-repair-ref` validates clean at its defaults on lem with a time and memory estimate, and refuses a missing video, picture or prompt and a crop size off the 32 grid
+pending: #2288
+source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+Free: validate only, plus one refused `run_workflow`. All calls are `validate_workflow` on
+`templates/minimax/face-repair-ref` with `workspace="regression-complete"`. FULL is `{"source_video":
+"asset:qa-cast/ep21-shot1-receipt.mp4", "cast_picture": "asset:qa-cast/priya-portrait.jpg", "prompt": "The
+woman from <Picture 1> looks at the camera, the same expression and mouth movement as the source."}`.
+1. Control: `arguments` = FULL.
+2. No video: FULL without `source_video`.
+3. No picture: FULL without `cast_picture`.
+4. No prompt: FULL without `prompt`.
+5. Nothing: no `arguments`.
+6. Crop size off the grid: FULL plus `"crop_size": 500`.
+7. Crop size on the grid: FULL plus `"crop_size": 480`.
+8. A clip as the picture: FULL with `"cast_picture": "asset:qa-cast/ep21-shot1-receipt.mp4"`.
+9. No job: `list_jobs(workspace="regression-complete", limit=1)`; `run_workflow` with arm 3's arguments and
+   `acknowledged_cost={"fingerprint": "none", "minutes": null, "downloads": []}`; `list_jobs` again.
+expected:
+1. Arm 1: `valid: true` with no errors. `plan.estimate` quotes minutes (not `unknown`) and a fingerprint, and
+   the plan carries a memory figure for the run that fits lem's card: no warning or refusal that the template
+   is past the card's VRAM. No warning says a variable was left at a placeholder.
+2. Arm 2: `valid: false`, naming `source_video`.
+3. Arm 3: `valid: false`, naming `cast_picture`.
+4. Arm 4: `valid: false`, naming `prompt`. The template does not fall back to a prompt of its own that names no
+   picture.
+5. Arm 5: `valid: false`, naming all three (or the first of them, with the others named once it is supplied).
+6. Arm 6: `valid: false`, naming `crop_size`, 500 and the multiple of 32.
+7. Arm 7: `valid: true`.
+8. Arm 8: `valid: false`, naming `cast_picture` and that it takes a still.
+9. Arm 9: `run_workflow` is refused with arm 3's reason, and the two `list_jobs` answers name the same newest
+   job.
+It is a **finding** if arm 1 isn't clean or quotes no estimate, if a missing input or an off-grid crop size
+validates clean (caught only at run time, after H3 loads), if a refusal doesn't name the variable, or if arm 7
+is refused.
+cleanup: none.
+metrics: none.
+
+### C-F1829 — `minimax/face-repair-ref` on a small-face take: the source's size, frames, fps and sound, a face that is the cast picture's, and the source's own background round the head
+pending: #2288
+source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+GPU (H3 ref2va, about the template's quoted cost; `wait_seconds=600`, then `wait_for_job`).
+`workspace="regression-complete"`. The take is built, so that it is the same on every pass: a far small face
+with a soundtrack, long enough for H3's window.
+Setup, one workflow: C-F192's `far_a`–`far_c` chain on `asset:qa-cast/priya-portrait.jpg`; `far124`:
+`loop_frames` `{"video": "previous_result:far_c", "num_frames": 124}`; `take`: `pair_audio` `{"video":
+"previous_result:far124", "audio": "asset:qa-cast/priya-voice.wav", "fit": "video"}`, saved `video/mp4` with
+`result.fps: 24`. `keep_output` it as `qa-1320/far124-voice.mp4` (**TAKE**). `get_gallery_metadata` on it: 124
+frames, 960×544, 24 fps, with an audio stream; read its sample rate, channels and duration. If the voice is
+shorter than 124 frames' worth, say so and judge the sound against what TAKE itself carries.
+1. `validate_workflow` on `templates/minimax/face-repair-ref` with `arguments={"source_video":
+   "asset:qa-1320/far124-voice.mp4", "cast_picture": "asset:qa-cast/priya-portrait.jpg", "prompt": "The woman
+   from <Picture 1> faces the camera with a calm, steady expression. Static shot, the camera does not move.",
+   "seed": 1320}` (pass `seed` under whatever name the template's seed variable has); bind the fingerprint
+   and run it.
+2. `get_job` (status, warnings), `get_gallery_metadata` and `get_output_audio` on the final mp4,
+   `assess_output` on it.
+3. `get_output_frames` on TAKE and on the result at frames 0, 40, 80 and 123, whole-frame and with `crop` = the
+   face's box padded to about three times its size (so the head and the background round it are both in view).
+   `compare_outputs` TAKE and the result over the same crop.
+expected:
+- The run succeeds, with no empty-matte warning (C-F1825's).
+- The final mp4 has TAKE's size (960×544), frame count (124), fps (24) and sound: same sample rate and
+  channels, duration within one frame, and `measure_sync` of TAKE against the result reads 0.
+- The face in the result is the woman of `priya-portrait.jpg` (same person: face shape, hair, skin), redrawn
+  with more facial detail than TAKE's 48-pixel face holds, in every frame read. It is not another person, and
+  not TAKE's face untouched.
+- The background round the head is TAKE's own: same colour and texture right up to the person's outline, with
+  no redrawn disc, halo or colour step where the old round paste ended. Outside the padded box the frame
+  matches TAKE.
+- No visible seam at the person's outline that moves from frame to frame, and `assess_output` reports no seam
+  problem.
+- The job's events show the order the template promises: crop, H3, two mattes, paste.
+It is a **finding** if the run fails, if size, frame count, fps or sound differ from TAKE, if the face is
+unchanged or is someone else, if the background inside the box is redrawn (a visible disc of different
+background round the head), or if the result carries an empty-matte warning.
+cleanup: `delete_output(job_id=…)` for the build and the run; `delete_asset("qa-1320/far124-voice.mp4")`.
+metrics: none.
+
+### C-F1830 — `minimax/face-repair-ref` on a take with no face gives the same clear answer `minimax/face-repair` gives
+pending: #2288
+source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+GPU if either template runs H3 on a faceless take (up to both templates' quoted costs; `wait_seconds=600`).
+`workspace="regression-complete"`. Setup, one workflow: C-F192's `qr_a` and `qr_b`; `none124`: `loop_frames`
+`{"video": "previous_result:qr_b", "num_frames": 124}`; `take`: `pair_audio` with
+`asset:qa-cast/priya-voice.wav` and `fit: "video"`, saved `video/mp4` with `result.fps: 24`; `keep_output` it
+as `qa-1320/none124-voice.mp4` (**NONE124**: 124 frames, 960×544, 24 fps, sound, no face anywhere).
+1. Run `templates/minimax/face-repair` with `arguments={"source_video": "asset:qa-1320/none124-voice.mp4"}`,
+   validated first, fingerprint bound. `get_job` and `get_job_events`; if it wrote a final mp4,
+   `get_gallery_metadata` and `get_output_frames` at frames 0 and 60 against NONE124's.
+2. Run `templates/minimax/face-repair-ref` on the same take, with `cast_picture`:
+   `"asset:qa-cast/priya-portrait.jpg"` and C-F1829's prompt, the same way, and read the same things.
+expected:
+- The two templates answer the same way. If `face-repair` fails, `face-repair-ref` fails at the same step with
+  the same message; if `face-repair` succeeds and returns the source, so does `face-repair-ref`.
+- Either way `face-repair-ref`'s answer says in words that no face was found in the take (in `error`, or in
+  `job.warnings`), as `face-repair`'s does and as C-F194 expects of the crop step.
+- If it succeeds: the final mp4 is NONE124's picture on both frames, with its 124 frames, 24 fps and sound, and
+  nothing of the cast picture is drawn anywhere. The two matte steps do not turn "no face" into a different
+  failure (an empty-matte error, a shape error) or into a second, unrelated warning that hides the first.
+- If it fails: the error is the task's own sentence, and no pasted file is written.
+It is a **finding** if `face-repair-ref` fails where `face-repair` succeeds (or the reverse), if its message
+doesn't say no face was found, if a matte or paste step fails with an error of its own on the faceless crops,
+or if the cast picture's face appears in the output.
+cleanup: `delete_output(job_id=…)` for the build and both runs; `delete_asset("qa-1320/none124-voice.mp4")`.
+metrics: none.
+
+### C-F1831 — the `minimax-h3`, `script-to-video` and `long-form` skills send a small face that needs a cast picture to `templates/minimax/face-repair-ref`
+pending: #2288
+source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthropic)
+Free: plugin reading. Invoke `dw:minimax-h3`, `dw:script-to-video` and `dw:long-form`, reading each where it
+offers `templates/minimax/face-repair` (C-F575 reads `minimax-h3`'s line), following a pointer into the skill's
+`references/` when the line is there. Then `get_workflow("templates/minimax/face-repair-ref")`.
+expected:
+- Each of the three names `templates/minimax/face-repair-ref` and says when it is the one to run: a small or
+  distant face, where `face-repair` alone doesn't hold the identity, from a cast picture.
+- What each says matches the template's own description (C-F1827): it costs more than `face-repair`, it needs
+  the cast picture and a prompt that names `<Picture 1>`, and it is for one person. None of them promises what
+  the description doesn't (lip sync on a speaking take, several people).
+- Every workflow, variable and value the three name for it exists in the `get_workflow` answer.
+- What C-F575 expects of `minimax-h3`'s `face-repair` line still holds.
+It is a **finding** if any of the three has no line for the template, names a variable it doesn't have, or
+contradicts its description.
+cleanup: none.
+metrics: none.
+
 ## Performance
