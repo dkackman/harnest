@@ -36551,8 +36551,9 @@ expected:
   on the crop step's crops and `matte_video` on the redrawn crops; `paste_face_track` on `source_video` with
   the redrawn crops, the crop step's track, `source_matte` = the first matte and `repaired_matte` = the second.
 - Its defaults are the plan's settings: refine strength 0.8, 9 inference steps, video shift 12 and audio shift
-  3, `{int4}` weights, and the ref2v 8-step turbo LoRA (a `list_loras` or `list_models` name, not
-  `lightx2v/Minimax-h3-Turbo`, which is `face-repair`'s).
+  3, `{int4}` weights, and the ref2v 8-step turbo LoRA (weight file
+  `minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors`, not `face-repair`'s
+  `minimax_h3_fl2v_turbo_4step_v1.2_768p_bf16.safetensors`; both are in `lightx2v/Minimax-h3-Turbo`).
 - Its description says, each in plain words: it is for small faces and costs more than `face-repair`; the
   prompt has to name `<Picture 1>` and nothing checks that it does; it is for a take with one person; the
   matte can spill onto the background round the head; the source's sound is kept. If it says anything about
@@ -36611,12 +36612,12 @@ GPU (H3 ref2va, about the template's quoted cost; `wait_seconds=600`, then `wait
 with a soundtrack, long enough for H3's window.
 Setup, one workflow: C-F192's `far_a`–`far_c` chain on `asset:qa-cast/priya-portrait.jpg`; `far124`:
 `loop_frames` `{"video": "previous_result:far_c", "num_frames": 124}`; `take`: `pair_audio` `{"video":
-"previous_result:far124", "audio": "asset:qa-cast/priya-voice.wav", "fit": "video"}`, saved `video/mp4` with
+"previous_result:far124", "audio": "asset:qa-cast/priya-voice.wav", "fps": 24, "fit": "video"}`, saved `video/mp4` with
 `result.fps: 24`. `keep_output` it as `qa-1320/far124-voice.mp4` (**TAKE**). `get_gallery_metadata` on it: 124
 frames, 960×544, 24 fps, with an audio stream; read its sample rate, channels and duration. If the voice is
 shorter than 124 frames' worth, say so and judge the sound against what TAKE itself carries.
 1. `validate_workflow` on `templates/minimax/face-repair-ref` with `arguments={"source_video":
-   "asset:qa-1320/far124-voice.mp4", "cast_picture": "asset:qa-cast/priya-portrait.jpg", "prompt": "The woman
+   "asset:qa-1320/far124-voice.mp4", "cast_picture": "asset:qa-cast/priya-portrait.jpg", "prompt": "The person
    from <Picture 1> faces the camera with a calm, steady expression. Static shot, the camera does not move.",
    "seed": 1320}` (pass `seed` under whatever name the template's seed variable has); bind the fingerprint
    and run it.
@@ -36629,7 +36630,7 @@ expected:
 - The run succeeds, with no empty-matte warning (C-F1825's).
 - The final mp4 has TAKE's size (960×544), frame count (124), fps (24) and sound: same sample rate and
   channels, duration within one frame, and `measure_sync` of TAKE against the result reads 0.
-- The face in the result is the woman of `priya-portrait.jpg` (same person: face shape, hair, skin), redrawn
+- The face in the result is the person of `priya-portrait.jpg` (same person: face shape, hair, skin), redrawn
   with more facial detail than TAKE's 48-pixel face holds, in every frame read. It is not another person, and
   not TAKE's face untouched.
 - The background round the head is TAKE's own: same colour and texture right up to the person's outline, with
@@ -36650,7 +36651,7 @@ source: tester, spec for #2288 from #1320's plan v3 (claude-fable-5-2 via anthro
 GPU if either template runs H3 on a faceless take (up to both templates' quoted costs; `wait_seconds=600`).
 `workspace="regression-complete"`. Setup, one workflow: C-F192's `qr_a` and `qr_b`; `none124`: `loop_frames`
 `{"video": "previous_result:qr_b", "num_frames": 124}`; `take`: `pair_audio` with
-`asset:qa-cast/priya-voice.wav` and `fit: "video"`, saved `video/mp4` with `result.fps: 24`; `keep_output` it
+`asset:qa-cast/priya-voice.wav`, `fps: 24` and `fit: "video"`, saved `video/mp4` with `result.fps: 24`; `keep_output` it
 as `qa-1320/none124-voice.mp4` (**NONE124**: 124 frames, 960×544, 24 fps, sound, no face anywhere).
 1. Run `templates/minimax/face-repair` with `arguments={"source_video": "asset:qa-1320/none124-voice.mp4"}`,
    validated first, fingerprint bound. `get_job` and `get_job_events`; if it wrote a final mp4,
