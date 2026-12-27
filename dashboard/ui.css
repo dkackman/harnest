@@ -8,7 +8,7 @@
    its own set of steps, not a flip. */
 :root {
   color-scheme: light;
-  --bg: #f4f5f7; --panel: #ffffff; --sunk: #f7f8fa; --ink: #191919; --muted: #666666; --faint: #8a8f98;
+  --bg: #f4f5f7; --panel: #ffffff; --sunk: #f7f8fa; --ink: #191919; --muted: #666666; --faint: #6b7079;
   --line: #e7e7e7; --rule: #c2c2c2; --ring: rgba(11,11,11,.10);
   --ok: #0aac23; --ok-ink: #006c10; --warn: #e09b00; --warn-ink: #8a5a00; --bad: #dc3c3d; --bad-ink: #b42526;
   --idle: #a3a8b0; --accent: #2370cd; --accent-ink: #1b64be;
@@ -23,7 +23,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --bg: #0b0b0b; --panel: #191919; --sunk: #141414; --ink: #efefef; --muted: #9c9c9c; --faint: #7c7c7c;
+    --bg: #0b0b0b; --panel: #191919; --sunk: #141414; --ink: #efefef; --muted: #9c9c9c; --faint: #8c8c8c;
     --line: #303030; --rule: #474747; --ring: rgba(255,255,255,.10);
     --ok: #0aac23; --ok-ink: #53c556; --warn: #fbb315; --warn-ink: #fbb315; --bad: #eb6263; --bad-ink: #f07a7b;
     --idle: #5d6573; --accent: #338ced; --accent-ink: #6aabf1;
@@ -43,6 +43,7 @@ a:hover { text-decoration: underline; }
 .mono { font-family: var(--mono); font-size: 12px; }
 .empty { color: var(--muted); font-style: italic; margin: 4px 0; }
 .link { color: var(--accent-ink); cursor: pointer; }
+button.link { font: inherit; text-align: left; background: none; border: 0; padding: 0; }
 .link:hover { text-decoration: underline; }
 .o-pass { color: var(--ok-ink); } .o-fail { color: var(--bad-ink); } .o-skip { color: var(--warn-ink); }
 .o-running { color: var(--run-ink); } .o-pending { color: var(--pend-ink); }
@@ -64,13 +65,18 @@ header .stamp { color: var(--faint); font-size: 12px; font-family: var(--mono); 
 #drivers { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; min-width: 0; }
 #drivers .chip { padding: 0 8px; font-size: 12px; }
 header .actions { display: flex; gap: 6px; align-items: center; flex: none; position: relative; }
-@media (max-width: 760px) {
+/* below this the status sentence would be squeezed to a few letters: it takes a line of its own */
+@media (max-width: 960px) {
   header { flex-wrap: wrap; padding: 8px 12px; gap: 8px 10px; }
-  #hsummary { order: 9; flex: 1 0 100%; }
+  #hsummary { order: 9; flex: 1 1 0; min-width: 50%; }
   header .hsub { order: 10; }
-  header .spacer { display: none; }
+  header .spacer { order: 8; flex: 1 0 100%; margin-top: -8px; } /* the line break */
+  header .stamp { margin-left: auto; }
   #drivers { order: 11; flex: 1 0 100%; justify-content: flex-start; }
   main { padding: 12px !important; }
+  /* wrapped, the header is several lines: it scrolls away rather than cover a phone's screen */
+  header { position: relative; }
+  .card > h2 .meta.end { margin-left: 0; }
 }
 
 /* ---- buttons and form controls: one look on both pages ---- */
@@ -110,15 +116,17 @@ main { padding: 14px 20px 40px; display: grid; gap: 14px; max-width: 1560px; mar
 .card > h2 .file { font: 400 12px var(--mono); color: var(--faint); }
 .card > .sub, .panel > .sub { margin: -6px 0 10px; font-size: 12px; color: var(--muted); }
 .panel > .sub { margin-top: 0; }
-.lsec { margin: 2px 0 6px; font-size: 11.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+.lsec { margin: 2px 0 6px; font-size: 12px; color: var(--muted); }
 
 /* folds: detail that is not work in progress, one line until opened (the choice is remembered) */
 details.fold { padding: 10px 16px; }
 details.fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
   font-size: 14px; font-weight: 650; min-width: 0; }
 details.fold > summary::-webkit-details-marker { display: none; }
-details.fold > summary::before { content: "▸"; color: var(--muted); font-weight: 400; flex: none; }
-details.fold[open] > summary::before { content: "▾"; }
+details.fold > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 0 1px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+details.fold[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+details.fold > summary .lbl { flex: none; }
 details.fold > summary .meta { font-size: 12px; font-weight: 400; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 details.fold[open] > summary { margin-bottom: 10px; }
@@ -157,7 +165,8 @@ details.fold[open] > summary { margin-bottom: 10px; }
 .kpi span { font-size: 11.5px; color: var(--muted); }
 .kpi.hero { background: none; border: 1px solid var(--line); }
 .kpi.hero b { font-size: 28px; font-weight: 700; line-height: 1.1; }
-.legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: var(--muted); }
+/* baseline: a legend mixes buttons (padded) with plain text, and their words must share a line */
+.legend { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: 12.5px; color: var(--muted); }
 .legend b { color: var(--ink); font-weight: 600; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .lanes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); }
@@ -166,7 +175,8 @@ details.fold[open] > summary { margin-bottom: 10px; }
 
 /* ---- tables ---- */
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: baseline; }
+td.barcell { vertical-align: middle; }
 th { color: var(--faint); font-weight: 500; font-size: 11.5px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
 tbody tr:hover td, table tr:hover td { background: var(--sunk); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -205,5 +215,5 @@ td a { color: var(--accent-ink); cursor: pointer; }
 #control pre.cmsg:empty { display: none; }
 #control .locked { margin: 0; color: var(--muted); }
 /* narrow: the header wraps, so the panel hangs from the header itself, full width */
-@media (max-width: 760px) { header .actions { position: static; } #control { left: 12px; right: 12px; width: auto; top: calc(100% + 6px); } }
+@media (max-width: 960px) { header .actions { position: static; } #control { left: 12px; right: 12px; width: auto; top: calc(100% + 6px); } }
 @media (prefers-reduced-motion: reduce) { .dot.ok { animation: none; } }

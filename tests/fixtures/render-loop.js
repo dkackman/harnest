@@ -3,7 +3,7 @@
 const fs = require("fs");
 const els = {};
 const el = (id) => (els[id] ??= { id, innerHTML: "", textContent: "", hidden: false, value: "", className: "", checked: false,
-  classList: { add() {}, remove() {}, toggle() {} }, addEventListener() {}, querySelector: () => null });
+  classList: { add() {}, remove() {}, toggle() {} }, addEventListener() {}, setAttribute() {}, querySelector: () => null });
 global.document = { getElementById: el, title: "", querySelectorAll: () => [], addEventListener() {} };
 global.localStorage = { getItem: () => null, setItem() {} };
 global.setInterval = () => {};

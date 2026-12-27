@@ -119,6 +119,19 @@ class SharedChrome(unittest.TestCase):
                 self.assertNotIn(dup, page, f"{name}: {dup}")
 
 
+class Controls(unittest.TestCase):
+    def test_every_clickable_word_is_a_real_control(self):
+        # a span or an href-less <a> can't be reached from the keyboard
+        for name in ("index.html", "regression.html"):
+            page = (HERE / "dashboard" / name).read_text()
+            self.assertNotRegex(page, r'<span class="link"', name)
+            self.assertNotRegex(page, r"<a data-", name)
+
+    def test_a_legends_words_share_a_baseline(self):
+        css = (HERE / "dashboard" / "ui.css").read_text()
+        self.assertRegex(css, r"\.legend \{[^}]*align-items: baseline")
+
+
 class Progress(unittest.TestCase):
     def test_runs_read_from_the_log(self):
         with tempfile.TemporaryDirectory() as d:
@@ -643,6 +656,24 @@ class LoopCardRender(unittest.TestCase):
         self.assertIn("#1467", t[t.index("held") :])
         self.assertIn("#1467 ended, nothing landed after 3 refused pushes", t)
         self.assertNotIn("not landed", t)
+
+    def test_a_landing_shows_its_newest_commit_subject(self):
+        """landing.landed() records subjects, newest first; an older state file held SHAs."""
+
+        def subjects(d):
+            d["landings"][0]["commits"] = ["fix(x): #1466 - the newest", "fix(x): #1466 - the first"]
+
+        html = self.render("code-pool", subjects)
+        t = self.text(html)
+        self.assertIn("fix(x): #1466 - the newest (+1 more)", t)
+        self.assertNotIn("the first", t)  # in the row's tooltip only
+        self.assertIn("the first", html)
+        self.assertIn("c3d4e5f", t)  # a SHA still reads as one
+
+    def test_the_board_tells_completed_from_left_the_board(self):
+        t = self.text(self.render("code-pool"))
+        self.assertRegex(t, r"\d+ completed \$")
+        self.assertRegex(t, r"closed \d+ .*\d+ arrived")
 
     def test_gpu_line_per_server_names_the_span_it_covers(self):
         t = self.text(self.render("code-pool"))
