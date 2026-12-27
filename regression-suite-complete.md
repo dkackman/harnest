@@ -35725,9 +35725,9 @@ read-only calls.
 expected:
 1. `list_workflows` lists `templates/composite-video`, with a summary that says it puts a clip's subject over a
    new background.
-2. Its variables are exactly `video`, `background`, `background_clip`, `shrink` and `feather`. `video` is
-   required. `background` and `background_clip` both default to none, so either can be the one given. `shrink`
-   defaults to 2 and `feather` to 1, the task's own defaults.
+2. Its variables are exactly `video`, `background`, `background_clip`, `shrink` and `feather`.
+   `background_clip` defaults to none, so a clip and a still are enough. The description says to give one
+   background and set the other to null. `shrink` defaults to 2 and `feather` to 1, the task's own defaults.
 3. The description says what the caller must bring: a clip with a subject, and one background, a still or a
    clip.
 4. The description says the camera should be locked (in the clip, and in a background clip).
@@ -35771,8 +35771,8 @@ the composite, and `get_output_frames` at frames 0 and 123 of the composite and 
    "asset:places/spillway-crest-dawn.png"}`. Nothing else is passed.
 2. Arm 2, a clip: `arguments={"video": "asset:qa-cast/ep3-shot1-incident.mp4", "background": null,
    "background_clip": "asset:qa-cast/ep3-shot2-reply.mp4"}`.
-3. Arm 3, validate only: (a) `arguments={"video": F}` with no background; (b) arm 1's arguments with
-   `"background_clip": "asset:qa-cast/ep3-shot2-reply.mp4"` added.
+3. Arm 3, validate only: (a) `arguments={"video": F, "background": null}`, so neither background is given;
+   (b) arm 1's arguments with `"background_clip": "asset:qa-cast/ep3-shot2-reply.mp4"` added.
 expected:
 1. Arms 1 and 2: validate is clean and the job succeeds with no warning.
 2. Each job's manifest has two files: the matte, with an intermediate role, and the composite, as the final
