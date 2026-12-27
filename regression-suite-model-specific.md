@@ -11800,7 +11800,6 @@ cleanup: none. Nothing is queued or written.
 metrics: none.
 
 ### M-F683 — the Alissonerdx H3 `vfx-edit`, `style-transfer` and `lms` entries say what they need and why they are untried, not "#611"
-pending: #2280
 source: tester, spec for #2280 from #2279's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 LoRA catalog, the `Alissonerdx/Minimax-H3-ComfyUI` entries `minimax-h3/vfx-edit`,
 `minimax-h3/style-transfer` and `minimax-h3/lms`. Free: catalog reads only, no job, no download.
@@ -11850,7 +11849,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F684 — no `Alissonerdx/Minimax-H3-ComfyUI` entry carries the dead `849fb3d4` pin or an unsupported `apache-2.0`
-pending: #2280
 source: tester, spec for #2280 from #2279's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 LoRA catalog, every entry whose `model_name` is `Alissonerdx/Minimax-H3-ComfyUI`
 (six at the time of writing: `minimax-h3/head-swap`, `minimax-h3/lms`, `minimax-h3/style-transfer`,
@@ -11881,7 +11879,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F685 — `recommend_loras` for H3 `ref2va` offers none of the rejected Alissonerdx entries, still offers live wallpaper, and doesn't call the repo rejected
-pending: #2280
 source: tester, spec for #2280 from #2279's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: `recommend_loras` on MiniMax H3 `ref2va`
 (`templates/minimax/reference-to-video`, which resolves to `{"repo": "MiniMaxAI/MiniMax-H3", "workflow":
@@ -11920,7 +11917,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F686 — a `ref2va` workflow with a whole-render guide, one picture reference and the vfx-edit `_ffp` LoRA validates
-pending: #2280
 source: tester, spec for #2280 from #2279's plan v2 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 `ref2va` (`templates/minimax/reference-to-video`, step
 `reference_to_video_audio`, 124 frames) with the catalog's `minimax-h3/vfx-edit` LoRA. Free:
