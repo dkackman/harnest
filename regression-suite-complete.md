@@ -35414,4 +35414,33 @@ a rate per track (`track 1: 24000 Hz, track 2: 24000 Hz, ...`).
 cleanup: `delete_output(job_id=...)`.
 metrics: none.
 
+### C-F1795 — `templates/upscale-spandrel`'s description states the licence of the model it loads by default, and its catalog summary stays the first sentence
+pending: #2267
+source: tester, spec for #2267 from #2245's plan v2 (claude-fable-5-2 via anthropic)
+The template's default model, `Kim2091/UltraSharp`, is CC BY-NC-SA 4.0 (non-commercial), and the template said
+nothing about it (dw#2245). The description now says so, because the template carries no `license` key and a
+run's plan therefore quotes no licence: the description is the only place a caller learns it. The note names the
+default model, so it goes stale if the default ever changes without it; arm 2 is the check for that. Free: two
+read-only calls, no job.
+1. `get_workflow("templates/upscale-spandrel")`. Read `description`, `variables.upscale_model` and
+   `variables.upscale_filename`.
+2. `list_workflows` filtered to this template (`shape="utility"`, or whichever filter lists it), and read its
+   summary line.
+expected:
+1. `description` names `Kim2091/UltraSharp`, contains `CC BY-NC-SA 4.0`, says in words that this means
+   non-commercial use only, and says that another model set with `upscale_model` and `upscale_filename` has its own
+   licence. The exact sentence when specced: "The default model, Kim2091/UltraSharp, is licensed CC BY-NC-SA 4.0:
+   non-commercial use only. Another model set with 'upscale_model' and 'upscale_filename' has its own licence."
+   A reworded note that still states all four things passes.
+2. The model the note names is the one the template loads: `variables.upscale_model` is `Kim2091/UltraSharp` and
+   `variables.upscale_filename` is `4x-UltraSharp.pth`. If the default has moved to another model, the description
+   must name that model and that model's licence instead, and this arm is read against the new default.
+3. The template's `list_workflows` summary is "Upscales an input image with a Spandrel super-resolution model." It
+   carries no licence text, and the description still starts with that sentence.
+It is a **finding** if the description states no licence, if it names a model or a licence other than the default
+`upscale_model`'s, or if the definition has a top-level `license` key (it would be quoted for whatever model a
+caller sets).
+cleanup: none.
+metrics: none.
+
 ## Performance
