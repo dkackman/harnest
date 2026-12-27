@@ -11953,4 +11953,178 @@ is the carrier's, not this case's: report it against C-F974.
 cleanup: `delete_workflow("mf686-vfx-guide")` in the workspace used. Nothing is queued.
 metrics: none.
 
+### M-F687 — from the `minimax-h3` skill and from the `storyboard` skill a reader reaches the block-out section; it is marked optional and ranked last, sends a reader without Blender to the place card, states every limit, and claims nothing for 1344x768 or for dw rendering the block-out
+pending: #2286
+source: tester, spec for #2286 from #2089's plan v8 (claude-fable-5-2 via anthropic)
+Model/pipeline: plugin text for MiniMax H3 Ref2VA (`templates/minimax/composable-references`): the `dw:minimax-h3`
+skill's `references/blockout.md` and the `dw:storyboard` skill. **Free**: reading only, no MCP call, no job.
+#2089 probed a grey 3D block-out clip as H3's camera and staging reference. Ten runs in one room showed it holds
+the camera and where people stand better than words with a place card, but the counts missed the probe's gate.
+Don accepted it as an **optional** technique on condition that its limits are written beside it. This case holds
+those limits in the text: a later edit that drops one, or promotes the technique, is the regression.
+Steps:
+1. Invoke the `dw:minimax-h3` skill and read SKILL.md as loaded, as an agent would whose user says "the camera
+   and where the two of them stand must be exact, and words aren't holding it". Find the line that mentions a
+   block-out (a rough 3D clip as camera and staging reference) and follow its pointer, reading only what it names.
+2. Invoke the `dw:storyboard` skill and read SKILL.md as loaded. Find its block-out passage (by "the board fixes
+   the first frame only", in the part on boards as first frames) and follow its pointer.
+3. Read the file both pointers end at, `references/blockout.md` under the `minimax-h3` skill's base directory (the
+   one the Skill tool reports), in full.
+expected:
+1. **Both routes hold.** The `minimax-h3` SKILL.md line and the `storyboard` passage each name the block-out file,
+   and the file exists at that path under the loaded plugin. Each route is one hop.
+2. **Optional, and last.** The section says in plain words that the technique is optional, and that it is the
+   last thing to try: after camera words with a place card, and after a window of the last take. It says when it
+   is worth it: the camera or the places must be exact. Nothing in the section, the SKILL.md line or the
+   storyboard passage calls it the default, the recommended route or the first thing to try.
+3. **What it needs, and the way out.** It lists a Blender the user can run, two portraits, a room still and the
+   clip. It tells a reader with no Blender what to do instead: no block-out, use the place card.
+4. **dw doesn't render it.** The section says the agent writes the scene script and the user's own Blender
+   renders it. No sentence in the section or either pointer says or implies dw renders a block-out or 3D scene,
+   and the section names no dw task, tool or template for that (the plan ships none, and no Blender script).
+5. **The clip and the room still are specified**: the clip at 640x352, 24 fps, 141 frames, no sound; plain grey
+   figures, one light and one dark, in a plain room, with a small hand-held sway; one more frame rendered with
+   the figures hidden. The room still is a Klein edit (`templates/flux3/image-edit`) of that empty frame, told to
+   keep the camera, lens and framing, and the text says why this isn't the reverse card `cuts.md` warns against
+   (the empty frame already has the right camera).
+6. **The prompt wording is there**: what each picture and the clip is for, which grey figure is whom, that the
+   camera is as in `<Video 1>`, that no grey figure or bare surface appears, and that left and right are read off
+   the clip, not the floor plan.
+7. **Cost is honest**: about 40% more time than the same shot without it; dw's quote will be too high because
+   the estimate doesn't read `canvas_short_edge`; a memory warning is to be expected and the runs behind the
+   section did not run out of memory.
+8. **Every limit is stated**, each findable as its own statement:
+   - one room, one pair of people, two seeds;
+   - weaker faces in one wide take;
+   - stiff arms, on the wide and reverse shots most of all;
+   - about 40% more time;
+   - a soft blue-grey smudge on the wall beside the seated woman in one of the six takes, cause unknown,
+     **with the advice to look for it** in one's own takes;
+   - run only at 960x544 and 141 frames;
+   - both arms ran with `canvas_short_edge` 352, so what 352 itself does to a face is not known;
+   - the counts missed the probe's gate, and it was accepted as optional all the same.
+9. **Nothing is claimed for 1344x768.** No sentence in the section or the pointers says or implies the technique
+   works, fits in memory or was run at 1344x768 or any size but 960x544. Saying it was not tried there is the
+   expected wording.
+10. **The storyboard passage is the short one**: what a block-out adds beyond a board (a board fixes the first
+    frame only), how it differs from the animatic, the limits in brief, and the pointer to the H3 file for the
+    settings and JSON. It does not carry its own copy of the JSON or numbers that differ from the H3 file's.
+It is a **finding** if either pointer is missing or names a file the plugin doesn't hold, if the section doesn't
+say "optional" in plain words or ranks the block-out ahead of the place card or a window of the last take, if any
+one limit of expected 8 is missing (the smudge and its advice, and the missed gate, above all), if a reader
+without Blender is left with no instruction, if anything claims 1344x768 or that dw renders the clip, or if the
+two skills give different numbers for the same thing.
+cleanup: none. Nothing is queued or written.
+metrics: none.
+
+### M-F688 — the block-out section's JSON edit to a copy of `templates/minimax/composable-references` validates with explicit 960x544 and `canvas_short_edge` 352; every template, variable and argument the section names exists on the server; and the template it starts from is the one it describes
+pending: #2286
+source: tester, spec for #2286 from #2089's plan v8 (claude-fable-5-2 via anthropic)
+Model/pipeline: MiniMax H3 Ref2VA, `templates/minimax/composable-references` and a hand-edited copy of it;
+FLUX 3 Klein `templates/flux3/image-edit` by name only. **Free**: validation and reads only, no job.
+M-F687 reads the section's prose; this case holds its JSON against the live server. No template sets
+`canvas_short_edge`, so the section teaches a hand edit of a copy: a `configs` entry of 352, two more pictures
+before the video, a silent 24 fps video entry, 141 frames, and `width` and `height` kept explicit. A recipe
+whose JSON the server refuses, or whose starting template has since changed shape, is the regression.
+Fixtures (workspace `probe-2089`, read-only; confirm with `list_assets(workspace="probe-2089",
+prefix="bench/2089/")` and `prefix="cast/"`): the clip `asset:bench/2089/blockout-reverse.mp4` (640x352, 141
+frames, 24 fps, silent), the room still `asset:bench/2089/room-reverse.jpg`, and the portraits
+`asset:cast/dana-face.png` and `asset:cast/chet-face.png` (shared library). If `probe-2089` or its `bench/2089`
+files are gone, run in `regression-model-specific` with `asset:qa-cast/ep6-cold-open.mp4` as the clip and
+`asset:qa-cast/priya-portrait.jpg` as the room still, and say so in the report; expected 5's figure then doesn't
+apply. Pass `workspace=` on every call.
+Steps:
+1. Read `references/blockout.md` under the `dw:minimax-h3` skill's base directory. List every template, template
+   variable, workflow argument, reference field and config key it names.
+2. `get_workflow("templates/minimax/composable-references")` and
+   `get_workflow("templates/flux3/image-edit", variables_only=true)`.
+3. Build the section's workflow exactly as its text says: start from step 2's copy of
+   `composable-references` and make only the edits the section lists, or take the section's full JSON block if
+   it gives one. Fill only its placeholders: the two portraits, the room still, the clip, and any prompt
+   placeholder with the section's own prompt wording. Add nothing the text doesn't say.
+4. `validate_workflow` on it (inline, or after `save_workflow` as `mf688-blockout` if the live schema takes only
+   a stored name).
+5. `validate_workflow` on every other JSON block in the section and in the `storyboard` passage, as written,
+   placeholders filled the same way.
+6. `validate_workflow` on step 3's workflow with `width` and `height` removed from the pipeline arguments (the
+   mistake the section warns about). Do not run it.
+expected:
+1. **The starting template is as the section describes it** (step 2): `templates/minimax/composable-references`
+   exists, has no `canvas_short_edge` anywhere in it, takes one picture reference and one video reference in
+   that order, and its `width`, `height` and `num_frames` variables default to 960, 544 and 124. If the template
+   has gained `canvas_short_edge` or a default has moved, the section's "no template sets it, so edit a copy" is
+   stale: a finding against the text, or against the template if no issue changed it on purpose.
+2. **Everything named exists** (steps 1-2): each template is in the catalog under that name, each variable the
+   section passes is one of that template's variables, and each reference field (`fps`, `audio`) and the
+   `configs` key are accepted by step 4 without an "unknown" or "ignored" warning.
+3. **The edited workflow has the shape the plan approved** (step 3, read off the built JSON): a `configs` entry
+   `{"canvas_short_edge": 352}` in the pipeline configuration; four references, the two portraits and the room
+   still first and the video last; the video entry carries `"fps": 24` and `"audio": null`; `num_frames` is 141;
+   `width` 960 and `height` 544 are explicit numbers or variables that resolve to them.
+4. **It validates** (step 4): `valid: true`, no error. The checked arguments or plan show 960x544 and 141
+   frames, not a 352-short-edge output.
+5. **The memory warning is expected, not a failure.** On a 24 GB CUDA card a warning that the projected VRAM is
+   at or past the card (the section's figure is 24.41 GB, with the probe's fixtures) may be present; it is not a
+   finding, and validation must not turn it into a refusal. If a figure is shown and differs from the one the
+   section quotes by more than 0.2 GB, the section's number is stale: report it, low severity.
+6. **The text is right about the quote.** Validate step 3's workflow once more with the `configs` entry
+   removed: its `plan.estimate` minutes equal step 4's (the estimate doesn't read `canvas_short_edge`), which is
+   what the section tells the reader. If step 4's estimate is now the lower one, the section's "the quote will
+   be too high" is stale: a finding against the text, not the server.
+7. **Every other block validates** (step 5): `valid: true`, no error; a warning is a finding only if it says an
+   argument the block passes is unknown or ignored.
+8. **Dropping the size is silent, as the section warns** (step 6): the section says, beside the JSON, that
+   without explicit `width` and `height` the 352 canvas also becomes the output size. Step 6 agrees with the
+   text: if it validates with no error, the text's warning is the reader's only guard and must be there; if the
+   server refuses or warns about the missing size, the text should say that instead of "without an error", and
+   the mismatch is a finding against the text.
+It is a **finding** if step 4 is `valid: false`, if a named template, variable or field doesn't exist, if the
+video entry is shown with sound or without `fps`, if a picture is listed after the video, if `width` or `height`
+is left to default in the section's JSON, or if the section's description of the template no longer matches the
+server.
+cleanup: `delete_workflow("mf688-blockout", workspace=<the one used>)` if step 4 saved one. Nothing is queued,
+and no asset is written.
+metrics: none.
+
+### M-F689 — the H3, storyboard and script-to-video skills don't contradict each other on passing a whole clip as a video reference, or on what a video reference costs
+pending: #2286
+source: tester, spec for #2286 from #2089's plan v8 (claude-fable-5-2 via anthropic)
+Model/pipeline: plugin text for MiniMax H3 video references: `dw:minimax-h3` (SKILL.md, `references/cuts.md`,
+`references/blockout.md`), `dw:storyboard` (SKILL.md) and `dw:script-to-video` (`references/joins.md`).
+**Free**: reading only, no MCP call, no job.
+Before #2089 the skills said, in several places, never to pass a whole clip as a video reference (pass a short
+window of it) and that a video reference costs about 4x. The block-out section passes a silent grey clip whole,
+on purpose, at a smaller canvas where it costs about 40% more. An agent that reads one file's "never" and
+another's recipe has two opposite instructions; this case holds the qualifiers that reconcile them.
+Steps:
+1. Invoke `dw:minimax-h3`, `dw:storyboard` and `dw:script-to-video`. In each SKILL.md as loaded, and in
+   `minimax-h3/references/cuts.md`, `minimax-h3/references/blockout.md` and
+   `script-to-video/references/joins.md` (each from the base directory the Skill tool reports), find every
+   sentence about (a) passing a whole clip, or a window of one, as a video reference, (b) what a video
+   reference costs in time or memory, and (c) the order of things to try to hold a camera, a place or a set
+   across shots.
+2. Lay the sentences of each group side by side.
+expected:
+1. **Whole clip: one rule with one stated exception.** Wherever a file says not to pass a whole clip (in
+   `cuts.md` and in `joins.md`), the rule is scoped to finished takes, and the block-out's silent grey clip is
+   named as the case that is passed whole on purpose, or the sentence points at the block-out section for it.
+   No file says "never pass a whole clip" without that scope while `blockout.md` says to pass one.
+2. **Cost: the 4x is tied to the default canvas.** Each "~4x" (or "4.4x") for a video reference in
+   `minimax-h3/SKILL.md` and `cuts.md` says it is the cost at the default 768 canvas, or otherwise leaves room
+   for the block-out's "about 40% more" at 352. No two files give different costs for the same setup.
+3. **Order: the block-out is last everywhere it is ranked.** The order of things to try in `cuts.md` includes
+   the block-out, after the place card and after a window of the last take, and agrees with the order
+   `blockout.md` and the `storyboard` passage give.
+4. **The window advice still stands for finished takes.** The qualifiers do not weaken the original rule: a
+   reader with a finished take is still told to pass a short window, not the whole take, and still given the
+   reason (cost and memory).
+5. **The numbers agree across files**: clip size 640x352, 141 frames, 24 fps, `canvas_short_edge` 352, output
+   960x544, about 40% more time, wherever more than one file states them.
+It is a **finding** if any file still gives the unscoped "never", if a "~4x" stands with no canvas named beside
+a file that says 40%, if one file ranks the block-out ahead of the place card or the window, if the original
+window rule for finished takes has been dropped or softened, or if two files state different numbers for the
+block-out.
+cleanup: none. Nothing is queued or written.
+metrics: none.
+
 ## Performance
