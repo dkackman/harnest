@@ -261,6 +261,30 @@ smoke's Fixtures lists the asset too.
   Used by C-F238–C-F249 (#602's fit/restore). The geometry is the point, not the content:
   any replacement needs the same width, height, frame count and fps, re-read with
   `get_gallery_metadata`. Keep them across runs, never sweep them.
+- The `composite_video` set (C-F1796 on, dw#2248). Three are shared and read-only: the foreground **F**
+  `asset:qa-cast/ep3-shot1-incident.mp4` (124 frames, 960×544, 24 fps, 32 kHz stereo), the still **S**
+  `asset:places/spillway-crest-dawn.png` (2688×1536, so a different size and a slightly different shape from F),
+  and the background clips `asset:qa-cast/ep3-shot2-reply.mp4` (124 frames, 960×544, 24 fps),
+  `asset:qa-cast/long-film-4089.mp4` (4089 frames, 960×544, 24 fps), `asset:qa-cast/ep114-episode.mp4` (235
+  frames, 512×288, 24 fps) and `asset:qa-cast/ep504-shot1-dibber.mp4` (97 frames, 960×544, 24 fps). The rest are
+  in **this** workspace's assets under `qa-composite/`, made when missing and then kept, never swept:
+  - **M** `asset:qa-composite/ep3-shot1-matte.mp4`: F's BEN3 matte. Make it by running `templates/matte-video`
+    with `arguments={"video": "asset:qa-cast/ep3-shot1-incident.mp4"}` (validate first, about 0.4 min of GPU),
+    then `keep_output` the job's matte file under that name and `delete_output(job_id=<job>)`. It must read 124
+    frames, 960×544, 24 fps in `get_gallery_metadata`.
+  - **M-small** `asset:qa-composite/ep3-shot1-matte-640x480.mp4`: M at another size with the same frame count.
+    Make it with one CPU step, `fit_to_model(video="asset:qa-composite/ep3-shot1-matte.mp4", width=640,
+    height=480, num_frames=124, mode="crop")`, kept the same way. It must read 124 frames, 640×480.
+  - **M-black** `asset:qa-composite/matte-black.mp4`: 124 frames, 960×544, 24 fps, black on every frame
+    (C-F1803 only). Upload one with `upload_asset`, or make it with whatever step the server offers that
+    crushes M to black; check a frame with `get_output_frames` before relying on it.
+  - **B-fps** `asset:qa-composite/bg-other-fps.mp4`: any clip of at least 124 frames whose `fps` is not 24
+    (C-F1801's arm 12 only). None was in the shared assets when the cases were specced (2026-12-27); upload one
+    or keep a clip a template writes at another rate.
+  The content is not the point; the frame counts, sizes and rates are. Re-read a replacement with
+  `get_gallery_metadata`. The plan's own example inputs (workspace `probe-2248`: `asset:bench/1946/performer.mp4`,
+  its matte from job `c0b862ba1155`, `asset:composite/bg-river-path.mp4`) do the same job while they last, but
+  only inside that workspace.
 - `asset:qa-cast/ep150-episode.mp4` (323 frames, 48 kHz, 4 inner shots) and
   `asset:qa-cast/ep153-episode.mp4` (248 frames, 32 kHz, 2 inner shots) — two joined
   960×544 24 fps episodes in the shared `common/assets`, used by C-F380. Read-only, never
@@ -35441,6 +35465,373 @@ It is a **finding** if the description states no licence, if it names a model or
 `upscale_model`'s, or if the definition has a top-level `license` key (it would be quoted for whatever model a
 caller sets).
 cleanup: none.
+metrics: none.
+
+### C-F1796 — `get_task("composite_video")` lists its six arguments with their defaults and says exactly one background is needed
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+`composite_video` puts a clip's subject over a new background, using a matte clip. A caller learns its shape
+from `get_task` alone, so the six arguments, the two defaults and the one-background rule have to be there.
+Free: two read-only calls, no job.
+1. `get_task("composite_video")`.
+2. `list_tasks`, and find the `composite_video` entry.
+expected:
+1. `get_task` answers (no "unknown task") with exactly these arguments: `foreground`, `matte`, `background`,
+   `background_clip`, `shrink`, `feather`. `foreground` and `matte` are required; `background` and
+   `background_clip` are not.
+2. `shrink`'s default is `2` and `feather`'s default is `1`, each shown as a default the way `paste_into_box`'s
+   `feather` shows its own. Each description says the unit is pixels and that 0 is allowed; `shrink`'s says whole
+   pixels.
+3. The summary or the two background arguments' descriptions say that exactly one of `background` (a still) and
+   `background_clip` (a clip) must be given.
+4. `matte`'s description says which value shows which picture: white keeps the foreground, black shows the
+   background.
+5. `list_tasks` lists `composite_video`, and its summary line says it composites a clip over a background with
+   a matte. It names no model to download.
+It is a **finding** if an argument is missing or extra, if a default is absent or differs from 2 and 1, or if
+nothing says that one and only one background is needed.
+cleanup: none.
+metrics: none.
+
+### C-F1797 — `composite_video` over a still puts the subject on the new picture and keeps the foreground's frames, size, fps and sound
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+The task's main use. No model: CPU only, no download. All calls use `workspace="regression-complete"`. F, M
+and S are the `composite_video` set in "Fixtures"; make M first if it is missing. S is 2688×1536, so this also
+checks that a background of another size is scaled to fill and centre-cropped, not stretched or refused.
+W is `{"id": "c-f1797-still", "steps": [{"name": "comp", "task": {"command": "composite_video", "arguments":
+{"foreground": "asset:qa-cast/ep3-shot1-incident.mp4", "matte": "asset:qa-composite/ep3-shot1-matte.mp4",
+"background": "asset:places/spillway-crest-dawn.png"}}, "result": {"content_type": "video/mp4"}}]}`.
+1. `get_gallery_metadata` on F (`include_workflow=false`): note `frame_count`, `width`, `height`, `fps`,
+   `sample_rate`, `channels`, `frames`, `sample_format` and `pcm_sha256`.
+2. `validate_workflow(workflow=W)`. Read `valid` and `plan`.
+3. `run_workflow` W with the plan's cost bound, `wait_seconds=55`. Read `job.warnings`.
+4. `get_gallery_metadata` on the output (`include_workflow=false`).
+5. `get_output_frames` on the output at frames 0, 62 and 123, on F at the same frames, and on M at frame 62.
+expected:
+1. Validate is `valid: true`, and `plan` lists no download.
+2. The job succeeds with one video output and no warning.
+3. The output reads 124 frames, 960×544, 24.0 fps: F's numbers from step 1, not S's size.
+4. Its sound is F's: `sample_rate`, `channels`, `frames` and `sample_format` equal F's, and `pcm_sha256` equals
+   F's.
+5. On each of the three frames, the subject is where it is in F at that frame, and everything M shows as black
+   at that place is S's picture (the spillway at dawn). None of F's own room is visible, apart from a thin edge
+   at the subject's outline.
+6. The background is the same on all three frames (a still held for the whole clip). It fills the frame with
+   no bars, and it is not squeezed or stretched: S is cropped at its centre, so its middle is in the middle.
+It is a **finding** if the output has S's size or another frame count, if the sound is missing or its
+`pcm_sha256` differs from F's, if F's backdrop shows through where M is black, if the background has bars or is
+stretched, or if a different-size still is refused.
+cleanup: `delete_output(job_id=<job>)`.
+metrics: none.
+
+### C-F1798 — `composite_video` with `background_clip` gives a moving background, keeps the foreground's sound, and uses a longer or different-size clip from its start
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+The second background kind. CPU only. All calls use `workspace="regression-complete"`; F and M as in C-F1797.
+W(B) is C-F1797's W with `"background"` replaced by `"background_clip": B`, and the id `c-f1798-clip`.
+Validate each before running it (`wait_seconds=55`), then read `get_gallery_metadata` (`include_workflow=false`)
+and `get_output_frames` at frames 0, 62 and 123 of each output, and of B at the same frames.
+1. Arm 1, same length: B = `asset:qa-cast/ep3-shot2-reply.mp4` (124 frames, 960×544, 24 fps, about 11 dB
+   quieter than F).
+2. Arm 2, longer clip: B = `asset:qa-cast/long-film-4089.mp4` (4089 frames, 960×544, 24 fps).
+3. Arm 3, another size: B = `asset:qa-cast/ep114-episode.mp4` (235 frames, 512×288, 24 fps).
+expected:
+1. Arm 1: the job succeeds; the output reads 124 frames, 960×544, 24.0 fps. Outside the subject, each inspected
+   frame shows B's picture at the **same** frame number, so the background changes between frames 0, 62 and 123
+   as B does.
+2. Arm 1's sound is F's, not B's: `pcm_sha256` equals F's (C-F1797 step 1), and `mean_dbfs` is about -20, not
+   about -31.
+3. Arm 2: validate is clean, with no refusal for the longer clip. The output is 124 frames (about 5.17 s), not
+   4089, and its background at frames 0, 62 and 123 is B's frames 0, 62 and 123: the clip is used from its
+   start, neither sped up nor sampled across its length.
+4. Arm 3: validate is clean. The output is 960×544 and 124 frames; B's picture fills the frame with no bars and
+   is not stretched.
+5. No arm's job carries a warning, and none of F's own backdrop shows where M is black.
+It is a **finding** if the background is a single held frame, if B's sound is on the output, if the longer or
+smaller clip is refused, or if the output takes B's length or size.
+cleanup: `delete_output(job_id=<job>)` for each run.
+metrics: none.
+
+### C-F1799 — `shrink=0` and `feather=0` run, and give a different edge from the defaults and nothing else
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+`shrink` pulls the matte in by whole pixels and `feather` softens it; 0 is the legal bottom of both, and means
+the matte is used as it is. CPU only. `workspace="regression-complete"`; F, M and S as in C-F1797.
+One inline run of two steps, both with C-F1797's three arguments: `soft` with nothing more (the defaults, 2 and
+1), and `raw` with `"shrink": 0, "feather": 0` added. Validate first, `wait_seconds=55`.
+Then `compare_outputs(soft, raw)`, and `get_output_frames` at frame 62 of both.
+expected:
+1. Validate is `valid: true`: 0 is accepted for both arguments. The job succeeds with two video outputs, each
+   124 frames, 960×544, 24.0 fps.
+2. The two outputs are not identical: `compare_outputs` reports a difference.
+3. The difference lies along the subject's outline. On frame 62, the subject's interior and the background away
+   from the subject are the same in both; `raw` keeps a slightly wider, harder outline than `soft`.
+4. Both carry F's sound (`pcm_sha256` equal to F's).
+It is a **finding** if 0 is refused or silently replaced by the default (the two outputs identical), or if the
+outputs differ away from the outline.
+cleanup: `delete_output(job_id=<job>)`.
+metrics: none.
+
+### C-F1800 — `matte_video` then `composite_video` run as two steps of one job, and a silent foreground gives a silent composite
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+The matte usually comes from the step before, not from a file, so the task has to take a `previous_result:`
+matte. This case uses a foreground with no audio stream, which the task must leave silent, not fail on or give
+an empty track. About 0.3 min of GPU (BEN3 over 50 frames). `workspace="regression-complete"`.
+W is `{"id": "c-f1800-chain", "steps": [{"name": "matte", "task": {"command": "matte_video", "arguments":
+{"video": "asset:qa-fit/src-640x480-50f-silent.mp4"}}, "result": {"content_type": "video/mp4"}}, {"name":
+"comp", "task": {"command": "composite_video", "arguments": {"foreground":
+"asset:qa-fit/src-640x480-50f-silent.mp4", "matte": "previous_result:matte", "background":
+"asset:places/spillway-crest-dawn.png"}}, "result": {"content_type": "video/mp4"}}]}`.
+1. `validate_workflow(workflow=W)`, then `run_workflow` with its cost bound and `wait_seconds=55` (follow a
+   `still_running` reply with `wait_for_job`).
+2. `get_job`: read `manifest` and `warnings`.
+3. `get_gallery_metadata` on the `comp` output (`include_workflow=false`), and `get_output_frames` at frame 25.
+expected:
+1. Validate is `valid: true`: a matte that an earlier step will make is not refused for a size or length that
+   can't be read yet.
+2. One job succeeds, and its manifest holds the `comp` output (and the `matte` output, if the workflow saves it).
+3. The composite reads 50 frames, 640×480, 24.0 fps: the foreground's numbers.
+4. Its `media` has no audio fields at all (no `sample_rate`, `channels`, `pcm_sha256`), as the foreground's has
+   none. A silent track added to it is a failure of this bullet.
+5. Frame 25 shows the clip's subject over the spillway picture.
+It is a **finding** if validate refuses the chained matte, if the job fails for want of sound, or if the output
+carries an audio stream.
+cleanup: `delete_output(job_id=<job>)`.
+metrics: none.
+
+### C-F1801 — `composite_video` refuses mismatched or mis-typed file inputs at validate, each naming the numbers or the argument to change
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+Every refusal the task makes can be seen from files alone, so each must come from `validate_workflow`, before
+any job, and say what to change. Free: validate only, plus one refused `run_workflow`. All calls use
+`workspace="regression-complete"`. F, M, S, M-small and B-fps are the `composite_video` set in "Fixtures".
+W(args) is `{"id": "c-f1801", "steps": [{"name": "comp", "task": {"command": "composite_video", "arguments":
+args}, "result": {"content_type": "video/mp4"}}]}`. BASE is `{"foreground": F, "matte": M, "background": S}`.
+Each arm changes BASE as stated and is passed to `validate_workflow`.
+1. Controls: (a) BASE; (b) BASE with `"shrink": 0, "feather": 0`; (c) BASE with `"background_clip": null`
+   added; (d) BASE with `"feather": 0.5`.
+2. Matte frame count: `"foreground": "asset:qa-cast/ep504-shot1-dibber.mp4"` (97 frames against M's 124).
+3. Matte size: `"matte": "asset:qa-composite/ep3-shot1-matte-640x480.mp4"` (640×480 against F's 960×544).
+4. Both backgrounds: add `"background_clip": "asset:qa-cast/ep3-shot2-reply.mp4"`.
+5. No background: (a) remove `"background"`; (b) `"background": null`; (c) `"background": null,
+   "background_clip": null`.
+6. A clip as `background`: `"background": "asset:qa-cast/ep3-shot2-reply.mp4"`.
+7. A still as `background_clip`: remove `"background"`, add `"background_clip":
+   "asset:places/spillway-crest-dawn.png"`.
+8. Negative `shrink`: add `"shrink": -1`.
+9. Fractional `shrink`: add `"shrink": 1.5`.
+10. Negative `feather`: add `"feather": -1`.
+11. Background clip shorter than the foreground: remove `"background"`, add `"background_clip":
+    "asset:qa-cast/ep504-shot1-dibber.mp4"` (97 frames against F's 124).
+12. Background clip at another rate: remove `"background"`, add `"background_clip":
+    "asset:qa-composite/bg-other-fps.mp4"`. Read its `fps` with `get_gallery_metadata` first. With no such
+    fixture, report this arm as not run; never as passed.
+13. The same through variables: W with `"variables": {"fg": "", "bg": ""}`, `"foreground": "variable:fg"`,
+    `"matte": M`, `"background": "variable:bg"`, validated with `arguments={"fg":
+    "asset:qa-cast/ep504-shot1-dibber.mp4", "bg": "asset:places/spillway-crest-dawn.png"}`.
+14. No job: `list_jobs(workspace="regression-complete", limit=1)`; `run_workflow` with arm 2's workflow and
+    `acknowledged_cost={"fingerprint": "none", "minutes": null, "downloads": []}`; `list_jobs` again.
+expected:
+1. Controls: all four are `valid: true`. 0 is legal for both numbers, a null `background_clip` counts as not
+   given, and `feather` may be fractional.
+2. Arm 2: `valid: false`. The error names `matte` and `foreground` and both frame counts, 124 and 97.
+3. Arm 3: `valid: false`. The error names `matte` and both sizes, 640×480 and 960×544.
+4. Arm 4: `valid: false`. The error names both `background` and `background_clip` and says to give only one.
+5. Arm 5: (a), (b) and (c) are each `valid: false`, with an error that names `background` and
+   `background_clip` and says one of them is needed. A null is treated as not given, in all three.
+6. Arm 6: `valid: false`. The error says `background` takes a still and names `background_clip` as the argument
+   for a clip.
+7. Arm 7: `valid: false`. The error says `background_clip` takes a clip and names `background` as the argument
+   for a still.
+8. Arm 8: `valid: false`, naming `shrink` and that it must be 0 or above.
+9. Arm 9: `valid: false`, naming `shrink` and that it must be a whole number. It is not rounded.
+10. Arm 10: `valid: false`, naming `feather` and that it must be 0 or above.
+11. Arm 11: `valid: false`. The error names `background_clip` and both lengths, 97 and 124 frames (or the two
+    durations).
+12. Arm 12: `valid: false`. The error names `background_clip` and both rates, the fixture's and 24.
+13. Arm 13: the same refusal as arm 2, with both counts.
+14. Arm 14: `run_workflow` is refused with arm 2's reason, and the two `list_jobs` answers name the same newest
+    job: nothing was queued.
+It is a **finding** if any of arms 2 to 13 validates clean, if a refusal names neither the argument nor the
+numbers it is about, if a bad number is clamped or rounded and accepted, or if a control is refused.
+cleanup: none.
+metrics: none.
+
+### C-F1802 — a matte or foreground from an earlier step that doesn't fit fails the job before compositing, with both numbers, and writes no composite
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+When the matte or the foreground comes from a step, validate can't read its length or size, so the refusal
+moves to run time. It has to come before any compositing and say the same thing C-F1801's refusals say. CPU
+only: `fit_to_model` and `video_frames` stand in for the earlier step. `workspace="regression-complete"`; F, M
+and S as in C-F1797. Each arm is one inline workflow: validate it, and run it only if validate is clean
+(`wait_seconds=55`), then `get_job`.
+1. Arm 1, frame count: step `short` = `fit_to_model(video=M, width=960, height=544, num_frames=97,
+   mode="crop")`; step `comp` = `composite_video(foreground=F, matte="previous_result:short", background=S)`.
+2. Arm 2, size: step `small` = `fit_to_model(video=M, width=640, height=480, num_frames=124, mode="crop")`;
+   step `comp` with `matte="previous_result:small"`.
+3. Arm 3, bare frames: step `frames` = `{"name": "frames", "task": {"command": "video_frames", "arguments":
+   {"video": F}}}`; step `comp` = `composite_video(foreground="previous_result:frames", matte=M, background=S)`.
+4. Control: step `same` = `fit_to_model(video=M, width=960, height=544, num_frames=124, mode="crop")`; step
+   `comp` with `matte="previous_result:same"`.
+expected:
+1. Arm 1: refused, at validate or by the job failing. Either way the message names `matte` and `foreground` and
+   both frame counts, 97 and 124. If it ran, the job's `status` is `failed`, `error` holds that message, and the
+   manifest has no `comp` output.
+2. Arm 2: the same, with both sizes, 640×480 and 960×544.
+3. Arm 3: refused the same way, with a message that says `foreground` is frames with no frame rate and that it
+   needs a clip (or names what gives the frames a rate). No composite is written at a guessed rate.
+4. Control: the job succeeds, and `comp` reads 124 frames, 960×544, 24.0 fps.
+5. A failed arm's `error` is the task's own sentence. It is not a traceback, an array-shape error or an encoder
+   error.
+It is a **finding** if a mismatched arm succeeds (a matte stretched, trimmed or looped to fit), if it fails
+with a message that carries no numbers, if a composite file is left behind by a failed arm, or if the control
+fails.
+cleanup: `delete_output(job_id=<job>)` for every job that ran.
+metrics: none.
+
+### C-F1803 — an all-black matte gives the background alone, with a warning that says so
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+A matte with nothing in it is almost always a mistake (the wrong file, or a matting step that found no
+subject), but it is a legal input: the task runs, and warns. CPU only. `workspace="regression-complete"`; F and
+S as in C-F1797; M-black is in "Fixtures". With no M-black, report the case as not run.
+1. Validate, then run (`wait_seconds=55`), C-F1797's W with `"matte": "asset:qa-composite/matte-black.mp4"` and
+   the id `c-f1803-black`.
+2. `get_job`: read `status` and `warnings`. `get_job_events` if `warnings` is empty.
+3. `get_gallery_metadata` on the output, and `get_output_frames` at frames 0 and 123.
+expected:
+1. The job succeeds. It is not refused at validate and does not fail.
+2. `job.warnings` holds one warning that names `matte`, says it is black on every frame (nothing of the
+   foreground is shown) and that the output is the background alone.
+3. Both frames show S's picture and nothing of F. The output is still 124 frames, 960×544, 24.0 fps, with F's
+   sound.
+4. C-F1797's run, with a real matte, carries no such warning.
+It is a **finding** if the job succeeds with no warning, if the warning is only in the server log and not on
+the job, or if the task refuses the matte.
+cleanup: `delete_output(job_id=<job>)`.
+metrics: none.
+
+### C-F1804 — `templates/composite-video` is in the catalog with its five variables, and its description says what it needs and that the camera should be locked
+pending: #2269
+source: tester, spec for #2269 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+The template is how most callers reach the task: one clip in, matte made and composite written. Free: two
+read-only calls.
+1. `list_workflows` filtered so the template is listed (`shape="utility"`, or whichever filter lists it).
+2. `get_workflow("templates/composite-video")`.
+expected:
+1. `list_workflows` lists `templates/composite-video`, with a summary that says it puts a clip's subject over a
+   new background.
+2. Its variables are exactly `video`, `background`, `background_clip`, `shrink` and `feather`. `video` is
+   required. `background` and `background_clip` both default to none, so either can be the one given. `shrink`
+   defaults to 2 and `feather` to 1, the task's own defaults.
+3. The description says what the caller must bring: a clip with a subject, and one background, a still or a
+   clip.
+4. The description says the camera should be locked (in the clip, and in a background clip).
+5. The workflow has a `matte_video` step feeding a `composite_video` step, and the matte is saved as an
+   intermediate, not as a second final output.
+It is a **finding** if a variable is missing or extra, if the description doesn't mention the locked camera, or
+if the template needs the caller to supply a matte.
+cleanup: none.
+metrics: none.
+
+### C-F1805 — `templates/composite-video` and `templates/matte-video` are priced: a curated cost in the catalog and a time estimate at validate, with no `unpriced_reason`
+pending: #2269
+source: tester, spec for #2269 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+`matte_video` had no cost of its own, so a host that had never run it could quote nothing. On a host that has
+run it, validate already answers from observed runs (`basis: "observed"`), which hides a missing curated cost.
+So this case reads the catalog's own cost too. Free. `workspace="regression-complete"`.
+1. `list_workflows` filtered to the two templates, in the form that shows each entry's cost. Read the cost
+   entry of `templates/matte-video`, of `templates/composite-video`, and of one long-priced template (say
+   `templates/upscale-spandrel`) for the shape.
+2. `validate_workflow(name="templates/matte-video", arguments={"video":
+   "asset:qa-cast/ep3-shot1-incident.mp4"})`.
+3. `validate_workflow(name="templates/composite-video", arguments={"video":
+   "asset:qa-cast/ep3-shot1-incident.mp4", "background": "asset:places/spillway-crest-dawn.png"})`.
+expected:
+1. Both templates' catalog entries carry a cost with a number of minutes, in the same shape as the long-priced
+   template's. Neither is null, absent or marked unpriced.
+2. Step 2: `valid: true`; `plan.estimate.minutes` is a number above 0, and `plan` carries no `unpriced_reason`.
+3. Step 3: the same.
+It is a **finding** if either template has no curated cost, or if either validate answers `minutes: null` or an
+`unpriced_reason`.
+cleanup: none.
+metrics: none.
+
+### C-F1806 — `templates/composite-video` runs with only a clip and a still, and with a background clip instead, each saving a matte and a composite with the clip's sound
+pending: #2269
+source: tester, spec for #2269 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+The template's two ways in. Each run is about 0.4 min of GPU (BEN3 over 124 frames) plus the CPU composite.
+`workspace="regression-complete"`; F and S as in C-F1797. Validate each arm, bind its cost, run with
+`wait_seconds=55`, then `get_job` (manifest, warnings), `get_gallery_metadata` (`include_workflow=false`) on
+the composite, and `get_output_frames` at frames 0 and 123 of the composite and at frame 62 of the matte.
+1. Arm 1, a still: `arguments={"video": "asset:qa-cast/ep3-shot1-incident.mp4", "background":
+   "asset:places/spillway-crest-dawn.png"}`. Nothing else is passed.
+2. Arm 2, a clip: `arguments={"video": "asset:qa-cast/ep3-shot1-incident.mp4", "background": null,
+   "background_clip": "asset:qa-cast/ep3-shot2-reply.mp4"}`.
+3. Arm 3, validate only: (a) `arguments={"video": F}` with no background; (b) arm 1's arguments with
+   `"background_clip": "asset:qa-cast/ep3-shot2-reply.mp4"` added.
+expected:
+1. Arms 1 and 2: validate is clean and the job succeeds with no warning.
+2. Each job's manifest has two files: the matte, with an intermediate role, and the composite, as the final
+   output. The matte is a grey clip of 124 frames, 960×544, with the subject white on black at frame 62.
+3. Each composite reads 124 frames, 960×544, 24.0 fps, and its sound is the clip's: `pcm_sha256` equals F's
+   (read F's with `get_gallery_metadata`).
+4. Arm 1's composite shows the subject over the spillway picture, the same on both frames. Arm 2's shows it
+   over shot 2's picture, which differs between frame 0 and frame 123 as shot 2 does.
+5. Arm 3: (a) and (b) are both `valid: false`, with the task's one-background message naming `background` and
+   `background_clip`. Neither queues a job.
+It is a **finding** if arm 1 needs `background_clip`, `shrink` or `feather` passed to run, if arm 2 is refused
+because `background` is null, if the matte is missing from the manifest or saved as a second final output, or
+if the composite is silent.
+cleanup: `delete_output(job_id=<job>)` for both runs.
+metrics: none.
+
+### C-F1807 — the tasks guide carries the background advice for `composite_video`, and names `grade` as a hand adjustment, not a match
+pending: #2269
+source: tester, spec for #2269 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+A composite reads as false when the background doesn't suit the foreground, and no tool here matches one to the
+other. The guide has to say how to choose a background and has to be straight about what `grade` does. Free.
+1. `get_guide("tasks")` in its index form, then the section that covers `composite_video` (and the one for
+   `templates/composite-video` if the index gives it its own).
+2. `get_task("composite_video")`, for whether it points at that section.
+expected:
+1. The guide has a section on `composite_video`, reachable from the index by the task's name.
+2. It gives advice on making the background belong, in whatever words: generate the background to match the
+   shot (same light direction and warmth, camera height, shot size and blur; an empty place, a locked camera);
+   prefer a clip to a still where the place would really move; finish both halves together (`film_grain` or
+   `apply_lut` over the composite); and use the H3 swap instead when the light on the actor gives it away.
+3. It names `grade` as a way to bring the background's tone toward the shot, and says in words that this is an
+   adjustment made by hand: `grade` can't measure one picture and match another to it. It does not say, or
+   imply, that `grade` or the task matches the foreground to the background.
+4. It states the limits: the shot needs a locked camera (or a background clip that moves the same way), a hole
+   in the matte stays a hole, and the actor keeps the light of the original shot.
+5. While the plan's note stands, the advice is marked as untested by eye. Once Don has judged S3's comparison
+   the wording may change; this bullet then passes on whatever the guide says of that verdict.
+It is a **finding** if the advice or the limits are missing, if `grade` is described as matching the two
+automatically, or if the section promises colour or light matching, or shadows.
+cleanup: none.
+metrics: none.
+
+### C-F1808 — `composite_video` carries a joined foreground's shots onto the composite
+pending: #2268
+source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthropic)
+A cut that has been composited must still say where its shots are, or `assess_output` and a later recut lose
+the joins. About 0.7 min of GPU (BEN3 over 235 frames). `workspace="regression-complete"`. The foreground is
+`asset:qa-cast/ep114-episode.mp4`: 235 frames, 512×288, 24 fps, 48 kHz stereo, five shots in `media.shots`.
+1. `get_gallery_metadata` on the foreground (`include_workflow=false`): note `media.shots` and `pcm_sha256`.
+2. Validate, then run (`wait_seconds=55`, then `wait_for_job` if still running), C-F1800's W with both
+   `asset:qa-fit/src-640x480-50f-silent.mp4` references replaced by `asset:qa-cast/ep114-episode.mp4`, and the
+   id `c-f1808-shots`.
+3. `get_gallery_metadata` on the `comp` output (`include_workflow=false`).
+expected:
+1. The job succeeds. The composite reads 235 frames, 512×288, 24.0 fps.
+2. Its `media.shots` equals the foreground's: five entries with the same `name`, `start_frame`, `num_frames`,
+   `start_sample`, `num_samples` and `hard_cut` values.
+3. Its sound is the foreground's (`pcm_sha256` equal).
+It is a **finding** if `media.shots` is null or differs from the foreground's, or if the sound differs.
+cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
 ## Performance
