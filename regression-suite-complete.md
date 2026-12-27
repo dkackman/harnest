@@ -35997,4 +35997,313 @@ It is a **finding** if arm 1's entry is missing or carries `revision: null`, if 
 cleanup: none.
 metrics: none.
 
+### C-F1814 — `text_overlay` with three literal `captions` shows each caption alone inside its own window and nothing in the gaps, and keeps the clip's length, frame rate and audio
+pending: #2282
+source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
+CPU, one utility run plus the level reads. `workspace="regression-complete"`. Needs
+`asset:qa-cast/ep3-shot1-incident.mp4` (Fixtures). One workflow, `id` `qa-c-f1814`, every step saved as
+`video/mp4`: `src` as in C-F1767 (`trim_video` to exactly 120 frames, 5 s at 24 fps, with its sound), then one
+`text_overlay` step per arm with `"media": "previous_result:src"`, no `text`, and CAPS, which is `"captions":
+[{"text": "ONE", "start": 0.5, "end": 1.5}, {"text": "TWO", "start": 2, "end": 3}, {"text": "THREE", "start":
+3, "end": 4}]`. At 24 fps the windows are frames 12–35, 48–71 and 72–95.
+1. `plain`: CAPS and `"band": {"width": "frame", "opacity": 1}`.
+2. `styled`: CAPS and `"position": {"x": 0.1, "y": 0.1, "w": 0.8, "h": 0.2}, "align": "left", "color": "#ffff00",
+   "band": {"color": "white", "opacity": 1}`.
+3. `one`: `"captions": [{"text": "ONLY", "start": 1, "end": 3}]` and arm 1's band.
+Validate, run with `wait_seconds=55`, `get_job`. Then `get_output_frames` on `plain` at `["frame:6",
+"frame:24", "frame:42", "frame:60", "frame:71", "frame:72", "frame:84", "frame:108", "frame:119"]`, and
+`compare_outputs` of `src` and `plain` (`baseline` `src`) at the same frames, once with a crop inside the band
+and once with crop `[0, 0, 960, 360]`. `get_output_frames` on `styled` at frames 24, 60 and 84, and on `one` at
+frames 12, 48 and 96. `get_gallery_metadata` on `src` and `plain`, and the level of both soundtracks as in
+C-F1752 arm 3.
+expected:
+- The job validates clean and completes. Every output is 120 frames, 24 fps, 960×544, with its audio stream.
+- "Absent" and "present" are as in C-F1767 (the band crop matches `src` but for re-encoding, or differs plainly
+  with the word readable).
+- 1: frame 24 shows "ONE" and no other caption; frames 60 and 71 show "TWO" alone; frames 72 and 84 show
+  "THREE" alone (at the shared boundary the text changes, and no frame read shows two captions or a blend of
+  them); frames 6 (before the first), 42 (the gap), 108 and 119 (after the last) are absent: no text and no
+  band.
+- Above the bottom third `plain` matches `src` but for re-encoding at every frame read.
+- 2: each caption is inside the box (the frame's top 10–30%, between 10% and 90% of its width), on the left of
+  it, yellow on a white band that hugs the text: `position`, `align`, `color` and `band` apply to captions as
+  they do to `text`.
+- 3: a list of one entry works: "ONLY" at frame 48, absent at frames 12 and 96.
+- `plain`'s `duration_seconds`, `fps` and `frame_count` equal `src`'s, and its soundtrack's mean and peak
+  levels are within 0.5 dB of `src`'s.
+It is a **finding** if a caption is missing inside its window, shows in a gap or in another caption's window,
+two captions show in one frame, a later caption repeats an earlier one's text (a cached layer reused), the
+band stays up in a gap, the frame count, rate or duration changes, or the audio is dropped, shortened or
+changed in level.
+cleanup: `delete_output(job_id=…)` for every job, the `slice_audio` ones included.
+metrics: none.
+
+### C-F1815 — a clip transcribed in the same workflow and passed whole as `captions` shows the transcript's words at the transcript's times, for segment and for word timestamps
+pending: #2282
+source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
+One short transcription (whisper-base) plus CPU work. `workspace="regression-complete"`. Needs
+`asset:qa-cast/priya-voice.wav` (Fixtures: 7.453 s of mono speech). One workflow, `id` `qa-c-f1815`. D is the
+`device` `get_server_info` reports.
+- `plate`: C-F1759's `text_card` plate (`image/png`).
+- `hold`: `stills_to_video` `{"images": ["previous_result:plate"], "durations": 8, "fps": 24}` (192 frames).
+- `talk`: `pair_audio` `{"video": "previous_result:hold", "audio": "asset:qa-cast/priya-voice.wav", "fit":
+  "video"}`, saved `video/mp4`: a flat clip with speech on it.
+- `seg`: `transcribe_audio` `{"audio": "previous_result:talk", "timestamps": "segment", "device": D}`, result
+  `application/json`. `words`: the same with `"timestamps": "word"`.
+- `cap_seg`: `text_overlay` `{"media": "previous_result:talk", "captions": "previous_result:seg", "band":
+  {"width": "frame", "opacity": 1}}`, saved `video/mp4`. `cap_words`: the same with `"previous_result:words"`.
+- `cap_list`: the same with `"captions": "previous_result:words.chunks"` (the chunk list alone).
+Validate, run with `wait_seconds=55` (follow `still_running` with `wait_for_job`), `get_job`,
+`get_job_events`. Read `seg` and `words` with `get_output_text`. For `cap_seg`, read a frame at the middle of
+each chunk (`frame:<round(24 × (start + end) / 2)>`). For `cap_words` and `cap_list`, do the same for five
+chunks spread over the clip that carry no `suspect` (or `suspect: "long"`). Where the first chunk starts 0.3 s
+or more into the clip, also read `frame:2`; where the last chunk ends 0.3 s or more before 8 s, also read
+`frame:190`. `get_gallery_metadata` on `talk` and `cap_seg`.
+A second workflow, `id` `qa-c-f1815-plain`: `plate`, `hold`, `talk` as above; `txt`, `transcribe_audio` with no
+`timestamps` (result `text/plain`); `cap`, `text_overlay` with `"captions": "previous_result:txt"`. Validate
+and, if it says `valid: true`, run it.
+expected:
+- The first workflow validates clean (the references are not refused at validation) and completes.
+- `cap_seg`: each frame read shows that chunk's words (all of them, or for a chunk too long for two lines the
+  part of it whose turn it is: C-F1816), in the transcript's spelling, and no words of another chunk.
+- `cap_words`: each frame read shows the one word whose chunk it is, and not the word before or after it.
+- `cap_list` matches `cap_words` at the same frames: the chunk list and the whole result are the same input.
+- The frames read before the first chunk and after the last show no text and no band.
+- `cap_seg` has `talk`'s `frame_count` (192), `fps` and `duration_seconds`, and its audio stream.
+- A chunk the transcript marks `suspect` with `no_words`, `repetition`, `stock_phrase` or `silent` is not
+  drawn, and the job's events or warnings say which was skipped (C-F1817 forces this; here it only matters if
+  the transcript happens to carry one).
+- The second workflow is refused at validate or its job fails. The message names `text_overlay` and `captions`
+  and says the transcript carries no timed entries (or names `timestamps`). It is not a traceback, and there is
+  no `cap` output.
+It is a **finding** if a whole transcript is refused as `captions`, the words on screen are not the
+transcript's, a caption shows at a time its chunk doesn't cover (text more than two frames outside its
+chunk's `start` and `end`), `cap_list` differs from `cap_words`, the audio is lost, or the untimed transcript
+is drawn as one caption or fails with a bare traceback.
+cleanup: `delete_output(job_id=…)` for both jobs.
+metrics: none.
+
+### C-F1816 — captions wrap to two lines at most, a longer entry becomes successive captions inside its own time, and every caption of a clip is drawn at one size: about 5% of the shorter side, smaller only when a word can't fit, or the `font_size` given
+pending: #2282
+source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
+CPU, one utility run plus one run that must fail. `workspace="regression-complete"`. One workflow, `id`
+`qa-c-f1816`: `plate` (C-F1759's `text_card` plate, 960×544); `hold`, `stills_to_video` `{"images":
+["previous_result:plate"], "durations": 6, "fps": 24}` (144 frames, saved `video/mp4`); then one
+`text_overlay` step per arm with `"media": "previous_result:hold"`, `"band": {"color": "white", "opacity": 1},
+"color": "black"` and the arm's arguments, saved `video/mp4`. MID is `"the quick brown fox jumps over the lazy
+dog and then keeps on running far away"` (80 characters). LONG is the 48 words `"one two three four five six
+seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty
+alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec
+romeo sierra tango uniform victor whiskey xray yankee zulu amber birch"` (about 310 characters). CAPS is
+`[{"text": "SHORT", "start": 0, "end": 0.75}, {"text": MID, "start": 0.75, "end": 1.5}, {"text": LONG,
+"start": 1.5, "end": 5.5}, {"text": "END", "start": 5.5, "end": 6}]`.
+1. `default`: `"captions": CAPS`.
+2. `big`: `"captions": CAPS, "font_size": 44`.
+3. `narrow`: `"captions": [{"text": "SHORT", "start": 0, "end": 1}, {"text": "EXTRAORDINARILY", "start": 1,
+   "end": 2}], "position": {"x": 0.4, "y": 0.4, "w": 0.12, "h": 0.2}` (a box 115 px wide, narrower than the
+   long word at the default size).
+4. `spaced`: `"captions": CAPS, "line_spacing": 2, "margin": 0.15`.
+5. Its own workflow (`plate`, `hold`, one overlay), which must not save an overlay: `"captions": [{"text":
+   "SHORT", "start": 0, "end": 1}, {"text": "EXTRAORDINARILY", "start": 1, "end": 2}], "font_size": 200`.
+Validate, run with `wait_seconds=55`, `get_job`. On `default`, `big` and `spaced`, `get_output_frames` at
+`["frame:9", "frame:27"]` and at every sixth frame from 38 to 128 (`frame:38`, `frame:44`, … `frame:128`: 16
+frames inside LONG's window), and at `frame:138`. On `narrow` at frames 12 and 36. `compare_outputs` of `hold`
+and `default` (`baseline` `hold`) with crop `[0, 0, 960, 360]` at frames 9, 27, 80 and 138.
+expected:
+- The first workflow validates clean and completes; every output is 144 frames at 24 fps.
+- 1, size: "SHORT" at frame 9 is small text, not text fitted to the region: its line is about 27 px (5% of
+  544; a capital 15 to 30 px tall), where C-F1762 arm 1's fitted word fills most of the bottom third. Every
+  other frame read shows letters of that same height.
+- 1, wrapping: MID at frame 27 is whole on two lines, as one caption. No frame read shows more than two lines.
+  Every caption is inside the bottom third, clear of the side margins, with no letter cut at an edge.
+- 1, splitting: in LONG's window each frame read shows a run of consecutive words of LONG, on at most two
+  lines. Over the 16 frames the runs go forward through LONG in order, never back; the earliest (frame 38)
+  starts at "one" and the latest (frame 128) ends at "birch"; there are at least three different runs; and no
+  frame read in the window is blank. No word of LONG shows at frame 27 or frame 138, which show MID and "END".
+  Runs get time in proportion to their length: no run stays for more than twice the frames of another run with
+  about as many characters.
+- 2: every caption's letters are plainly larger than in 1 (44 px against about 27) and all one size; still at
+  most two lines per frame, inside the region; MID may now be split; and LONG takes more runs than in 1.
+- 3: "EXTRAORDINARILY" is whole, on one line, inside the box, at a size smaller than 1's; and "SHORT" at frame
+  12 has letters of that same reduced height (one size for the clip), not the 27 px default.
+- 4: as 1, with the two lines of a caption visibly further apart and every caption at least 15% of the frame
+  width from each side: `line_spacing` and `margin` apply to captions.
+- (the `compare_outputs` reads) nothing above the bottom third differs from `hold` beyond re-encoding.
+- 5: refused at validate or the job fails with no overlay output. The message names `text_overlay`,
+  `font_size` and the word that can't fit ("EXTRAORDINARILY"), and is not a traceback.
+It is a **finding** if any frame shows three or more lines, a word is cut at the region's or frame's edge or
+broken mid-word, a word of LONG is skipped, repeated out of order or shown outside 1.5–5.5 s, LONG is drawn as
+one caption in small text (or shrinks every other caption), captions in one clip differ in size, the default
+size fills the region, `font_size` is ignored, 3 fails instead of reducing the size, or 5 saves a clip with
+the word shrunk or clipped.
+cleanup: `delete_output(job_id=…)` for both jobs.
+metrics: none.
+
+### C-F1817 — `captions` skips an entry marked `suspect` as `no_words`, `repetition`, `stock_phrase` or `silent` and says so, draws one marked `long`, ends an overlapping entry where the next starts, and leaves out an entry that covers no frame or starts after the clip
+pending: #2282
+source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
+CPU, one utility run. `workspace="regression-complete"`. C-F1816's `plate` and 6 s `hold` (144 frames at 24
+fps), `id` `qa-c-f1817`, then one `text_overlay` step per arm with `"media": "previous_result:hold"`, `"band":
+{"color": "white", "opacity": 1}, "color": "black"`, saved `video/mp4`. Entries are in `transcribe_audio`'s
+chunk shape (`get_task("transcribe_audio")`: `{start, end, text}` plus an optional `suspect` reason), which is
+what a transcript passed whole contains. E is:
+`[{"text": "KEEP", "start": 0, "end": 0.5},
+{"text": "GHOSTA", "start": 0.5, "end": 1, "suspect": "no_words"},
+{"text": "GHOSTB", "start": 1, "end": 1.5, "suspect": "repetition"},
+{"text": "GHOSTC", "start": 1.5, "end": 2, "suspect": "stock_phrase"},
+{"text": "GHOSTD", "start": 2, "end": 2.5, "suspect": "silent"},
+{"text": "DRAWN", "start": 2.5, "end": 3.5, "suspect": "long"},
+{"text": "FIRST", "start": 3.5, "end": 5},
+{"text": "SECOND", "start": 4, "end": 4.5},
+{"text": "SLIVER", "start": 5.01, "end": 5.02},
+{"text": "ZERO", "start": 5.2, "end": 5.2},
+{"text": "TAIL", "start": 5.5, "end": 20},
+{"text": "LATE", "start": 9, "end": 10}]`
+(no frame starts between 5.01 and 5.02 s: frame 120 starts at 5.000 and frame 121 at 5.042).
+1. `list`: `"captions": E`.
+2. `whole`: `"captions": {"text": "KEEP DRAWN FIRST SECOND TAIL", "chunks": E}` (the shape of a whole
+   `transcribe_audio` result, given literally).
+Validate, run with `wait_seconds=55`, then `get_job` (`warnings`) and `get_job_events`. `get_output_frames` on
+each output at `["frame:6", "frame:18", "frame:30", "frame:42", "frame:54", "frame:72", "frame:90",
+"frame:102", "frame:114", "frame:121", "frame:126", "frame:138", "frame:143"]`.
+expected:
+- The workflow validates clean and the job completes: none of these entries is an error. Both outputs are 144
+  frames at 24 fps.
+- Frame 6 shows "KEEP". Frames 18, 30, 42 and 54 (the four skipped entries' windows) show no text and no band.
+- Frame 72 shows "DRAWN": a `long` entry is real speech and is drawn.
+- Frame 90 (3.75 s) shows "FIRST" alone; frame 102 (4.25 s) shows "SECOND" alone; frame 114 (4.75 s) shows
+  nothing: "FIRST" ended where "SECOND" started and does not come back after it.
+- Frames 121 and 126 show nothing ("SLIVER" and "ZERO" cover no frame). Frames 138 and 143 show "TAIL": an
+  entry that runs past the clip's end stays to the last frame. "LATE" is nowhere.
+- The job's events or `warnings` name each of the four skipped entries (by its text or its position in the
+  list) with its reason, so a reader can tell which words were left out and why. They also record that "FIRST"
+  was cut short by the next entry and that "SLIVER", "ZERO" and "LATE" were not drawn. Nothing says "DRAWN"
+  was skipped.
+- `whole` matches `list` at every frame read, with the same events.
+It is a **finding** if any `GHOST` text reaches the screen, "DRAWN" is skipped, a skip is silent, "FIRST" and
+"SECOND" show together or "FIRST" returns at 4.5 s, the overlap, the frameless entries, the zero-length entry
+or the late one fail the job or the validation, "TAIL" stops before the last frame, or the literal
+whole-result form is refused.
+cleanup: `delete_output(job_id=…)` for the job.
+metrics: none.
+
+### C-F1818 — `text_overlay` refuses `captions` given with `text`, neither of the two, an empty list, an entry with no text or no time or ending before it starts (named by its position), captions on a still, captions with a timing argument, and captions none of which can be shown
+pending: #2282
+source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
+Free unless a refusal fails to happen, plus one control run and the run-time arms (14 to 16, up to eight short
+CPU runs). `workspace="regression-complete"`. C-F1767's shape with one overlay step (`id` `qa-c-f1818`; `src`
+is 5 s, 120 frames at 24 fps): each arm is `validate_workflow` with `{"media": "previous_result:src", <the
+arm's arguments>}`. OK is `{"text": "FINE", "start": 0, "end": 1}` and OK2 is `{"text": "ALSO", "start": 3,
+"end": 4}`; a bad entry B is always sent as `"captions": [OK, B, OK2]`, so it is the second entry. If an arm in
+1–13 says `valid: true`, also `run_workflow(..., wait_seconds=55)` and judge the job.
+1. Both: `"text": "TITLE", "captions": [OK]`.
+2. Neither: no `text` and no `captions`.
+3. Empty: `"captions": []`.
+4. No text: B is `{"start": 1, "end": 2}`; and B is `{"text": "", "start": 1, "end": 2}`.
+5. No time: B is `{"text": "x"}`; B is `{"text": "x", "end": 2}`; B is `{"text": "x", "start": 1}`.
+6. Ends before it starts: B is `{"text": "x", "start": 2.5, "end": 1.5}`.
+7. A time that isn't a number: B is `{"text": "x", "start": "soon", "end": 2}`.
+8. An entry that isn't an object: B is `"x"`.
+9. Not a list or a transcript: `"captions": "hello"`; and `"captions": 5`.
+10. On a still: C-F1759's shape, one overlay step over the `plate` still with `"captions": [OK]`.
+11. `"captions": [OK], "start_seconds": 0`.
+12. `"captions": [OK], "end_seconds": 4`.
+13. `"captions": [OK], "fade_seconds": 0.25`.
+14. Run time, none can be shown, one workflow each: (a) `"captions": [{"text": "x", "start": 9, "end": 10},
+    {"text": "y", "start": 12, "end": 13}]` (both after the 5 s clip); (b) `"captions": [{"text": "x", "start":
+    0, "end": 1, "suspect": "silent"}, {"text": "y", "start": 1, "end": 2, "suspect": "no_words"}]`; (c)
+    `"captions": [{"text": "x", "start": 1.01, "end": 1.02}]` (covers no frame). Each may be refused at
+    validate instead.
+15. Through a variable. The workflow declares `"variables": {"caps": [OK]}` and the step has `"captions":
+    "variable:caps"`. With no `arguments` it must validate clean. Then, one at a time,
+    `validate_workflow(..., arguments=…)` and, where that says `valid: true`, `run_workflow` with the same
+    `arguments`: `{"caps": []}`; `{"caps": [OK, {"start": 1, "end": 2}, OK2]}`; `{"caps": [OK, {"text": "x",
+    "start": 2.5, "end": 1.5}, OK2]}`.
+16. Controls. `"captions": [OK]`; `"captions": [OK, OK2]`; and `"text": "TITLE", "start_seconds": 1,
+    "end_seconds": 3, "fade_seconds": 0.25` (timing with `text` still works). All three as steps of one
+    workflow: validate, then run it.
+expected:
+- 1–13 are `valid: false`: every one is a literal mistake, and none needs a run to be refused. Each error is at
+  the step's `task.arguments` (at `captions`, or the timing argument for 11–13) and its message names
+  `captions` (2 names both `text` and `captions`).
+- 1 and 2: the message says exactly one of `text` and `captions` is needed. 3: it says the list is empty.
+- 4–8: the message names the entry by its position (the second entry: "entry 2", `captions[1]` or the like, the
+  same convention in every arm) and what is wrong with it: no `text`; no `start` or `end`; an end (1.5) before
+  its start (2.5), giving both numbers; a time that isn't a number; an entry that isn't an object. It does not
+  blame the first or third entry.
+- 10: the message says captions need a clip, not a still.
+- 11–13: the message names the timing argument sent and says it can't be combined with `captions` (each
+  caption carries its own times).
+- 14: each is refused at validate or its job fails before saving. The message names `text_overlay` and
+  `captions` and says none of the captions can be shown (for (a), that they start after the clip's 5 s end; for
+  (b), that every entry was skipped as suspect). A failed job has no overlay output and its `error` is that
+  message, not a traceback.
+- 15: with no arguments, `valid: true`. Each bad value is refused at validate (at `arguments.caps` or the
+  step's `captions`) or fails the run before anything is saved, with the message its literal arm gives (3, 4,
+  6): the same reason and the same entry position.
+- 16: the workflow validates clean, with no warning about `text` or `captions`, and completes with three
+  120-frame outputs.
+It is a **finding** if a bad literal validates, any of 1–15's bad forms saves a clip (the `text` drawn and the
+captions dropped or the reverse, an empty list returning the clip unchanged, a bad entry silently skipped, a
+reversed entry swapped, a still returned, a timing argument silently ignored), a message doesn't name
+`captions` or (4–8) the entry's position, 14 returns the untouched clip as a success, or a failure is a bare
+traceback.
+cleanup: `delete_output(job_id=…)` for every job an arm queued.
+metrics: none.
+
+### C-F1819 — `get_task("text_overlay")` shows `captions` beside `text`, and the tasks guide's `text_overlay` section explains timed captions with a transcribe-then-caption example
+pending: #2282
+source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
+Free, read-only, plus two validates. `workspace="regression-complete"`.
+1. `get_task(command="text_overlay")`.
+2. The `tasks` guide's `text_overlay` section (found as in C-F1766).
+3. `validate_workflow` of the workflow the section gives as its transcribe-then-caption example, as written,
+   with `asset:qa-cast/priya-voice.wav` or a clip from Fixtures put where it names an input.
+4. `validate_workflow` of C-F1767's shape with its `window` step alone (`"text": "TITLE"`, `"start_seconds":
+   1, "end_seconds": 3`).
+expected:
+- 1: the listing has `captions`, optional, described as a list of `{text, start, end}` in seconds or a whole
+  `transcribe_audio` result. `text` is still listed directly after `media` and is no longer `required` on its
+  own; one of the two descriptions says exactly one of `text` and `captions` is given. Every argument C-F1773
+  and C-F1771 expect is still there with the same default.
+- 2: the section says: `captions` takes a list of timed entries or a whole transcript by `previous_result:`;
+  captions are one size for the clip (about 5% of the shorter side by default, `font_size` to override), wrap
+  to two lines at most, and a longer entry is split into successive captions; `suspect` entries marked
+  `no_words`, `repetition`, `stock_phrase` or `silent` are skipped and `long` ones drawn; an overlapping entry
+  ends where the next starts; `captions` can't be combined with `text`, a still, or `start_seconds`,
+  `end_seconds` and `fade_seconds`; to read the transcript first and pass a corrected list when the words
+  matter; and that characters the bundled face lacks need an uploaded `font`. It holds an example that
+  transcribes a clip and captions it in one workflow.
+- 2: the section no longer says, without qualification, that two texts on one clip need two steps: where it
+  keeps that line, it points at `captions` for timed text in one style.
+- 3: the example is `valid: true` as written.
+- 4: `valid: true` with no warning naming `text` or `captions`: a workflow written before `captions` existed
+  is unaffected.
+- Every argument name, default and allowed value the section gives matches `get_task`.
+It is a **finding** if `captions` is missing from `get_task`, `text` is gone or still marked the only way, a
+statement above is absent from the section, the section's example doesn't validate, the section and
+`get_task` disagree, or the old `text` workflow draws a warning or an error.
+cleanup: none.
+metrics: none.
+
+### C-F1820 — the `long-form`, `script-to-video` and `series-episodes` skills point at `text_overlay`'s `captions` for timed captions
+pending: #2282
+source: tester, spec for #2282 from #1592's plan v3 (claude-fable-5-2 via anthropic)
+Free: plugin reading. Invoke `dw:long-form` (its `references/run-and-repair.md`), `dw:script-to-video` (its
+`references/joins.md`) and `dw:series-episodes` (its `references/look.md`), reading each where it offers
+`text_overlay` (C-F1772 reads the same places). Then `get_task("text_overlay")` and
+`get_task("transcribe_audio")`.
+expected:
+- Each of the three says that captions or subtitles timed to speech are `text_overlay` with `captions`, fed a
+  list of timed entries or a `transcribe_audio` result, and points at the tasks guide (or gives the step) for
+  the details.
+- Every task, argument and value the three name for this is one the two `get_task` answers list (`captions`,
+  `timestamps` with `"segment"` or `"word"`), and nothing they say contradicts C-F1819's section (no claim
+  that captions need one `text_overlay` step each, or that `captions` takes `start_seconds`).
+- What C-F1772 expects of the same passages still holds.
+It is a **finding** if any of the three has no pointer to `captions`, still tells the reader to chain one
+`text_overlay` step per caption as the only way, or names an argument or value the server doesn't have.
+cleanup: none.
+metrics: none.
+
 ## Performance
