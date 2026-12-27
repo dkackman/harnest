@@ -11954,7 +11954,6 @@ cleanup: `delete_workflow("mf686-vfx-guide")` in the workspace used. Nothing is 
 metrics: none.
 
 ### M-F687 — from the `minimax-h3` skill and from the `storyboard` skill a reader reaches the block-out section; it is marked optional and ranked last, sends a reader without Blender to the place card, states every limit, and claims nothing for 1344x768 or for dw rendering the block-out
-pending: #2286
 source: tester, spec for #2286 from #2089's plan v8 (claude-fable-5-2 via anthropic)
 Model/pipeline: plugin text for MiniMax H3 Ref2VA (`templates/minimax/composable-references`): the `dw:minimax-h3`
 skill's `references/blockout.md` and the `dw:storyboard` skill. **Free**: reading only, no MCP call, no job.
@@ -12018,7 +12017,6 @@ cleanup: none. Nothing is queued or written.
 metrics: none.
 
 ### M-F688 — the block-out section's JSON edit to a copy of `templates/minimax/composable-references` validates with explicit 960x544 and `canvas_short_edge` 352; every template, variable and argument the section names exists on the server; and the template it starts from is the one it describes
-pending: #2286
 source: tester, spec for #2286 from #2089's plan v8 (claude-fable-5-2 via anthropic)
 Model/pipeline: MiniMax H3 Ref2VA, `templates/minimax/composable-references` and a hand-edited copy of it;
 FLUX 3 Klein `templates/flux3/image-edit` by name only. **Free**: validation and reads only, no job.
@@ -12087,7 +12085,6 @@ and no asset is written.
 metrics: none.
 
 ### M-F689 — the H3, storyboard and script-to-video skills don't contradict each other on passing a whole clip as a video reference, or on what a video reference costs
-pending: #2286
 source: tester, spec for #2286 from #2089's plan v8 (claude-fable-5-2 via anthropic)
 Model/pipeline: plugin text for MiniMax H3 video references: `dw:minimax-h3` (SKILL.md, `references/cuts.md`,
 `references/blockout.md`), `dw:storyboard` (SKILL.md) and `dw:script-to-video` (`references/joins.md`).
