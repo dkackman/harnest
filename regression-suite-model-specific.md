@@ -11938,8 +11938,8 @@ Steps:
    "lora_weight_name": <step 1's weight_name>})`.
 4. Control: the same call without the two `lora_*` arguments.
 expected:
-1. Step 3 returns `valid: true` with a `plan`, and no error. The plan's LoRA is the `_ffp` file at the
-   entry's pinned `revision` (M-F684), listed as a download if the host doesn't hold it.
+1. Step 3 returns `valid: true` with a `plan`, and no error. The plan's LoRA is the `_ffp` file,
+   listed as a download if the host doesn't hold it.
 2. A warning that names `minimax-h3/vfx-edit` and its `rejected` status is right and expected. It is a
    warning, not an error.
 3. No warning or error says the LoRA is for another partition, another transformer or another `workflow`
