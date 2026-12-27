@@ -35501,7 +35501,7 @@ W is `{"id": "c-f1797-still", "steps": [{"name": "comp", "task": {"command": "co
 {"foreground": "asset:qa-cast/ep3-shot1-incident.mp4", "matte": "asset:qa-composite/ep3-shot1-matte.mp4",
 "background": "asset:places/spillway-crest-dawn.png"}}, "result": {"content_type": "video/mp4"}}]}`.
 1. `get_gallery_metadata` on F (`include_workflow=false`): note `frame_count`, `width`, `height`, `fps`,
-   `sample_rate`, `channels`, `frames`, `sample_format` and `pcm_sha256`.
+   `sample_rate`, `channels`, `sample_format`, `mean_dbfs` and `peak_dbfs`.
 2. `validate_workflow(workflow=W)`. Read `valid` and `plan`.
 3. `run_workflow` W with the plan's cost bound, `wait_seconds=55`. Read `job.warnings`.
 4. `get_gallery_metadata` on the output (`include_workflow=false`).
@@ -35510,15 +35510,16 @@ expected:
 1. Validate is `valid: true`, and `plan` lists no download.
 2. The job succeeds with one video output and no warning.
 3. The output reads 124 frames, 960×544, 24.0 fps: F's numbers from step 1, not S's size.
-4. Its sound is F's: `sample_rate`, `channels`, `frames` and `sample_format` equal F's, and `pcm_sha256` equals
-   F's.
+4. Its sound is F's, re-encoded: `sample_rate`, `channels` and `sample_format` equal F's, its
+   `audio_stream_seconds` is within one frame of its own `duration_seconds`, and its `mean_dbfs` and `peak_dbfs`
+   are within 1 dB of F's. `pcm_sha256` is not compared: the save re-encodes the sound.
 5. On each of the three frames, the subject is where it is in F at that frame, and everything M shows as black
    at that place is S's picture (the spillway at dawn). None of F's own room is visible, apart from a thin edge
    at the subject's outline.
 6. The background is the same on all three frames (a still held for the whole clip). It fills the frame with
    no bars, and it is not squeezed or stretched: S is cropped at its centre, so its middle is in the middle.
-It is a **finding** if the output has S's size or another frame count, if the sound is missing or its
-`pcm_sha256` differs from F's, if F's backdrop shows through where M is black, if the background has bars or is
+It is a **finding** if the output has S's size or another frame count, if the sound is missing or fails
+bullet 4's match with F's, if F's backdrop shows through where M is black, if the background has bars or is
 stretched, or if a different-size still is refused.
 cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
@@ -35538,8 +35539,9 @@ expected:
 1. Arm 1: the job succeeds; the output reads 124 frames, 960×544, 24.0 fps. Outside the subject, each inspected
    frame shows B's picture at the **same** frame number, so the background changes between frames 0, 62 and 123
    as B does.
-2. Arm 1's sound is F's, not B's: `pcm_sha256` equals F's (C-F1797 step 1), and `mean_dbfs` is about -20, not
-   about -31.
+2. Arm 1's sound is F's, not B's: it matches F's as in C-F1797 bullet 4 (same `sample_rate`, `channels` and
+   `sample_format`, `audio_stream_seconds` within one frame of its own `duration_seconds`, `mean_dbfs` and
+   `peak_dbfs` within 1 dB), and `mean_dbfs` is about -20, not about -31.
 3. Arm 2: validate is clean, with no refusal for the longer clip. The output is 124 frames (about 5.17 s), not
    4089, and its background at frames 0, 62 and 123 is B's frames 0, 62 and 123: the clip is used from its
    start, neither sped up nor sampled across its length.
@@ -35565,7 +35567,9 @@ expected:
 2. The two outputs are not identical: `compare_outputs` reports a difference.
 3. The difference lies along the subject's outline. On frame 62, the subject's interior and the background away
    from the subject are the same in both; `raw` keeps a slightly wider, harder outline than `soft`.
-4. Both carry F's sound (`pcm_sha256` equal to F's).
+4. Both carry F's sound, matched as in C-F1797 bullet 4 (same `sample_rate`, `channels` and `sample_format`,
+   `audio_stream_seconds` within one frame of its own `duration_seconds`, `mean_dbfs` and `peak_dbfs` within
+   1 dB; read each with `get_gallery_metadata`).
 It is a **finding** if 0 is refused or silently replaced by the default (the two outputs identical), or if the
 outputs differ away from the outline.
 cleanup: `delete_output(job_id=<job>)`.
@@ -35676,8 +35680,8 @@ expected:
    both frame counts, 97 and 124. If it ran, the job's `status` is `failed`, `error` holds that message, and the
    manifest has no `comp` output.
 2. Arm 2: the same, with both sizes, 640×480 and 960×544.
-3. Arm 3: refused the same way, with a message that says `foreground` is frames with no frame rate and that it
-   needs a clip (or names what gives the frames a rate). No composite is written at a guessed rate.
+3. Arm 3: refused the same way, with a message that names `foreground`, says it is bare frames without their
+   clip's sound, and names the way out (the clip itself, or `pair_audio`). No composite is written.
 4. Control: the job succeeds, and `comp` reads 124 frames, 960×544, 24.0 fps.
 5. A failed arm's `error` is the task's own sentence. It is not a traceback, an array-shape error or an encoder
    error.
@@ -35702,7 +35706,9 @@ expected:
 2. `job.warnings` holds one warning that names `matte`, says it is black on every frame (nothing of the
    foreground is shown) and that the output is the background alone.
 3. Both frames show S's picture and nothing of F. The output is still 124 frames, 960×544, 24.0 fps, with F's
-   sound.
+   sound, matched as in C-F1797 bullet 4 (same `sample_rate`, `channels` and `sample_format`,
+   `audio_stream_seconds` within one frame of its own `duration_seconds`, `mean_dbfs` and `peak_dbfs` within
+   1 dB).
 4. C-F1797's run, with a real matte, carries no such warning.
 It is a **finding** if the job succeeds with no warning, if the warning is only in the server log and not on
 the job, or if the task refuses the matte.
@@ -35772,8 +35778,10 @@ expected:
 1. Arms 1 and 2: validate is clean and the job succeeds with no warning.
 2. Each job's manifest has two files: the matte, with an intermediate role, and the composite, as the final
    output. The matte is a grey clip of 124 frames, 960×544, with the subject white on black at frame 62.
-3. Each composite reads 124 frames, 960×544, 24.0 fps, and its sound is the clip's: `pcm_sha256` equals F's
-   (read F's with `get_gallery_metadata`).
+3. Each composite reads 124 frames, 960×544, 24.0 fps, and its sound is the clip's, matched as in C-F1797
+   bullet 4: same `sample_rate`, `channels` and `sample_format` as F, `audio_stream_seconds` within one frame of
+   its own `duration_seconds`, `mean_dbfs` and `peak_dbfs` within 1 dB of F's (read F's with
+   `get_gallery_metadata`).
 4. Arm 1's composite shows the subject over the spillway picture, the same on both frames. Arm 2's shows it
    over shot 2's picture, which differs between frame 0 and frame 123 as shot 2 does.
 5. Arm 3: (a) and (b) are both `valid: false`, with the task's one-background message naming `background` and
@@ -35816,7 +35824,8 @@ source: tester, spec for #2268 from #2248's plan v4 (claude-fable-5-2 via anthro
 A cut that has been composited must still say where its shots are, or `assess_output` and a later recut lose
 the joins. About 0.7 min of GPU (BEN3 over 235 frames). `workspace="regression-complete"`. The foreground is
 `asset:qa-cast/ep114-episode.mp4`: 235 frames, 512×288, 24 fps, 48 kHz stereo, five shots in `media.shots`.
-1. `get_gallery_metadata` on the foreground (`include_workflow=false`): note `media.shots` and `pcm_sha256`.
+1. `get_gallery_metadata` on the foreground (`include_workflow=false`): note `media.shots`, `sample_rate`,
+   `channels`, `sample_format`, `mean_dbfs` and `peak_dbfs`.
 2. Validate, then run (`wait_seconds=55`, then `wait_for_job` if still running), C-F1800's W with both
    `asset:qa-fit/src-640x480-50f-silent.mp4` references replaced by `asset:qa-cast/ep114-episode.mp4`, and the
    id `c-f1808-shots`.
@@ -35825,8 +35834,10 @@ expected:
 1. The job succeeds. The composite reads 235 frames, 512×288, 24.0 fps.
 2. Its `media.shots` equals the foreground's: five entries with the same `name`, `start_frame`, `num_frames`,
    `start_sample`, `num_samples` and `hard_cut` values.
-3. Its sound is the foreground's (`pcm_sha256` equal).
-It is a **finding** if `media.shots` is null or differs from the foreground's, or if the sound differs.
+3. Its sound is the foreground's, matched as in C-F1797 bullet 4: same `sample_rate`, `channels` and
+   `sample_format`, `audio_stream_seconds` within one frame of its own `duration_seconds`, `mean_dbfs` and
+   `peak_dbfs` within 1 dB of the foreground's.
+It is a **finding** if `media.shots` is null or differs from the foreground's, or if the sound fails bullet 3.
 cleanup: `delete_output(job_id=<job>)`.
 metrics: none.
 
