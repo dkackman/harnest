@@ -35439,7 +35439,6 @@ cleanup: `delete_output(job_id=...)`.
 metrics: none.
 
 ### C-F1795 — `templates/upscale-spandrel`'s description states the licence of the model it loads by default, and its catalog summary stays the first sentence
-pending: #2267
 source: tester, spec for #2267 from #2245's plan v2 (claude-fable-5-2 via anthropic)
 The template's default model, `Kim2091/UltraSharp`, is CC BY-NC-SA 4.0 (non-commercial), and the template said
 nothing about it (dw#2245). The description now says so, because the template carries no `license` key and a
