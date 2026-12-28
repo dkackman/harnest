@@ -242,7 +242,6 @@ could spell a call so this misses it, which audit_issue still catches.
 
 import calendar
 import codecs
-import contextlib
 import copy
 import fcntl
 import functools
@@ -3561,7 +3560,8 @@ def unreadable_body_rule(paths):
         deny("a body file must be the only command on the line: the guard reads it before gh does.")
 
 
-def api_text_has_marker(fields, inputs):
+def api_text_has_marker(fields):
+    inputs = []
     for v in fields:
         if RELEASE_MARKER in v or UI_MARKER in v:
             return True
@@ -3570,8 +3570,6 @@ def api_text_has_marker(fields, inputs):
     for path in inputs:
         try:
             text = open(resolve(path)).read()
-            with contextlib.suppress(ValueError):  # --input: a \\u002d in it is a - to GitHub
-                text += json.dumps(json.loads(text), ensure_ascii=False)
             if RELEASE_MARKER in text or UI_MARKER in text:
                 return True
         except OSError:
@@ -3600,7 +3598,9 @@ def implementer_api_rule(words):
             deny("the PR merge endpoint takes PUT only.")
         return
     if API_COMMENT_EDIT.fullmatch(endpoint) and method.upper() == "PATCH":
-        if api_text_has_marker(fields, inputs):
+        if inputs:
+            deny("post a comment edit as -F body=@FILE: the text of an --input file is JSON, which escapes can hide.")
+        if api_text_has_marker(fields):
             deny(
                 "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; "
                 "no agent writes one."
