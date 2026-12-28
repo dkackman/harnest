@@ -19,8 +19,8 @@ BENCH_PROMPT_REV=<commit> ./run-bench.sh    # the implementer prompt as of a com
 ```
 
 It never touches `lem`, so it takes no driver lock. In the loop's checkout it runs as the loop's
-sessions do: at `AGENT_USERS=all` the clones, tests and session are `harnest-agent`'s
-([agent-users.md](agent-users.md)). See [`bench/README.md`](../../bench/README.md).
+sessions do: at `AGENT_USERS=all` the clones, tests and session are `harnest-agent`'s, and the judge
+runs as `harnest-tester` ([agent-users.md](agent-users.md)). See [`bench/README.md`](../../bench/README.md).
 
 ## The tester replay bench
 
@@ -39,7 +39,8 @@ of then (`logs/tester-bench/RESTORE-FAILED` and exit 3 when it can't: run
 `scripts/testbed.sh mini-ai update` before the loop drives mini-ai again; the loop does not read
 the marker, and the next good restore removes it). The session gets no GitHub token and a `gh`
 config dir of its own, so a real `gh` that a login profile puts ahead of the fake one is logged
-out. The copy's regression suites are as of the real verdict, so a case written because of it
+out. It runs as you whatever `AGENT_USERS` is, since an agent user's fixed `PATH` would drop the fake
+`gh`. The copy's regression suites are as of the real verdict, so a case written because of it
 does not give the answer away. A replay deploys an old commit, without the server's later safety
 fixes, so `bench/tester-deny.tsv` lists, per server, the workflows a replay may not start (MiniMax
 H3 on mini-ai: it panicked the machine during the first baseline, harnest#438). The guard refuses
@@ -73,7 +74,8 @@ on known-good ones, and cost per correct verdict.
 **Intake** (harnest#438). Once a week `scripts/bench-if-stale.sh` runs
 `python3 bench/tester_snapshot.py propose --bad --good` before it looks at the implementer bench,
 so intake runs whether or not that bench is stale, and a failure is logged and never stops the
-implementer run. It needs `SOURCE_DIR`, the mini-ai dw clone (default in the script). Each
+implementer run. It reads the mini-ai dw clone's history: `SOURCE_DIR` when set, else your mirror under
+`AGENT_ROOT/mirror`, else `~/src/dkackman/dw-agent-mini-ai`. Each
 proposal is one harness issue (`owner:don` + `status:needs-approval`) per kind (bad or good),
 holding many hand-offs, not one issue per hand-off. A known-bad one (`--bad`) is a bounce whose eventual fix the bounced deploy lacked. A known-good
 one (`--good`) is a single verify nothing later regressed, sampled at most `TESTER_BENCH_GOOD_MAX`

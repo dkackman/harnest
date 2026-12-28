@@ -1,22 +1,23 @@
 # Watching
 
-Everything streams to the terminal and to `logs/loop.log`, prefixed by session:
+Everything goes to `logs/loop.log`, which `scripts/loop.zsh log` follows (`logs/loop.mini-ai.log` for mini-ai,
+`logs/delegate.log` for the delegate), prefixed by session:
 `[implementer:triage]`, `[implementer:#145]`, `[tester:#145]`, `[tester:task]`,
 `[tester:closures]`, `[regression:smoke.2]`, `[regression:smoke.sweep]`,
-`[lead:#N]`, `[curator:harnest#N]`. Each role also has its own `.log` and a `.jsonl` of the
+`[lead:#N]`, `[reviewer:#N]`, `[curator:harnest#N]`. Each role also has its own `.log` and a `.jsonl` of the
 raw events.
 
 - `grep usage: logs/loop.log`: one line per session, with turns, duration, cost, peak
   context and token totals. Each session also logs a `model:` line with the resolved id.
 - `grep '\[audit\]' logs/loop.log`: drift from the protocol, checked after each session.
   It flags an open issue without exactly one `owner:*` label, a `completed` close by
-  anyone but the tester, an issue a session left stranded, and a suite commit that removed
+  anyone but the tester or a reviewer, an issue a session left stranded, and a suite commit that removed
   lines. The audit only logs; it repairs nothing.
 - `logs/progress.tsv`: the no-progress ledger. An issue that sessions leave unchanged
   `NO_PROGRESS_PARK_AFTER` times in a row (a `progress:` comment citing a new commit SHA is a change) is parked with Don instead of re-run.
   A tester session that recorded newly passed cases is counted apart, on a `:partial` line, and
   parked at `VERIFY_PARTIAL_PARK_AFTER`.
-- After every cycle, the driver prints a status board with one line per open issue:
+- Whenever the board changes, the driver prints it with one line per open issue:
   number, status, owner and title. The title is marked `[lem]` or `[mini-ai]` with the loop
   that holds the issue (its own claim, else its feature's) and `(parked) ` on a parked issue.
 - `python3 dashboard/serve.py` (port 8780, or `--port`/`DASHBOARD_PORT`), then open
@@ -52,7 +53,7 @@ raw events.
     with the loop down fetches now. Grouped by repo, urgent labels first; parked issues and
     those waiting on an open blocker are hidden behind a "show" link;
   - beside it, the **Board**: this run's open, closed, spend, cost per close and sessions,
-    and a burn-up of the ticket board after each cycle. Its header says how old its read is
+    and a burn-up of the ticket board, a point each time it changes. Its header says how old its read is
     (`board.fetched` in `state.json`);
   - a release's gate log, while one is running;
   - **Sessions**, one tab per log (this Mac, then each target a driver holds): recent
@@ -89,7 +90,6 @@ raw events.
   a fleet run's output goes to `logs/fleet.stdout`. The regression page shows a run started
   here from its first second: "Setting up", then the run itself, or, when it exits before
   its first case, that it never got past setup and its last lines of output
-  (`logs/fleet/start.json` holds the start). A run started in a terminal shows there. A dashboard started before this
-  change has no controls until it is restarted.
+  (`logs/fleet/start.json` holds the start). A run started in a terminal shows there.
 
   <img width="965" height="832" alt="The dashboard during the 0.5.0 release gates: the release and regression drivers running, lem's current regression session, the Mac loop idle, and the gate log" src="https://github.com/user-attachments/assets/f5ad647f-b65c-48b3-8e7b-cd1de3d57441" />

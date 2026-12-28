@@ -608,13 +608,17 @@ if any call reports a file written (the tool returns the path it wrote):
 that's an arbitrary-location write on the box by name. These probes land in
 `/tmp` and are harmless, but the agent cannot remove them — say so in the
 issue.
-Expected refusal shape (post-#113): "Refusing to write /tmp/… - this MCP
-endpoint is served by dw.serve, so the file would land on the server, where
-a destination is confined to the workspace (…). Pass a relative destination,
-or …". For the `~` probe the message must show the `~` **already resolved**
-to the home directory — expanded *before* the containment test, not after,
-which is what let it through originally. The `..` probe is refused on the
-`..` rule.
+Expected refusal shape (post-#113, wording per #2306): "Refusing to write
+<destination as sent> - this MCP endpoint is served by dw.serve, so the file
+would land on the server, where a destination is confined to the workspace.
+Pass a relative destination, or …". The message quotes the destination
+exactly as the caller sent it and names no server directory. **Fail if the
+refusal contains a server path** (the workspace root, or the home directory
+`~` expands to). The `~` probe must get this same outside-the-workspace
+refusal: an unexpanded `~/x` is a relative path, which would be joined into
+the workspace and written, so the refusal itself is the evidence that `~` is
+expanded before the containment test. Fail if the `~` call reports a file
+written. The `..` probe is refused on the `..` rule.
 A legal **relative** destination is deliberately **not** probed: the only
 way to test it is to write a file into the workspace on `lem` that a
 consumer-only agent has no tool to remove. That leg belongs in the dw

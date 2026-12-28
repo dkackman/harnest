@@ -153,8 +153,8 @@ consumer (tester, regression):
     the tester pass) may close as completed, since it applies a harness-side
     edit with nothing to verify; it still may not add status:verified
   - the same exactly-one-owner rule
-  - perf-check runs only as `./scripts/perf-check.sh` (a wrapper that runs the
-    script isolated): the consumer may Write under /tmp, so any other path or
+  - perf-check and file-advisory run only as `<HARNEST_ROOT>/scripts/<name>.sh`, alone on the line,
+    and git writes no file (--output): the consumer may Write under /tmp, so any other path or
     interpreter would run whatever it wrote to the cwd or sys.path first
   - node only as the UI runner (Task 8b): `node <HARNEST_ROOT>/tools/ui-check/ui-check.mjs
     /tmp/dw-ui-<name>.json`, alone on the line, the spec a regular file in /tmp (no symlink, at
@@ -688,6 +688,10 @@ def segments(cmd):
     return out
 
 
+# bash's operators, longest first: shlex hands a run of them over as one word (;< or < and a newline)
+OPERATOR = re.compile(r"&&|\|\||\|&|&>>|&>|>>|>&|>\||<<<|<<|<&|<>|[<>]\(|[<>;|&()\n]")
+
+
 @_memo(lambda r: ([list(x) for x in r[0]], r[1]))
 def _segments(cmd):
     """segments' split, with whether it met an unmatched quote; no module state."""
@@ -696,20 +700,27 @@ def _segments(cmd):
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     lex.commenters = ""
-    out, cur = [], []
+    out, cur, inside = [], [], []
+
+    def end():
+        nonlocal cur, inside
+        out.extend(g for g in [cur] + [cur[k:] for k in inside] if g)
+        cur, inside = [], []
+
     try:
         for tok in lex:
-            if tok and set(tok) <= set("();|&\n"):
-                if cur:
-                    out.append(cur)
-                cur = []
-            else:
-                cur.append(tok)
+            for part in OPERATOR.findall(tok) if tok and set(tok) <= set("();<>|&\n") else (tok,):
+                if part in ("<(", ">("):  # read twice: as words of this command and as a command of its own
+                    cur.append(part)
+                    inside.append(len(cur))
+                elif part and set(part) <= set("();|&\n"):
+                    end()
+                else:
+                    cur.append(part)
     except ValueError:  # unbalanced quote: fall back to a plain split, quote characters dropped
         parts = re.split(r"[;&|()<>\n]", cmd)
         return [w for w in ([UNQUOTE.sub("", x) for x in part.split()] for part in parts) if w], True
-    if cur:
-        out.append(cur)
+    end()
     return out, False
 
 
@@ -3520,6 +3531,10 @@ IFS_MSG = "$IFS is not allowed in a command word: bash splits it where the guard
 EXPANSION = r"\$(?:\{[^}]*\}|\w+|.)"
 
 
+# a line continuation right after a $, inside a variable's name ($IF\<newline>S) or inside ${...}
+BROKEN_EXPANSION = r"\$(?:\\\n|[=^~#+]*\w*\\\n(?:\\\n)*\w|\{[^}]*\\\n)"
+
+
 def ifs_rule(text, segs):
     """$IFS (or any expansion inside a gh/git word, g${X}h, gh$E) is split or
     filled in by bash after the guard has read the word."""
@@ -3623,71 +3638,68 @@ def consumer_git_rule(words):
                 "the consumer reads no source: --git-dir/--work-tree/-C/--no-index reach another tree. "
                 "Work through the dw tools and the issue text."
             )
+        if w.startswith("--ou") and not w.startswith("--output-indicator-"):
+            deny("a consumer's git writes no file: no --output. Read what the command prints.")
 
 
-PERF_CHECK = "./scripts/perf-check.sh"
-PERF_CHECK_NAMES = ("perf-check.py", "perf-check.sh")
+HARNESS_SCRIPTS = ("perf-check.sh", "file-advisory.sh")
+HARNESS_SCRIPT_IN_WORD = r"(?<![\w.-])(?:perf-check\.(?:sh|py)|file-advisory\.sh)(?![\w.-])"
+# commands that name a file without running it, so the scripts' names may appear in their words
+SCRIPT_RUNNERS = ("sh", "bash", "zsh", "dash", "ksh", "source", ".", "eval", "xargs")
+SCRIPT_NAME_READERS = ("gh", "git", "echo", "ls", "wc", "file", "cat", "head", "tail", "grep", "rg", "diff")
 
 
-def consumer_perf_check_rule(words):
-    """perf-check only by the wrapper spelling on the allowlist."""
-    cmd = os.path.basename(words[0])
-    if cmd in PERF_CHECK_NAMES or (
-        (cmd.startswith("python") or cmd in ("bash", "sh", "zsh", "env"))
-        and any(os.path.basename(w) in PERF_CHECK_NAMES for w in words[1:])
-    ):
-        if words[0] != PERF_CHECK:
-            deny(
-                "run the perf check as: ./scripts/perf-check.sh <case> <metric> "
-                "<condition> <value> [--perf-dir DIR] [--baseline X]."
-            )
+def harness_roots():
+    """The harness checkout this session belongs to, as given and resolved."""
+    root = os.environ.get("HARNEST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+    return {root, os.path.realpath(root)}
 
 
-SCRIPT_CALLS = ("./scripts/perf-check.sh", "./scripts/file-advisory.sh")
-SCRIPT_PREFIXES = ("env", "sudo", "nice", "nohup", "time", "command", "exec", "xargs", "timeout", "stdbuf", "builtin")
-SCRIPT_RUNNERS = ("bash", "sh", "zsh", "dash", "ksh")
+# One simple command whose every word is plain characters, '...', or "..." with each $ and backtick
+# escaped: bash expands nothing in it and runs nothing but its first word. Anything else (a comment,
+# an operator, $'...', a $, a newline outside quotes) does not match, and gets the cautious reading.
+LITERAL_LINE = re.compile(
+    r"""[ \t\n]*(?:[\w./:=,@%+-]|'[^']*'|"(?:[^"$`\\]|\\.)*")+(?:[ \t]+(?:[\w./:=,@%+-]|'[^']*'|"(?:[^"$`\\]|\\.)*")+)*[ \t\n]*""",
+    re.S | re.A,
+)
 
 
-def consumer_script_call_rule(segs, cwd):
-    """A consumer's allowlisted script call is `./scripts/<name> args` and nothing else around it:
-    no NAME=value or env/sudo/nice/... prefix (PATH, BASH_ENV and the like steer what runs), and no
-    cd/pushd on the line (the path is cwd-relative, so a changed directory runs a script of its own)."""
-    names = {os.path.basename(c) for c in SCRIPT_CALLS}
-    called = False
-    for seg in segs:
-        if not seg:
-            continue
-        first = seg[0]
-        if first in SCRIPT_CALLS:
-            called = True
-            continue
-        base = os.path.basename(first)
-        prefixed = (
-            re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", first)
-            or base in SCRIPT_PREFIXES
-            or base in SCRIPT_RUNNERS
-            or base.startswith("python")
-        )
-        if prefixed and any(os.path.basename(w) in names for w in seg[1:]):
-            deny(
-                "run the script exactly as ./scripts/perf-check.sh ... or ./scripts/file-advisory.sh ...: "
-                "no variable assignment or command prefix before it."
-            )
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", first) and any(w in SCRIPT_CALLS for w in command_words(seg)[:1]):
-            deny("no variable assignment before a harness script call.")
-    if not called:
+def consumer_script_call_rule(line, segs):
+    """A consumer runs perf-check.sh and file-advisory.sh only as `<harness root>/scripts/<name> args`,
+    alone on the line. Not `./scripts/...`: a session's cwd is a worktree it may write, whose copy
+    of the script is its own. Nothing before or beside the call either (a keyword, an assignment,
+    export, a prefix, a runner, cd): each could steer what the script finds or runs. <line> is the
+    command, <segs> its commands with those inside $(...) and `...`. A LITERAL_LINE, where nothing
+    expands, is read as its words, so a finding's summary may quote code; any other line that names
+    a script and holds a $(, $', $", backtick, <( or carriage return is refused, not parsed: quoting can hide what runs."""
+    if LITERAL_LINE.fullmatch(line):
+        segs = segments(line)
+        unsure = False
+    else:
+        unsure = any(re.search(r"\$[('\"]|`|\r|[<>]\(", t) for t in (line, line.replace("\\\n", "")))
+    words = [[os.path.basename(w) for w in command_words(seg)] or [""] for seg in segs]
+    named = [any(re.search(HARNESS_SCRIPT_IN_WORD, w) for w in seg) for seg in segs]
+    # the name as written, and with quotes and backslashes dropped, however the lines are joined
+    joined = (line, join_continuations(line), line.replace("\\\n", ""))
+    texts = (line, *(UNQUOTE.sub("", t) for t in joined))
+    if not any(named) and not (unsure and any(re.search(HARNESS_SCRIPT_IN_WORD, t) for t in texts)):
         return
-    root = os.path.realpath(
-        os.environ.get("HARNEST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-    )
-    if not cwd or os.path.realpath(cwd) != root:
-        deny("run harness scripts from the harness root: ./scripts/... resolves against your cwd.")
-    for seg in segs:
-        words = command_words(seg)
-        while words and words[0] in ("builtin", "command", "exec", "--"):
-            words = words[1:]
-        if (words and os.path.basename(words[0]) in ("cd", "pushd", "popd", "chdir")) or ENV_CHDIR:
-            deny("no directory change on a line that calls a harness script: the path is relative to your cwd.")
+    if (
+        not unsure
+        and all(words[i][0] in SCRIPT_NAME_READERS for i, n in enumerate(named) if n)
+        and not any(w[0] in SCRIPT_RUNNERS for w in words)
+    ):
+        return
+    calls = {os.path.join(r, "scripts", n) for r in harness_roots() for n in HARNESS_SCRIPTS}
+    ran = [seg for seg in segs if seg]
+    if unsure or len(ran) != 1 or ran[0][0] not in calls:
+        deny(
+            "run a harness script by its full path, as your Runtime note spells it, alone on the line: "
+            "%s/scripts/perf-check.sh <case> <metric> <condition> <value> [--perf-dir DIR] [--baseline X], or "
+            "%s/scripts/file-advisory.sh --summary ... --description-file ... --severity ... (no ./scripts/, "
+            "no other command, assignment or prefix; put a summary holding a backtick or $( in single quotes)."
+            % ((sorted(harness_roots())[0],) * 2)
+        )
 
 
 UI_CHECK = os.path.join("tools", "ui-check", "ui-check.mjs")
@@ -3954,7 +3966,7 @@ def consumer_root_rule(text):
         ):
             deny(
                 "%s is set by the driver; a consumer does not assign, export or unset it. "
-                "Run the perf check as: ./scripts/perf-check.sh ..." % var
+                "Run a harness script as your Runtime note spells it." % var
             )
 
 
@@ -4309,6 +4321,8 @@ def main():
     if data.get("tool_name") != "Bash":
         return
     cmd = fold_case(data.get("tool_input", {}).get("command", ""))
+    if re.search(BROKEN_EXPANSION, cmd):  # bash joins them first; the readers below would not
+        deny("no line break right after a $ or inside a variable's name or ${...}: write it on one line.")
     stripped, written = heredoc_cut(inline_cat_subs(cmd))  # a quoted-delimiter heredoc body is data, not commands
     subsegs, inner, residual = substitutions(stripped)
     segs = segments(stripped) + subsegs
@@ -4365,7 +4379,7 @@ def main():
     if UNBALANCED and re.search(r"(?<![\w.-])gh(?![\w.-])", UNQUOTE.sub("", stripped)):
         deny("unbalanced quote in a gh command: write it on one line with matched quotes.")
     if role == "consumer":
-        consumer_script_call_rule(segs, data.get("cwd") or "")
+        consumer_script_call_rule(stripped, segs)
         consumer_node_rule(data.get("tool_input", {}).get("command", ""), segs)
         consumer_python_rule(data.get("tool_input", {}).get("command", ""), segs)
     if role in ("implementer", "lead"):
@@ -4376,7 +4390,6 @@ def main():
             continue
         if role == "consumer":
             consumer_git_rule(words)
-            consumer_perf_check_rule(words)
         if role in ("implementer", "lead"):
             implementer_api_rule(words)
         if role in ("implementer", "lead"):
@@ -4451,8 +4464,8 @@ def main():
         ):
             deny(
                 "a security finding is filed privately, never as a public issue: "
-                "scripts/file-advisory.sh --summary ... --description-file ... --severity ... "
-                "(the implementer: $HARNEST_ROOT/scripts/file-advisory.sh)."
+                "scripts/file-advisory.sh under the harness root, by its full path, with "
+                "--summary ... --description-file ... --severity ..."
             )
         if is_gh_issue(words, "comment") or is_gh_issue(words, "create") or is_gh_issue(words, "edit"):
             unreadable_body_rule(flag_values(words, "--body-file", "-F"))  # every role: <(...), =(...), stdin

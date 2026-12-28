@@ -3,6 +3,9 @@
 # bed (harnest#15; DW_TARGET, default mini-ai): the implementer's own clone,
 # with its venv (the dw repo's install.sh). The test bed itself is set up on
 # its host (docs/harness/second-server.md); scripts/testbed.sh runs it.
+# The clone is yours, for a loop at AGENT_USERS=0 or consumer. At all the
+# agent works in its own, under AGENT_ROOT/clones, which
+# scripts/agent-root-setup.sh --code-agent makes.
 # Idempotent: anything already there is left as it is.
 #
 #   scripts/setup-mac-loop.sh --dry-run    # say what it would do

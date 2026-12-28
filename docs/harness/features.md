@@ -13,17 +13,20 @@ single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
    and questions marked with defaults. The issue goes to `owner:don` +
    `status:plan-review`. You answer in comments and swap the owner back. The plan is one
    comment, edited in place.
-2. **Approve.** You add `status:plan-approved`. No agent can: the guard refuses it.
+2. **Approve.** You add `status:plan-approved`. So may your escalation delegate, in a
+   ruling (R19); the guard refuses it to every other agent.
 3. **Decompose** (`harness/passes/lead.py`). Each stage becomes a sub-issue, ordered by "blocked
    by" links. A stage that needs another feature is blocked by that issue.
 4. **Spec** (tester). The tester writes each stage's acceptance cases from
    the plan, before any code, as `pending: #<stage>` suite cases. The regression agent
    skips them.
-5. **Build** (lead, in the code pool). One stage at a time, once it has no open blocker.
+5. **Build** (lead, in the code pool). One stage of a feature at a time, once it has no open blocker.
    The lead fans code-only work out to `claude-sonnet-5-6` subagents, then integrates, merges to
    `develop` and hands off; the driver deploys.
 6. **Verify** (tester). The tester checks the stage's repro plus its
    pending cases. A pass removes the `pending:` lines; a bounce goes back to the lead.
+   A stage labeled `ui-review` goes to the UI reviewer first
+   ([ticket-protocol.md](ticket-protocol.md)).
 7. **Close out.** Once every stage is closed, the lead writes the design record as a comment
    on the parent (a file in dw only when something cites the plan), and the
    tester closes the parent after a last check: the last stage's cases stand, an earlier
@@ -46,3 +49,6 @@ new plan version for you to approve.
 ./run-features.sh                      # design/decompose whatever is the lead's turn, now (the loop also does)
 ONLY_ISSUES=378 ./run-features.sh
 ```
+
+Give it the loop's `AGENT_USERS` (`AGENT_USERS=all ./run-features.sh`): it doesn't pick up the running
+loop's setting, and unset means `0`.

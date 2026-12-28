@@ -380,8 +380,9 @@ CONSUMER_PERMISSION_FLAGS=(
     # no other way to measure it - Read, Grep and Glob report no sizes (#182)
     "Bash(gh issue *)" "Bash(date *)" "Bash(file *)" "Bash(wc *)"
     "Bash(git log *)" "Bash(git status*)" "Bash(git diff *)" "Bash(git show *)"
-    "Bash(./scripts/file-advisory.sh *)"
-    "Bash(./scripts/perf-check.sh *)"   # a wrapper: the python3 -I spelling was never matched by the allowlist at run time
+    # by full path: a session cwd may be a worktree whose copy it can write (guard.py refuses ./scripts/)
+    "Bash($HARNEST_ROOT/scripts/file-advisory.sh *)"
+    "Bash($HARNEST_ROOT/scripts/perf-check.sh *)"
     # dw's web UI, black-box (Task 8b): the fixed, origin-locked Playwright
     # runner, on a JSON spec of steps the tester writes. No other node, npx or
     # npm; guard.py holds the line to exactly this form and the spec to a
@@ -563,7 +564,10 @@ runtime_note() {
   case "$role" in
     tester|regression) printf '%s\n' \
       "The web UI runner (\"Web UI cases\" in your role prompt) is, exactly:" \
-      "node $HARNEST_ROOT/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json" ;;
+      "node $HARNEST_ROOT/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json" \
+      "The harness scripts your role prompt names are, exactly:" \
+      "$HARNEST_ROOT/scripts/file-advisory.sh --summary ... --description-file ... --severity ..." \
+      "$HARNEST_ROOT/scripts/perf-check.sh <case> <metric> <condition> <value>" ;;
   esac
   # and the tester the contract runner's, for its draft script cases (R6)
   [ "$role" != tester ] || printf '%s\n' \

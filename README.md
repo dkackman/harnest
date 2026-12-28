@@ -96,7 +96,7 @@ idea ──▶ owner:lead ──▶ plan ──▶ approved ──▶ stages, ea
 | Tester | MCP only, the `dw` plugin, `gh issue` | verifies hand-offs, writes acceptance specs, runs a standing creative task that finds bugs |
 | Feature lead | read-only source (design); the implementer's tools (build) | designs features with Don in issue comments, decomposes them into stages, builds them |
 | Regression agent | MCP only | runs the suites against the live server; files failures and slowdowns |
-| Docs reviewer | read-only tree | closes fixes to text the tester can't see; reviews architecture on code hand-offs |
+| Docs reviewer | read-only tree | closes fixes to text the tester can't see; reviews architecture on code hand-offs, and UI refactors against the check their ticket names (`ui-review`) |
 | Curator | the suites | rules on requests to change a case; audits the suites weekly |
 | Escalation delegate | the issue record | rules on routine asks in Don's queue, passes the rest through |
 | Retro, digest, release | logs, the board | propose harness changes; summarize Don's queue; review and gate a release |
@@ -104,15 +104,16 @@ idea ──▶ owner:lead ──▶ plan ──▶ approved ──▶ stages, ea
 **The fence.** Permissions do the separating, not the prompts. No session runs with
 `--dangerously-skip-permissions`; a headless session never prompts, so anything not approved
 is denied and the denial comes back to the agent. The tester and regression agent run on an
-explicit allowlist that leaves out ssh, `curl`, `python`, `git` writes and every `gh`
+explicit allowlist that leaves out ssh, `curl`, `python` (bar a few fixed runners), `git` writes and every `gh`
 subcommand but `gh issue`, since `gh api` would read the source. A `PreToolUse` guard hook
 refuses protocol violations at the moment of the call: an implementer closing its own fix,
 adding `status:verified`, lifting a park, pushing to `master`, or handing off with failing
 tests or lint. Sessions see no user-level plugins, memory or MCP servers. R18 makes the fence hold at the
 OS level too: sessions run as separate users, `harnest-tester` for the consumer roles and
 `harnest-agent` for the code roles, each with its own credentials, and each dw server gives
-`harnest-agent` an account that can read dw but not deploy it. It is built and checked, and off
-(`AGENT_USERS=0`) until its rollout.
+`harnest-agent` an account that can read dw but not deploy it. `AGENT_USERS` says how far it goes:
+`all` for both users, `consumer` for the tester's alone, `0` for neither. From the loop's checkout
+it is `consumer` unless a start says otherwise, and `scripts/loop.zsh` remembers the last start's value.
 
 **Don's queue.** An issue parked with `owner:don` ends with a block naming the decision, its
 kind (taste, default, spend, trust, scope, ...), the default and whether it's reversible. An

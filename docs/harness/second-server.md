@@ -3,7 +3,8 @@
 A second `dw` server, the MPS test bed on the LAN host `mini-ai` (Apple M5 Pro, 64 GB),
 runs the loop and the regression suites while lem is busy, and covers MPS. The driver
 reaches it over ssh and updates it with dw's own `scripts/deploy.sh`, exactly as it does
-lem: both are rows in `target_row` (`providers.sh`). Everything for it is keyed by
+lem: both are rows in `target_row` (`providers.sh`) and `[[servers]]` entries in
+`targets/dw/profile.toml`. Everything for it is keyed by
 `DW_TARGET=mini-ai`, and nothing it does reaches lem. The design is in
 [`docs/superpowers/specs/2026-09-26-mac-loop-design.md`](../../docs/superpowers/specs/2026-09-26-mac-loop-design.md).
 
@@ -21,9 +22,11 @@ scripts/deploy.sh develop                                       # first start: s
 
 The server binds to all interfaces on port 8765 (deploy.sh's default), so `minid` reaches
 it at `http://mini-ai:8765/mcp`; MPS works from an ssh session, no desktop login needed.
-On this machine, `scripts/setup-mac-loop.sh` makes the implementer's clone
-(`dw-agent-mini-ai`, with its venv). A new target is a row in `target_row`, and
-`classify.jq`'s `serves()` reads "lem is the CUDA box, every other target is a Mac".
+On this machine, the implementer's clone (`dw-agent-mini-ai`, with its venv) is made by
+`scripts/agent-root-setup.sh --code-agent` under `AGENT_ROOT/clones` at `AGENT_USERS=all`, and by
+`scripts/setup-mac-loop.sh` under `~/src/dkackman` at `0` or `consumer`. A new target is a row in
+`target_row` (the shell scripts) and a `[[servers]]` entry in `targets/dw/profile.toml` (the
+Python drivers), and `classify.jq`'s `serves()` reads "lem is the CUDA box, every other target is a Mac".
 
 **Running the test bed** (any target, lem too):
 
@@ -42,7 +45,7 @@ starts and nothing answers, it deploys `develop` there itself.
 
 ```sh
 scripts/loop.zsh start                              # lem and mini-ai; --servers mini-ai for this box alone
-DW_TARGET=mini-ai ./run-regression.sh smoke
+DW_TARGET=mini-ai python3 -m harness.drivers.regression smoke   # ./run-regression.sh at AGENT_USERS=0
 tail -f logs/loop.mini-ai.log
 scripts/sync-fixtures.sh                            # lem's qa-cast media, when lem isn't busy (below)
 ```
@@ -71,8 +74,7 @@ verify server's `DW_TARGET` and `DW_URL` whichever slot it is in, so its claim a
 reach that server; when that server isn't driven, the session works from the code, logs
 and tests, and its verify waits for that server.
 
-- **Claiming.** A loop claims every fix in its queue before triage, and never over another
-  loop's claim. When both claim the same issue in the same moment, the one that reads
+- **Claiming.** The loop driver claims a fix as its session starts, and never over another loop's claim. When both claim the same issue in the same moment, the one that reads
   back both labels removes its own. If both do, neither holds it, and it is claimed next
   cycle.
 - **Handing over to lem.** A session that finds an issue belongs on lem hands the claim
@@ -100,7 +102,7 @@ and tests, and its verify waits for that server.
     the two take turns; neither ever waits on lem's lock.
   - logs: `loop.mini-ai.log` and `<role>.mini-ai.log`;
   - state files: `progress.mini-ai.tsv`, `closures-seen.mini-ai`, `stop-after-cycle.mini-ai`;
-  - clones here: `dw-agent-mini-ai`, `dw-agent-plugin-mini-ai`.
+  - its implementer clone, `dw-agent-mini-ai`, and its own plugin tree (below).
 - **Deploy.** Only the driver deploys, between sessions: `deploy_cmd` (`providers.sh`)
   runs `ssh mini-ai '~/diffusers-workflow/scripts/deploy.sh develop'`. The Mac
   implementer merges, pushes and hands off, and the guard refuses it `deploy.sh`.
@@ -143,8 +145,8 @@ and tests, and its verify waits for that server.
 - **Identity.** `DW_URL` must name the target's host, so a leftover lem URL is refused.
   Then `/api/health` must answer with that hostname, so a tunnel to lem is refused too.
   The Mac loop runs the same check before it starts.
-- **Plugin and commits.** It loads the plugin from its own worktree at `origin/develop`
-  (`dw-agent-plugin-mini-ai`), so lem's `PLUGIN_TREE` is never reset. It commits only
+- **Plugin and commits.** It loads the plugin from its own copy at `origin/develop`
+  (`AGENT_ROOT/plugins/mini-ai` with agent users on, the worktree `dw-agent-plugin-mini-ai` at `0`), so lem's `PLUGIN_TREE` is never reset. It commits only
   `regression-perf/mini-ai/` and `regression-results/mini-ai/`, never the suite files or lem's readings, and makes no
   startup commit. (`regression-perf/local/` is history from the earlier local server, on
   other hardware: kept, never compared with.)
@@ -168,8 +170,9 @@ system prompt:
 - **Security probes:** Linux-only paths get macOS stand-ins for reads, and leak checks
   also catch `/Users/` and `/private/`.
 
-The driver never hands out the cases in `TARGET_SKIP_CASES` on another target. The
-default is S-F079, C-F005, C-F007, C-F023 and C-F047, each of which can run a 64 GB
+The single-server drivers never hand out the cases in `TARGET_SKIP_CASES` on another target; the
+fleet reads only the server's `regression_skip_cases` in `targets/dw/profile.toml`. The
+default for mini-ai is S-F079, C-F005, C-F007, C-F023 and C-F047, each of which can run a 64 GB
 machine out of memory. It logs them as skipped. `all` on another target is smoke, complete
 and security. `model-specific` runs only when you
 name it, since H3 and LTX at full size are a memory risk on 64 GB of unified memory.

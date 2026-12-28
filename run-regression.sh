@@ -21,6 +21,9 @@
 #   CASES_PER_SESSION=3 ./run-regression.sh  # split each level into 3-case sessions
 #   REGRESSION_BUDGET_USD=0 ./run-regression.sh  # no per-session cap (default $6)
 #
+# Runs only at AGENT_USERS=0. With agent users on, use
+# `python3 -m harness.drivers.regression` (same arguments) or the fleet.
+#
 # Waits for the loop if it is running (logs/.driver.lock), and stops the
 # run when a session reports the MCP server unreachable (REGRESSION-ABORT).
 #   DW_URL=... DW_TOKEN_LEM=... ./run-regression.sh   # endpoint and token (resolve_token)
@@ -182,7 +185,8 @@ fi
 # server as regression-perf/ is.
 RESULTS_DIR="$REPO/regression-results${TARGET_SUFFIX:+/$DW_TARGET}"
 # guard.py reads it: on another target, lem's suite and perf files are off
-# limits and a new issue goes to owner:don + target:<target>.
+# limits and a new issue carries backend:mps or backend:shared, one owner
+# and no target: label.
 # DW_URL: the web UI runner (tools/ui-check) takes its origin from it, and
 # resolve_target sets it here unexported.
 SESSION_ENV=(HARNEST_TARGET="$DW_TARGET" HARNEST_ROLE=regression HARNEST_TICKET_REPO="$TICKET_REPO" DW_URL="$DW_URL")

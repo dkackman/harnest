@@ -21,21 +21,26 @@ scripts/loop.zsh start
 
 What lands in the loop's checkout reaches GitHub on its own: suite cases, curator applications
 and the nightly regression's commits. Once a poll the loop pushes its `main` (`harness/sync.py`,
-`LOOP_PUSH_MAIN`). When you have pushed code since, it merges the two outside its checkout and
+`LOOP_PUSH_MAIN`, which `scripts/loop.zsh` turns on in this checkout only). When you have pushed code since, it merges the two outside its checkout and
 pushes the merge. So `git pull --ff-only` here always fast-forwards. Never pull by plain
 `git pull`, which would make a merge commit of its own. A merge that conflicts or a refused push
 is an `[audit] WARNING` in `scripts/loop.zsh log`, and the commits stay local until the next try.
 
 If `tools/ui-check/package.json` changed, run `npm install --no-audit --no-fund` in
-`tools/ui-check` too. If a schedule changed, run `scripts/install-schedules.sh --load`. How the
+`tools/ui-check` too. If a schedule changed, run `scripts/install-schedules.sh --load`. If
+`scripts/agent-exec` or `scripts/gh-route` changed, run `scripts/agent-root-setup.sh` before the
+start (with `--code-agent` once the code roles have their own clones, agent-users.md section 14): the
+sessions use the copies it installs in `AGENT_ROOT/bin`. `loop.zsh` leaves a
+running dashboard alone, so if the dashboard changed, `pkill -f dashboard/serve.py` before the
+start. How the
 loop moved there, and the agent users: [agent-users.md](agent-users.md).
 
 ## Common commands
 
 ```sh
 # The loop: one Python driver runs lem and mini-ai
-# From the loop's checkout an unset AGENT_USERS means consumer (harnest#460, #453);
-# AGENT_USERS=0 is the rollback, said outright
+# From the loop's checkout an unset AGENT_USERS means the last start's (logs/loop.settings),
+# else consumer (harnest#460, #453); AGENT_USERS=0 is the rollback, said outright
 scripts/loop.zsh start                    # detached; also brings up the dashboard
 scripts/loop.zsh start --servers lem      # one server only
 DRAIN=1 scripts/loop.zsh start            # exit once only deferred issues are left
@@ -50,9 +55,9 @@ scripts/loop.zsh dashboard                # print the dashboard address
 ./run-digest.sh                           # everything waiting on you, with the commands to act on it
 ./scripts/file-advisory.sh --list         # private security findings
 
-# Regression
-./run-regression.sh [smoke|complete|model-specific|security|all]
-DW_TARGET=mini-ai ./run-regression.sh smoke
+# Regression (run-regression.sh takes the same levels, but only at AGENT_USERS=0, which is what unset means to it)
+python3 -m harness.drivers.regression [smoke|complete|model-specific|security|preflight|all]
+DW_TARGET=mini-ai python3 -m harness.drivers.regression smoke
 python3 -m harness.drivers.fleet --plan all   # where each case would run, across servers
 python3 -m harness.drivers.fleet all          # run it (REGRESSION_CASES=... to pick cases)
 python3 -m harness.drivers.fleet --rotate all # an over-budget level runs the slice that fits, least recently run first
@@ -62,7 +67,7 @@ scripts/fleet-resume.sh                       # re-run the cases the last fleet 
 scripts/testbed.sh <lem|mini-ai> status|update|restart|logs
 
 # Occasional
-./run-features.sh                         # lead design/decompose by hand (the loop runs these)
+AGENT_USERS=all ./run-features.sh         # lead design/decompose by hand (the loop runs these); give the loop's value, unset runs it as you
 ./run-curate.sh / ./run-retro.sh          # suite curation audit / harness retro
 ./run-release.sh <version> freeze|check|review|notes|gates|cut
 ./run-bench.sh                            # implementer replay benchmark (offline)
@@ -74,8 +79,9 @@ TEST_JOBS=1 tests/run.sh                  # the same, one file at a time with li
 ## Running it
 
 One Python process runs both servers and several sessions at once (a verify on lem's GPU beside a
-design, a spec and a curator run). `scripts/loop.zsh` (above) starts it detached; to run it in a
-terminal:
+design, a spec and a curator run). `scripts/loop.zsh` (above) starts it detached. Run directly, as
+here, it reads no remembered settings: `AGENT_USERS` unset is `0`, so in the loop's checkout put the
+loop's value first (`AGENT_USERS=... python3 -m ...`; `scripts/loop.zsh status` shows it):
 
 ```sh
 python3 -m harness.drivers.loop                        # lem and mini-ai (every server with `loop = true`)
@@ -89,7 +95,8 @@ ONLY_ISSUES=227 python3 -m harness.drivers.loop        # work only #227 (comma-s
 tail -f logs/loop.log                                  # watch from another terminal
 ```
 
-Code sessions (fix, build, close-out) run in Python (`harness/passes/code.py`) from one pool of
+Every pass runs in Python (`harness/passes/`). Code sessions (fix, build, close-out) run
+`harness/passes/code.py` from one pool of
 `LOOP_CODE_SLOTS` on this Mac, each in its own worktree of lem's `SOURCE_DIR`
 (`<SOURCE_DIR>-code-<slot>`, at `origin/develop`, removed when the item ends), and land by a
 gated push to `develop` (`docs/harness/permissions.md`). Code and analysis sessions are
@@ -104,18 +111,24 @@ beside the baseline.
 The role knobs are in [knobs.md](knobs.md). Tester and curator sessions edit the suites in their own worktree
 under `<parent of this checkout>/.harnest-worktrees/<this directory's name>/`, so none waits on another.
 
-The loop stops once its running sessions end with `touch logs/stop-after-cycle`, or immediately with
-`kill -TERM <pid>`, which also stops a nightly regression run (the loop
+The driver stops a server once its running sessions end with `touch logs/stop-after-cycle`, or
+everything immediately with `kill -TERM <pid>`, which also stops a nightly regression run (the loop
 waits `SESSION_KILL_SECS`, default 10, for its `claude -p` to act on the TERM, and
 `CHILD_DRIVER_KILL_SECS`, default 30, for a nested driver to tear its session down; past
 either bound it KILLs what's left).
 
 **Preconditions:**
-- `claude` and `gh` on `PATH`, with `gh` authenticated as `TICKET_OWNER`.
-- Passwordless `ssh don@lem`.
-- The agents' own clone at `SOURCE_DIR`: run `git clone -b develop
+- `claude`, `gh` and `jq` on `PATH`, with `gh` authenticated as `TICKET_OWNER`.
+- Passwordless ssh to each server the loop drives (`ssh don@lem`, `ssh don@mini-ai`).
+- Each server's MCP token in `.env` at the root of the checkout the loop runs from
+  (`cp .env.example .env`).
+- The agent users and `AGENT_ROOT` ([agent-users.md](agent-users.md)), unless you run at `AGENT_USERS=0`.
+- The agents' own clones, one per server. At `AGENT_USERS=all` `scripts/agent-root-setup.sh --code-agent`
+  makes them under `AGENT_ROOT/clones`, with your mirrors in `AGENT_ROOT/mirror`; leave `SOURCE_DIR`
+  unset there, since the driver refuses it. At `0` or `consumer` they are yours: run `git clone -b develop
   https://github.com/dkackman/diffusers-workflow.git ~/src/dkackman/dw-agent`, then
-  `bash ./install.sh` inside it. This is not your working checkout.
+  `bash ./install.sh` inside it, and `scripts/setup-mac-loop.sh` for mini-ai's
+  (`dw-agent-mini-ai`). This is not your working checkout.
 - For the tester's web-UI cases: `cd tools/ui-check && npm install --no-audit --no-fund`
   (`playwright-core`, pinned; see docs/harness/components.md, `ui-check`).
 - On `lem`: the dw repo's `scripts/deploy.sh`, with the server running under the
@@ -134,18 +147,26 @@ session to rule on an audit. The fourth, `com.harnest.bench.plist`, runs
 it runs `./run-bench.sh` only when `harness.bench_status` says the implementer's bench no longer
 measures the prompt and model that run now, pinned to `HEAD` and the loop's model, labelled
 `weekly/<model>@<commit>`, under `BENCH_RUN_MAX_USD` (40; a full run measured about $20). A
-current week starts nothing.
+current week starts no session. Either way it first files proposed tester bench cases for you to
+approve (`bench/tester_snapshot.py propose`).
 
 `scripts/install-schedules.sh --load` loads them into launchd as well; `--uninstall` (with `--load`, also unloads) removes them.
 Without `--load` the script only writes or removes files. The agents run with the `PATH` the
 installing shell had, frozen into the plist: a `gh` or `jq` installed somewhere new later
 isn't found until you re-run the script.
 
+The nightly regression is not a launchd job: the loop runs it, and it is off by default.
+`REGRESSION_NIGHTLY_AT=2 scripts/loop.zsh start` turns it on: once a day, at or after that hour
+(0-23), each server the loop drives finishes its GPU session and runs `REGRESSION_NIGHTLY_LEVEL`
+(default `all`). A release freeze or a spent `DAY_BUDGET_USD` holds it. `logs/loop.settings` does
+not remember it, so a start or restart without it turns it off again.
+
 From the loop's checkout the retro, the audit and the digest run as the loop's sessions do (R18):
 with no `AGENT_USERS` of their own they take the loop's (`logs/loop/state.json`, then
 `logs/loop.settings`; `consumer` when neither has one), and their log says which. At `all` the retro and the audit
 run as `harnest-agent`; the digest's summary runs as `harnest-tester` at `consumer` and `all`. The
-scripts themselves stay yours. The weekly bench follows it too. To put one run back as you, say
+scripts themselves stay yours. The weekly bench, `run-release.sh`, `scripts/delegate-replay.py`, and a regression
+or fleet run, by hand or from Controls, follow it too. To put one run back as you, say
 `AGENT_USERS=0 ./run-retro.sh`.
 
 ## How an issue moves
@@ -178,7 +199,8 @@ Every session is a fresh `claude -p`, one per issue, never one per role.
    Don, with an `unstrand:` comment either way.
 3. **One implementer session per issue.** The session reproduces the bug,
    fixes it on a branch in a worktree of its own, merges to `develop` and pushes, through the
-   guard's gate. It never deploys. It ends by handing the issue to the tester with a
+   guard's gate. It never deploys: the guard refuses that to
+   every role. It ends by handing the issue to the tester with a
    comment saying what changed. An issue whose fix would add engine or validation surface that a
    narrow verify can't cover goes to Don instead.
 4. **The feature lead.** Design and decompose sessions run in the lead pool, each in its own tree.
@@ -206,7 +228,7 @@ Every session is a fresh `claude -p`, one per issue, never one per role.
 8. **Suite upkeep.** Each tester session edits the suites in a worktree of its own, and the driver lands its cases on `main`.
    The curator rules on pending requests to change a case.
 9. **The dashboard** shows the board, the running sessions and what waits on Don, from
-   `logs/loop/state.json`. `touch logs/stop-after-cycle` makes the driver finish what runs and exit.
+   `logs/loop/state.json`. `scripts/loop.zsh stop` makes the driver finish what runs and exit.
 
 A few things the driver does so the sessions don't have to:
 
