@@ -392,11 +392,9 @@ started line says which it reused, and `status` shows what is remembered. Set a 
 it, set it empty (`TESTER_MODEL= scripts/loop.zsh restart`) to drop it, and
 `scripts/loop.zsh forget` drops them all, back to `consumer` and the defaults.
 
-At `consumer`, the loop's tester sessions run as `harnest-tester`. Regression still runs as `don`: the
-nightly run and a Controls regression run both start with `AGENT_USERS=0`. Its sessions write the
-loop's own checkout, and `run-regression.sh` refuses any other value. The Python drivers can already
-run as `harnest-tester`, each lane in its own suite tree (`harness/lane_tree.py`): start one by hand
-with `AGENT_USERS=consumer`. The nightly and the Controls run have not been moved to that yet.
+At `consumer`, the loop's tester sessions run as `harnest-tester`, and so do regression sessions
+(section 15): the nightly, a Controls run, and a driver started by hand in the loop's checkout all
+take the loop's setting. `run-regression.sh` runs only at `0`.
 
 1. Stop the loop and the dashboard. Then pull the merged `main` into the loop's checkout and
    start the loop with the consumer roles on (that also starts the dashboard):
@@ -552,13 +550,40 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    `consumer` is remembered in place of `all` from then on, and the scheduled retro and audit go
    back to running as you with it.
 
-What stays as you, at any setting: the nightly regression (it runs on the `~/src` clones at
-`AGENT_USERS=0`) and the weekly launchd bench. The other launchd jobs follow the loop's recorded
-mode: retro and curate run as `harnest-agent` at `all`, digest as `harnest-tester` from `consumer`
-up ([operating.md](operating.md), "Schedules"). Release, `run-bench.sh` and the
+What stays as you, at any setting: the weekly launchd bench. The other launchd jobs follow the
+loop's recorded mode: retro and curate run as `harnest-agent` at `all`, digest as `harnest-tester`
+from `consumer` up ([operating.md](operating.md), "Schedules"). Release, `run-bench.sh` and the
 replays use your clones and refuse `AGENT_USERS=all` in their own environment; start them with it
-unset or `0`. The regression and fleet drivers (`python3 -m harness.drivers.regression`, `...fleet`)
-refuse it too.
+unset or `0`. A release's regression gate is `run-regression.sh`, so it runs as you.
+
+## 15. Regression as `harnest-tester`
+
+With agent users on, `python3 -m harness.drivers.regression` and `...fleet` run each session as
+`harnest-tester` in a suite tree of its own (`harness/lane_tree.py`) and land it on `main`
+afterwards ([components.md](components.md)). At `all` they take the plugin from your mirror, not
+from a clone. Nothing needs setting up beyond sections 1 to 14.
+
+The first time, with the merged `main` pulled into the loop's checkout:
+
+1. Before restarting the loop, run one case by hand. It takes the loop's setting, waits for the
+   loop's lock on a server the loop drives, and costs about one session and its sweep. `minid` is
+   regression only, so it does not wait:
+
+   ```sh
+   cd /Users/Shared/harnest/harnest
+   DW_TARGET=minid REGRESSION_CASES=S-F001 python3 -m harness.drivers.regression smoke
+   ```
+
+   Look for `AGENT_USERS=all, as the loop runs` first, no `[audit] WARNING`, a
+   `regression: record smoke results from ...` commit, a clean `git status`, and no
+   `regression-minid` in `git worktree list`.
+2. Restart the loop and the dashboard. The next nightly says `[nightly] harness.drivers.regression`.
+3. After the first full run, `git log --format=%s -20` shows a `regression: update ...` commit for
+   each lane that edited something, and `git branch --list 'suite-*'` nothing new.
+
+To go back, revert the merge that moved it, pull, and restart the loop and the dashboard: the
+nightly and Controls run as you again. One run by hand as you: `AGENT_USERS=0` before the command.
+That edits the checkout itself, as before.
 
 ## Undo
 

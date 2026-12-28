@@ -338,6 +338,17 @@ EOS
   eq  "  nothing is left uncommitted" "" "$(git -C "$T/h" status --porcelain)"
   fails "  and the tree is gone" test -e "$rtree"
 
+  # at `all`: the plugin comes from Don's bare mirror, and the agent's clone is never read
+  git clone -q --bare "$T/origin.git" "$T/mirror.git"; git -C "$T/mirror.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+  mkdir -p "$T/agent-root/mirror" && mv "$T/mirror.git" "$T/agent-root/mirror/dw-agent.git"; rm -rf "$T/agent-root/plugins"
+  as_tester all.out AGENT_USERS=all SOURCE_DIR= -- smoke regression-suite-tiny.md
+  eq  "tree at all: exits cleanly" 0 $?
+  eq  "  what its sessions wrote is on main too" 6 "$(git -C "$T/h" show main:regression-suite-tiny.md | grep -c 'a line by a session')"
+  ok  "  the plugin was exported from the mirror" test -f "$T/agent-root/plugins/lem/plugins/dw/README"
+  as_tester allsrc.out AGENT_USERS=all -- smoke regression-suite-tiny.md
+  eq  "  a SOURCE_DIR is refused there" 1 $?
+  has "  saying why" "SOURCE_DIR is set, which AGENT_USERS=all does not support" "$(cat "$T/py/allsrc.out")"
+
   # stopped mid-session
   echo 'echo "a line before the stop" >> regression-suite-tiny.md; echo $$ > '"$T/hang.pid"'; sleep 60.6' > "$T/do.sh"
   (cd "$T/h" && exec env PATH="$T/bin3:$PATH" FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman SOURCE_DIR="$T/src" \

@@ -4,9 +4,10 @@
 
 Same levels, knobs, log lines, state files and prompts as run-regression.sh,
 whose header documents them; this module keeps its behaviour and says only
-where the port differs. Until the live side-by-side run (R8 plan, phase 4)
-the bash driver stays the one cron, the nightly pass and run-release.sh
-call; this one is run by hand.
+where the port differs. With agent users on (R18) the loop's nightly runs this one,
+the only one that can; at AGENT_USERS=0 the nightly, and run-release.sh at
+any setting, still run the bash driver. Started in the live loop's checkout
+without an AGENT_USERS, it takes the loop's (agent_user.recorded_mode).
 
 Where it differs:
 - the session runs in its own process group, and stopping the driver
@@ -42,7 +43,7 @@ from .. import (
 )
 from ..gitops import refresh_plugin_tree
 from ..log import Log, err, ts
-from ..profile import ProfileError, clone_dir, load, resolve_token, resolve_url
+from ..profile import ProfileError, clone_dir, load, mirror_dir, resolve_token, resolve_url
 from ..stream import resolved_model
 
 
@@ -175,8 +176,14 @@ class Regression:
         # its plugin worktree comes from the primary's.
         source_sfx = clone_sfx if not self.server or self.server.loop else ""
         knob = env("SOURCE_DIR", "")
+        if knob and agent_user.mode() == "all":
+            err(
+                "SOURCE_DIR is set, which AGENT_USERS=all does not support (the plugin comes from your mirror); unset it"
+            )
+            raise Abort(1)
+        # at `all` the clone is the agent's: the plugin is exported from Don's bare mirror instead
         self.source_dir = Path(
-            os.path.expanduser(knob) if knob else clone_dir(self.profile.get("clones.source") + source_sfx)
+            os.path.expanduser(knob) if knob else mirror_dir(self.profile.get("clones.source") + source_sfx)
         )
         # R18: with agent users on, the session loads an export under
         # AGENT_ROOT/plugins (harness/plugin_export.py), never the dw clone
@@ -638,12 +645,12 @@ def _jq_num(v):
 
 
 def main(argv=None):
-    if os.environ.get("AGENT_USERS", "0") == "all":
-        err(
-            "AGENT_USERS=all is not supported by harness.drivers.regression: it runs git as you in the clones the agent "
-            "user can write; run it at AGENT_USERS=0 or consumer"
-        )
-        return 2
+    try:
+        agent_user.adopt_recorded(REPO, err)
+        agent_user.mode()
+    except ValueError as e:
+        err(str(e))
+        return 1
     # A stopped driver runs its exit handlers (the lock) and takes its
     # session down with it (harness/session.py).
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))

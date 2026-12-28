@@ -2356,21 +2356,19 @@ class Loop:
         item = Item("regression", None, srv.name)
         env = self.env_for(srv)
         env["HARNEST_HELD_LOCK"] = f"{os.getpid()} {LOCK_NAME}"
-        # R18: regression still runs as don (its sessions write this checkout, and
-        # run-regression.sh refuses any other AGENT_USERS) until its lanes get suite trees
-        if agent_trees():
-            # at `all` the server's clones are the agent's: the nightly, as Don, keeps his own
-            # ~/src clones (R18 stage 2)
-            sfx = srv.server.clone_suffix
-            env["SOURCE_DIR"] = os.path.expanduser(self.profile.get("clones.source") + sfx)
-            env["PLUGIN_TREE"] = os.path.expanduser(self.profile.get("clones.plugin") + sfx)
-        env["AGENT_USERS"] = "0"
+        name, argv = "run-regression.sh", ["bash", str(REPO / "run-regression.sh")]
+        if agent_user.user_for("regression"):
+            # R18: as harnest-tester its sessions edit suite trees, which only the Python driver
+            # makes; it finds the plugin's source itself (Don's mirror at `all`)
+            name, argv = "harness.drivers.regression", [sys.executable, "-m", "harness.drivers.regression"]
+            env.pop("SOURCE_DIR", None)
+            env.pop("PLUGIN_TREE", None)
         log = self.logs / f"nightly-regression{srv.sfx}.log"
-        srv.log.say(f"[nightly] run-regression.sh {' '.join(self.nightly_level)} (log logs/{log.name})")
+        srv.log.say(f"[nightly] {name} {' '.join(self.nightly_level)} (log logs/{log.name})")
         try:
             with open(log, "ab") as f:
                 proc = subprocess.Popen(
-                    ["bash", str(REPO / "run-regression.sh"), *self.nightly_level],
+                    [*argv, *self.nightly_level],
                     cwd=str(REPO),
                     env=env,
                     stdin=subprocess.DEVNULL,
