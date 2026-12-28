@@ -403,6 +403,13 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   never-run first, filled by the fleet's per-case time estimates, plus its script cases.
   Nothing is stored between runs, so a case a run missed goes first in the next. Release
   gates and `REGRESSION_CASES` runs never rotate.
+  At `AGENT_USERS=0` both drivers' sessions edit the checkout, which the driver commits. As
+  `harnest-tester` (R18) they edit a suite tree of `main` (`harness/lane_tree.py`): one per level
+  (`regression-<server>`), or one per fleet lane for the run (`fleet-<lane>`). The driver lands
+  each once its sessions are gone, stopped runs included, then commits the results ledger, which it
+  writes in the checkout itself. A session on another server lands only its own
+  `regression-perf/<server>`; a suite edit there goes to a `suite-stranded/` branch, where at `0`
+  the fleet's closing commit takes it. The checkout must be on `main`, and a suite-file override a file on it.
 - `contract/` (R6) holds script-run regression cases: a standard-library MCP client
   (`mcp_client.py`), a runner (`run.py`) and JSON cases keyed by suite case IDs.
   `run-regression.sh` runs a case by script only when its suite block carries

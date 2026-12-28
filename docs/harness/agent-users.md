@@ -394,8 +394,9 @@ it, set it empty (`TESTER_MODEL= scripts/loop.zsh restart`) to drop it, and
 
 At `consumer`, the loop's tester sessions run as `harnest-tester`. Regression still runs as `don`: the
 nightly run and a Controls regression run both start with `AGENT_USERS=0`. Its sessions write the
-loop's own checkout, and `run-regression.sh` refuses any other value. Moving regression over waits until
-each regression lane gets its own suite tree.
+loop's own checkout, and `run-regression.sh` refuses any other value. The Python drivers can already
+run as `harnest-tester`, each lane in its own suite tree (`harness/lane_tree.py`): start one by hand
+with `AGENT_USERS=consumer`. The nightly and the Controls run have not been moved to that yet.
 
 1. Stop the loop and the dashboard. Then pull the merged `main` into the loop's checkout and
    start the loop with the consumer roles on (that also starts the dashboard):

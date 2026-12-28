@@ -237,12 +237,28 @@ _LIVE = set()
 _LIVE_LOCK = threading.Lock()
 
 
+_STOPPING = threading.Event()  # set by shutdown(): no session starts again in this process
+
+
 def kill_all():
     with _LIVE_LOCK:
         procs = list(_LIVE)
     for p in procs:
         if p.poll() is None:
             _kill_group(p)
+
+
+def shutdown():
+    """kill_all, and no session starts after it: a killed one is otherwise tried again by its own
+    thread (_run_attempts) half a minute later, in a tree the driver is landing by then. An agent
+    session's whole group is gone when this returns, background processes too."""
+    _STOPPING.set()
+    with _LIVE_LOCK:
+        procs = list(_LIVE)
+    kill_all()
+    for p in procs:
+        if getattr(p, "agent_user", None):
+            agent_user.kill_group(p.pid, signal.SIGKILL, p.agent_user)
 
 
 atexit.register(kill_all)
@@ -375,17 +391,19 @@ def _attempt(argv, cwd, env, label, jsonl, logfile, last, log, on_line=None, use
     live progress). Returns claude's exit status."""
     r = Renderer()
     prefix = f"[{label}] "
-    proc = subprocess.Popen(
-        argv,
-        cwd=cwd,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
-    proc.agent_user = user  # _kill_group signals an agent's session through sudo
-    with _LIVE_LOCK:
+    with _LIVE_LOCK:  # started and listed in one step, so shutdown() misses none
+        if _STOPPING.is_set():
+            raise OSError("not started: the driver is stopping")
+        proc = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        proc.agent_user = user  # _kill_group signals an agent's session through sudo
         _LIVE.add(proc)
     dog = Watchdog(proc, lambda m: log.say(f"[{label}] {m}"))
     try:
@@ -417,7 +435,7 @@ def _attempt(argv, cwd, env, label, jsonl, logfile, last, log, on_line=None, use
         dog.stop.set()
         if proc.poll() is None:
             _kill_group(proc)
-        elif getattr(proc, "agent_user", None):
+        if getattr(proc, "agent_user", None):
             # R18: what an agent session left running in its group (a background shell) is
             # gone before the driver lands the session's tree
             agent_user.kill_group(proc.pid, signal.SIGKILL, proc.agent_user)

@@ -20,12 +20,14 @@ each says an `[audit] WARNING`.
 """
 
 import collections
+import contextlib
 import difflib
 import fnmatch
 import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 import unicodedata
 from typing import NamedTuple
@@ -65,6 +67,40 @@ STRAND_ENV = {
 class Tree(NamedTuple):
     path: str
     base: str  # the main sha make() checked out: HARNEST_SESSION_BASE
+
+
+class SuiteLock:
+    """The `suite` token: one landing at a time in this process, and none at
+    the same time as another driver's suite commit (logs/.suite-commit.lock,
+    the protocol providers.sh and harness/suite.py use)."""
+
+    def __init__(self, logs):
+        self.path = os.path.join(logs, ".suite-commit.lock")
+        self._mx = threading.Lock()
+
+    def __enter__(self):
+        self._mx.acquire()
+        tries = 0
+        while True:
+            try:
+                os.mkdir(self.path)
+                return self
+            except FileExistsError:
+                tries += 1
+                try:
+                    old = time.time() - os.stat(self.path).st_mtime > 120
+                except OSError:
+                    old = False
+                if tries >= 120 or old:
+                    with contextlib.suppress(OSError):
+                        os.rmdir(self.path)
+                    tries = 0
+                time.sleep(1)
+
+    def __exit__(self, *exc):
+        with contextlib.suppress(OSError):
+            os.rmdir(self.path)
+        self._mx.release()
 
 
 def default_base_dir(harnest):

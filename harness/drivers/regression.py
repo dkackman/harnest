@@ -28,6 +28,7 @@ from .. import (
     REPO,
     agent_user,
     deploy,
+    lane_tree,
     lock,
     outcome,
     plugin_export,
@@ -137,6 +138,9 @@ class Regression:
         self.autocompact = env("AUTOCOMPACT_TOKENS", "120000")
         self.mcp_name = self.profile.get("mcp.name", "dw")
         self.run_specs = self._run_specs()
+        # R18: as an agent user the sessions of a level edit a suite tree (harness/lane_tree.py)
+        self.user = agent_user.user_for("regression")
+        self.tree = None
 
     # --- startup, in run-regression.sh's order
 
@@ -307,7 +311,7 @@ class Regression:
             return
         prompt = session_prompt(
             self.ticket_repo,
-            suite_file,
+            self.tree.map(suite_file) if self.tree else suite_file,
             level,
             workspace,
             self.server_text,
@@ -320,12 +324,12 @@ class Regression:
         session.run(
             f"{self.rpfx}:{level}{tag}",
             self.logname,
-            str(REPO),
+            self.tree.path if self.tree else str(REPO),
             prompt_file,
             prompt,
             [*self.session_flags, *self.flags],
             model_env=self.model_env,
-            session_env=self.session_env,
+            session_env={**self.session_env, **(self.tree.env if self.tree else {})},
             logs=str(self.logs),
             last=str(self.last),
             log=self.log,
@@ -410,6 +414,22 @@ class Regression:
             if not chosen:
                 self.log.say(f"{ts()} {level}{sfx}: none of REGRESSION_CASES in {suite_file.name}, skipping")
                 return
+
+        if self.user:
+            try:
+                self.tree = lane_tree.LaneTree(
+                    REPO,
+                    self.logs,
+                    f"regression-{self.target}",
+                    self.server,
+                    self.user,
+                    self.log.say,
+                    self.profile.get("suite.perf_dir", "regression-perf"),
+                )
+                self.tree.map(suite_file)  # refused here, before anything runs
+            except lane_tree.LaneTreeError as e:
+                err(str(e))
+                raise Abort(1) from None
 
         script_ids = suite.script_cases(suite_file, REPO / self.profile.get("suite.contract_cases", "contract/cases"))
         if chosen is not None:
@@ -526,13 +546,7 @@ class Regression:
                 f"[{self.rpfx}:{level}] {self.level_skips} case(s) skipped, {self.level_differs} expectation(s) "
                 "differ on this server (REGRESSION-SKIP / REGRESSION-DIFFERS lines above)"
             )
-        name, email = providers.co_author_for(
-            self.model_provider, resolved_model(self.logs / f"{self.logname}.jsonl", self.model)
-        )
-        target_clause = f", target {self.target}" if sfx else ""
-        self.commit(
-            f"regression: update {level} suite from {ts()} run ({self.model_env.label}{target_clause})", name, email
-        )
+        self.commit_run(level)
         if outcome.aborted(self.last):
             self.log.say(f"[{self.rpfx}] stopping: MCP unreachable")
             raise Abort(1)
@@ -541,6 +555,30 @@ class Regression:
             # every later session, at any level, would be turned away the same way (harnest#407)
             self.log.say(f"[{self.rpfx}] stopping: the account turned a session away: {refused}")
             raise Abort(1)
+
+    def commit_run(self, level, stopped=""):
+        """What a level's sessions changed, committed under the regression model's name: from the
+        checkout, or landed from their tree with the results beside it."""
+        name, email = providers.co_author_for(
+            self.model_provider, resolved_model(self.logs / f"{self.logname}.jsonl", self.model)
+        )
+        target_clause = f", target {self.target}" if self.server.suffix else ""
+        what = f"{ts()} run ({self.model_env.label}{target_clause}){stopped}"
+        msg = f"regression: update {level} suite from {what}"
+        if self.tree is None:
+            self.commit(msg, name, email)
+            return
+        tree, self.tree = self.tree, None
+        tree.land(msg, name, email)
+        lane_tree.commit_results(
+            REPO,
+            self.logs,
+            [self.results_dir],
+            f"regression: record {level} results from {what}",
+            name,
+            email,
+            self.log.say,
+        )
 
     def commit(self, msg, name, email):
         suite.commit_changes(
@@ -559,6 +597,12 @@ class Regression:
 
     def main(self):
         self.check_cases()
+        if self.user:
+            try:
+                lane_tree.check_checkout(REPO)
+            except lane_tree.LaneTreeError as e:
+                err(str(e))
+                raise Abort(1) from None
         # Fallback only: anything still dirty is of unknown origin (a hand
         # edit between runs, or a cycle that died before committing), so it
         # is committed under a neutral name, never the regression model's.
@@ -571,7 +615,11 @@ class Regression:
                 "noreply@localhost",
             )
         for level, override in self.run_specs:
-            self.run_level(level, override)
+            try:
+                self.run_level(level, override)
+            finally:
+                if self.tree:  # stopped or failed part way: its sessions are gone, their edits are not
+                    self.commit_run(level, ", stopped early")
 
 
 def _jq_num(v):

@@ -74,6 +74,7 @@ from .. import (
     deploy,
     durations,
     facts,
+    lane_tree,
     lock,
     outcome,
     plugin_export,
@@ -454,6 +455,9 @@ class Fleet:
         self.script = {}
         self.unplaced = []
         self.stamp = time.strftime("%Y%m%d-%H%M%S")
+        # R18: as an agent user each lane's sessions edit a suite tree of their own for the run
+        self.user = agent_user.user_for("regression")
+        self.trees = {}  # lane name -> lane_tree.LaneTree
 
     # -- setup
 
@@ -856,10 +860,11 @@ class Fleet:
         logname = f"regression.fleet.{lane.name}"
         last = self.logs / f".last-session.{logname}"
         prompt_file = self.logs / f".prompt.{logname}.{kind}.md"
+        tree = self.trees.get(lane.name)
         reg.system_prompt(kind, prompt_file, s.server, s.health, s.url)
         prompt = reg.session_prompt(
             self.ticket_repo,
-            suite_file,
+            tree.map(suite_file) if tree else suite_file,
             level,
             lane.workspace(base),
             s.text,
@@ -872,12 +877,12 @@ class Fleet:
         attempts = session.run(
             label,
             logname,
-            str(REPO),
+            tree.path if tree else str(REPO),
             prompt_file,
             prompt,
             [*self.session_flags, *s.flags],
             model_env=self.model_env,
-            session_env=s.session_env,
+            session_env={**s.session_env, **(tree.env if tree else {})},
             logs=str(self.logs),
             last=str(last),
             log=s.log,
@@ -1104,6 +1109,69 @@ class Fleet:
         return notes
 
     def run(self):
+        """The whole run; its status. In suite trees (R18), whatever ends it, every lane's tree is
+        landed once no session is left to write to it."""
+        try:
+            if self.user:
+                self.make_trees()
+            return self._run()
+        except BaseException:
+            if self.trees:
+                self.halted = self.halted or "the run was stopped"  # the lanes' threads are still going
+                session.shutdown()
+                self.land_trees(", stopped early")
+            raise
+
+    def make_trees(self):
+        """One suite tree per lane, from `main` with nothing uncommitted left behind it."""
+        lane_tree.check_checkout(REPO)
+        primary = self.lanes[0].server
+        if primary.primary:
+            suite.commit_changes(
+                REPO,
+                str(self.logs),
+                self.commit_paths(),
+                "regression: capture suite edits of unknown origin made outside a regression run",
+                "unknown (edited outside a regression run)",
+                "noreply@localhost",
+                self.servers[primary.name].log.say,
+            )
+        for lane in self.lanes:
+            self.trees[lane.name] = lane_tree.LaneTree(
+                REPO,
+                self.logs,
+                f"fleet-{lane.name}",
+                lane.server,
+                self.user,
+                self.servers[lane.server.name].log.say,
+                self.profile.get("suite.perf_dir", "regression-perf"),
+            )
+
+    def land_trees(self, stopped=""):
+        """Lands each lane's suite edits, one after the other, under the model that made them."""
+        while self.trees:
+            name, tree = self.trees.popitem()
+            result = tree.land(
+                f"regression: update {','.join(self.levels)} from {ts()} fleet run, lane {name} "
+                f"({self.model_env.label}){stopped}",
+                *self.co_author(name),
+            )
+            if result not in ("landed", "clean"):
+                self.event(f"{name}'s suite edits did not land cleanly ({result}); see the log")
+
+    def co_author(self, lane_name):
+        return providers.co_author_for(
+            self.provider, resolved_model(self.logs / f"regression.fleet.{lane_name}.jsonl", self.model)
+        )
+
+    def commit_paths(self):
+        return suite.commit_paths(
+            self.lanes[0].server,
+            self.profile.get("suite.perf_dir", "regression-perf"),
+            self.profile.get("suite.results_dir", "regression-results"),
+        )
+
+    def _run(self):
         self.levels_run = {}
         for lane in self.lanes:
             self.levels_run[lane.name] = {it.level for it in self.queues[lane.name]}
@@ -1124,17 +1192,23 @@ class Fleet:
         ]
         self._join(threads)
         primary = self.servers[self.lanes[0].server.name]
-        name, email = providers.co_author_for(
-            self.provider, resolved_model(self.logs / f"regression.fleet.{self.lanes[0].name}.jsonl", self.model)
-        )
+        name, email = self.co_author(self.lanes[0].name)
+        if self.trees:
+            self.land_trees()
+            lane_tree.commit_results(
+                REPO,
+                self.logs,
+                [results.results_dir(self.results_root, s.server) for s in self.servers.values()],
+                f"regression: record {','.join(self.levels)} results from {ts()} fleet run ({self.model_env.label})",
+                name,
+                email,
+                primary.log.say,
+            )
+            return self.finish("done")
         suite.commit_changes(
             REPO,
             str(self.logs),
-            suite.commit_paths(
-                self.lanes[0].server,
-                self.profile.get("suite.perf_dir", "regression-perf"),
-                self.profile.get("suite.results_dir", "regression-results"),
-            ),
+            self.commit_paths(),
             f"regression: update {','.join(self.levels)} from {ts()} fleet run ({self.model_env.label})",
             name,
             email,
