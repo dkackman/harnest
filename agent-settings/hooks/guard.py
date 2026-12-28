@@ -3639,20 +3639,26 @@ def harness_roots():
     return {root, os.path.realpath(root)}
 
 
+# One simple command whose every word is plain characters, '...', or "..." with each $ and backtick
+# escaped: bash expands nothing in it and runs nothing but its first word. Anything else (a comment,
+# an operator, $'...', a $, a newline outside quotes) does not match, and gets the cautious reading.
+LITERAL_LINE = re.compile(
+    r"""\s*(?:[\w./:=,@%+-]|'[^']*'|"(?:[^"$`\\]|\\.)*")+(?:[ \t]+(?:[\w./:=,@%+-]|'[^']*'|"(?:[^"$`\\]|\\.)*")+)*\s*""",
+    re.S | re.A,
+)
+
+
 def consumer_script_call_rule(line, segs):
     """A consumer runs perf-check.sh and file-advisory.sh only as `<harness root>/scripts/<name> args`,
     alone on the line. Not `./scripts/...`: a session's cwd is a worktree it may write, whose copy
     of the script is its own. Nothing before or beside the call either (a keyword, an assignment,
     export, a prefix, a runner, cd): each could steer what the script finds or runs. <line> is the
-    command, <segs> its commands with those inside $(...) and `...`. In single quotes those are
-    text (a finding's summary quotes code), unless the line has a heredoc, whose body ignores quotes."""
-    if "<<" not in line:
+    command, <segs> its commands with those inside $(...) and `...`, quoted or not: a finding's
+    summary may quote code, so a LITERAL_LINE, where nothing expands, is read as its words."""
+    if LITERAL_LINE.fullmatch(line):
         segs = segments(line)
-        mask = single_quoted_mask(line)
-        if any(not mask[m.start()] for m in re.finditer(r"(?<!\\)(?:\$\(|`)", line)):
-            for text, _ in live_substitutions(line):
-                segs = segs + segments(text) + substitutions(text)[0]
-            segs = segs + [["$("]]  # never alone on the line, even when one was not read whole
+    elif re.search(r"\\\\(?:\$\(|`)", line) and re.search(HARNESS_SCRIPT_IN_WORD, line):
+        segs = segs + [["$("], [HARNESS_SCRIPTS[0]]]  # \\\\$( is live, and substitutions() takes it for text
     if not any(
         re.search(HARNESS_SCRIPT_IN_WORD, w)
         for seg in segs

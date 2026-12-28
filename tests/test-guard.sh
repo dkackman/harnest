@@ -199,6 +199,18 @@ rowr 2 "$fa --summary 'a' \$(date $tail" /tmp
 rowr 2 "$fa --summary 'a'; date '\$(b)'" /tmp
 rowr 2 "$fa --summary <(date) $tail" /tmp
 rowr 2 "date \"\$(./scripts/perf-check.sh a)\"" /tmp
+while IFS= read -r l; do rowr 2 "$(printf '%b' "$l")" /tmp; done <<'ROWS'
+echo "$(./scripts/perf-check.sh $(date))"
+echo "$(./scripts/perf-check.sh $((1)))"
+echo $$'$(./scripts/perf-check.sh x)'
+echo $$'`./scripts/perf-check.sh x`'
+echo "$(echo "'$(./scripts/perf-check.sh x)'")"
+echo "a $(echo ')' '"' '$(./scripts/perf-check.sh x)')"
+date # it's\necho $(./scripts/perf-check.sh x) # it's
+echo "\\\\\\\\$(./scripts/perf-check.sh x)"
+echo \\\\\\\\`./scripts/perf-check.sh x`
+echo a'b'$(./scripts/perf-check.sh x)'c'
+ROWS
 rowr 2 "$(printf "date # '\n./scripts/perf-check.sh x\n#'")" /tmp   # an apostrophe in a comment hides nothing
 rowr 2 "date \"'\$(./scripts/perf-check.sh a)'\"" /tmp
 rowr 2 "$(printf "date <<E\n'\$(./scripts/perf-check.sh a)'\nE")" /tmp
