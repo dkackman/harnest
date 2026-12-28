@@ -89,7 +89,7 @@ fi
 #   arch_review_after swaps in the mirror (HARNEST_DW_MIRROR) at `all`; and
 #   arch_tools._git_out is the run=None (below `all`) fallback.
 tree_git_offenders() {
-  local py_files="harness/drivers/loop.py harness/code_tree.py harness/arch_tools.py harness/passes/common.py harness/passes/code.py lib/consolidation.py"
+  local py_files="harness/drivers/loop.py harness/code_tree.py harness/arch_tools.py harness/passes/common.py harness/passes/code.py harness/passes/flags.py harness/passes/reviewer.py harness/passes/delegate.py lib/consolidation.py"
   local sh_files="providers.sh run-loop.sh lib/features-pass.sh lib/run-item.sh lib/board.sh lib/release.sh"
   local okline='run_git|tree_git|agent_clone|agent_clone_run|mirror|wrap \+'
   local okfn=" refresh_plugin_tree check_target_on_develop set_base_commit arch_review_after _ensure_engine_tools ensure_ui_tools ratchet_deps_current _git_out "
