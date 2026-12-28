@@ -629,17 +629,25 @@ regression run is up.
    git -C dw-agent worktree list | tail -n +2; git -C dw-agent-mini-ai worktree list | tail -n +2
    ```
 
-2. Move them out of the way for a week, all of them, the restored clone with its two worktrees:
+2. Check that no regression run is up: `pgrep -fl 'drivers.(fleet|regression)|run-regression'`
+   prints nothing. Then move them out of the way for a week, the restored clone with its two worktrees:
 
    ```sh
-   pgrep -fl 'drivers.(fleet|regression)|run-regression' # prints nothing, or wait
    mkdir ~/.Trash/dw-clones-old
-   mv /Users/Shared/harnest/clones.don-20261217 ~/src/dkackman/dw-agent* ~/.Trash/dw-clones-old/
+   mv /Users/Shared/harnest/clones.don-20261217 ~/.Trash/dw-clones-old/
+   mv ~/src/dkackman/dw-agent ~/src/dkackman/dw-agent-plugin ~/src/dkackman/dw-agent-plugin-mini-ai ~/.Trash/dw-clones-old/
    ```
 
 3. Empty the Trash once a nightly regression, a weekly bench and a day of the loop have run.
 
-To go back before that, move the folders back to where they were. After it, clone again:
+To go back before that:
+
+```sh
+mv ~/.Trash/dw-clones-old/clones.don-20261217 /Users/Shared/harnest/
+mv ~/.Trash/dw-clones-old/dw-agent* ~/src/dkackman/
+```
+
+After it, clone again:
 `git clone -b develop https://github.com/dkackman/diffusers-workflow.git ~/src/dkackman/dw-agent`,
 then run `bash ./install.sh` in it ([operating.md](operating.md), "Preconditions"). A run at `AGENT_USERS=0` or `consumer`
 needs that clone, so make it first if you roll back to either.
