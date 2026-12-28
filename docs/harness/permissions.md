@@ -56,6 +56,8 @@ call time what `audit_issue` otherwise only finds afterwards:
 - pushes to `master`, and force pushes, whatever git options precede `push` (`--no-pager`,
   `--git-dir=…`, `-c k=v`, …: every global option is skipped to find the subcommand), and through
   a git alias (resolved in the checkout; `-c alias.*` is refused outright);
+- a `gh` flag before the subcommand, other than `-R`/`--repo` and `--hostname` (`gh issue --add-label x edit
+  7`): gh accepts it, and it hides the subcommand from every rule. The repo flag is read where it stands;
 - stacking `owner:*` labels;
 - a consumer verifying in a session with no `mcp__dw__*` call. A tester handoff session may
   close as `completed` without one, since it applies a harness-side edit with nothing to verify

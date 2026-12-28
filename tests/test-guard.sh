@@ -926,6 +926,24 @@ for c in 'watch "{ gh issue close 5; }"' 'ssh host "( gh issue close 5 )"' 'watc
 done
 row 0 implementer "" $none 'echo "gh is fine"'
 row 2 implementer "" $none 'gh -R o/r issue edit 5 --add-label status:verified'
+# gh takes flags between the group and the subcommand too
+for f in '-R o/r' '--repo o/r' '--repo=o/r' '-Ro/r'; do
+  row 2 implementer "" $none "gh issue $f edit 5 --add-label status:plan-approved"
+  row 2 lead build $none "gh issue $f edit 5 --add-label arch-approved"
+  row 2 reviewer arch $none "gh issue $f close 5 --reason completed"
+  row 2 implementer "" $none "gh pr $f merge 5"
+  row 0 implementer "" $none "gh issue $f view 5"
+done
+row 2 implementer "" $none 'gh -R o/r issue -R o/r edit 5 --add-label status:plan-approved'
+row 2 implementer "" $none 'gh issue --add-label status:plan-approved edit 5'
+row 2 implementer "" $none 'gh issue --add-label=status:plan-approved -R o/r edit 5'
+row 2 implementer "" $none 'gh issue --title view edit 5 --add-label status:plan-approved'
+row 2 implementer "" $none 'gh --add-label issue issue edit 5 --add-label status:plan-approved'
+row 2 implementer "" $none 'gh -l issue issue edit 5 --add-label status:plan-approved'
+row 0 implementer "" $none 'gh issue --help'
+row 0 implementer "" $none 'gh --version'
+row 0 implementer "" $none 'gh --hostname github.com issue view 5'
+row 0 implementer "" $none 'gh api -X GET repos/o/r/issues/5'
 row 2 implementer "" $none 'gh --repo o/r issue close 5 --reason completed'
 row 2 implementer "" $none 'gh --repo=o/r issue comment 5 --body "<!-- harnest:release-gate x -->"'
 row 2 lead "" $none 'gh --hostname github.com api -X PATCH repos/o/r/issues/5 -f state=closed'

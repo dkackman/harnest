@@ -3274,6 +3274,37 @@ PREFIX_COMMANDS = {
 }
 
 
+# gh's commands that take a subcommand
+GH_GROUPS = (
+    "agent-task alias attestation auth cache codespace cs config extension ext gist gpg-key issue label org pr "
+    "project release repo ruleset rs run search secret skill ssh-key variable workflow"
+).split()
+
+
+GH_FLAG_FIRST_MSG = "write gh's flags after the subcommand: `gh issue edit 7 --add-label x`."
+
+
+def gh_flags_behind(words):
+    """gh reads a flag before the subcommand too (`gh issue -R o/r edit 7`): the repo moves behind
+    it, so that every rule finds the subcommand in its place. Any other flag there is refused: which
+    word is then the subcommand depends on whether the flag takes a value."""
+    if len(words) < 3 or words[1] not in GH_GROUPS or not words[2].startswith("-"):
+        return words
+    j, moved = 2, []
+    while j < len(words) and words[j].startswith("-") and len(words[j]) > 1:
+        if words[j] in ("-R", "--repo"):
+            n = 2
+        elif re.match(r"--repo=|-R.", words[j]):
+            n = 1
+        elif any(not w.startswith("-") for w in words[j + 1 :]):
+            deny(GH_FLAG_FIRST_MSG)
+        else:
+            break  # `gh issue --help`: there is no subcommand
+        moved += words[j : j + n]
+        j += n
+    return words[:2] + words[j:] + moved
+
+
 def command_words(words):
     """The words from the real command on: leading NAME=value assignments,
     shell keywords (do, if, while, ...) and prefix commands with their options
@@ -3304,9 +3335,11 @@ def command_words(words):
         j, moved = 1, []
         while j < len(words) and words[j].startswith("-") and len(words[j]) > 1:
             n = 2 if words[j] in ("-R", "--repo", "--hostname") and j + 1 < len(words) else 1
+            if not re.match(r"-R|--(repo|hostname)(=|$)", words[j]) and any(w[:1] != "-" for w in words[j + 1 :]):
+                deny(GH_FLAG_FIRST_MSG)
             moved += words[j : j + n]
             j += n
-        words = [words[0]] + words[j:] + moved
+        words = gh_flags_behind([words[0]] + words[j:] + moved)
     return words
 
 
