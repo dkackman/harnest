@@ -2,7 +2,7 @@
  "id": "S-F032",
  "level": "smoke",
  "title": "a declared bound reaches a value inside a list entry, at the same three places",
- "note": "run.py has no starts-with, so the warning 'beginning shots[0]:' is asserted as the one warning containing 'shots[0]:'.",
+ "note": "run.py has no starts-with, so the warning 'beginning shots[0]:' is asserted as some warning containing 'shots[0]:' and '141'. It cannot count matching warnings either, and the host-RAM line (#1926) may come beside it, so 'exactly one' is not asserted here.",
  "steps": [
   {
    "label": "61 in an entry is refused at the entry's own path, no plan",
@@ -48,7 +48,7 @@
    ]
   },
   {
-   "label": "130 validates with one warning naming the entry and 141, and a plan",
+   "label": "130 validates with a warning naming the entry and 141, and a plan",
    "call": "validate_workflow",
    "args": {
     "name": "templates/minimax/dialogue-short",
@@ -70,11 +70,7 @@
     },
     {
      "path": "warnings",
-     "len": 1
-    },
-    {
-     "path": "warnings[0]",
-     "contains": [
+     "any_contains": [
       "shots[0]:",
       "141"
      ]

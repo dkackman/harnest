@@ -822,8 +822,9 @@ expected:
   rounds to (`73`). And **no `plan` in the answer**: a refused argument set must not
   come back with an estimate a caller could acknowledge.
 - **Rounding is announced with the entry named.** The same call with `num_frames: 130`
-  → `valid: true`, one warning **beginning `shots[0]:`** and naming `141`, and a `plan`
-  present. A warning that names only `num_frames` has lost the half that tells a caller
+  → `valid: true`, exactly one warning **beginning `shots[0]:`**, and naming `141`, and a
+  `plan` present. The only other warning allowed is the host-RAM line ("runs one at a time
+  on this host", #1926), which depends on the host. A warning that names only `num_frames` has lost the half that tells a caller
   *which shot* changes length.
 - **The index is real, not always zero.** Two entries, the first `num_frames: 141`
   (legal, on the grid) and the second `400` → `valid: false` with the error at
