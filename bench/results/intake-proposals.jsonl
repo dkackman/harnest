@@ -1,0 +1,1 @@
+{"issue": 589, "lines": ["2061\t0\tbounce\tlem: run_workflow: wait_seconds=1500 drops the MCP connection on a 9 min job"], "kind": "bad", "scanned_to": "2026-12-26"}
