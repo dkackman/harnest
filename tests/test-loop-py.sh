@@ -82,7 +82,8 @@ case "$*" in
   *"TRIAGE session"*) kind=triage ;; *"DESIGN session"*) kind=design ;; *"DOCS REVIEW"*) kind=docs ;;
 esac
 now() { python3 -c 'import time; print(time.time())'; }
-echo "start $(now) $kind $PWD ${HARNEST_TARGET:-${DW_TARGET:-}}" >> "$FAKE_CLAUDE_LOG"
+wd="${PWD#/private}"  # macOS: a Python driver sets the resolved path, bash the one it was given
+echo "start $(now) $kind $wd ${HARNEST_TARGET:-${DW_TARGET:-}}" >> "$FAKE_CLAUDE_LOG"
 echo "claude $*" >> "$FAKE_CLAUDE_LOG.argv"
 echo '{"type":"system","subtype":"init","model":"claude-fake"}'
 if [ -n "${FAKE_CLAUDE_REJECT:-}" ] && [ ! -e "$FAKE_CLAUDE_REJECT" ]; then
@@ -97,7 +98,7 @@ fi
 eval "sl=\${FAKE_CLAUDE_SLEEP_$kind:-\${FAKE_CLAUDE_SLEEP:-0}}"
 sleep "$sl"
 [ -z "${FAKE_CLAUDE_DO:-}" ] || eval "$FAKE_CLAUDE_DO" >/dev/null 2>&1
-echo "end $(now) $kind $PWD" >> "$FAKE_CLAUDE_LOG"
+echo "end $(now) $kind $wd" >> "$FAKE_CLAUDE_LOG"
 echo '{"type":"result","subtype":"success","num_turns":2,"duration_ms":1000,"total_cost_usd":0.25,"usage":{"input_tokens":1,"cache_read_input_tokens":1,"cache_creation_input_tokens":1,"output_tokens":1}}'
 EOS
   chmod +x "$T/bin/ssh" "$T/bin/curl" "$T/bin/claude"
@@ -559,7 +560,6 @@ s_curator() {
   eq  "curator: one curator session (and the docs review)" "docs other" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | sort | tr '\n' ' ' | sed 's/ $//')"
   has "curator: ran in its own tree" "/.harnest-worktrees/h/item-" "$(awk '$1 == "start" && $3 == "other" { print $4 }' "$FAKE_CLAUDE_LOG")"
   rtree="$(awk '$1 == "start" && $3 == "docs" { print $4 }' "$FAKE_CLAUDE_LOG")"
-  rtree="${rtree#/private}"  # macOS: how a Python child sees $T
   case "$rtree" in "$T/plugin-review-s"[0-9]*) rtree_ok=1 ;; *) rtree_ok="$rtree" ;; esac
   eq  "reviewer: reads a merged tree of its own, not the tester's plugin tree" 1 "$rtree_ok"
   has "  at develop" "reviewer tree: origin/develop @ $(git -C "$T/src" rev-parse --short origin/develop) ($rtree)" "$(cat "$T/h/logs/loop.log")"
@@ -788,7 +788,7 @@ s_parallel_code() {
   eq  "parallel code: exits cleanly" 0 $?
   eq  "parallel code: three fixes" 3 "$(starts fix | wc -l | tr -d ' ')"
   ok  "parallel code: the three overlap" lt "$(starts fix | sort -n | sed -n 3p)" "$(ends fix | sort -n | head -1)"
-  rt="$(cd "$T" && pwd -P)"  # the fake claude's $PWD is the resolved path
+  rt="${T#/private}"  # as the fake claude logs its directory
   eq  "parallel code: each in its own code tree" "$rt/src-code-s1 $rt/src-code-s2 $rt/src-code-s3" \
       "$(awk '$1 == "start" && $3 == "fix" { print $4 }' "$FAKE_CLAUDE_LOG" | sort -u | tr '\n' ' ' | sed 's/ $//')"
   git -C "$T/seed" fetch -q origin develop

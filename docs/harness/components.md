@@ -216,8 +216,9 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   work items (`harness/board.py`), and starts what `harness/scheduler.py` allows as
   `lib/run-item.sh` children (`Runner`, the phase-1b seam; `implementer:fix`, `lead:build` and
   `lead:closeout` run as `python3 -m harness.passes.code` instead, `reviewer:*` as
-  `harness.passes.reviewer`, `delegate:*` as `harness.passes.delegate` and `tester:*` as
-  `harness.passes.tester`), GPU sessions beside server-free
+  `harness.passes.reviewer`, `delegate:*` as `harness.passes.delegate` `tester:*` as
+  `harness.passes.tester`, `lead:design` and `lead:decompose` as `harness.passes.lead`, `curator` as
+  `harness.passes.curator`), GPU sessions beside server-free
   ones. It holds each server's `.driver.lock<sfx>` as `run-loop`, owns every deploy
   (`harness/deploy_policy.py`; a failed deploy keeps `gpu:S` held until a deploy succeeds or,
   after the park, S passes its preflight), runs the nightly regression under its lock, lands
@@ -264,6 +265,12 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `AGENT_USERS=0` and `all`). `common.py` holds what the Python passes share (`Ctx`, `run_agent`,
   the board helpers), `flags.py` the permission lists of the roles ported so far, mirroring
   `providers.sh`'s until that copy goes.
+- `harness/passes/lead.py`, `curator.py` (R17 plan 2) — the feature lead's read-only sessions
+  (`lead:design`, `lead:decompose`, in the item's lead tree, one at a time per issue through
+  `logs/.lead-session.<n>`) and the curator's ruling on one suite-change request, whose outcome on the
+  issue names the landing's commit. Two differences from `lib/features-pass.sh`: a design now obeys
+  `DAY_BUDGET_USD` like every other session, and external filings are parked by the housekeeping alone.
+  Held to the bash by `tests/py/test_passes_lead.py`.
 - `harness/passes/tester.py` (R17 plan 2) — the tester's sessions, `python3 -m harness.passes.tester
   tester:spec|tester:verify|tester:handoff|tester:answer <issue>` and, with no issue, `tester:task`
   (the standing task, with `harness/task_dry.py`'s dry-round count) and `tester:closures` (the

@@ -11,6 +11,8 @@ import json
 from .. import session
 
 REVIEWER_TOOLS = "Bash,Read,Glob,Grep,ToolSearch,TodoWrite"
+LEAD_DESIGN_TOOLS = "Bash,Read,Write,Glob,Grep,ToolSearch,Agent,WebFetch,TodoWrite"
+CURATOR_REVIEW_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,TodoWrite"
 DELEGATE_TOOLS = "Bash,Read,Write,Glob,Grep,ToolSearch,TodoWrite"
 NO_MCP = ["--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": {}}, separators=(",", ":"))]
 
@@ -66,5 +68,54 @@ def delegate():
             "--disallowedTools",
             *session.RELEASE_KEY_RULES,
             *("Edit", "WebFetch", "WebSearch"),
+        ),
+    ]
+
+
+def lead_design(mcp):
+    """The feature lead's design and decompose sessions (R11): source and dw discovery read-only.
+    Write stages a plan or a stage body in /tmp; staying out of the checkout is on the prompt. `gh
+    api PATCH` edits the plan comment in place: every agent posts as one login, so `gh issue comment
+    --edit-last` would edit Don's reply. Agent is the one read-only Explore sweep a design owes; a
+    subagent inherits this list. The guard refuses status:plan-approved."""
+    dw = (
+        "list_workflows list_guides list_pipelines list_classes list_tasks get_server_info get_schema get_guide "
+        "get_class get_task get_pipeline_signature get_workflow list_workspaces list_jobs get_job list_gallery "
+        "get_gallery_metadata list_assets"
+    )
+    return [
+        "--tools",
+        LEAD_DESIGN_TOOLS,
+        *_dontask(
+            "lead",
+            "--allowedTools",
+            *[f"mcp__{mcp}__{t}" for t in dw.split()],
+            *("ToolSearch", "WebFetch", "TodoWrite", "Agent", "Read", "Glob", "Grep", "Write"),
+            *("Bash(gh issue *)", "Bash(gh api -X PATCH repos/*/issues/comments/*)", "Bash(date *)", "Bash(file *)"),
+            *("Bash(git log *)", "Bash(git status*)", "Bash(git diff *)", "Bash(git show *)", "Bash(git blame *)"),
+            "--disallowedTools",
+            *session.RELEASE_KEY_RULES,
+        ),
+    ]
+
+
+def curator_review(mcp):
+    """The curator's ruling on a suite-change request: it applies what it approves, so it gets Edit
+    (unscoped by path, as the tester's; the prompt limits it to the suite files). Write stages the
+    ruling in /tmp, as a multi-line command never matches a Bash rule. Read-only dw discovery confirms
+    a renamed tool. The guard refuses lifting Don's owner:don and adding status:plan-approved."""
+    dw = ("get_schema", "list_tasks", "get_task", "list_workflows", "get_workflow", "get_guide", "list_guides")
+    return [
+        "--tools",
+        CURATOR_REVIEW_TOOLS,
+        *_dontask(
+            "curator",
+            "--allowedTools",
+            *[f"mcp__{mcp}__{t}" for t in dw],
+            *("ToolSearch", "TodoWrite", "Read", "Glob", "Grep", "Edit", "Write"),
+            *("Bash(gh issue *)", "Bash(date *)", "Bash(wc *)"),
+            *("Bash(git log *)", "Bash(git diff *)", "Bash(git show *)"),
+            "--disallowedTools",
+            *session.RELEASE_KEY_RULES,
         ),
     ]

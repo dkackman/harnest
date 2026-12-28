@@ -5,6 +5,7 @@ Ported from run-loop.sh's item mode; harness/passes/code.py says how the ports a
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -14,7 +15,7 @@ import traceback
 from pathlib import Path
 from typing import NamedTuple
 
-from .. import REPO, agent_clone, board, deploy, outcome, prompts, providers, session, spend, tickets
+from .. import REPO, agent_clone, board, deploy, outcome, prompts, providers, session, spend, stream, tickets
 from ..log import Log, err, ts
 from ..profile import ProfileError, load, resolve_token, resolve_url
 
@@ -118,11 +119,14 @@ class Ctx:
             for name, k, model, eff, cap, dollars in (
                 # MPS jobs run 2-3x slower, and the tester waits on them
                 ("tester", "TESTER", self.tester_model, effort, "TESTER_BUDGET_USD", "8" if tsfx else "5"),
+                ("lead", "LEAD", self.tester_model, effort, "LEAD_DESIGN_BUDGET_USD", "6"),
+                ("curator", "CURATOR", self.tester_model, effort, "CURATOR_REVIEW_BUDGET_USD", "3"),
                 ("reviewer", "REVIEWER", self.tester_model, tester_effort, "REVIEWER_BUDGET_USD", "2"),
                 # pinned by id: the replay chose it (docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md)
                 ("delegate", "DELEGATE", "claude-opus-5-6", "high", "DELEGATE_BUDGET_USD", "2"),
             )
         }
+        self.decompose_budget = g("LEAD_DECOMPOSE_BUDGET_USD", "4")
         self.spec_budget = g("TESTER_SPEC_BUDGET_USD", "8")
         rounds, most = g("TESTER_TASK_DRY_ROUNDS", "2"), g("TESTER_TASK_DRY_MAX", "4")
         for x in (rounds, most):
@@ -227,13 +231,9 @@ class Ctx:
 
     @property
     def frozen(self):
-        """DW_FROZEN: "1" while dw's stabilization freeze is on (dw_frozen), read in the
-        driver's HARNEST_DW_MIRROR when it names one (R18 stage 2: Don's mirror at
-        AGENT_USERS=all, SOURCE_DIR itself below)."""
+        """DW_FROZEN: "1" while dw's stabilization freeze is on, as the driver last read it."""
         if self._frozen is None:
-            at = self.env.get("HARNEST_DW_MIRROR") or self.source_dir
-            p = subprocess.run(["python3", str(FREEZE), "active", at], capture_output=True, stdin=subprocess.DEVNULL)
-            self._frozen = "1" if p.returncode == 0 else "0"
+            self._frozen = "1" if frozen_now(self) else "0"
         return self._frozen
 
     @property
@@ -370,6 +370,15 @@ def release_freeze(c):
     )
 
 
+def frozen_now(c):
+    """dw_frozen: whether develop holds dw's stabilization freeze, fetched now, in the driver's
+    HARNEST_DW_MIRROR when it names one (R18 stage 2: Don's mirror at AGENT_USERS=all,
+    SOURCE_DIR itself below)."""
+    at = c.env.get("HARNEST_DW_MIRROR") or c.source_dir
+    p = subprocess.run(["python3", str(FREEZE), "active", at], capture_output=True, stdin=subprocess.DEVNULL)
+    return p.returncode == 0
+
+
 def freeze_hold_line(freeze, who):
     if freeze == "UNKNOWN":
         return f"[{who}] board unreadable; holding under a possible release freeze"
@@ -388,13 +397,17 @@ def tree_git(tree, *args):
 # --- one session --------------------------------------------------------------
 
 
-def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cwd, flags, env=None, ticket_repo=None):
+def run_agent(
+    c, role, tag, budget, provider, model, effort, kind, prompt, *, cwd, flags, env=None, ticket_repo=None,
+    label=None, plain=False,
+):  # fmt: skip
     """run_agent: one fresh claude session in <cwd> with <flags>, <env> added to its
     HARNEST_* variables, then the audit and the progress ledger. <tag> names what it works:
     "#5" is an issue on the ticket repo, "harnest#5" one on this repo. <ticket_repo> is what the
-    session is told tickets are on, when not the ticket repo. Returns whether it ran to its own end (SESSION_OK),
+    session is told tickets are on, when not the ticket repo. <plain>: a session that works no
+    server (the lead's designs), so it is told of none and the guard holds it to none. Returns whether it ran to its own end (SESSION_OK),
     or None when none was started."""
-    label = f"{role}:{tag}"
+    label = label or f"{role}:{tag}"
     if spend.reached(str(c.logs), c.day_budget):
         open(c.last, "w").close()
         c.log.say(
@@ -415,7 +428,7 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cw
     issue_repo = c.harness_repo if m and m[1] else c.ticket_repo
     ticket_repo = ticket_repo or c.ticket_repo
     before = tickets.issue_fingerprint(issue_repo, issue_n) if issue_n is not None else ""
-    if c.sfx and (prompts.AGENTS / role / "target.md").is_file():
+    if c.sfx and not plain and (prompts.AGENTS / role / "target.md").is_file():
         note = prompts.target_note(
             role,
             {
@@ -443,6 +456,8 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cw
         session_env["TICKET_REPO"] = ticket_repo
     if c.base_commit is not None:
         session_env["HARNEST_BASE_COMMIT"] = c.base_commit
+    if plain:
+        session_env = {}
     session_env.update(env or {})
     session.run(
         label,
@@ -456,7 +471,7 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cw
         logs=str(c.logs),
         last=str(c.last),
         log=c.log,
-        header=f"cycle item: {label}",
+        header=None if plain else f"cycle item: {label}",
         role=role,
     )
     ok = outcome.ok(str(c.last))
@@ -466,6 +481,16 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cw
         if outcome.ran(str(c.last)):
             tickets.note_progress(issue_repo, issue_n, before, label, f"{role}:{kind}", c.logs, c.log.say, c.sfx)
     return ok
+
+
+def land_note(c, msg, kind="", *, role):
+    """What the driver's landing commits the session's suite edits as: <last-session>.land."""
+    r = c.role(role)
+    model = stream.resolved_model(str(c.logs / f"{role}{c.sfx}{c.tag}.jsonl"), r.model)
+    name, email = providers.co_author_for(r.provider, model)
+    with open(f"{c.last}.land", "w", encoding="utf-8") as f:
+        json.dump({"msg": msg, "kind": kind, "name": name, "email": email}, f, indent=2, ensure_ascii=False)
+        f.write("\n")
 
 
 # --- the prompts' issue blocks ------------------------------------------------
