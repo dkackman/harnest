@@ -37,7 +37,7 @@ eq "digest: a harnest ruling is named harnest#n" yes "$(
 
 # delegate_suite_requests: the curator's escalations on harnest the delegate
 # takes, from a fixture `gh issue list` (the stub applies the --jq program).
-eval "$(sed -n '/^delegate_suite_requests() {/,/^}/p' "$HARNEST/run-loop.sh")"
+eval "$(sed -n '/^delegate_suite_requests() {/,/^}/p' "$HARNEST/lib/board.sh")"
 only_issues_filter() { cat; }
 recent="$(date -u -r $(( $(date +%s) - 600 )) +%Y-%m-%dT%H:%M:%SZ)"
 long_ago="$(date -u -r $(( $(date +%s) - 86400 )) +%Y-%m-%dT%H:%M:%SZ)"
