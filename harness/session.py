@@ -198,7 +198,8 @@ def as_agent(argv, env, cwd, role, secrets=()):
     """(argv, env, cwd, user, handed) for one session of <role> (R18). Off,
     or for a role that runs as don: everything as given, user None. Else:
     argv wrapped in `sudo -n -u <user>`; each HANDED_FLAGS file copied where
-    the user can read it (the caller removes <handed> afterwards); env cut to
+    the user can read it (the caller removes <handed> afterwards), and an
+    HARNEST_MCP_CONFIG that names one pointed at its copy; env cut to
     what agent_user.kept allows, plus PATH to find sudo, since macOS's stock
     sudoers passes SSH_AUTH_SOCK through whatever --preserve-env says; and a
     cwd inside don's home, which the agent cannot enter, moved to AGENT_ROOT.
@@ -207,17 +208,20 @@ def as_agent(argv, env, cwd, role, secrets=()):
     user = agent_user.user_for(role)
     if user is None:
         return list(argv), env, cwd, None, []
-    out, handed = list(argv), []
+    out, handed, copies = list(argv), [], {}
     try:
         for i in range(len(out) - 1):
             if out[i] in HANDED_FLAGS and not _inline_json(out[i], out[i + 1]):
                 h = agent_user.hand_over(out[i + 1], user)
                 handed.append(h)
+                copies[out[i + 1]] = str(h)
                 out[i + 1] = str(h)
     except BaseException:
         _remove(handed)
         raise
     keep = {k: env[k] for k in agent_user.kept(env, secrets)}
+    if keep.get("HARNEST_MCP_CONFIG") in copies:  # ui-check reads the token there; the original is don's, 0600
+        keep["HARNEST_MCP_CONFIG"] = copies[keep["HARNEST_MCP_CONFIG"]]
     keep["PATH"] = env.get("PATH") or os.defpath
     if agent_user._under_home(cwd):
         cwd = agent_user.root()
