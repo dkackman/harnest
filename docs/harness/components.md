@@ -216,7 +216,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   work items (`harness/board.py`), and starts what `harness/scheduler.py` allows as
   `lib/run-item.sh` children (`Runner`, the phase-1b seam; `implementer:fix`, `lead:build` and
   `lead:closeout` run as `python3 -m harness.passes.code` instead, `reviewer:*` as
-  `harness.passes.reviewer` and `delegate:*` as `harness.passes.delegate`), GPU sessions beside server-free
+  `harness.passes.reviewer`, `delegate:*` as `harness.passes.delegate` and `tester:*` as
+  `harness.passes.tester`), GPU sessions beside server-free
   ones. It holds each server's `.driver.lock<sfx>` as `run-loop`, owns every deploy
   (`harness/deploy_policy.py`; a failed deploy keeps `gpu:S` held until a deploy succeeds or,
   after the park, S passes its preflight), runs the nightly regression under its lock, lands
@@ -263,6 +264,11 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `AGENT_USERS=0` and `all`). `common.py` holds what the Python passes share (`Ctx`, `run_agent`,
   the board helpers), `flags.py` the permission lists of the roles ported so far, mirroring
   `providers.sh`'s until that copy goes.
+- `harness/passes/tester.py` (R17 plan 2) — the tester's sessions, `python3 -m harness.passes.tester
+  tester:spec|tester:verify|tester:handoff|tester:answer <issue>` and, with no issue, `tester:task`
+  (the standing task, with `harness/task_dry.py`'s dry-round count) and `tester:closures` (the
+  `closures-seen` ledger). It leaves `<last-session>.land` for the driver's suite landing. The tester
+  bench runs the same module. Held to `run-loop.sh`'s `tester_pass` by `tests/py/test_passes_tester.py`.
 - `harness/passes/code.py` (R17 1b) — `python3 -m harness.passes.code implementer:fix|lead:build|lead:closeout
   <issue>`: the code passes in Python, one item each, at parity with `run-item.sh`'s
   `implementer_pass` and `lead_pass` (same prompts, flags, park and escalation branches, audit,
@@ -355,7 +361,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   benches only when `harness/bench_status.py` says the implementer's bench is not current.
   The tester has a replay bench of its own (harnest#432): `bench/tester_snapshot.py` freezes past
   hand-offs as cases, and `harness/drivers/tester_bench.py` replays them through the live verify
-  path (`lib/run-item.sh`, unchanged) on mini-ai, in a throwaway harness copy against a fake `gh`
+  path (`harness.passes.tester`, unchanged) on mini-ai, in a throwaway harness copy against a fake `gh`
   board (`harness/tester_bench_session.py`), holding mini-ai's driver lock and putting `develop`
   back after (`harness/tester_bench_server.py`), scored by `harness/tester_bench_score.py`. Its append-only ledgers sit beside `tester.jsonl` in
   `bench/results/`: `retire-proposals.jsonl`, `intake-proposals.jsonl` (what intake filed) and

@@ -1,6 +1,6 @@
-"""The standing task's dry-round rule, read side.
+"""The standing task's dry-round rule.
 
-run-loop.sh (note_task_round) counts the standing-task sessions in a row
+note() (and run-loop.sh's note_task_round) counts the standing-task sessions in a row
 that filed no issue and added no suite case, in logs/task-dry. From
 TESTER_TASK_DRY_ROUNDS of them the task waits twice its gap, doubling per
 further dry round up to TESTER_TASK_DRY_MAX times; 0 rounds turns the rule
@@ -42,6 +42,27 @@ def count(logs):
     except OSError:
         return 0
     return int(text) if text.isdigit() else 0
+
+
+def note(logs, rounds, most, found, say):
+    """After a standing-task session that ran to its end: one that <found> something (an issue
+    filed, a suite file changed) clears the count; any other is a dry round."""
+    if rounds <= 0:
+        return
+    dry = count(logs)
+    if found:
+        if dry >= rounds:
+            say(f"[tester:task] found something after {dry} dry round(s): the standing task is back on its cadence")
+        dry = 0
+    else:
+        dry += 1
+    with open(os.path.join(logs, NAME), "w", encoding="utf-8") as fh:
+        fh.write(f"{dry}\n")
+    if not found:
+        say(
+            f"[tester:task] dry round {dry} (no issue filed, no suite case added); the standing task now runs at "
+            f"1/{factor(logs, rounds, most)} of its cadence"
+        )
 
 
 def factor(logs, rounds, most):

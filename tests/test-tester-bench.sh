@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The tester replay bench (harnest#432) end to end, offline: one replay
-# session through the real lib/run-item.sh in a copy of the harness, with a
+# session through the real harness.passes.tester in a copy of the harness, with a
 # fake gh board seeded from a frozen case, a stub claude that acts on it the
 # way a tester would, and stub curl/ssh for mini-ai.
 . "$(dirname "$0")/lib.sh"
