@@ -134,6 +134,8 @@ if id harnest-agent >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-c
 #!/usr/bin/env bash
 grep -q "expects: $(cat dw/m.py)" tests/test_m.py || echo "FAILED tests/test_m.py::test_m - no"
 echo "ERROR tests/test_mac.py - always"
+printf 'a byte that is no UTF-8: \351\n'
+[ -e "$PYTEST_DIES" ] || echo "1 error in 0.01s"
 exit 1
 EOF
   chmod +x "$D/venv/bin/python"
@@ -159,7 +161,7 @@ case "\$*" in
 *"replay session"*)
   echo "\${SUDOED:-don} \$PWD \$PYTHONPATH" >> "$T/impl"
   while [ \$# -gt 0 ]; do case "\$1" in --settings|--append-system-prompt-file) [ -s "\$2" ] && echo "\$1 \$2" >> "$T/impl.files" ;; esac; shift; done
-  echo fixed > dw/m.py; echo "expects: fixed" > tests/test_m.py; echo "handed off" > HANDOFF.md
+  [ -e "$T/wrong" ] && echo worse > dw/m.py || echo fixed > dw/m.py; echo "expects: fixed" > tests/test_m.py; echo "handed off" > HANDOFF.md
   echo '{"type":"system","subtype":"init","model":"m"}'
   echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"total_cost_usd":0.5,"result":"done","usage":{}}' ;;
 *)
@@ -168,7 +170,7 @@ case "\$*" in
 esac
 EOF
   chmod +x "$T/bin4/"*
-  replay() { (cd "$H" && env PATH="$T/bin4:$PATH" BENCH_LABEL="$1" BENCH_WORK="$T/work" SOURCE_DIR="$D" AGENT_ROOT="$T/root" AGENT_USERS="$2" ./run-bench.sh 7) > "$T/replay.$1" 2>&1; }
+  replay() { (cd "$H" && env PYTEST_DIES="$T/dies" PATH="$T/bin4:$PATH" BENCH_LABEL="$1" BENCH_WORK="$T/work" SOURCE_DIR="$D" AGENT_ROOT="$T/root" AGENT_USERS="$2" ./run-bench.sh 7) > "$T/replay.$1" 2>&1; }
   row() { jq -c --arg l "$1" 'select(.label == $l) | [.verdict, .new_failures, .hidden, .file_recall, .commits, .cost]' "$H/bench/results/results.jsonl"; }
   want='["pass",0,"pass",1.00,0,0.5]' TP="$(cd "$T" && pwd -P)"
   rm -f "$T/sudo.users"
@@ -189,6 +191,20 @@ EOF
   eq  "  pre-fix failures are kept apart from don's" 2 "$(ls "$H/logs/bench" | grep -c "^baseline.*$prefix")"
   replay all all
   eq  "  a second run under the label replaces its session" 2 "$(row all | grep -cxF "$want")"
+  # a wrong fix's failure is counted, past a byte that is not UTF-8
+  touch "$T/wrong"; replay wrong all; rm "$T/wrong"
+  eq  "replay at all: a test the fix breaks is counted" '["pass",1,"fail"]' "$(row wrong | jq -c '.[0:3]')"
+  # pytest that dies is no clean score
+  touch "$T/dies"; replay dies all; rm "$T/dies"
+  eq  "replay at all: a pytest that never finished scores nothing" "" "$(row dies)"
+  has "  and says so" "pytest did not finish" "$(cat "$T/replay.dies")"
+  patch="$(cksum < "$T/work/all/7/agent.patch")"
+  touch -t 202601010000 "$T/root/clones/bench/all"
+  replay later all
+  eq  "  another label's old clones are cleared, a recent one's stay" "dies later wrong" "$(ls "$T/root/clones/bench" | xargs)"
+  BENCH_RESCORE=1 replay all all
+  has "  a rescore without its clone says so" "its clone is gone" "$(cat "$T/replay.all")"
+  eq  "  and leaves the saved patch alone" "$patch" "$(cksum < "$T/work/all/7/agent.patch")"
 else
   echo "  (skipped: a replay as harnest-agent, no such account here)"
 fi

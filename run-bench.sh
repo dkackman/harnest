@@ -154,11 +154,16 @@ JUDGE_LIMIT=(); [ "$JUDGE_BUDGET_USD" = 0 ] || JUDGE_LIMIT=(--max-budget-usd "$J
 
 ts() { date '+%H:%M:%S'; }
 
-# pytest_failures <dir> [paths...] — sorted failing/erroring test ids.
+# pytest_failures <out> <dir> [paths...] — sorted failing/erroring test ids, in <out>.
+# Returns 1, with no <out>, when pytest never reached its closing line ("3 failed in 1.2s"):
+# it crashed or never started, and no failures listed would read as a clean score.
 pytest_failures() {
-  local dir="$1"; shift
-  { agent_clone_run "$dir" env PYTHONPATH="$dir" venv/bin/python -m pytest -q -rfE -p no:cacheprovider "$@" 2>&1 || true; } \
-    | sed -E -n 's/^(FAILED|ERROR) ([^ ]+).*/\2/p' | sort -u
+  local out="$1" dir="$2"; shift 2
+  agent_clone_run "$dir" env PYTHONPATH="$dir" venv/bin/python -m pytest -q -rfE -p no:cacheprovider "$@" > "$out.log" 2>&1 || true
+  if ! LC_ALL=C grep -Eq '(^|[^a-z])in [0-9.]+s' "$out.log"; then
+    rm -f "$out"; echo "[bench] pytest did not finish in $dir: $(tail -n 1 "$out.log" | LC_ALL=C cut -c1-200) ($out.log)" >&2; return 1
+  fi
+  LC_ALL=C sed -E -n 's/^(FAILED|ERROR) ([^ ]+).*/\2/p' "$out.log" | sort -u > "$out"
 }
 
 # make_clone <prefix> <dir> — history up to <prefix> only, no remote.
@@ -198,13 +203,19 @@ run_case() {
     echo "$tag $(ts) rescoring the existing session in $out"
     # Scoring mutates the tree (the real fix's tests go in), so every score
     # starts from the frozen agent result, never from a previous score.
-    [ -s "$out/agent.sha" ] && in_clone git reset -q --hard "$(cat "$out/agent.sha")" && in_clone git clean -qfd
+    if [ -s "$out/agent.sha" ]; then
+      if ! agent_clone_run / git -C "$dir" cat-file -e "$(cat "$out/agent.sha")^{commit}" 2>/dev/null; then
+        echo "$tag its clone is gone ($dir): not rescored" >&2; return 0
+      fi
+      in_clone git reset -q --hard "$(cat "$out/agent.sha")" && in_clone git clean -qfd
+    fi
   else
   rm -f "$out/agent.sha" "$out/agent.commits"   # an earlier run's under this label
   make_clone "$prefix" "$dir"
   if [ ! -f "$base" ]; then
     echo "$tag $(ts) baseline pytest at ${prefix:0:10}"
-    pytest_failures "$dir" > "$base.tmp" && mv "$base.tmp" "$base"
+    pytest_failures "$base.$$" "$dir" || { echo "$tag no baseline, so nothing could be scored: not run" >&2; return 1; }
+    mv "$base.$$" "$base"; rm -f "$base.$$.log"
   fi
 
   echo "$tag $(ts) session ($BENCH_LABEL)"
@@ -266,7 +277,8 @@ $(runtime_note implementer "$IMPLEMENTER_PROVIDER" "$IMPLEMENTER_MODEL")" \
     recall="$(jq -r .file_recall <<<"$prev")"
   else
   echo "$tag $(ts) scoring"
-  newfail="$(comm -13 "$base" <(pytest_failures "$dir") | tee "$out/new-failures.txt" | wc -l | tr -d ' ')"
+  pytest_failures "$out/failures.txt" "$dir" || { echo "$tag not scored; BENCH_RESCORE=1 tries again" >&2; return 0; }
+  newfail="$(comm -13 "$base" "$out/failures.txt" | tee "$out/new-failures.txt" | wc -l | tr -d ' ')"
 
   # The real fix's tests against the agent's code: those test files go back
   # to their pre-fix state and take the real fix's test hunks, so the agent's
@@ -280,7 +292,8 @@ $(runtime_note implementer "$IMPLEMENTER_PROVIDER" "$IMPLEMENTER_MODEL")" \
     done
     if in_clone git apply "$case/tests.patch" >/dev/null 2>&1; then
       local -a present=(); for f in "${tfiles[@]}"; do in_clone test -e "$f" && present+=("$f"); done
-      comm -13 "$base" <(pytest_failures "$dir" "${present[@]}") > "$out/hidden-failures.txt" || true
+      pytest_failures "$out/hidden-run.txt" "$dir" "${present[@]}" || { echo "$tag not scored; BENCH_RESCORE=1 tries again" >&2; return 0; }
+      comm -13 "$base" "$out/hidden-run.txt" > "$out/hidden-failures.txt" || true
       if [ -s "$out/hidden-failures.txt" ]; then hidden=fail; else hidden=pass; fi
     else hidden=conflict; fi
   fi
@@ -374,6 +387,13 @@ label_spent() {
   [ -s "$RESULTS" ] || { echo 0; return; }
   jq -rs --arg l "$BENCH_LABEL" '[.[] | select(.label == $l) | .cost // 0] | add // 0' "$RESULTS"
 }
+# At `all` the clones are not in a TMPDIR that macOS clears: another label's, a day old, go
+# (about 120 MB a case; a rescore needs its own label's).
+if [ "${AGENT_USERS:-0}" = all ]; then
+  # shellcheck disable=SC2016  # the script's own positional parameters
+  agent_clone_run / sh -c '[ ! -d "$1" ] || find "$1" -mindepth 1 -maxdepth 1 ! -name "$2" -mtime +0 -exec rm -rf {} +' \
+    sh "$CLONES" "$(printf '%s' "$BENCH_LABEL" | tr '/@:+' '____')" || echo "[bench] could not clear old clones in $CLONES" >&2
+fi
 echo "=== $(ts) bench: $BENCH_LABEL, ${#cases[@]} case(s), jobs=$BENCH_JOBS, work=$WORK ==="
 if [ "$BENCH_JOBS" -le 1 ]; then
   for n in "${cases[@]}"; do

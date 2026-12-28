@@ -8,6 +8,7 @@ gitops.git. Spec: docs/superpowers/specs/2026-12-17-r18-split-clones-design.md.
 """
 
 import signal
+import subprocess
 import sys
 
 from . import agent_user, gitops
@@ -51,10 +52,11 @@ def main(argv=None):
     if len(a) < 3 or a[0] != "run":
         print("usage: python3 -m harness.agent_clone run <cwd> [--] <argv...>", file=sys.stderr)
         return 2
-    cp = run(a[2:], cwd=a[1])
-    sys.stdout.write(cp.stdout)
-    sys.stderr.write(cp.stderr)
-    return cp.returncode
+    # bytes, not text: a diff or a test's output need not be UTF-8
+    cp = subprocess.run(agent_user.wrap(a[2:], ROLE, {}), cwd=a[1], stdin=subprocess.DEVNULL, capture_output=True)
+    sys.stdout.buffer.write(cp.stdout)
+    sys.stderr.buffer.write(cp.stderr)
+    return cp.returncode if cp.returncode >= 0 else 128 - cp.returncode
 
 
 if __name__ == "__main__":
