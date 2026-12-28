@@ -44,6 +44,7 @@ SWAPS = (
     (re.compile(r"\d{4}-\d\d-\d\dT[0-9:.]+(Z|[+-]\d\d:\d\d)?"), "WHEN"),
     (re.compile(r"/\.mcp\.[0-9.A-Za-z_]+\.json"), "/.mcp.X.json"),
     (re.compile(r"(/handoff/[a-z-]+/)[^\s\"]+"), r"\1X"),
+    (re.compile(r"(HARNEST_LAST_SESSION=).*", re.M), r"\1X"),  # relative or absolute, the driver's own
     (re.compile(r"(delegate-session )[0-9a-f]{32}"), r"\1NONCE"),
     (re.compile(r"(HARNEST_DELEGATE_NONCE=)[0-9a-f]{32}$", re.M), r"\1NONCE"),
 )
@@ -60,6 +61,7 @@ def norm(text):
 
 class Parity(tc.World):
     maxDiff = None
+    NOT_LOGGED = re.compile(r"$^")  # the bash pass's lines the port drops on purpose
 
     def setUp(self):
         super().setUp()
@@ -115,11 +117,12 @@ class Parity(tc.World):
         got["ran as agents"] = norm(ran.read_text()).splitlines() if ran.exists() else []
         got["users"] = sorted(set(users.read_text().split())) if users.exists() else []
         got["board"] = norm(json.dumps(json.loads(self.board.read_text()), indent=1, sort_keys=True))
-        got["log"] = [
-            norm(ln)
+        log = [
+            ln
             for f in sorted([*logs.glob("loop*.log"), *logs.glob("delegate.log")])
             for ln in f.read_text().splitlines()
         ]
+        got["log"] = [norm(ln) for ln in log if not self.NOT_LOGGED.search(ln)]
         got["left"] = {
             f.name: norm(f.read_text())
             for f in sorted(logs.iterdir())

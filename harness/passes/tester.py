@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from .. import providers, session, stream, task_dry, tickets
+from .. import session, task_dry, tickets
 from ..log import ts
 from . import common
 
@@ -222,22 +222,12 @@ def task(c):
 # --- the item -----------------------------------------------------------------
 
 
-def land_note(c, msg, role, kind=""):
-    """What the driver's landing commits the session's suite edits as: <last-session>.land."""
-    r = c.role(role)
-    model = stream.resolved_model(str(c.logs / f"{role}{c.sfx}{c.tag}.jsonl"), r.model)
-    name, email = providers.co_author_for(r.provider, model)
-    with open(f"{c.last}.land", "w", encoding="utf-8") as f:
-        json.dump({"msg": msg, "kind": kind, "name": name, "email": email}, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-
-
 def run_item(queue, n, c):
     if queue in ISSUE:
         issue_session(c, queue, n)
     else:
         (task if queue == "tester:task" else closures)(c)
-    land_note(c, f"regression: tester added case ({f'#{n}' if n is not None else WHOLE[queue]})", "tester")
+    common.land_note(c, f"regression: tester added case ({f'#{n}' if n is not None else WHOLE[queue]})", role="tester")
 
 
 def main(argv=None):

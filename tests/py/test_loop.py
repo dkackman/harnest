@@ -303,15 +303,16 @@ class HelpersTest(unittest.TestCase):
 
     def test_argv(self):
         r = loop.Runner()
-        self.assertEqual(r.argv(Item("lead:decompose", 4, "lem"))[2:], ["features", "lead:decompose", "4"])
         tester = ["python3", "-m", "harness.passes.tester"]
         self.assertEqual(r.argv(Item("tester:closures", None, "lem")), [*tester, "tester:closures"])
         self.assertEqual(r.argv(Item("tester:task", None, "lem")), [*tester, "tester:task"])
         self.assertEqual(r.argv(Item("tester:spec", 40, "lem")), [*tester, "tester:spec", "40"])
-        self.assertEqual(r.argv(Item("curator", 8, "lem"))[2:], ["curator", "curator", "8"])
         for q in ("implementer:fix", "lead:build", "lead:closeout"):
             self.assertEqual(r.argv(Item(q, 5, "lem")), ["python3", "-m", "harness.passes.code", q, "5"])
         for role, q in (
+            ("lead", "lead:design"),
+            ("lead", "lead:decompose"),
+            ("curator", "curator"),
             ("reviewer", "reviewer:arch"),
             ("reviewer", "reviewer:docs"),
             ("delegate", "delegate:rule"),
