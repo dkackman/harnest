@@ -6,8 +6,9 @@ was handed the case or answered for it: how it ended and, where the driver
 timed it, how long it took. The drivers write it, not the agent:
 `run-regression.sh` (through `scripts/record-results.sh`),
 `harness.drivers.regression` and the fleet (`harness/results.py`), after
-every session. Committed with the suites and `regression-perf/` around
-every level (`commit_suite_changes`, `harness.suite.commit_paths`).
+every session. Committed with `regression-perf/` around every level, or at the
+end of a fleet run (`commit_suite_changes`, `harness.suite.commit_paths`,
+and `harness.lane_tree.commit_results` with agent users on).
 
 What it is for: which cases cost a run its time and how often each one
 fails, skips or goes unanswered, read across runs. It is not a

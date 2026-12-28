@@ -96,6 +96,9 @@ def runtime_note(role, provider, model, secondary=False):
         lines += [
             'The web UI runner ("Web UI cases" in your role prompt) is, exactly:',
             f"node {REPO}/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json",
+            "The harness scripts your role prompt names are, exactly:",
+            f"{REPO}/scripts/file-advisory.sh --summary ... --description-file ... --severity ...",
+            f"{REPO}/scripts/perf-check.sh <case> <metric> <condition> <value>",
         ]
     if role == "tester":  # and the tester the contract runner's, for its draft script cases (R6)
         lines += [

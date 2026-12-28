@@ -2,8 +2,8 @@
 once, on a lane that can run it (docs/superpowers/specs/
 2026-10-18-regression-fleet.md).
 
-    python3 -m harness.drivers.fleet [level|all]          # run it
-    python3 -m harness.drivers.fleet --plan [level|all]   # where each case would run; runs nothing
+    python3 -m harness.drivers.fleet [level|set|all]          # run it
+    python3 -m harness.drivers.fleet --plan [level|set|all]   # where each case would run; runs nothing
     FLEET_SERVERS="lem minid" python3 -m harness.drivers.fleet smoke
     REGRESSION_CASES="S-F002 M-F176" python3 -m harness.drivers.fleet all  # those cases and their groups
     python3 -m harness.drivers.fleet --allow-failures smoke  # exit 0 when cases fail
@@ -39,7 +39,9 @@ runs one thread per lane:
 - a case a session ended without answering (it died, or ran out of budget
   or turns) is queued once more, its own server included;
 - each lane sweeps its workspaces at the end, and the suites and perf
-  history are committed once.
+  history are committed once. With agent users on, each lane edits a suite
+  tree of its own, landed on main at the end, one lane after another; an
+  unset AGENT_USERS in the live loop's checkout takes the loop's.
 
 Progress is logs/fleet/state.json, rewritten on every change (the
 dashboard's /regression page reads it), and each finished run is kept in
@@ -52,7 +54,7 @@ to run, each with its dependency group, as in drivers/regression.py),
 CASES_PER_SESSION (8), FLEET_MIN_BATCH
 (3: the fewest cases a session or a steal is worth, given a session's setup cost),
 REGRESSION_MODEL / REGRESSION_PROVIDER / REGRESSION_EFFORT /
-REGRESSION_BUDGET_USD, AUTOCOMPACT_TOKENS, FALLBACK_MODEL, TICKET_REPO,
+REGRESSION_BUDGET_USD, FLEET_PREFLIGHT (1; 0 skips the preflight), AUTOCOMPACT_TOKENS, FALLBACK_MODEL, TICKET_REPO,
 and each server's token (DW_TOKEN_<SERVER>, or .env).
 """
 

@@ -48,9 +48,10 @@ Read the matching file before changing that area.
   Suite files hold the durable test, never a log of results.
 - **No `--dangerously-skip-permissions`.** If a role legitimately needs something its allowlist
   denies, widen its list deliberately: `harness/passes/flags.py` for the roles ported there,
-  `providers.sh` for the rest.
-- **Role prompts:** `agents/<role>/core.md` + one fragment per session kind (`role_prompt` in
-  `providers.sh` is the map). State each rule once — in the core if more than one kind needs
+  `consumer_permission_flags` in `harness/session.py` for the tester and regression,
+  `providers.sh` for the rest and for the bash drivers' copies.
+- **Role prompts:** `agents/<role>/core.md` + one fragment per session kind (the map is `FRAGMENTS`
+  in `harness/prompts.py`, and `role_prompt` in `providers.sh` for the bash drivers). State each rule once — in the core if more than one kind needs
   it — and point at it by section name, never by step number across files. A rule enforced by
   `guard.py` stays in the core as a one-line pointer.
 - **Every knob read** (`${KNOB:-}` in shell, `environ.get("KNOB")` in Python) must be named in

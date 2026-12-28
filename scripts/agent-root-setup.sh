@@ -15,13 +15,16 @@
 #     bin/route/gh                harnest-agents 0755 (scripts/gh-route)
 #     handoff/                    harnest-agents 0750 (harness/agent_user.py makes handoff/<user>)
 #     plugins/                    harnest-agents 2750 (the testers' plugin exports)
-#     clones/                     harnest-code   2750 (dw clones and the worktrees made from them)
+#     clones/                     harnest-code   2750 (dw clones and the worktrees made from them;
+#                                 2770 and the agent's own with --code-agent, below)
 #     harnest/                    harnest-agents, read (the loop's checkout)
 #     harnest/logs/               harnest-code   2750 (transcripts: never the consumer roles)
 #     harnest/.env                don 0600       (copied from this checkout if missing)
 #     harnest/qa-bible.md         harnest-consumer 0660 (the tester's memory; copied if missing)
 #     .harnest-worktrees/         harnest-agents 2750 (the suite trees; the loop shares
 #                                 each one's working files with its session's user)
+#     tools/                      harnest-code   2750 (not made here: run-release.sh's own clone,
+#                                 at its first run at AGENT_USERS=all)
 #
 # --code-agent (R18 stage 2, AGENT_USERS=all): the code agent works its own clones.
 #     mirror/                     don 0700: a bare mirror of each dw clone's origin
@@ -43,8 +46,8 @@
 # Nothing here makes git metadata don owns writable by an agent group: an
 # agent that can write a worktree's gitdir points its commondir at a repo
 # of its own, and don's next git command there runs that repo's config.
-# The clones are group read until the `all` stage settles how the code roles
-# commit (docs/superpowers/specs/2026-12-14-r18-agent-users.md).
+# Without --code-agent the clones are don's and group read. With it they are the
+# agent's, and don runs no git in them: he reads the mirrors.
 #
 # Knobs: AGENT_ROOT (default /Users/Shared/harnest), AGENT_USER_CODE,
 # AGENT_USER_CONSUMER. Which dw clones: the profile's [clones] source plus

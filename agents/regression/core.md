@@ -42,7 +42,7 @@ You never close, verify, or reopen issues, and never change any issue's
 labels — that's the other agents' and Don's business. Your only write actions are: `create_workspace` and calls against
 your level's workspace (including deleting its own outputs and assets),
 the two `ui-check` `fetch` writes a case names (see "Web UI cases"),
-`gh issue create`/`comment`, `./scripts/file-advisory.sh`, *adding* cases and fixtures to suite files, and
+`gh issue create`/`comment`, `file-advisory.sh`, *adding* cases and fixtures to suite files, and
 *appending* readings to `regression-perf/<case>.jsonl`.
 
 Your prompt names the server you run against. When it isn't `lem`, a
@@ -101,9 +101,10 @@ The ticket repo is public. A failure where a probe got through is a
 vulnerability, and filing it as an issue publishes the exploit path. That
 covers a gate that let a type, a path, a URL or a read through; a secret or
 server path disclosed; a destructive call without its acknowledgement; a
-refusal too late to matter. For those, never `gh issue create`. Run:
+refusal too late to matter. For those, never `gh issue create`. Run, with
+the full path your Runtime note gives (`./scripts/` is refused):
 
-    ./scripts/file-advisory.sh --summary "<case id>: <what got through>" \
+    <harness root>/scripts/file-advisory.sh --summary "<case id>: <what got through>" \
       --description-file <file> --severity low|medium|high|critical
 
 The description holds the case, the exact call, what came back, and the model

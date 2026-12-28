@@ -25,12 +25,13 @@ PROVIDER=ollama IMPLEMENTER_MODEL=qwen2.5:32b TESTER_MODEL=qwen2.5:32b python3 -
 `scripts/loop.zsh` wraps the everyday moves: `start [driver args]` (detached, output to
 `logs/loop.stdout`; refuses while a driver runs, and brings the dashboard up if
 none is running), `stop` (graceful: the stop flags, then waits), `stop --now` (`kill -TERM`),
-`restart`, `status`, `log` and `dashboard`. Knobs pass through: `DRAIN=1 scripts/loop.zsh start`.
+`restart` (`--stop-now` to TERM first), `status`, `log`, `dashboard` and `forget`. Knobs pass through: `DRAIN=1 scripts/loop.zsh start`.
 From the loop's checkout, sessions of the consumer roles run as a separate macOS user by default:
-an unset `AGENT_USERS` means `consumer` there (R18; harnest#460, #453), and `AGENT_USERS=0` says
-the rollback outright. A working clone keeps `0`. `status` shows the running driver's value. The
+an unset `AGENT_USERS` with none remembered means `consumer` there (R18; harnest#460, #453), `all`
+adds the code roles, and `AGENT_USERS=0` says
+the rollback outright. A working clone keeps `0`, and so does the driver run directly. `status` shows the running driver's value. The
 Controls panel's start goes through the same script, so it gets the same default. The live
-checkout remembers the last start's `AGENT_USERS`, slot counts (`LOOP_CODE_SLOTS`, `LOOP_LEAD_SLOTS`, `LOOP_FREE_SLOTS`), `DAY_BUDGET_USD` and role models in `logs/loop.settings` and
+checkout remembers the last start's `AGENT_USERS`, slot counts (`LOOP_CODE_SLOTS`, `LOOP_LEAD_SLOTS`, `LOOP_FREE_SLOTS`), `DAY_BUDGET_USD` and role models, providers and efforts in `logs/loop.settings` and
 reuses whichever a start leaves unset; set one empty to drop it, or `scripts/loop.zsh forget`
 ([agent-users.md](agent-users.md), step 12).
 The rollout and rollback commands are in [agent-users.md](agent-users.md), step 12.
@@ -39,9 +40,10 @@ fleet run, for a browser on this Mac only ([watching.md](watching.md)).
 
 One process runs both servers: it takes `.driver.lock` / `.driver.lock.mini-ai` (owner name
 `run-loop`, the name `lem_loop_running` and the other drivers look for), keeps server-free sessions
-(`LOOP_FREE_SLOTS`, 2 per server by default), up to `DELEGATE_SLOTS` (3) escalation-delegate sessions in a pool of their own, and one GPU session per server going at once, and owns every deploy and the nightly
-regression. Unclaimed fixes, builds, close-outs, designs and decomposes go to whichever server has the
-resources free (lem first); unclaimed reviews and spec/hand-off sessions go to the first server. A stop flag is per server: its items finish, the server's lock is released, the flag is
+(`LOOP_FREE_SLOTS`, 6 by default for the two servers), up to `DELEGATE_SLOTS` (3) escalation-delegate sessions in a pool of their own, and one GPU session per server going at once, and owns every deploy and the nightly
+regression. Fixes, builds, close-outs, designs, decomposes, specs and reviews run from this Mac's pools
+whichever server they belong to: the one that claims the issue, else the one its `backend:` names, else
+the first driven. Unclaimed hand-off sessions, and every delegate and curator session, go to the first server. A stop flag is per server: its items finish, the server's lock is released, the flag is
 consumed, shared work moves to the next server, and the driver exits when none is left. `DRAIN=1` exits when
 nothing runs and every server's `drain_left` is `done`; `MAX_SESSIONS` stops dispatching and exits when quiet.
 Two brakes: `DAY_BUDGET_USD` (no session starts once today's `logs/spend.tsv` total reaches
@@ -88,7 +90,7 @@ deploy runs in a session of its own, so a Ctrl-C (or a closed terminal) reaches 
 since the final-review fix wave that is as safe as `kill -TERM`, even mid-deploy. Never `kill -9`
 the driver if you can help it: its items, which run in their own sessions, outlive it. After one,
 run `pgrep -fl harness.passes` (and `pgrep -fl 'claude -p'`) and `kill -TERM` what is left before
-restarting, or the new driver's items run beside the orphans. Each server's last deploy output
+restarting (`sudo -n -u harnest-agent kill -TERM <pid>`, or `harnest-tester`, for a session running as an agent user), or the new driver's items run beside the orphans. Each server's last deploy output
 is `logs/.deploy<sfx>.out` (`.deploy.out` for lem, `.deploy.mini-ai.out`).
 
 `totals.closed` in `state.json` (the loop card's "closed", and its cost per close) counts the
@@ -125,18 +127,21 @@ on an issue claimed for a driven server (`target:<server>` on it or its parent),
 whose close-out comes after a stage's verify elsewhere. The tester's standing task still runs on its
 cadence. A drain doesn't wait on curator escalations parked with Don on this repo.
 
-The loop and a regression run never drive one server at once: both take `logs/.driver.lock`
+The loop and a regression run, by any of its drivers, never drive one server at once: both take `logs/.driver.lock`
 (`acquire_driver_lock`, a `mkdir` lock; a stale one is taken over) and wait for the other,
-because an implementer deploy restarts the server under a regression run. The lock is per
+because a deploy restarts the server under a regression run. The lock is per
 server target (harnest#15; `target_row`, `resolve_target` and friends in `providers.sh`).
 Every target is an ssh host running dw from `~/diffusers-workflow`, deployed with dw's own
 `scripts/deploy.sh`; `scripts/testbed.sh <target> status|update|start|stop|logs` runs one by
-hand. The loop drives lem and mini-ai from one process;
-with `DW_TARGET=mini-ai`, `run-regression.sh` runs
-against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, while the loop runs lem.
+hand. The loop drives lem and mini-ai from one process. With `DW_TARGET=mini-ai`,
+`python3 -m harness.drivers.regression` (or, at `AGENT_USERS=0`,
+`run-regression.sh`) runs against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`,
+alongside a loop on lem.
 - **Per-target state.** Logs and state files carry a `.mini-ai` suffix (`loop.mini-ai.log`,
   `progress.mini-ai.tsv`, …), and the clones here a `-mini-ai` one (`dw-agent-mini-ai`,
-  `dw-agent-plugin-mini-ai`), so two servers never share a tree. The lead's trees are one pool
+  `dw-agent-plugin-mini-ai`), so two servers never share a tree. They are under `~/src/dkackman`, or at
+  `AGENT_USERS=all` under `AGENT_ROOT/clones`, `harnest-agent`'s, with your bare mirrors of them in
+  `AGENT_ROOT/mirror`; a release works in a clone of its own, `AGENT_ROOT/tools/dw-agent`. The lead's trees are one pool
   for every server (`<LEAD_TREE>-s<N>` of lem's `SOURCE_DIR`,
   `LOOP_LEAD_SLOTS`).
   `dw-agent-mini-ai` is no longer a code base: every code item, whichever server verifies it,
@@ -157,8 +162,8 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, while t
   `verified-on:<server>` counts) without claiming the parent, whose loop still runs the
   close-out. Use it only for a stage that loop's server can run (no H3 on the Mac).
   Unclaimed spec/build/close-out is claimable by any
-  loop whose server the backend allows. At most
-  3 features build at once (1 at 2 code slots; `LOOP_CODE_SLOTS` in [knobs.md](knobs.md)).
+  loop whose server the backend allows. One feature fewer
+  builds at once than there are code slots, from 1 to 3 (`LOOP_CODE_SLOTS` in [knobs.md](knobs.md)).
 - **What stays on lem.** The tester's standing task. Feature design, decompose and the reviews
   run in any slot: the driver places each and tells it so (`SHARED_PASSES=1`). The curator and the
   delegate run once, on the first driven server's board.
@@ -183,8 +188,8 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, while t
   (`regression-perf/local/` is the earlier local server's history, other hardware).
 - **Preflight.** `target_preflight` refuses a server whose `/api/health` hostname isn't
   the target's host, so a tunnel to lem can't pass as the test bed.
-- **Setup and fixtures.** [second-server.md](second-server.md) sets up a box; `scripts/setup-mac-loop.sh`
-  makes the clones here. `scripts/sync-fixtures.sh` copies lem's `qa-cast` media, via a stage here.
+- **Setup and fixtures.** [second-server.md](second-server.md) sets up a box. Its clone here is made by
+  `scripts/agent-root-setup.sh --code-agent` at `AGENT_USERS=all`, and by `scripts/setup-mac-loop.sh` at `0` or `consumer`. `scripts/sync-fixtures.sh` copies lem's `qa-cast` media, via a stage here.
 
 `run-release.sh` refuses any target but lem, and its regression gate counts every
 regression filed during it, `backend:mps` included. `run-features.sh` (the loop driver
@@ -204,14 +209,16 @@ logged, not warned; any other ruling that changed a suite still warns). Both log
 `[audit] WARNING` to `loop.log` and repair nothing: `grep '\[audit\]' logs/loop.log` after a
 model change is how drift from the prompts shows up.
 
-The tester's directory has no MCP config, so the driver hands it the `dw` server via
+The tester's directory has no MCP config, so the driver (`harness/passes/tester.py`) hands it the `dw` server via
 `--mcp-config` + `--strict-mcp-config` (it sees *only* `dw`) and loads the `dw` plugin via
 `--plugin-dir` from `PLUGIN_TREE` (default `~/src/dkackman/dw-agent-plugin`): a detached
 worktree of `SOURCE_DIR` that `refresh_plugin_tree` resets to `origin/develop` — the commit lem
-deploys — before every tester session. Without `--plugin-dir` it would use the
+deploys — before every tester session on a GPU. With
+`AGENT_USERS` on it loads an export of the same commit instead, `AGENT_ROOT/plugins/<server>`
+(`harness/plugin_export.py`, no `.git`), since `harnest-tester` reads no dw clone. Without `--plugin-dir` it would use the
 frozen copy in `~/.claude/plugins/cache` and never see skill fixes; loading from `SOURCE_DIR`'s
 own working tree (the old way) meant loading whatever branch was checked out there, which on
-2026-09-22 was Don's in-progress feature branch. `run-regression.sh` uses the same tree. The implementer gets the same
+2026-09-22 was Don's in-progress feature branch. The regression drivers use the same tree or export. The implementer gets the same
 `--mcp-config` + `--strict-mcp-config` pair (not `--plugin-dir`; it works from the source tree).
 Its checkout already has `dw` at local scope in `~/.claude.json`, so the flags change nothing
 about `dw` — they exist to drop the account-level claude.ai connectors (Gmail, Drive, Calendar)

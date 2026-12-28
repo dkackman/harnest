@@ -16,8 +16,8 @@
 #   ./run-release.sh 0.5.0 cut --next 0.6.0-alpha.1   # PR, CI, merge, tag, notes, reopen develop, lift the freeze
 #
 # The usual order is freeze, check, review (the loop fixes what it files),
-# notes, then stop the loop (touch logs/stop-after-cycle) and run gates and
-# cut. Every gate is keyed to the full origin/develop commit it ran on. A fix
+# notes, then stop the loop (scripts/loop.zsh stop) and run gates and cut,
+# all from the loop's checkout, whose lock and AGENT_USERS it reads. Every gate is keyed to the full origin/develop commit it ran on. A fix
 # after gates moves develop, and cut then asks for the gates again on the new
 # commit - or for `accept <gate> <reason>`, which records that Don took an
 # earlier run as good enough. Two things save most of that:
@@ -226,7 +226,7 @@ loop_holder() {
 # lem_at <sha>: prints what lem runs and succeeds when that is <sha>. When
 # lem is behind and no loop holds the lock, deploys develop first: merging
 # the release notes moves develop after the loop has stopped, and nothing
-# else would redeploy it. A running loop redeploys develop itself each cycle.
+# else would redeploy it. A running loop deploys when a waiting verify needs it.
 lem_at() {
   local sha="$1" lem
   lem="$(deployed_head)"
@@ -375,7 +375,7 @@ stage_gates() {
   fi
   # Held for the whole stage, not checked once: a loop started between
   # preflight and regression would otherwise redeploy lem under the gate.
-  # run-regression.sh runs under it (HARNEST_HELD_LOCK).
+  # The regression driver runs under it (HARNEST_HELD_LOCK).
   acquire_driver_lock run-release
   export HARNEST_HELD_LOCK="$$ run-release"
   carry_forward "$sha"

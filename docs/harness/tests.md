@@ -3,7 +3,7 @@
 Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling files: Running → `running.md`, Tests → `tests.md`, Permissions → `permissions.md`, Ticket protocol → `ticket-protocol.md`, the component list → `components.md`.
 
 `tests/run.sh [name]` runs every `tests/test-*.sh` (plain bash on `tests/lib.sh`, no bats).
-Twenty files:
+Twenty-nine files:
 - `test-dw-setup.sh`: `tools/dw-setup` (harnest#458) offline: `remote.py` on a fake checkout with a
   stub `dw`, reached through `dw-setup.py` and a stub `ssh`. It covers seed, remove and stat
   steps, trees with hashes before and after each run, the throwaway `HOME` (deleted, and with no
@@ -57,7 +57,8 @@ Twenty files:
   `run-release.sh`, `run-curate.sh`, `run-retro.sh` and `run-digest.sh` against `tests/fake-gh.py` (a JSON
   board that edits change; it lists newest first within `--limit`, honours the `--search`
   qualifiers the drivers use, and stamps comments with `FAKE_GH_AUTHOR` and the time) and a
-  throwaway git origin: the regression chunks and the mini-ai test bed, release, curate, retro and
+  throwaway git origin: the regression chunks and the mini-ai test bed, `run-regression.sh` refusing an
+  `AGENT_USERS` other than `0`, the scheduled jobs taking the loop's setting, release, curate, retro and
   digest. The loop's own scenarios are in `test-loop-py.sh` and `tests/py/test_passes_*.py`.
 - `test-fleet.sh`: a whole regression fleet run (`harness/drivers/fleet.py`) against three
   `tests/fake-mcp.py` servers, `REGRESSION_CASES` narrowing its plan and a run, and the preflight
@@ -114,13 +115,20 @@ Twenty files:
   from `tests/fixtures/loop-state/*.json`; `LoopGithub`: "Needs you" from the live loop's
   file, the fallback, the refresh link), `test_dashboard_control` (the dashboard's
   controls: who may ask (loopback only, unlock cookie and key, token, JSON, same origin), what may be asked, and the
-  argv each ask becomes, plus the handler end to end with the runner stubbed), `test_regression_users` (the `AGENT_USERS` the regression and fleet drivers take, and the mirror they read the plugin from at `all`), and the code passes (`test_passes_code`), and the reviewer and
+  argv each ask becomes, plus the handler end to end with the runner stubbed, and a regression run that
+  failed before its first record, shown with its output), `test_regression_users` (the `AGENT_USERS` the regression and fleet drivers take, and the mirror they read the plugin from at `all`), and the code passes (`test_passes_code`), and the reviewer and
   delegate, tester, feature lead and curator passes (`test_passes_readers`, `test_passes_tester`,
   `test_passes_lead`, `test_passes_housekeeping`, on `passes_parity.py`). Each scenario's session (prompt, flags, environment, MCP config, OS user), board, log
   and files left are compared with `tests/fixtures/passes/<module>.json`. Those recordings were made from the bash passes before R17 plan 2 deleted them.
   `PASSES_RECORD=1` records what the Python does now: use it only for a change you mean, and read the fixture's diff. Also there: the UI review, `test_ui_invariant` (what a
   ticket's block may say, and each check on a small tree with stand-in tools) and `test_passes_ui`
-  (its prompt, when it may close, what goes to Don, the hand-off's marker).
+  (its prompt, when it may close, what goes to Don, the hand-off's marker). Also:
+  `test_agent_clone` (a command run in the agent's clone, as `harnest-agent` at `all`),
+  `test_plugin_export` (the consumers' plugin tree under `AGENT_ROOT`), `test_profile` (suite sets,
+  and where clones, mirrors and history are read from), `test_guard_drafts` (the tester runs only its own drafts and setup
+  specs), `test_reply_size` (the reply-size hook), `test_live_cost` (a running session's cost so
+  far), `test_bench_approval` (when a bench case change counts as approved), `test_delegate_replay`
+  (R19's replay cases) and `test_consolidation_wrap` (`lib/consolidation.py run --wrap`).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh` (and the `HARNEST_GITHUB_DW` file its
   rows write); a design beside a verify; one gpu
@@ -176,7 +184,8 @@ Twenty files:
   a `gh` that fails never fails the run). The
   pieces have unit tests in `tests/py/test_tester_cases.py`, `test_tester_snapshot.py`,
   `test_tester_bench_server.py`, `test_tester_bench_score.py`, `test_tester_bench_pin.py` and
-  `test_bench_deny.py` (`lib/bench_deny.py`, the deny list the guard, the freezer and the driver share)
+  `test_bench_deny.py` (`lib/bench_deny.py`, the deny list the guard, the freezer and the driver share),
+  `test_tester_intake.py` (new cases proposed for Don's approval),
   and `test_tester_retire.py` (which cases qualify for retirement, the proposal issues, and that only a bench-filed proposal,
   only its recorded cases, only cases that still qualify and only `<issue>-h<n>` names directly under the
   cases folder are ever moved).

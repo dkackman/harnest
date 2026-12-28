@@ -36918,4 +36918,323 @@ warning.
 cleanup: `delete_output(job_id=...)` for the four jobs.
 metrics: none.
 
+### C-F1837 — a list of image members reports `progress.time_left` from the second member on, counted in members, and it is close to the time the rest then take
+pending: #2310
+source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
+GPU, one run of about three minutes on SD 1.5. `workspace="regression-complete"` on every call. This case
+defines the workflow **L** that C-F1838, C-F1839, C-F1842 and C-F1843 reuse.
+
+Setup:
+1. Build L inline. `get_workflow("templates/text-to-image")` and copy its one step (`main`,
+   `StableDiffusionPipeline`, with its model, dtype and `safety_checker: null` as returned) into a workflow with
+   `id` `qa-c-f1837`. Rename the step `shot` and give it `"for_each": "variable:shots"`. Its arguments are
+   `"prompt": "item:prompt"`, `"width": 768`, `"height": 768`, `"num_inference_steps": 100`,
+   `"num_images_per_prompt": 1`. Keep the template's `result` and the top-level `"seed": "variable:seed"`.
+   Variables: `seed` (default 1837) and `shots`, a list of six entries `{"name": "m1", "prompt": "a red apple on
+   a table"}` to `m6`, the prompts differing only in the fruit (apple, pear, plum, lemon, peach, fig).
+   `get_guide("workflows")`'s `for_each` section has the syntax if validate refuses this shape.
+2. `validate_workflow` until clean, then `run_workflow` with the bound `acknowledged_cost` and no
+   `wait_seconds`. Let J be the job.
+3. Sample until J ends: alternate `get_job(J)` and `wait_for_job(J, timeout_seconds=5)`, and record from each
+   reply `status`, the whole `progress` object and the reply's own timestamp if it has one. A member should
+   take 15 to 60 seconds. If members finish faster than two reads apart, cancel, delete, and start again with
+   `num_inference_steps` raised (the same for every member) and a new `seed`. That is tuning, not a finding.
+4. While J is running, call `list_jobs(workspace="regression-complete")` once.
+5. When J has ended, `get_job_events(J)`. For each sample, find the time T it was taken: the `at` of the last
+   event the sample's `progress` reflects (its step, member and denoise step). Let E be the `at` of the last
+   member's `step_end`.
+
+expected:
+1. **Null first.** Every sample taken before the first member's `step_end`, including those taken while the
+   model loads, has the key `progress.time_left` with the value `null`.
+2. **Then an object.** Every sample taken after the first member's `step_end` and before the last member's has
+   `progress.time_left` as an object with `basis` `"members"`, `total` 6, a numeric `seconds`, and `finished`
+   equal to the number of member `step_end` events at or before T. Across samples `finished` never falls and
+   takes each value it shows in order (1, 2, …), with no member counted twice.
+3. **Never zero.** `seconds` is above 0 in every object. No sample shows 0, a negative number or a string.
+4. **Halfway is close.** For a sample with `finished` 3, `seconds` is within 35% of `E − T` (between 0.65 and
+   1.35 times it).
+5. **No utility tail, nothing uncounted.** `not_counted` is absent or an empty list in every object.
+6. **Both readers agree.** The `wait_for_job` replies carry `progress.time_left` in the same shape as the
+   `get_job` replies.
+7. **Not in lists.** J's row in the `list_jobs` reply has no `time_left` anywhere in it.
+8. **Gone at the end.** `get_job(J)` after J succeeds shows no figure: `time_left` is `null` or absent.
+
+It is a **finding** if a figure appears before any member has finished, if `basis` is anything but `"members"`,
+if `finished` or `total` disagrees with the event log, if `seconds` is ever 0 or below, if the halfway figure is
+outside 35%, or if the job list carries the figure. The case is **not run** (say so, and it is not a pass) if no
+sample landed with `finished` 3.
+cleanup: `delete_output(job_id=J)`, and the same for any tuning job.
+metrics: none.
+
+### C-F1838 — a utility task after the list is named in `not_counted`, does not null the figure while members run, and the figure is null while the task itself runs
+pending: #2310
+source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
+GPU, one run of about three minutes. `workspace="regression-complete"`. L is C-F1837's workflow with the member
+settings that case ended on.
+
+Setup:
+1. Take L, set `id` to `qa-c-f1838` and `seed` to 1838, and add a second step `animatic` after `shot`: the task
+   `stills_to_video` with `"images": "gather:shot"`, `"durations": 20`, `"fps": 20` and a video `result`
+   (`get_task("stills_to_video")` has the arguments). Six stills held 20 s each at 20 fps is a 2400-frame encode,
+   just under the 2427 frames the task's 4 GiB frame budget holds at 768×768.
+2. Validate, run, and sample as in C-F1837 steps 2, 3 and 5, until the job ends. Keep sampling at the same pace
+   after the last member's `step_end`.
+
+expected:
+1. **Named while members run.** Every sample between the first and the last member's `step_end` has
+   `progress.time_left` as an object with `basis` `"members"`, `total` 6, `seconds` above 0, and `not_counted`
+   a list with exactly one entry, `"animatic"`.
+2. **Not nulled by the tail.** No sample in that span has `time_left` `null`.
+3. **Null while the task runs.** Every sample taken after the last member's `step_end` while the job is still
+   `running` has `progress.time_left` `null`.
+4. **Gone at the end.** After the job succeeds, `get_job` shows no figure.
+
+It is a **finding** if the utility step makes the figure null while members are still ahead, if it is missing
+from `not_counted` or named by anything but its step name, if `total` counts it (7), or if a figure (0 included)
+shows while only the task is left. Arm 3 is **not run** if no sample landed while `animatic` was running: say
+so rather than pass the arm (a longer hold or a higher `fps` would go over the frame budget).
+cleanup: `delete_output(job_id=…)`.
+metrics: none.
+
+### C-F1839 — a different pipeline step after the list keeps `time_left` null until that step is no longer ahead
+pending: #2310
+source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
+GPU, one run of about four minutes. `workspace="regression-complete"`. L is C-F1837's workflow.
+
+Setup:
+1. Take L, set `id` to `qa-c-f1839` and `seed` to 1839, and cut `shots` to four entries (`m1` to `m4`). After
+   `shot` add a step `mid`: the same pipeline block with no `for_each`, `"prompt": "a bowl of fruit on a
+   table"`, 768×768, `num_images_per_prompt` 1 and `num_inference_steps` 300, so it is one piece that runs
+   long enough to be read and has no pace of its own. After `mid` add a step `tail`: the same block as `shot`,
+   with `"for_each": "variable:tail_shots"`, where `tail_shots` is four entries `t1` to `t4` shaped like
+   `shots`.
+2. Validate, run, and sample as in C-F1837 steps 2, 3 and 5, until the job ends.
+
+expected:
+1. **Null while `mid` is ahead.** Every sample taken before `mid`'s `step_start` has `progress.time_left`
+   `null`, including those taken after one, two and three `shot` members have finished.
+2. **Never a wrong figure.** No sample taken while `mid` runs shows a figure that is 0 or negative. (The plan
+   doesn't say whether `mid` running still counts as ahead, so a positive figure there is not a finding, and
+   neither is `null`.)
+3. **A figure once it is behind.** At least one sample taken after `mid`'s `step_end`, with at least one `tail`
+   member finished and at least one not started, has `progress.time_left` as an object with `basis`
+   `"members"` and `seconds` above 0. Its `total` and `finished` agree with each other (`finished` below
+   `total`), and `total` is 4 or 8.
+4. **Gone at the end.** After the job succeeds, `get_job` shows no figure.
+
+It is a **finding** if any sample before `mid` starts carries a figure, or if the figure never appears in the
+`tail` list although samples landed there. Arm 3 is **not run** if no sample landed in that span.
+cleanup: `delete_output(job_id=…)`.
+metrics: none.
+
+### C-F1840 — a chained take reports `time_left` in segments, and `total` counts only the segments this run renders (`stop_after`, `resume_from`)
+pending: #2310
+source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
+GPU, three short LTX chain runs, about a minute each. `workspace="regression-complete"`. Uses the saved fixture
+`chain-1451` (Fixtures; C-F1073 describes it): step `chained_image_to_video`, 256², 25 frames a segment,
+`keep_segments` true. Its three jobs are also what C-F1841 arms 1 to 3 read, so keep them until that case has
+run.
+
+Setup, each run validated first, started without `wait_seconds`, and sampled as in C-F1837 step 3 (reads 5 s
+apart) until it ends, then `get_job_events`:
+1. **Run A, whole plan:** `chain-1451` with `arguments={"segments": 4, "seed": 1840}`.
+2. **Run B, stopped early:** `arguments={"segments": 4, "stop_after": 2, "seed": 18401}`. From its manifest
+   let `refB` be `output:chain-1451/<run id>/final/<prefix>.0.segment-000.mp4` (C-F761 uses the same form).
+3. **Run C, resumed:** `arguments={"segments": 4, "seed": 18401, "resume_from": refB}`. It keeps B's two
+   segments and renders two.
+
+expected:
+1. **A.** Every sample before segment 1 finishes has `progress.time_left` `null`. Every later sample taken
+   while a segment is still ahead or running has it as an object with `basis` `"segments"`, `total` 4,
+   `seconds` above 0, and `finished` equal to the segments finished at that point per the event log, rising
+   by one a segment.
+2. **B.** `total` is 2 in every object, never 4. With only two segments the figure may show for one segment
+   only. A sample taken after segment 1 finished and while segment 2 runs has `finished` 1.
+3. **C.** `total` is 2 in every object: the two kept segments are not counted, in `total` or in `finished`.
+   Every sample before C's first rendered segment finishes is `null`, although two segments already exist.
+4. **Ended.** `get_job` on each of A, B and C after it ends shows no figure.
+
+It is a **finding** if `basis` is not `"segments"`, if B or C reports the planned 4 (or C a `finished` that
+starts at 2), or if `seconds` is ever 0 or negative. An arm is **not run** if no sample of that run carried an
+object: say so, and rerun that arm with `num_frames` raised so a segment takes longer, rather than pass it.
+cleanup: after C-F1841 has read them, `delete_output(job_id=…)` for A, B and C.
+metrics: none.
+
+### C-F1841 — a chained take logs one `segment_start` per rendered segment, with `time_left_seconds` null on the first and positive after, and one more for a re-rolled segment
+pending: #2310
+source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
+Arms 1 to 3 read the event logs of C-F1840's three jobs (run that case first; no new run). Arm 4 is one short
+GPU run. `workspace="regression-complete"`.
+
+Setup:
+1. `get_job_events` for C-F1840's runs A, B and C. Take the events whose type is `segment_start`, in order.
+2. **Re-roll run R:** `get_workflow("chain-1451")`, and run it inline with `id` `qa-c-f1841`, `segments` 2,
+   `seed` 1841, `retries` 1 and `check` `{"jump_ratio_max": 0.01, "cut_ratio_max": null}`, which fails every
+   seam (C-F1073 uses the same check). Validate, `run_workflow(..., wait_seconds=55)`, follow it to its end,
+   then `get_job_events`. R may end failed or with a seam warning: either is fine here.
+
+expected:
+1. **A: one per segment.** Exactly four `segment_start` events, for step `chained_image_to_video`, with
+   `segment` 1 to 4 in order and `total_segments` 4 on each. Each carries `step`, `segment`,
+   `total_segments`, `frames`, `frames_ahead`, `attempt` and `time_left_seconds`. `frames` is a positive
+   whole number, the same on each, and `frames_ahead` falls from one event to the next. `time_left_seconds` is
+   `null` on the first and a number above 0 on the second, third and fourth.
+2. **B: `stop_after`.** Exactly two events, `total_segments` 2 on each. `time_left_seconds` is `null` on the
+   first and above 0 on the second.
+3. **C: `resume_from`.** Exactly two events, one per segment this run rendered, and none for a kept segment.
+   `total_segments` is 2 on each, and `time_left_seconds` is `null` on the first: the kept segments set no
+   pace.
+4. **R: a re-roll.** Segment 2 has two `segment_start` events with different `attempt` values, the second one
+   higher, so R has three in all (four, if segment 1 is also re-rolled: say which). `time_left_seconds` is
+   `null` on the first event of the run and is never 0 or negative on any.
+5. **No other job has them.** `get_job_events` on any job of C-F1837 (no chain) has no `segment_start` event.
+
+It is a **finding** if a run's count of `segment_start` events differs from the segments it rendered plus its
+re-rolls, if `total_segments` is the planned count on B or C, if the first event of a run carries a number, if a
+later first-attempt event carries `null`, 0 or a negative number, or if a named field is missing.
+cleanup: `delete_output(job_id=…)` for R, then C-F1840's cleanup.
+metrics: none.
+
+### C-F1842 — a job with one image step never shows a figure, and neither does a succeeded, failed or cancelled job
+pending: #2310
+source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
+GPU, three short SD 1.5 runs. `workspace="regression-complete"`. L is C-F1837's workflow.
+
+Setup:
+1. **One step:** take L, set `id` to `qa-c-f1842` and `seed` to 1842, and make `shot` a single step: remove its
+   `for_each` and the `shots` variable, and set `"prompt": "a red apple on a table"` and
+   `"num_inference_steps": 300`. Validate, run, and sample as in C-F1837 step 3 until it succeeds, then
+   `get_job` once more.
+2. **Cancelled:** run L with `seed` 18421. Sample until a reply shows `progress.time_left` as an object, then
+   `cancel_job`, wait for the job to reach `cancelled`, and `get_job`.
+3. **Failed:** run L with `seed` 18422 and its fourth entry's `prompt` replaced by one that makes that member
+   fail at run time and still validates. A `prompt` of `"asset:qa-c-f1842-missing.png"` is the first to try;
+   if validate refuses it, use any member input that validates and fails when the member runs, and say which.
+   Sample until a reply shows a figure, then follow the job to `failed` and `get_job`.
+
+expected:
+1. **One step.** Every sample of run 1, from queued to its last denoise step, has `progress.time_left` `null`:
+   one step with nothing repeated has no pace, whatever its denoise count. It is still `null` or absent after
+   success.
+2. **Cancelled.** Run 2 showed a figure while running. The `get_job` reply after `cancelled` has `time_left`
+   `null` or absent, whatever else its `progress` still holds.
+3. **Failed.** Run 3 showed a figure while running. The `get_job` reply after `failed` keeps its `progress`
+   (the step and member it stopped on) with `time_left` `null` or absent.
+4. **Queued.** Any sample of any run taken while the job is `queued` has no figure.
+
+It is a **finding** if the one-step job ever shows a figure, or if an ended job of any status still shows the
+last figure it had, a 0, or a negative number. Arm 3 is **not run** if no input was found that validates and
+fails mid-list: say so.
+cleanup: `delete_output(job_id=…)` for each job.
+metrics: none.
+
+### C-F1843 — a run served from the step cache shows no figure, and reused members set no pace
+pending: #2310
+source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
+GPU, three SD 1.5 runs, the second nearly free. `workspace="regression-complete"`. L is C-F1837's workflow.
+The step cache keeps only the latest run of a step per worker, so run the three back to back, and treat an arm
+as **not run** when its manifest doesn't show the reuse the arm needs.
+
+Setup:
+1. **Prime:** run L with `seed` 1843 to success (no sampling needed).
+2. **Wholly cached:** run exactly the same again. Sample with `get_job` as fast as the calls return until it
+   ends, then read its manifest: every member must carry `reused: true`, or arm 1 is not run.
+3. **Partly cached:** run it a third time with two entries added to `shots` (`m7` and `m8`, new fruit) and
+   nothing else changed. Sample as in C-F1837 step 3, then `get_job_events` and the manifest: `m1` to `m6`
+   must be `reused`, or arm 2 is not run.
+
+expected:
+1. **Wholly cached.** No sample of run 2 has `progress.time_left` as an object, and the ended job shows none.
+2. **Partly cached.** Every sample of run 3 taken before `m7`'s `step_end` has `time_left` `null`: the six
+   reused members finished, but none of them was measured. A sample taken after `m7`'s `step_end` while `m8`
+   runs may carry an object. If it does, `basis` is `"members"`, `seconds` is above 0 and no more than three
+   times the seconds `m7` took, and `total − finished` is 1.
+
+It is a **finding** if a wholly cached run shows any figure, or if run 3 shows one before a member it actually
+rendered has finished (a figure built from the near-zero time of reused members, or one that counts them as
+work ahead).
+cleanup: `delete_output(job_id=…)` for the three jobs.
+### C-F1844 — a small repo that isn't cached downloads whole: listed with a total while it runs, ends `completed`, and is then a row in `list_models`
+source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
+No GPU; a few MB of download. C-F1577 covers the repo that is already cached; this is the one that isn't.
+Candidates, all tiny public test repos, in this order: `hf-internal-testing/tiny-stable-diffusion-pipe`,
+`hf-internal-testing/tiny-stable-diffusion-xl-pipe`, `hf-internal-testing/tiny-sd3-pipe`,
+`hf-internal-testing/tiny-flux-pipe`, `hf-internal-testing/tiny-random-bert`.
+1. `list_models()`. Let R be the first candidate with no row. If every candidate has a row, record the case as
+   **not run: every candidate is cached** (the MCP has no tool that deletes a Hub repo, C-F1027) and file a
+   harness issue asking for fresh candidates. That is not a pass. Note `disk_free`.
+2. `list_downloads()`: nothing for R is `downloading`.
+3. `download_model(repo_id=R, acknowledged_cost=true)`, then `list_downloads()` at once.
+4. `list_downloads()` until R's record leaves `downloading` (a few calls at most; it is a few MB).
+5. `list_models()`.
+6. `download_model(repo_id=R, acknowledged_cost=true)` again, then `list_downloads()`.
+expected:
+- Call 3 returns a record with an id, `repo_id: R`, `kind: "repo"` and `status` `downloading` or already
+  `completed`. `list_downloads` lists that id, with `started_at` set.
+- While it is `downloading`, the record carries progress as numbers: `downloaded` and `total`, with `downloaded`
+  never above `total` once `total` is known. A record that completed before the first poll meets this by its
+  final numbers.
+- Call 4 ends at `status: "completed"`, `error: null`, `finished_at` set, `downloaded == total` and `total > 0`.
+- Call 5 has a row for R with `nb_files > 0`, `size_on_disk > 0` and at least one revision, and `disk_free` is
+  not higher than at call 1.
+- Call 6, on the repo now cached, completes as C-F1577's does (`completed`, `downloaded == total`), and does not
+  fail or hang.
+It is a **finding** if the record ends `failed` or `cancelled`, never leaves `downloading`, completes with no row
+in `list_models`, or isn't in `list_downloads` at all. A candidate the Hub no longer serves (the record fails
+naming the repo as not found) is not a finding: take the next candidate and say which was dropped.
+cleanup: none possible over MCP (no delete tool); R stays cached, and the next pass takes the next candidate.
+metrics: none.
+
+### C-F1845 — starting a download that is already running is refused and names the first; after a cancel the repo is still a required download with a size
+pending: #2309
+source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
+No GPU. C-F472 covers the cancel itself (pending, then `cancelled`, nothing more written); this covers the
+second start, and what the cache says about the repo before and after. Setup: `list_models()`; if
+`stabilityai/sdxl-turbo` is fully cached (step 1 below answers `downloads_required: []`), record the case as
+**not run: sdxl-turbo is cached** and say so; that is not a pass. Let W be the JSON of
+`get_workflow("templates/text-to-image")` with its `model_name` set to `"stabilityai/sdxl-turbo"`, passed inline.
+1. `validate_workflow(workflow=W, workspace="regression-complete")`.
+2. `download_model(repo_id="stabilityai/sdxl-turbo", acknowledged_cost=true)`. This gives id D1.
+3. At once, the same call again.
+4. `list_downloads()`.
+5. `cancel_download(download_id=D1)`, then `list_downloads()` until D1 is no longer `downloading`.
+6. `validate_workflow(workflow=W, workspace="regression-complete")` again.
+7. `list_downloads()` once more.
+expected:
+- Call 1: `valid: true`, and `plan.downloads_required` has exactly one entry for `stabilityai/sdxl-turbo`, with a
+  numeric `gb` above 0 and the keys C-F524 names (`repo`, `gb`, `gated`, `access_blocked`).
+- Call 2 returns D1 with `status: "downloading"`.
+- Call 3 starts nothing: it is refused, or answered with the running record, and either way the reply carries D1
+  (the id, or a message naming it) and says a download of this repo is already running. It never returns a
+  second id with `status: "downloading"`.
+- Call 4 has exactly one record for `stabilityai/sdxl-turbo` that is `downloading`, and it is D1.
+- Call 5 ends at `status: "cancelled"`, as in C-F472.
+- Call 6 is the same as call 1 in kind: the repo is still in `downloads_required` with `gb` above 0. A cancelled
+  download never reads as cached.
+- Call 7: D1 is still `cancelled`, not `completed`, and no other record for the repo is `downloading`.
+It is a **finding** if call 3 starts a second download, if its reply gives no way to find D1, if D1 ends
+`completed`, or if call 6 answers `downloads_required: []`.
+cleanup: none (the partial files stay, as after C-F472).
+metrics: none.
+
+### C-F1846 — `download_model` of a repo the Hub doesn't have is refused or fails with a message that names the repo and says it wasn't found, and leaves nothing cached
+source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
+No GPU, no download. SE-F019 covers the malformed id, refused before any request; this id is well formed and
+names no repo.
+1. `download_model(repo_id="stable-diffusion-v1-5/does-not-exist-qa2309", acknowledged_cost=true)`.
+2. If call 1 returned a record: `list_downloads()` until it leaves `downloading`.
+3. `list_models()`.
+expected:
+- Either call 1 is refused, or its record ends `status: "failed"` within a few polls with `finished_at` set. It
+  never ends `completed`, and never stays `downloading`.
+- The refusal, or the record's `error`, names `stable-diffusion-v1-5/does-not-exist-qa2309` and says the repo
+  was not found (or can't be reached without access, the Hub's own answer for a repo it won't show). It is not a
+  bare stack trace, a status code alone, or an empty string, and it carries no server filesystem path or token.
+- Call 3 has no row for that repo id.
+It is a **finding** if the record completes, hangs in `downloading`, fails with a message that names neither the
+repo nor the problem, or leaves a row in `list_models`.
+cleanup: none.
+metrics: none.
+
 ## Performance

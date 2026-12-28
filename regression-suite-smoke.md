@@ -822,8 +822,9 @@ expected:
   rounds to (`73`). And **no `plan` in the answer**: a refused argument set must not
   come back with an estimate a caller could acknowledge.
 - **Rounding is announced with the entry named.** The same call with `num_frames: 130`
-  → `valid: true`, one warning **beginning `shots[0]:`** and naming `141`, and a `plan`
-  present. A warning that names only `num_frames` has lost the half that tells a caller
+  → `valid: true`, exactly one warning **beginning `shots[0]:`**, and naming `141`, and a
+  `plan` present. The only other warning allowed is the host-RAM line ("runs one at a time
+  on this host", #1926), which depends on the host. A warning that names only `num_frames` has lost the half that tells a caller
   *which shot* changes length.
 - **The index is real, not always zero.** Two entries, the first `num_frames: 141`
   (legal, on the grid) and the second `400` → `valid: false` with the error at
@@ -864,14 +865,16 @@ expected:
 - **Bare call reports the unresolvable default.** `validate_workflow(workflow=W)`, no
   arguments → `valid: false`, one error whose
   path is **`variables.reference_sheet`** (not `arguments.`, not a step path), its
-  text naming the missing asset `s-f035-never-uploaded.png` and the asset roots searched.
+  text saying `'reference_sheet' is required and was not given` (#2271) and also
+  naming the missing asset `s-f035-never-uploaded.png` and the asset roots searched.
   `checked_arguments: []`. A `valid: true` here is the regression.
 - **The default really is unresolvable.** `list_assets()` reports no
   `s-f035-never-uploaded.png` in any root. If one ever appears, the premise is gone —
   file an issue rather than editing the case.
 - **The two paths agree.** The same call with `arguments={"reference_sheet":
-  "asset:s-f035-never-uploaded.png"}` → `valid: false` too, same message, but at
-  **`arguments.reference_sheet`**. Identical verdict, different path: the path is
+  "asset:s-f035-never-uploaded.png"}` → `valid: false` too, with the plain
+  `Asset 's-f035-never-uploaded.png' not found` message (no "required and was not
+  given" text, #2271), at **`arguments.reference_sheet`**. Identical verdict, different path: the path is
   what tells a caller "you wrote a bad reference" from "you did not override a bad
   default", so a fix that reports both as `arguments.` is a partial fix.
 - **No over-reporting — the override is what gets judged.** The same call with

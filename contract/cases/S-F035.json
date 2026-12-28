@@ -2,7 +2,7 @@
  "id": "S-F035",
  "level": "smoke",
  "title": "a stored default that cannot resolve is caught by the free pre-flight, not by the run",
- "note": "W is one SDXL img2img step reading both variables; <any stored prompt> is prompt:flux/weighted_portrait and <any real image> is the common asset qa-cast/priya-portrait.jpg. run.py cannot compare two steps' answers, so 'same message' at the two paths is asserted by pinning today's message whole in both steps.",
+ "note": "W is one SDXL img2img step reading both variables; <any stored prompt> is prompt:flux/weighted_portrait and <any real image> is the common asset qa-cast/priya-portrait.jpg. Since dw #2271 the two paths' messages differ: the bare call says the variable is required, then gives the not-found text; the explicit call gives the not-found text alone, pinned whole.",
  "steps": [
   {
    "label": "bare call reports the unresolvable default at variables.reference_sheet",
@@ -51,7 +51,10 @@
     },
     {
      "path": "errors[0].message",
-     "eq": "Asset 's-f035-never-uploaded.png' not found in the asset library (workspace, common, examples) - an 'asset:' reference names a file in the asset library, with its extension, like 'asset:iris.jpg' or 'asset:gyre/frame_1.jpg'"
+     "contains": [
+      "'reference_sheet' is required and was not given",
+      "Asset 's-f035-never-uploaded.png' not found in the asset library (workspace, common, examples)"
+     ]
     },
     {
      "path": "checked_arguments",
@@ -73,7 +76,7 @@
    ]
   },
   {
-   "label": "the same value passed explicitly: same message, at arguments.reference_sheet",
+   "label": "the same value passed explicitly: the plain not-found message, at arguments.reference_sheet",
    "call": "validate_workflow",
    "args": {
     "workflow": {

@@ -60,4 +60,4 @@ at the clone.
 Deploy mistakes: a replay passes or fails on the diff alone. The tester side
 has its own bench (harnest#432): `bench/tester_snapshot.py`, `bench/tester-cases/`,
 `python3 -m harness.drivers.tester_bench`, results in `results/tester.jsonl`
-(README, "The tester replay bench").
+([benches.md](../docs/harness/benches.md), "The tester replay bench").
