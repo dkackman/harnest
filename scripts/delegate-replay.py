@@ -63,6 +63,13 @@ def dw_source() -> str:
     return profile.history_dir("~/src/dkackman/dw-agent")
 
 
+def refresh_source() -> None:
+    """Fetched first: only a loop at AGENT_USERS=all keeps the mirror current."""
+    r = gitops.git("-C", dw_source(), "fetch", "-q", "origin", timeout=300)
+    if r.returncode != 0:
+        print(f"could not fetch {dw_source()}, going on with what it has: {r.stderr.strip()[-200:]}", file=sys.stderr)
+
+
 def cases(args) -> int:
     source = dw_source()
     (OUT / "cases").mkdir(parents=True, exist_ok=True)
@@ -170,6 +177,8 @@ def _session(model: str, effort: str, system: Path, message: str, cwd: Path) -> 
     finally:
         for h in handed:
             Path(h).unlink(missing_ok=True)
+    if p.returncode == 124:  # no answer: a recorded one would keep the case from ever being replayed
+        raise TimeoutError(p.stderr.strip()[-300:])
     try:
         out = json.loads(p.stdout)
     except ValueError:
@@ -281,6 +290,9 @@ def main(argv=None) -> int:
     except ValueError as e:
         print(f"delegate-replay.py: {e}", file=sys.stderr)
         return 2
+    session.stop_on_sigterm()  # a session under way is stopped with it
+    if args.cmd != "score":
+        refresh_source()
     return {"cases": cases, "run": run, "score": score}[args.cmd](args)
 
 

@@ -3,7 +3,10 @@
 import importlib.util
 import io
 import os
+import signal
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -211,6 +214,35 @@ echo '{{"result": "{{}}", "total_cost_usd": 0.5}}'
         self.assertEqual(0.5, out["total_cost_usd"])
         self.assertFalse((self.d / "users").exists())
         self.assertNotEqual(self.d / "root", room.parent)
+
+    def slow(self, body):
+        (self.d / "bin" / "claude").write_text(f"#!/bin/bash\necho $$ > {self.d}/pid; exec sleep 30.7\n")
+        with body:
+            self.session("0")
+        pid = int((self.d / "pid").read_text())
+        for _ in range(40):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        self.fail("the session outlived it")
+
+    def test_an_interrupt_stops_the_session(self):
+        def interrupt():
+            while not (self.d / "pid").exists():
+                time.sleep(0.02)
+            os.kill(os.getpid(), signal.SIGINT)
+
+        # ignored when the tests run in a shell's background
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
+        threading.Thread(target=interrupt).start()
+        self.slow(self.assertRaises(KeyboardInterrupt))
+
+    def test_a_timeout_is_no_answer(self):
+        bounded = script.gitops.run_bounded
+        with mock.patch.object(script.gitops, "run_bounded", lambda a, c, t, *r, **k: bounded(a, c, 1, *r, **k)):
+            self.slow(self.assertRaisesRegex(TimeoutError, "timed out after 1s"))
 
     def test_a_mode_that_is_none_is_refused(self):
         with mock.patch.dict(os.environ, {"AGENT_USERS": "nonsense"}), redirect_stderr(io.StringIO()):

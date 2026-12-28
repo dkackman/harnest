@@ -247,6 +247,8 @@ def run(args) -> int:
     rc = 0
     try:
         develop = develop_tip(src)
+        # a case's commit is checked out from <src>, which may be a mirror nothing has fetched lately
+        subprocess.run(["git", "-C", src, "fetch", "-q", "origin"], stdin=subprocess.DEVNULL, timeout=300)
         copy, prompt = sess.make_copy(REPO, work)
         base = sess.head_of(copy)
         label = args.label or f"{model}@{prompt}"
