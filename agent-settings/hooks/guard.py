@@ -3661,7 +3661,7 @@ def consumer_script_call_rule(line, segs):
         segs = segments(line)
         unsure = False
     else:
-        unsure = bool(re.search(r"\$[('\"]|`|[<>]\(", line))
+        unsure = any(re.search(r"\$[('\"]|`|[<>]\(", t) for t in (line, line.replace("\\\n", "")))
     words = [[os.path.basename(w) for w in command_words(seg)] or [""] for seg in segs]
     named = [any(re.search(HARNESS_SCRIPT_IN_WORD, w) for w in seg) for seg in segs]
     # the name as written, and with quotes and backslashes dropped, however the lines are joined
