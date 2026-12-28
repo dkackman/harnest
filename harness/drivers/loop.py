@@ -747,10 +747,12 @@ class Loop:
             self._children.discard(p)
 
     def item_pass(self, srv, *args, slot="hk", timeout=600):
-        """A run-item.sh pass that runs no session (housekeeping, park,
+        """A pass that runs no session (harness.passes.housekeeping: run, park,
         labels), to its end: (rc, output)."""
         last = f"logs/.last-session.item.{slot}{srv.sfx}"
-        return self.sync(["bash", str(RUN_ITEM), *args], self.env_for(srv, last), timeout=timeout)
+        return self.sync(
+            ["python3", "-m", "harness.passes.housekeeping", *args], self.env_for(srv, last), timeout=timeout
+        )
 
     def board_env(self, srv):
         return self.env_for(srv)
@@ -858,7 +860,7 @@ class Loop:
             rc, out = self.item_pass(srv, "labels")
             if rc != 0:
                 srv.log.say(
-                    f"[loop] WARNING: run-item.sh labels exited {rc}: {' | '.join(out.strip().splitlines()[-3:])}"
+                    f"[loop] WARNING: making the labels exited {rc}: {' | '.join(out.strip().splitlines()[-3:])}"
                 )
             srv.deployed = self.running_head(srv)
             if not self.preflight(srv, startup=True):
@@ -1005,8 +1007,8 @@ class Loop:
 
     # -- housekeeping (a thread: gh calls and bash, never on the dispatch path) --
     def housekeeping(self):
-        """Once a poll, in a thread: park_external_issues, unpark_pass and
-        consolidation_pass on the first server (they are shared); per server
+        """Once a poll, in a thread: harness.passes.housekeeping (external
+        filings, the freeze's parks, the consolidation report) on the first server (they are shared); per server
         dw_frozen, release_freeze, pending_closures and the deployed head; on
         the first, curator_requests and the close reasons of the issues that left
         the board (the board itself is the snapshot's, apply_github_dw); then,
@@ -1015,7 +1017,7 @@ class Loop:
         if not srvs:
             return {"servers": {}, "curator": None}
         lead = srvs[0]
-        rc, out = self.item_pass(lead, "housekeeping")
+        rc, out = self.item_pass(lead, "run")
         if rc != 0:
             lead.log.say(f"[loop] WARNING: housekeeping exited {rc}: {' | '.join(out.strip().splitlines()[-3:])}")
         res = {"servers": {}, "curator": None}

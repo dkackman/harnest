@@ -265,6 +265,11 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `AGENT_USERS=0` and `all`). `common.py` holds what the Python passes share (`Ctx`, `run_agent`,
   the board helpers), `flags.py` the permission lists of the roles ported so far, mirroring
   `providers.sh`'s until that copy goes.
+- `harness/passes/housekeeping.py` (R17 plan 2) — what the loop driver does to the board with no
+  session: `run` (once a poll: issues someone else filed go to Don, a lifted stabilization freeze
+  hands back what it parked, the curator's weekly consolidation report), `park <issue> <reason>` and
+  `labels` (at startup). Held to the bash by `tests/py/test_passes_housekeeping.py`, but for one fix: an
+  issue `gh` could not read is no longer handed back as if nothing else held it.
 - `harness/passes/lead.py`, `curator.py` (R17 plan 2) — the feature lead's read-only sessions
   (`lead:design`, `lead:decompose`, in the item's lead tree, one at a time per issue through
   `logs/.lead-session.<n>`) and the curator's ruling on one suite-change request, whose outcome on the
