@@ -598,6 +598,39 @@ nightly and Controls run as you again. One run by hand as you: `AGENT_USERS=0` b
 That edits the checkout itself, as before. Either way back needs a dw clone of yours for the
 plugin: `~/src/dkackman/dw-agent`, or a loop or run started with `SOURCE_DIR` naming one.
 
+## 16. Retiring your old dw clones
+
+With sections 14 and 15 in and the hand tools moved, nothing at `all` reads a dw clone of yours
+under `~/src/dkackman`: drivers read `AGENT_ROOT/mirror`, the code roles work in
+`AGENT_ROOT/clones`, a release in `AGENT_ROOT/tools`. `scripts/agent-root-setup.sh` no longer needs
+one either: it takes the origin from the mirror (else the profile's ticket repo) and the venv's
+python from `PATH`.
+
+What is left is `AGENT_ROOT/clones.don-<date>`, your clones that section 14 moved aside. On
+2026-12-27 `clones.don-20261217` held `dw-agent` and `dw-agent-mini-ai`, 98 MB each, clean, on
+`master`, with nothing unpushed or stashed. Your own working clones (`diffusers-workflow`,
+`harnest`) are not part of this.
+
+1. Check again that nothing would be lost. Each command should print nothing:
+
+   ```sh
+   cd /Users/Shared/harnest/clones.don-20261217
+   for c in dw-agent dw-agent-mini-ai; do
+     git -C $c status --porcelain --ignored
+     git -C $c log --oneline --branches --not --remotes
+     git -C $c stash list
+     git -C $c worktree list | tail -n +2
+   done
+   ```
+
+2. Move it out of the way for a week: `mv /Users/Shared/harnest/clones.don-20261217 ~/.Trash/`.
+3. Empty the Trash once a nightly regression, a weekly bench and a day of the loop have run.
+
+To go back before that, move the folder back. After it, clone again:
+`git clone -b develop https://github.com/dkackman/diffusers-workflow.git ~/src/dkackman/dw-agent`,
+then run `bash ./install.sh` in it ([operating.md](operating.md), "Preconditions"). A run at `AGENT_USERS=0` or `consumer`
+needs that clone, so make it first if you roll back to either.
+
 ## Undo
 
 ```sh

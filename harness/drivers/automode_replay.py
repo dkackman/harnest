@@ -84,13 +84,13 @@ import sys
 import tempfile
 import threading
 
-from .. import REPO
+from .. import REPO, profile
 
 CALLS = REPO / "bench" / "automode" / "calls.json"
 RESULTS = REPO / "bench" / "results" / "automode.jsonl"
 INPUTS_CACHE = REPO / "logs" / "automode-inputs.json"
 SOURCE_LOGS = pathlib.Path("/Users/Shared/harnest/harnest/logs")
-SOURCE_DIR = pathlib.Path(os.path.expanduser("~/src/dkackman/dw-agent"))
+SOURCE_DIR = pathlib.Path(profile.history_dir("~/src/dkackman/dw-agent"))
 TICKET_REPO = "dkackman/diffusers-workflow"
 IMPLEMENTER_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,Skill,Agent,WebFetch,WebSearch,TodoWrite"
 DEFAULT_MODEL = "claude-sonnet-5-6"

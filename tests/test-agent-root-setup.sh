@@ -204,5 +204,19 @@ eq "plain run after --code-agent: refused" 1 $?
 has "  and says to pass --code-agent" "--code-agent" "$(cat "$T/out8")"
 eq "  the clones dir and its content unchanged" "$before" "$(st "$R2/clones") $(ls "$R2/clones" | tr '\n' ' ')"
 
+# stage 5: with don's ~/src clones gone, a rerun and a root from nothing both work
+mv "$T/home/src" "$T/src-gone"; cp "$T/py/bin/python3" "$T/sbin/python3.14"
+rm -rf "$R2/clones/dw-agent"
+setup2 --code-agent > "$T/out9" 2>&1
+eq "no ~/src clones: a rerun exits 0" 0 $?
+eq "  a lost agent clone comes back from the mirror's origin" "$T/dw.git" "$(git -C "$R2/clones/dw-agent" remote get-url origin 2>&1)"
+R3="$T/root3"
+git config -f "$T/home/.gitconfig" "url.$T/dw.git.insteadOf" https://github.com/dkackman/diffusers-workflow.git
+cp "$T/home/.gitconfig" "$T/agent-harnest-agent/.gitconfig"
+AGENT_ROOT="$R3" HOME="$T/home" PATH="$T/sbin:$PATH" "$T/h/scripts/agent-root-setup.sh" --code-agent > "$T/out10" 2>&1
+eq "no clones and no mirror: exits 0" 0 $?
+eq "  the mirror is of the profile's repo" "https://github.com/dkackman/diffusers-workflow.git" "$(git -C "$R3/mirror/dw-agent.git" config remote.origin.url 2>&1)"
+has "  the venv from PATH's python" "venv for dw-agent from $T/sbin/python3.14" "$(cat "$T/out10")"
+
 echo "test-agent-root-setup.sh: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
