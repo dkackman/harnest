@@ -153,6 +153,11 @@ class Whole(Tester):
         got = self.whole("task", [], files={"task-dry": "1"})
         self.assertEqual(got["left"]["task-dry"], "0\n")
 
+    def test_a_suite_file_it_cannot_read(self):
+        self.do(f"ln -sf /nope {self.tree}/regression-suite-x.md")
+        for _ in range(2):  # left by the session, then there before it
+            self.assertIn("task-dry", self.whole("task", [])["left"])
+
     def test_the_dry_rule_off(self):
         got = self.whole("task", [], TESTER_TASK_DRY_ROUNDS="0")
         self.assertNotIn("task-dry", got["left"])
