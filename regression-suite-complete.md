@@ -37239,4 +37239,34 @@ repo nor the problem, or leaves a row in `list_models`.
 cleanup: none.
 metrics: none.
 
+### C-F1847 — `trim_video` of a joined cut with a soundtrack carries each shot's `start_sample`/`num_samples`, clipped and re-based to the trimmed track
+source: tester, verified in #2323 (claude-fable-5-2 via anthropic)
+CPU only, seconds. C-F220 covers the single-shot record a plain clip gets; this is the inner shots of a cut.
+`asset:qa-cast/ep517-episode.mp4` is 723 frames at 24 fps with 48 kHz stereo audio (1446000 samples, so 2000
+samples a frame) and six shots, each with `start_sample`/`num_samples` on whole frames: honeydipper 0/124 f,
+peppermill 124/124, hori-hori 248/124, riddle 372/141, trug 513/97, bulb-planter 610/113. Confirm that with
+`get_gallery_metadata` first; if the asset is gone, the case can't run (say so, don't substitute).
+One workflow of four `trim_video` steps, each saved as `video/mp4` at `fps: 24`, validated, then
+`run_workflow(..., workspace="regression-complete", wait_seconds=55)`:
+1. `cut`: `video: asset:qa-cast/ep517-episode.mp4, start_frame: 200, num_frames: 360`.
+2. `mid`: the asset, `start_frame: 300, num_frames: 100` (starts and ends inside a shot).
+3. `again`: `video: previous_result:mid, start_frame: 50, num_frames: 40` (a trim of a trim).
+4. `padded`: the asset, `start_frame: 600, num_frames: 123, pad_to: 145`.
+Read each step's `shots` from the job manifest, and `get_gallery_metadata` on step 1's and step 4's files.
+expected:
+- Step 1, as frames then `start_sample`/`num_samples`: peppermill 0/48 → `0/96000`, hori-hori 48/124 →
+  `96000/248000`, riddle 172/141 → `344000/282000`, trug 313/47 → `626000/94000`. The file is 360 frames with
+  `sample_rate` 48000 and `frames` 720000, the sum of the four `num_samples`.
+- Step 2: hori-hori 0/72 → `0/144000`, riddle 72/28 → `144000/56000`.
+- Step 3: hori-hori 0/22 → `0/44000`, riddle 22/18 → `44000/36000`.
+- Step 4: trug 0/10 → `0/20000`, bulb-planter 10/135 → `20000/270000`. The last shot covers the held frames,
+  and the file's `frames` is 290000.
+- In every step the manifest's `shots` and `get_gallery_metadata`'s `media.shots` agree, and each shot after the
+  first keeps the `hard_cut` and `seam_fade_ms` its source shot had (the first shot has neither: no seam
+  precedes it).
+It is a **finding** if any carried shot has `start_sample` or `num_samples` `null`, if a span is not re-based
+to the trimmed track (the first shot not starting at 0), or if the spans don't sum to the file's `frames`.
+cleanup: `delete_output(job_id=…)`.
+metrics: none.
+
 ## Performance
