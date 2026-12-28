@@ -49,7 +49,7 @@ implementer:
     Also any `gh pr merge`, or `gh api` call to a PR's merge endpoint, into
     develop (or whose base can't be read) while any of the three is on: a
     merge there never shows up as a push. See pr_merge_base
-lead (the feature lead's design and decompose sessions, via `guard_settings lead` in providers.sh; its
+lead (the feature lead's design and decompose sessions, via `lead_design` in harness/passes/flags.py; its
 build and close-out sessions commit and push, so they run with
 implementer.json and get the implementer's rules, push checks and
 hand-off gate):

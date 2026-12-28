@@ -216,7 +216,7 @@ status_board() {
 #   done     only deferred issues are left (lib/classify.jq: parked, or
 #            parked by dw's freeze), or unclaimed ones that wait on another
 #   unknown  the board can't be read
-# DRAIN=1 exits on done; on away and don the idle sleep backs off (idle_wait).
+# DRAIN=1 exits on done; on away and don the loop's housekeeping interval backs off.
 drain_left() {
   local rows n q parent mine shared=1 design=1
   rows="$(classify_issues)" || { echo unknown; return 0; }

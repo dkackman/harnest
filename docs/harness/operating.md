@@ -1,6 +1,6 @@
 # Operating the loop
 
-The commands you run day to day, how a cycle goes, what a run needs, and the schedules. Knobs are in [knobs.md](knobs.md); the agent-facing detail of the drivers is in [running.md](running.md).
+The commands you run day to day, how an issue moves, what a run needs, and the schedules. Knobs are in [knobs.md](knobs.md); the agent-facing detail of the drivers is in [running.md](running.md).
 
 ## Where the loop runs
 
