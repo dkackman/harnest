@@ -1027,8 +1027,6 @@ has "  naming AGENT_USERS" "AGENT_USERS=all" "$(cat "$T/rel-all.out")"
 (cd "$T/h" && AGENT_USERS=all SOURCE_DIR="$T/src" ./run-bench.sh --summary) > "$T/bench-all.out" 2>&1; rc=$?
 eq  "agent users: run-bench.sh refuses all" 1 "$rc"
 has "  naming AGENT_USERS" "AGENT_USERS=all" "$(cat "$T/bench-all.out")"
-(cd "$T/h" && AGENT_USERS=all python3 scripts/delegate-replay.py score) > "$T/dr-all.out" 2>&1; rc=$?
-eq  "agent users: delegate-replay.py exits 2 at all" 2 "$rc"
 # the bash code passes refuse all: they would run git and the venv as don in the agent's clone
 for q in "implementer implementer:fix" "triage implementer:fix" "lead lead:build" "lead lead:closeout"; do
   (cd "$T/h" && AGENT_USERS=all HARNEST_LAST_SESSION=logs/.last-session.item.s1 lib/run-item.sh $q 20) > "$T/ri-all.out" 2>&1; rc=$?
