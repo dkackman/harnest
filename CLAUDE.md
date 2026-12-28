@@ -47,7 +47,8 @@ Read the matching file before changing that area.
   only route is a `suite` + `status:needs-approval` issue on `dkackman/harnest` for the curator.
   Suite files hold the durable test, never a log of results.
 - **No `--dangerously-skip-permissions`.** If a role legitimately needs something its allowlist
-  denies, widen the list in `providers.sh` deliberately.
+  denies, widen its list deliberately: `harness/passes/flags.py` for the roles ported there,
+  `providers.sh` for the rest.
 - **Role prompts:** `agents/<role>/core.md` + one fragment per session kind (`role_prompt` in
   `providers.sh` is the map). State each rule once — in the core if more than one kind needs
   it — and point at it by section name, never by step number across files. A rule enforced by

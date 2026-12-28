@@ -305,11 +305,17 @@ class HelpersTest(unittest.TestCase):
         r = loop.Runner()
         self.assertEqual(r.argv(Item("lead:decompose", 4, "lem"))[2:], ["features", "lead:decompose", "4"])
         self.assertEqual(r.argv(Item("tester:closures", None, "lem"))[2:], ["tester-closures"])
-        self.assertEqual(r.argv(Item("reviewer:arch", 3, "lem"))[2:], ["reviewer-arch", "reviewer:arch", "3"])
         self.assertEqual(r.argv(Item("tester:spec", 40, "lem"))[2:], ["tester", "tester:spec", "40"])
         self.assertEqual(r.argv(Item("curator", 8, "lem"))[2:], ["curator", "curator", "8"])
         for q in ("implementer:fix", "lead:build", "lead:closeout"):
             self.assertEqual(r.argv(Item(q, 5, "lem")), ["python3", "-m", "harness.passes.code", q, "5"])
+        for role, q in (
+            ("reviewer", "reviewer:arch"),
+            ("reviewer", "reviewer:docs"),
+            ("delegate", "delegate:rule"),
+            ("delegate", "delegate:suite"),
+        ):
+            self.assertEqual(r.argv(Item(q, 5, "lem")), ["python3", "-m", f"harness.passes.{role}", q, "5"])
 
     def test_cost(self):
         with tempfile.NamedTemporaryFile("w", delete=False) as f:

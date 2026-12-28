@@ -457,6 +457,7 @@ LEAD_DESIGN_PERMISSION_FLAGS=(
 # says. The guard (guard_settings reviewer) lets it close as completed with
 # no MCP call, and refuses status:verified: its close carries
 # status:reviewed instead.
+# The live loop reads harness/passes/flags.py: change both while run-loop.sh stays.
 REVIEWER_PERMISSION_FLAGS=(
   --settings "$(guard_settings reviewer)"
   --permission-mode dontAsk
@@ -478,6 +479,7 @@ REVIEWER_TOOLS="Bash,Read,Glob,Grep,ToolSearch,TodoWrite"
 # and swaps the labels the ruling names. No dw MCP, no edits. The guard
 # (guard_settings delegate) lets it add status:plan-approved only after its
 # own ruling comment on that issue, never with a pass-through kind listed.
+# The live loop reads harness/passes/flags.py: change both while run-loop.sh stays.
 DELEGATE_PERMISSION_FLAGS=(
   --settings "$(guard_settings delegate)"
   --permission-mode dontAsk

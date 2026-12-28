@@ -12,9 +12,10 @@ import subprocess
 import sys
 import traceback
 from pathlib import Path
+from typing import NamedTuple
 
-from .. import REPO, board, deploy, outcome, prompts, providers, session, spend, tickets
-from ..log import Log, err
+from .. import REPO, agent_clone, board, deploy, outcome, prompts, providers, session, spend, tickets
+from ..log import Log, err, ts
 from ..profile import ProfileError, load, resolve_token, resolve_url
 
 FREEZE = REPO / "lib" / "freeze.py"
@@ -34,6 +35,15 @@ def _int(env, key, default):
     if not re.fullmatch(r"-?[0-9]+", raw):
         raise StartError(f"{key} must be a whole number, got '{raw}'")
     return int(raw), raw
+
+
+class Role(NamedTuple):
+    """What one role's sessions run on."""
+
+    provider: str
+    model: str
+    effort: str
+    budget: str
 
 
 class Ctx:
@@ -62,7 +72,9 @@ class Ctx:
         tsfx = "" if self.target == "lem" else f"-{self.target}"
         self.source_dir = g("SOURCE_DIR", os.path.expanduser(f"~/src/dkackman/dw-agent{tsfx}"))
         self.cwd = g("HARNEST_CODE_TREE", self.source_dir)
+        self.plugin_tree = g("PLUGIN_TREE", os.path.expanduser(f"~/src/dkackman/dw-agent-plugin{tsfx}"))
         self.ticket_repo = g("TICKET_REPO", "dkackman/diffusers-workflow")
+        self.harness_repo = g("HARNESS_REPO", "dkackman/harnest")
         self.owner = g("TICKET_OWNER", "dkackman")
         provider = g("PROVIDER", "anthropic")
         self.impl_model = g("IMPLEMENTER_MODEL", "claude-sonnet-5-6")
@@ -93,6 +105,21 @@ class Ctx:
         tester_effort = g("TESTER_EFFORT", effort)
         self.triage_effort = g("TRIAGE_EFFORT", tester_effort)
         self.lead_effort = g("LEAD_EFFORT", effort)
+        # The rest of the roles: whose model and provider each follows unless it has its own
+        # (a wrong ruling or approval never bounces back, so all follow the strong model)
+        self.roles = {
+            name: Role(
+                g(f"{k}_PROVIDER", self.tester_provider),
+                g(f"{k}_MODEL", model),
+                g(f"{k}_EFFORT", eff),
+                g(cap, dollars),
+            )
+            for name, k, model, eff, cap, dollars in (
+                ("reviewer", "REVIEWER", self.tester_model, tester_effort, "REVIEWER_BUDGET_USD", "2"),
+                # pinned by id: the replay chose it (docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md)
+                ("delegate", "DELEGATE", "claude-opus-5-6", "high", "DELEGATE_BUDGET_USD", "2"),
+            )
+        }
         self.day_budget_raw = g("DAY_BUDGET_USD", "0")
         try:
             self.day_budget = spend.budget({"DAY_BUDGET_USD": self.day_budget_raw})
@@ -122,8 +149,12 @@ class Ctx:
         self._health = None
         self._mcp = None
 
-    def preflight(self):
-        """run-loop.sh's startup checks that apply to a code item."""
+    def role(self, name):
+        return self.roles[name]
+
+    def preflight(self, roles=()):
+        """run-loop.sh's startup checks that apply to an item: the code passes' models, or
+        those of <roles>, whose sessions also need the plugin tree."""
         if not os.path.isdir(self.source_dir):
             raise StartError(
                 f"SOURCE_DIR not found: {self.source_dir} (clone it: git clone -b develop "
@@ -137,19 +168,27 @@ class Ctx:
         if _gh("auth", "status") is None:
             raise StartError("gh CLI not authenticated")
         try:
-            for p, m in (
-                (self.impl_provider, self.impl_model),
-                (self.tester_provider, self.tester_model),
-                (self.triage_provider, self.triage_model),
-                (self.lead_provider, self.lead_model),
-                (self.escalate_provider, self.escalate_model),
-            ):
+            if roles:
+                pairs = [(r.provider, r.model) for r in map(self.role, roles)]
+                efforts = [self.role(r).effort for r in roles]
+            else:
+                pairs = [
+                    (self.impl_provider, self.impl_model),
+                    (self.tester_provider, self.tester_model),
+                    (self.triage_provider, self.triage_model),
+                    (self.lead_provider, self.lead_model),
+                    (self.escalate_provider, self.escalate_model),
+                ]
+                efforts = [self.impl_effort, self.triage_effort, self.lead_effort]
+            for p, m in pairs:
                 providers.resolve_model_env(p, m, self.env)
                 providers.validate_fallback_model(p, self.fallback)
-            for x in (self.impl_effort, self.triage_effort, self.lead_effort):
+            for x in efforts:
                 providers.effort_flags("anthropic", x)
         except providers.ProviderError as x:
             raise StartError(str(x)) from x
+        if roles and not os.path.isdir(self.plugin_dir):
+            raise StartError(f"dw plugin source not found: {self.plugin_dir}")
         self.logs.mkdir(parents=True, exist_ok=True)
 
     # -- the server, read once, when first needed -----------------------------
@@ -181,14 +220,20 @@ class Ctx:
     def server_name(self):
         return "lem" if self.target == "lem" else f"the {self.target} server ({self.health})"
 
-    def implementer_flags(self):
-        """IMPLEMENTER_FLAGS: the implementer's, and the lead's build and close-out."""
+    @property
+    def plugin_dir(self):
+        return f"{self.plugin_tree}/plugins/dw"
+
+    def mcp_flags(self):
+        """MCP_FLAGS: dw's server and no other, whatever the account has connected."""
         if self._mcp is None:
             self._mcp = session.mcp_config(self.mcp_name, self.url, self.token)
+        return ["--mcp-config", self._mcp, "--strict-mcp-config"]
+
+    def implementer_flags(self):
+        """IMPLEMENTER_FLAGS: the implementer's, and the lead's build and close-out."""
         return [
-            "--mcp-config",
-            self._mcp,
-            "--strict-mcp-config",
+            *self.mcp_flags(),
             *session.ISOLATION_FLAGS,
             "--tools",
             IMPLEMENTER_TOOLS,
@@ -275,13 +320,41 @@ def shared_passes_here(c):
     return c.target == "lem" or not lem_loop_running(c)
 
 
+def release_freeze(c):
+    """The open release freeze, as "#51 Release 0.9.0"; "" when there is none, UNKNOWN when the
+    board can't be read (a freeze is then possible, so the caller holds)."""
+    rows = board.snapshot(c.target)
+    if rows is None:
+        return "UNKNOWN"
+    lead = "release freeze: "
+    return next(
+        (f"#{r.number} {r.reason[len(lead) :]}" for r in rows if r.queue == "don" and r.reason.startswith(lead)), ""
+    )
+
+
+def freeze_hold_line(freeze, who):
+    if freeze == "UNKNOWN":
+        return f"[{who}] board unreadable; holding under a possible release freeze"
+    return f"[{who}] held: release freeze {freeze}"
+
+
+def tree_git(tree, *args):
+    """git <args> in a session's dw tree, as whoever owns it; "" when it fails."""
+    try:
+        p = agent_clone.run_bytes(["git", *args], cwd=tree)
+    except OSError:
+        return ""
+    return p.stdout.decode(errors="replace").strip() if p.returncode == 0 else ""
+
+
 # --- one session --------------------------------------------------------------
 
 
-def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cwd, flags, env=None):
+def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cwd, flags, env=None, ticket_repo=None):
     """run_agent: one fresh claude session in <cwd> with <flags>, <env> added to its
     HARNEST_* variables, then the audit and the progress ledger. <tag> names what it works:
-    "#5" is an issue on the ticket repo. Returns whether it ran to its own end (SESSION_OK),
+    "#5" is an issue on the ticket repo, "harnest#5" one on this repo. <ticket_repo> is what the
+    session is told tickets are on, when not the ticket repo. Returns whether it ran to its own end (SESSION_OK),
     or None when none was started."""
     label = f"{role}:{tag}"
     if spend.reached(str(c.logs), c.day_budget):
@@ -299,8 +372,11 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cw
     except (providers.ProviderError, prompts.PromptError, OSError):
         c.log.say(f"[{label}] session failed, continuing")
         return None
-    issue_n = int(tag[1:]) if re.fullmatch(r"#[0-9]+", tag) else None
-    before = tickets.issue_fingerprint(c.ticket_repo, issue_n) if issue_n is not None else ""
+    m = re.fullmatch(r"(harnest)?#([0-9]+)", tag)
+    issue_n = int(m[2]) if m else None
+    issue_repo = c.harness_repo if m and m[1] else c.ticket_repo
+    ticket_repo = ticket_repo or c.ticket_repo
+    before = tickets.issue_fingerprint(issue_repo, issue_n) if issue_n is not None else ""
     if c.sfx and (prompts.AGENTS / role / "target.md").is_file():
         note = prompts.target_note(
             role,
@@ -321,10 +397,12 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cw
         "HARNEST_TARGET": c.target,
         "HARNEST_TARGET_HOST": c.server.host,
         "HARNEST_ROLE": role,
-        "HARNEST_TICKET_REPO": c.ticket_repo,
-        "HARNEST_ISSUE": "" if issue_n is None else str(issue_n),
+        "HARNEST_TICKET_REPO": ticket_repo,
+        "HARNEST_ISSUE": str(issue_n) if issue_n is not None and issue_repo == ticket_repo else "",
         "SUITE_EDITS": "1",  # run-loop.sh exports it; providers.sh's 0 is the standalone drivers'
     }
+    if ticket_repo != c.ticket_repo:
+        session_env["TICKET_REPO"] = ticket_repo
     if c.base_commit is not None:
         session_env["HARNEST_BASE_COMMIT"] = c.base_commit
     session_env.update(env or {})
@@ -345,9 +423,10 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cw
     )
     ok = outcome.ok(str(c.last))
     if issue_n is not None:
-        tickets.audit_issue(c.ticket_repo, issue_n, role, c.log.say, c.target)
+        if not m[1]:
+            tickets.audit_issue(c.ticket_repo, issue_n, role, c.log.say, c.target)
         if outcome.ran(str(c.last)):
-            tickets.note_progress(c.ticket_repo, issue_n, before, label, f"{role}:{kind}", c.logs, c.log.say, c.sfx)
+            tickets.note_progress(issue_repo, issue_n, before, label, f"{role}:{kind}", c.logs, c.log.say, c.sfx)
     return ok
 
 
@@ -372,6 +451,14 @@ def _context(c, n):
     return tickets.issue_context(c.ticket_repo, n, owner=c.owner)
 
 
+def _as_of(c, n):
+    """The prompt's last block: the issue, as a session should start from it."""
+    return (
+        f"The issue as of {ts()} — start from this rather than fetching it; gh is for acting on it and for anything "
+        f"newer:\n\n{_context(c, n)}"
+    )
+
+
 def _ticket_head(c):
     return f"Tickets are GitHub Issues on {c.ticket_repo}; use the gh CLI to read/act on them. The repo owner is @{c.owner}"
 
@@ -379,9 +466,10 @@ def _ticket_head(c):
 # --- a pass as a command -------------------------------------------------------
 
 
-def item_main(queues, name, run_item, argv=None):
+def item_main(queues, name, run_item, argv=None, roles=()):
     """`<module> <queue> <issue>`: the exit code, as lib/run-item.sh's. <queues> maps each queue
-    the pass takes to the name its driver-error line uses."""
+    the pass takes to the name its driver-error line uses; <roles> are the ones it runs (none: the
+    code passes')."""
     argv = sys.argv[1:] if argv is None else argv
     usage = f"usage: python3 -m harness.passes.{name} {'|'.join(queues)} <issue>"
     if len(argv) != 2 or argv[0] not in queues:
@@ -395,7 +483,7 @@ def item_main(queues, name, run_item, argv=None):
     session.stop_on_sigterm()
     try:
         c = Ctx()
-        c.preflight()
+        c.preflight(roles)
     except StartError as e:
         err(str(e))
         return 1

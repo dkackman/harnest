@@ -108,6 +108,10 @@ PY_PASS = {
     "implementer:fix": "harness.passes.code",
     "lead:build": "harness.passes.code",
     "lead:closeout": "harness.passes.code",
+    "reviewer:arch": "harness.passes.reviewer",
+    "reviewer:docs": "harness.passes.reviewer",
+    "delegate:rule": "harness.passes.delegate",
+    "delegate:suite": "harness.passes.delegate",
 }
 # The sessions that may edit a suite file run in a tree of their own.
 SUITE_WRITERS = frozenset(q for q in PASS if q.startswith("tester:") or q == "curator")

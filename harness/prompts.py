@@ -23,6 +23,7 @@ FRAGMENTS = {
     "curator:review": ("core", "review"),
     "reviewer:docs": ("core", "docs"),
     "reviewer:arch": ("core", "arch"),
+    "delegate:rule": ("core", "rule"),
     "release:review": ("core", "review"),
     "release:notes": ("core", "notes"),
     "regression:whole": ("core", "run-cases", "sweep"),
@@ -66,7 +67,10 @@ def runtime_note(role, provider, model, secondary=False):
     """The "Runtime:" paragraph: which model and provider the agent is, so
     what it records durably can be told apart from another model's. A
     regression run on a secondary server may not edit a suite, so it is not
-    told it does. No trailing newline (it is interpolated with $(...))."""
+    told it does. No trailing newline (it is interpolated with $(...)).
+    The delegate gets none: its prompt already names its model, for its signature."""
+    if role == "delegate":
+        return ""
     if role not in _EXAMPLES:
         raise PromptError(
             f"run: runtime_note: unknown role '{role}' "

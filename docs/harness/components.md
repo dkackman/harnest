@@ -215,7 +215,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `logs/loop/github.json`, the dashboard's "Needs you". A lockless run writes neither. It makes
   work items (`harness/board.py`), and starts what `harness/scheduler.py` allows as
   `lib/run-item.sh` children (`Runner`, the phase-1b seam; `implementer:fix`, `lead:build` and
-  `lead:closeout` run as `python3 -m harness.passes.code` instead), GPU sessions beside server-free
+  `lead:closeout` run as `python3 -m harness.passes.code` instead, `reviewer:*` as
+  `harness.passes.reviewer` and `delegate:*` as `harness.passes.delegate`), GPU sessions beside server-free
   ones. It holds each server's `.driver.lock<sfx>` as `run-loop`, owns every deploy
   (`harness/deploy_policy.py`; a failed deploy keeps `gpu:S` held until a deploy succeeds or,
   after the park, S passes its preflight), runs the nightly regression under its lock, lands
@@ -256,6 +257,12 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `lock.py` (the per-server driver lock, shared protocol with `providers.sh`), `gitops.py` (git with
   a timeout, in its own process group). The guard reads the session tree and base from
   `HARNEST_SESSION_TREE` / `HARNEST_SESSION_BASE` (driver-set; add-only is checked against that sha).
+- `harness/passes/reviewer.py`, `delegate.py` (R17 plan 2) — the architecture and docs reviews and
+  R19's delegate (`delegate:rule`, `delegate:suite`) in Python, `python3 -m harness.passes.<name>
+  <queue> <issue>`, at parity with `run-loop.sh`'s passes (`tests/py/test_passes_readers.py`, at
+  `AGENT_USERS=0` and `all`). `common.py` holds what the Python passes share (`Ctx`, `run_agent`,
+  the board helpers), `flags.py` the permission lists of the roles ported so far, mirroring
+  `providers.sh`'s until that copy goes.
 - `harness/passes/code.py` (R17 1b) — `python3 -m harness.passes.code implementer:fix|lead:build|lead:closeout
   <issue>`: the code passes in Python, one item each, at parity with `run-item.sh`'s
   `implementer_pass` and `lead_pass` (same prompts, flags, park and escalation branches, audit,
