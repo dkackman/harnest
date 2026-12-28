@@ -112,6 +112,12 @@ PY_PASS = {
     "reviewer:docs": "harness.passes.reviewer",
     "delegate:rule": "harness.passes.delegate",
     "delegate:suite": "harness.passes.delegate",
+    "tester:spec": "harness.passes.tester",
+    "tester:verify": "harness.passes.tester",
+    "tester:handoff": "harness.passes.tester",
+    "tester:answer": "harness.passes.tester",
+    "tester:task": "harness.passes.tester",
+    "tester:closures": "harness.passes.tester",
 }
 # The sessions that may edit a suite file run in a tree of their own.
 SUITE_WRITERS = frozenset(q for q in PASS if q.startswith("tester:") or q == "curator")
@@ -380,8 +386,9 @@ class Runner:
     pass with Python sessions."""
 
     def argv(self, item):
-        if item.queue in PY_PASS and item.issue is not None:
-            return ["python3", "-m", PY_PASS[item.queue], item.queue, str(item.issue)]
+        if item.queue in PY_PASS:
+            issue = [] if item.issue is None else [str(item.issue)]
+            return ["python3", "-m", PY_PASS[item.queue], item.queue, *issue]
         args = ["bash", str(RUN_ITEM), PASS[item.queue]]
         if item.issue is not None:
             args += [item.queue, str(item.issue)]

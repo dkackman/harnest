@@ -1,9 +1,9 @@
 """One tester replay session (harnest#432).
 
-The session is the live loop's own verify path, `lib/run-item.sh tester
+The session is the live loop's own verify path, `python3 -m harness.passes.tester
 tester:verify <n>`, unchanged, run inside a throwaway copy of the harness so
-nothing it writes reaches the live checkout: run-loop.sh fixes LOGS at
-`$REPO/logs` (spend, the progress ledger, the board snapshot the live loop
+nothing it writes reaches the live checkout: the pass keeps its logs at
+`REPO/logs` (spend, the progress ledger, the board snapshot the live loop
 shares), and the session's suite tree is the copy, never landed. `gh` is the
 copy's tests/fake-gh.py over a board seeded from the frozen case, so the
 session reads the issue as the tester saw it and every action it takes
@@ -213,7 +213,7 @@ def run_session(
     env = _env(meta, copy, plugin, source_dir, url, token, model, work, target)
     with open(work / "item.out", "w") as out:
         p = subprocess.Popen(
-            ["bash", str(copy / "lib" / "run-item.sh"), "tester", "tester:verify", n],
+            ["python3", "-m", "harness.passes.tester", "tester:verify", n],
             cwd=copy,
             env=env,
             stdout=out,

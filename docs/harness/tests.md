@@ -122,7 +122,7 @@ Twenty files:
   controls: who may ask (loopback only, unlock cookie and key, token, JSON, same origin), what may be asked, and the
   argv each ask becomes, plus the handler end to end with the runner stubbed), `test_regression_users` (the `AGENT_USERS` the regression and fleet drivers take, and the mirror they read the plugin from at `all`), and the code passes (`test_passes_code`), whose
   prompts, flags and session environment are diffed against `lib/run-item.sh`'s), and the reviewer and
-  delegate passes (`test_passes_readers`, on `passes_parity.py`, which also compares the prompt file, MCP
+  delegate passes and the tester's (`test_passes_readers`, `test_passes_tester`, on `passes_parity.py`, which also compares the prompt file, MCP
   config, OS user, board, log and files left).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh` (and the `HARNEST_GITHUB_DW` file its
@@ -162,7 +162,7 @@ Twenty files:
 - `test-sync.sh`: `scripts/sync-fixtures.sh` with fake curl, rsync and ssh.
 - `test-testbed.sh`: `scripts/testbed.sh` with fake ssh and curl.
 - `test-tester-bench.sh`: the tester replay bench (harnest#432) offline: one session through the
-  real `lib/run-item.sh` in a harness copy, on a fake board seeded from a frozen case, with a stub
+  real `harness.passes.tester` in a harness copy, on a fake board seeded from a frozen case, with a stub
   claude that verifies, bounces or files an issue, or runs the session's own guard hook on an H3
   `run_workflow` (refused on mini-ai by the deny list) (all of it stays on the board; live `logs/` is
   untouched; the prompt states the head the tester was told and the plugin at the case's commit);

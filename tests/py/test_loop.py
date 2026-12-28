@@ -304,8 +304,10 @@ class HelpersTest(unittest.TestCase):
     def test_argv(self):
         r = loop.Runner()
         self.assertEqual(r.argv(Item("lead:decompose", 4, "lem"))[2:], ["features", "lead:decompose", "4"])
-        self.assertEqual(r.argv(Item("tester:closures", None, "lem"))[2:], ["tester-closures"])
-        self.assertEqual(r.argv(Item("tester:spec", 40, "lem"))[2:], ["tester", "tester:spec", "40"])
+        tester = ["python3", "-m", "harness.passes.tester"]
+        self.assertEqual(r.argv(Item("tester:closures", None, "lem")), [*tester, "tester:closures"])
+        self.assertEqual(r.argv(Item("tester:task", None, "lem")), [*tester, "tester:task"])
+        self.assertEqual(r.argv(Item("tester:spec", 40, "lem")), [*tester, "tester:spec", "40"])
         self.assertEqual(r.argv(Item("curator", 8, "lem"))[2:], ["curator", "curator", "8"])
         for q in ("implementer:fix", "lead:build", "lead:closeout"):
             self.assertEqual(r.argv(Item(q, 5, "lem")), ["python3", "-m", "harness.passes.code", q, "5"])
@@ -777,7 +779,7 @@ class PluginTreeTest(unittest.TestCase):
         self.assertEqual(lp.runner.started, [("tester:verify", lp.srv["lem"].plugin_tree)])
 
     def test_a_parents_spec_and_its_stages_verify_are_separate_items(self):
-        # the spec item runs only the spec (run-item.sh's exact filter); the
+        # the spec item runs only the spec; the
         # stage's verify is its own item, on the gpu slot, with its own argv
         from harness import board
 
@@ -797,7 +799,10 @@ class PluginTreeTest(unittest.TestCase):
             for it, server in lp.sched.next_dispatches():
                 argvs.append(real.argv(it)[2:])
                 lp.launch(it, server)
-        self.assertEqual(sorted(argvs), [["tester", "tester:spec", "40"], ["tester", "tester:verify", "41"]])
+        self.assertEqual(
+            sorted(argvs),
+            [["harness.passes.tester", q, n] for q, n in (("tester:spec", "40"), ("tester:verify", "41"))],
+        )
         self.assertEqual(
             sorted(lp.runner.started),
             [("tester:spec", lp.srv["lem"].plugin_tree + "-free"), ("tester:verify", lp.srv["lem"].plugin_tree)],

@@ -68,6 +68,7 @@ class Ctx:
         except ProfileError as x:
             raise StartError(str(x)) from x
         self.mcp_name = prof.get("mcp.name", "dw")
+        self.deny_tools = prof.get("mcp.deny_tools", ())
         self.sfx = self.server.suffix  # TARGET_SUFFIX
         tsfx = "" if self.target == "lem" else f"-{self.target}"
         self.source_dir = g("SOURCE_DIR", os.path.expanduser(f"~/src/dkackman/dw-agent{tsfx}"))
@@ -115,11 +116,37 @@ class Ctx:
                 g(cap, dollars),
             )
             for name, k, model, eff, cap, dollars in (
+                # MPS jobs run 2-3x slower, and the tester waits on them
+                ("tester", "TESTER", self.tester_model, effort, "TESTER_BUDGET_USD", "8" if tsfx else "5"),
                 ("reviewer", "REVIEWER", self.tester_model, tester_effort, "REVIEWER_BUDGET_USD", "2"),
                 # pinned by id: the replay chose it (docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md)
                 ("delegate", "DELEGATE", "claude-opus-5-6", "high", "DELEGATE_BUDGET_USD", "2"),
             )
         }
+        self.spec_budget = g("TESTER_SPEC_BUDGET_USD", "8")
+        rounds, most = g("TESTER_TASK_DRY_ROUNDS", "2"), g("TESTER_TASK_DRY_MAX", "4")
+        for x in (rounds, most):
+            if not re.fullmatch(r"0|[1-9][0-9]*", x):
+                raise StartError(
+                    "TESTER_TASK_DRY_ROUNDS and TESTER_TASK_DRY_MAX must be whole numbers with no leading zero, "
+                    f"got '{rounds}' / '{most}'"
+                )
+        self.dry_rounds, self.dry_max = int(rounds), int(most)
+        if self.dry_max < 1:
+            raise StartError(f"TESTER_TASK_DRY_MAX must be >= 1, got '{most}'")
+        # a suite writer's own worktree of this repo, and the main sha it was made at (the guard's
+        # add-only baseline)
+        self.session_tree, self.session_base = g("HARNEST_SESSION_TREE"), g("HARNEST_SESSION_BASE")
+        if self.session_tree:
+            if not os.path.isabs(self.session_tree):
+                raise StartError(f"HARNEST_SESSION_TREE must be an absolute path, got '{self.session_tree}'")
+            if not os.path.isdir(self.session_tree):
+                raise StartError(f"HARNEST_SESSION_TREE is not a directory: {self.session_tree}")
+            if not re.fullmatch(r"[0-9a-f]{40}", self.session_base):
+                raise StartError(
+                    f"HARNEST_SESSION_TREE is set but HARNEST_SESSION_BASE is not a 40-hex sha ('{self.session_base}'): "
+                    "the guard would refuse every suite edit"
+                )
         self.day_budget_raw = g("DAY_BUDGET_USD", "0")
         try:
             self.day_budget = spend.budget({"DAY_BUDGET_USD": self.day_budget_raw})
@@ -223,6 +250,17 @@ class Ctx:
     @property
     def plugin_dir(self):
         return f"{self.plugin_tree}/plugins/dw"
+
+    @property
+    def suite_cwd(self):
+        """Where a suite writer works: its own tree, or this checkout without one."""
+        return self.session_tree or str(self.repo)
+
+    @property
+    def suite_env(self):
+        """The guard's add-only baseline, for a suite writer's session."""
+        tree = {"HARNEST_SESSION_TREE": self.session_tree, "HARNEST_SESSION_BASE": self.session_base}
+        return tree if self.session_tree else {}
 
     def mcp_flags(self):
         """MCP_FLAGS: dw's server and no other, whatever the account has connected."""
@@ -466,20 +504,20 @@ def _ticket_head(c):
 # --- a pass as a command -------------------------------------------------------
 
 
-def item_main(queues, name, run_item, argv=None, roles=()):
+def item_main(queues, name, run_item, argv=None, roles=(), whole=()):
     """`<module> <queue> <issue>`: the exit code, as lib/run-item.sh's. <queues> maps each queue
     the pass takes to the name its driver-error line uses; <roles> are the ones it runs (none: the
-    code passes')."""
+    code passes'); a queue in <whole> takes no issue."""
     argv = sys.argv[1:] if argv is None else argv
     usage = f"usage: python3 -m harness.passes.{name} {'|'.join(queues)} <issue>"
-    if len(argv) != 2 or argv[0] not in queues:
+    if not argv or argv[0] not in queues or len(argv) != (1 if argv[0] in whole else 2):
         err(usage)
         return 1
-    queue, raw = argv
-    if not re.fullmatch(r"[0-9]+", raw):
+    queue, raw = argv[0], (argv[1:] or [None])[0]
+    if raw is not None and not re.fullmatch(r"[0-9]+", raw):
         err(f"{name}.py: <issue> must be a number, got '{raw}'")
         return 1
-    n = int(raw)
+    n = None if raw is None else int(raw)
     session.stop_on_sigterm()
     try:
         c = Ctx()
@@ -493,6 +531,6 @@ def item_main(queues, name, run_item, argv=None, roles=()):
         run_item(queue, n, c)
     except Exception:
         traceback.print_exc()
-        c.log.say(f"[item] {queues[queue]} #{n} failed (driver error)", err=True)
+        c.log.say(f"[item] {queues[queue]}{'' if n is None else f' #{n}'} failed (driver error)", err=True)
         return 1
     return 0
