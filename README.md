@@ -170,7 +170,7 @@ Figures as of 2026-12-14 unless dated otherwise; the roadmap has their sources.
 
 | To | Read |
 |---|---|
-| Start, stop and watch the loop; the cycle; preconditions; schedules | [docs/harness/operating.md](docs/harness/operating.md) |
+| Start, stop and watch the loop; how an issue moves; preconditions; schedules | [docs/harness/operating.md](docs/harness/operating.md) |
 | Act on an issue that waits on you; the protocol in brief | [docs/harness/your-moves.md](docs/harness/your-moves.md) |
 | Run the regression suites | [docs/harness/regression.md](docs/harness/regression.md) |
 | The second server (`mini-ai`), and which loop works which issue | [docs/harness/second-server.md](docs/harness/second-server.md) |

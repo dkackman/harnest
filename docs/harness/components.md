@@ -10,8 +10,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `TESTER_TASK_GAP_SECS`: it is the most expensive session and is discovery, not verification) and
   a short "closures" session for a pending `wontfix`/`duplicate` closure, tracked in
   `logs/closures-seen`. A session that starts while the account's rate limit is rejected returns in
-  under a second at $0; every driver then sleeps until the reset the event named instead of
-  relaunching (37 such sessions spun on 2026-09-21). An issue's labels are read again right before
+  under a second at $0; a bash driver then sleeps until the reset the event named, and the loop starts
+  nothing until then, instead of relaunching (37 such sessions spun on 2026-09-21). An issue's labels are read again right before
   its session, so one already handed off by a batch is skipped. Every session runs with
   `--max-budget-usd`
   (`IMPLEMENTER_BUDGET_USD`/`TESTER_BUDGET_USD`/`TRIAGE_BUDGET_USD`, defaults 8/5/3, 0 = none;
@@ -593,7 +593,7 @@ value it last ran with). At `consumer` the tester, regression, digest and bench 
   `sudo -n -u <user> -H AGENT_ROOT/bin/agent-exec` prefix; stops a session through
   `sudo -u <user> /bin/kill`; and shares a suite tree's working files with the session's user,
   never its git metadata; Don's git there is pinned to harnest's gitdir (`harness/gitops.py`). A refusal never falls back to running as `don`.
-  `harness/session.py` (Python drivers) and `providers.sh` `run_claude_session` (bash items) call it.
+  `harness/session.py` (Python drivers) and `providers.sh` `run_claude_session` (bash drivers) call it.
 - `harness/agent_clone.py` (stage 2): the one place that runs a command in the agent clone
   (git, pip, npm). At `all` it runs as `harnest-agent`; below `all` it runs directly, since the
   clone is Don's. A timeout kills the whole process group, through sudo. `harness/gitops.py` and

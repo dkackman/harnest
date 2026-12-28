@@ -151,7 +151,7 @@ alongside a loop on lem.
 - **Which loop works which issue:** two label families, read by `lib/classify.jq` with
   the snapshot's `target`.
   - `backend:shared|cuda|mps` says what the bug is about.
-  - `target:lem|mini-ai` is the claim `claim_issue` adds before triage. A loop never
+  - `target:lem|mini-ai` is the claim `claim_issue` adds as a fix, build or spec starts. A loop never
     claims over another's, and one that reads back both labels removes its own.
   - The legacy rule: an unclaimed issue past the implementer is lem's.
   - A session hands an issue to lem by swapping `target:mini-ai` for `target:lem`.
@@ -213,7 +213,7 @@ The tester's directory has no MCP config, so the driver (`harness/passes/tester.
 `--mcp-config` + `--strict-mcp-config` (it sees *only* `dw`) and loads the `dw` plugin via
 `--plugin-dir` from `PLUGIN_TREE` (default `~/src/dkackman/dw-agent-plugin`): a detached
 worktree of `SOURCE_DIR` that `refresh_plugin_tree` resets to `origin/develop` — the commit lem
-deploys — before every tester session on a GPU. With
+deploys — at startup and before every tester session on a GPU. With
 `AGENT_USERS` on it loads an export of the same commit instead, `AGENT_ROOT/plugins/<server>`
 (`harness/plugin_export.py`, no `.git`), since `harnest-tester` reads no dw clone. Without `--plugin-dir` it would use the
 frozen copy in `~/.claude/plugins/cache` and never see skill fixes; loading from `SOURCE_DIR`'s
