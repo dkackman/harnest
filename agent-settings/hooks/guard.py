@@ -734,7 +734,7 @@ GH_WORD = r"(?<![\w.-])(?:gh|git)(?![\w.-])"
 EXPANDS = re.compile(r"\$[\w{(@*#?!$=-]|`")  # a $ that bash fills in, or a backtick
 GH_VALUE_FLAGS = ("--repo", "-R", "--body", "-b", "--body-file", "-F", "--title", "-t", "--search", "-S")
 GH_VALUE_FLAGS += ("--jq", "-q", "--json", "--milestone", "--assignee", "--hostname")
-REDIRECT = re.compile(r"\d*[<>]+&?")
+REDIRECT = re.compile(r"&?[<>]+[&|]?")
 
 
 def ansi_decode(body):
@@ -835,16 +835,18 @@ def shell_words(text):
         elif c in " \t\r":
             flush()
             i += 1
+        elif c in "<>" or two == "&>":
+            fd = w["raw"] if re.fullmatch(r"\d+|\{\w+\}", w["raw"]) else ""  # 2>x, {fd}>x
+            if fd:
+                w["raw"] = ""
+            flush()
+            m = REDIRECT.match(text, i)
+            op = fd + m.group(0)
+            cur.append({"deq": op, "unq": op, "exp": False, "zsh": False, "raw": op, "redir": 1})
+            i = m.end()
         elif c in "\n;&|()":
             flush(end_seg=True)
             i += 1
-        elif c in "<>":
-            flush()
-            m = REDIRECT.match(text, i)
-            cur.append(
-                {"deq": m.group(0), "unq": m.group(0), "exp": False, "zsh": False, "raw": m.group(0), "redir": 1}
-            )
-            i = m.end()
         elif c == "#" and not w["raw"]:
             e = text.find("\n", i)
             i = n if e < 0 else e
@@ -855,6 +857,23 @@ def shell_words(text):
             i += 1
     flush(end_seg=True)
     return segs, " ".join(" ".join(x["deq"] for x in g) for g in segs), ansi
+
+
+REDIRECT_LAST_MSG = (
+    "in a gh/git command a redirection goes last, after every argument, and to or from a plain file or "
+    "descriptor: `gh issue view 7 --json body 2>/dev/null`."
+)
+
+
+def redirect_inside(words):
+    """Whether a word follows a redirection in one command of shell_words, or the redirection has no
+    target there (a process substitution). The shell runs `gh pr >x merge 7` as `gh pr merge 7`, but
+    the rules read words by their place, and would take > for the subcommand or for a flag's value."""
+    first = next((k for k, x in enumerate(words) if x.get("redir")), None)
+    if first is None:
+        return False
+    rest = words[first:]
+    return len(rest) % 2 == 1 or any(bool(x.get("redir")) != (k % 2 == 0) for k, x in enumerate(rest))
 
 
 def expansion_rules(text, role=""):
@@ -879,6 +898,8 @@ def expansion_rules(text, role=""):
         body = plain[len(deq) - len(command_words(deq)) :]
         if not body or os.path.basename(body[0]["deq"]) not in ("gh", "git"):
             continue
+        if redirect_inside(words):
+            deny(REDIRECT_LAST_MSG)
         braced = [bool(re.search(r"\{[^{}]*(?:,|\.\.)[^{}]*\}", x["unq"])) for x in body]
         brace_msg = (
             "brace expansion ({a,b}, {a..b}) in a gh/git command makes words the guard never sees: write each out."
@@ -1090,6 +1111,10 @@ def owner_rule(words):
         )
 
 
+# what gh reads as an issue: a number (+7 is 7), or an issue's or a pull request's URL
+ISSUE_REF = re.compile(r"^#?\+?\d+$|/(?:issues|pull|discussions)/\d+")
+
+
 def one_issue(words):
     """[the issue number] a gh issue command names, or [] when it names
     anything else. gh issue edit takes several issues, as numbers or URLs,
@@ -1097,7 +1122,7 @@ def one_issue(words):
     the edit land on another. Any second number-like or issue-URL word (a
     second issue, a flag value such as --title 9) makes it ambiguous, and
     every caller fails closed on []."""
-    refs = [w for w in words[3:] if re.fullmatch(r"#?\d+", w) or re.search(r"/issues/\d+", w)]
+    refs = [w for w in words[3:] if ISSUE_REF.search(w)]
     if len(refs) != 1 or not re.fullmatch(r"#?\d+", refs[0]):
         return []
     return refs
@@ -2074,6 +2099,9 @@ def merge_gated(cwd):
         return True
 
 
+PR_MERGE_VALUE_FLAGS = "-R --repo -b --body -F --body-file -t --subject -A --author-email --match-head-commit".split()
+
+
 def pr_merge_base(words):
     """The base branch of the PR a `gh pr merge [N]` or `gh api
     repos/O/R/pulls/N/merge` merges, as GitHub says; "" when it can't say.
@@ -2082,8 +2110,11 @@ def pr_merge_base(words):
         return None
     repo = flag_values(words, "--repo", "-R")
     if words[1:3] == ["pr", "merge"]:
-        nums = [w.lstrip("#") for w in words[3:] if re.fullmatch(r"#?\d+", w)]
-        cmd = ["gh", "pr", "view", *nums[:1], "--json", "baseRefName", "--jq", ".baseRefName"]
+        named = [w for k, w in enumerate(words) if k > 2 and w[:1] != "-" and words[k - 1] not in PR_MERGE_VALUE_FLAGS]
+        if len(named) > 1 or not all(re.fullmatch(r"#?\d+", w) for w in named):
+            return ""  # a branch, a URL or +7 names a PR too
+        nums = [w.lstrip("#") for w in named]
+        cmd = ["gh", "pr", "view", *nums, "--json", "baseRefName", "--jq", ".baseRefName"]
         cmd += ["--repo", repo[-1]] if repo else []
     elif words[1] == "api":
         m = next(
@@ -3274,13 +3305,15 @@ PREFIX_COMMANDS = {
 }
 
 
-# gh's commands that take a subcommand
-GH_GROUPS = (
-    "agent-task alias attestation auth cache codespace cs config extension ext gist gpg-key issue label org pr "
-    "project release repo ruleset rs run search secret skill ssh-key variable workflow"
-).split()
+# gh's commands that take a subcommand: all but these
+GH_GROUPS = GH_BUILTINS - frozenset("api browse completion copilot help licenses status version".split())
+GH_SUB_ALIASES = {"new": "create", "ls": "list"}
 
 
+GH_SUBCOMMAND_MSG = "write gh's subcommand as a plain word right after its group: `gh issue edit 7 --add-label x`."
+GH_ONE_REPO_MSG = (
+    "name the repo once in a gh command: gh takes the last -R, and a rule may look the issue up in the other."
+)
 GH_FLAG_FIRST_MSG = "write gh's flags after the subcommand: `gh issue edit 7 --add-label x`."
 
 
@@ -3296,7 +3329,7 @@ def gh_flags_behind(words):
             n = 2
         elif re.match(r"--repo=|-R.", words[j]):
             n = 1
-        elif any(not w.startswith("-") for w in words[j + 1 :]):
+        elif words[j] != "--help" and any(not w.startswith("-") for w in words[j + 1 :]):
             deny(GH_FLAG_FIRST_MSG)
         else:
             break  # `gh issue --help`: there is no subcommand
@@ -3335,11 +3368,19 @@ def command_words(words):
         j, moved = 1, []
         while j < len(words) and words[j].startswith("-") and len(words[j]) > 1:
             n = 2 if words[j] in ("-R", "--repo", "--hostname") and j + 1 < len(words) else 1
+            if words[j] == "--help":
+                break  # gh prints help, whatever follows
             if not re.match(r"-R|--(repo|hostname)(=|$)", words[j]) and any(w[:1] != "-" for w in words[j + 1 :]):
                 deny(GH_FLAG_FIRST_MSG)
             moved += words[j : j + n]
             j += n
         words = gh_flags_behind([words[0]] + words[j:] + moved)
+        if len(words) > 2 and words[1] in GH_GROUPS and not re.match(r"-.|[a-z][a-z-]*$", words[2]):
+            deny(GH_SUBCOMMAND_MSG)  # gh skips an empty word or a lone -, and a variable may hold any name
+        if len(words) > 2 and words[1] in GH_GROUPS:
+            words[2] = GH_SUB_ALIASES.get(words[2], words[2])
+        if words[1:2] != ["api"] and sum(bool(re.match(r"--repo(=|$)|-R", w)) for w in words) > 1:
+            deny(GH_ONE_REPO_MSG)
     return words
 
 
@@ -3367,7 +3408,7 @@ def wrapper_rule(words):
             "one issue per call." % name
         )
     for j, w in enumerate(words[1:], 1):
-        if os.path.basename(w) == "gh" and words[j + 1 : j + 2] and words[j + 1] in ("issue", "api", "pr"):
+        if os.path.basename(w) == "gh" and re.match(r"-.|(issue|api|pr)$", "".join(words[j + 1 : j + 2])):
             deny(ARG_GH_MSG)
         if os.path.basename(w) == "git" and git_push_args(words[j:]):
             deny(ARG_GH_MSG)

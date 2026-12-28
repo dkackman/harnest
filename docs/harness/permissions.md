@@ -57,7 +57,10 @@ call time what `audit_issue` otherwise only finds afterwards:
   `--git-dir=…`, `-c k=v`, …: every global option is skipped to find the subcommand), and through
   a git alias (resolved in the checkout; `-c alias.*` is refused outright);
 - a `gh` flag before the subcommand, other than `-R`/`--repo` and `--hostname` (`gh issue --add-label x edit
-  7`): gh accepts it, and it hides the subcommand from every rule. The repo flag is read where it stands;
+  7`): gh accepts it, and it hides the subcommand from every rule. The repo flag is read where it stands, and may be given once;
+- a redirection anywhere but at the end of a `gh` or `git` command (`gh pr >x merge 7`), and a `gh`
+  subcommand that is not a plain word (empty, `-`, or a variable): the shell and gh skip these, and the
+  rules would read them as the subcommand or as a flag's value. gh's aliases (`new`, `ls`) are read as what they name;
 - stacking `owner:*` labels;
 - a consumer verifying in a session with no `mcp__dw__*` call. A tester handoff session may
   close as `completed` without one, since it applies a harness-side edit with nothing to verify
