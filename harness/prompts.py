@@ -23,6 +23,7 @@ FRAGMENTS = {
     "curator:review": ("core", "review"),
     "reviewer:docs": ("core", "docs"),
     "reviewer:arch": ("core", "arch"),
+    "reviewer:ui": ("core", "ui"),
     "delegate:rule": ("core", "rule"),
     "release:review": ("core", "review"),
     "release:notes": ("core", "notes"),

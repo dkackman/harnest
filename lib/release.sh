@@ -137,11 +137,11 @@ release_board_problems() {
     $1 == rel { next }
     $2 == "wait" && match($4, /^release freeze \(#[0-9]+\): not a release-blocker \([a-z]+:[a-z]+ after it\)$/) {
       q = $4; sub(/^.*not a release-blocker \(/, "", q); sub(/ after it\)$/, "", q)
-      if (q == "tester:verify" || q == "reviewer:docs")
+      if (q == "tester:verify" || q == "reviewer:docs" || q == "reviewer:ui")
         print "#" $1 " is merged but unverified (" q ", held by the freeze): let it verify, or label it release-blocker"
       next
     }
-    $2 == "tester:verify" || $2 == "reviewer:docs" { print "#" $1 " waits on verification (" $2 ")"; next }
+    $2 == "tester:verify" || $2 == "reviewer:docs" || $2 == "reviewer:ui" { print "#" $1 " waits on verification (" $2 ")"; next }
     $2 == "lead:build" { print "#" $1 " is a stage being built (a release-blocker)"; next }
     $2 == "wait" && $4 == "building" && index(started, " " $1 " ") { print "#" $1 " is a feature with stages merged and more to build"; next }
     $2 == "stranded" { print "#" $1 " is stranded: " $4; next }

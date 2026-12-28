@@ -88,6 +88,8 @@ each is visible in `git diff`:
 - Land the branch on `develop` (see "Landing on develop"). Never `master`.
 - **Hand off.** `gh issue edit <stage> --remove-label owner:lead
   --add-label owner:tester --add-label status:fixed-pending-verify`. A
+  stage with `ui-review` goes to `owner:tester` too, and the UI reviewer
+  takes it from there. Any other
   stage the plan says isn't verifiable over MCP goes to its named verifier
   instead: `--add-label owner:don` in place of `owner:tester`, with the
   steps to check it in the comment; Don closes it himself. Then comment:

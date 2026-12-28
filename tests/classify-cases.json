@@ -1931,6 +1931,262 @@
   }
  },
  {
+  "name": "UI review: a refactor's invariant is checked after the architecture review and before the tester",
+  "input": {
+   "owner": "dkackman",
+   "issues": [
+    {
+     "number": 140,
+     "title": "t140",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "ui-review"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 141,
+     "title": "t141",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "ui-review"
+      },
+      {
+       "name": "arch-review"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 142,
+     "title": "t142",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 143,
+     "title": "t143",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "ui-review"
+      },
+      {
+       "name": "docs-review"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 144,
+     "title": "t144",
+     "labels": [
+      {
+       "name": "owner:implementer"
+      },
+      {
+       "name": "ui-review"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 145,
+     "title": "t145",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "ui-review"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": [
+       {
+        "number": 146,
+        "state": "OPEN"
+       }
+      ]
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    },
+    {
+     "number": 146,
+     "title": "t146",
+     "labels": [
+      {
+       "name": "owner:don"
+      },
+      {
+       "name": "status:needs-approval"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "ui-review"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "140": "reviewer:ui",
+   "141": "reviewer:arch",
+   "142": "tester:verify",
+   "143": "reviewer:ui",
+   "144": "implementer:fix",
+   "145": "wait",
+   "146": "don"
+  }
+ },
+ {
+  "name": "UI review: server-free, so a claimed one runs on any loop",
+  "input": {
+   "owner": "dkackman",
+   "target": "mini-ai",
+   "issues": [
+    {
+     "number": 147,
+     "title": "t147",
+     "labels": [
+      {
+       "name": "owner:tester"
+      },
+      {
+       "name": "status:fixed-pending-verify"
+      },
+      {
+       "name": "ui-review"
+      },
+      {
+       "name": "target:lem"
+      }
+     ],
+     "author": {
+      "login": "dkackman"
+     },
+     "parent": null,
+     "blockedBy": {
+      "nodes": []
+     },
+     "subIssuesSummary": {
+      "total": 0,
+      "completed": 0
+     },
+     "markers": []
+    }
+   ]
+  },
+  "expect": {
+   "147": "reviewer:ui"
+  }
+ },
+ {
   "name": "release freeze: only release-blockers move",
   "input": {
    "owner": "dkackman",

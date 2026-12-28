@@ -124,7 +124,9 @@ Twenty files:
   prompts, flags and session environment are diffed against `lib/run-item.sh`'s), and the reviewer and
   delegate, tester, feature lead and curator passes (`test_passes_readers`, `test_passes_tester`,
   `test_passes_lead`, `test_passes_housekeeping`, on `passes_parity.py`, which also compares the prompt file, MCP
-  config, OS user, board, log and files left).
+  config, OS user, board, log and files left), and the UI review: `test_ui_invariant` (what a
+  ticket's block may say, and each check on a small tree with stand-in tools) and `test_passes_ui`
+  (its prompt, when it may close, what goes to Don, the hand-off's marker).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh` (and the `HARNEST_GITHUB_DW` file its
   rows write); a design beside a verify; one gpu

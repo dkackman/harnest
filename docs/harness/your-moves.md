@@ -12,6 +12,15 @@ ticket" template. Agents work on them only through `gh issue`.
   (the README, a `docs/` page that isn't a guide) is labeled `docs-review`, and a
   read-only docs reviewer closes it with `status:reviewed`. The tester can't see those
   files, and must not read source to try.
+  A `ui-review` ticket is the other one: the UI reviewer closes it the same way.
+- **To file a UI refactor for the UI review**, give the ticket one claim, the label `ui-review` and the
+  three lines in [ticket-protocol.md](ticket-protocol.md). Try the check first, from a dw checkout with
+  `ui/node_modules`, with the ticket's text in `t.md`. It should find something today, and only what
+  the ticket means to remove:
+
+  ```sh
+  H=/Users/Shared/harnest/harnest; python3 $H/lib/ui_invariant.py run . - . "$(python3 $H/lib/ui_invariant.py parse < t.md)"
+  ```
 - **`wontfix`** is the implementer's call. It gives a reason and closes the issue as
   `not planned`. The tester may reopen once with new evidence, and a second `wontfix` is
   final. "Can't reproduce" goes through `status:needs-info` first.
@@ -45,6 +54,8 @@ open ──▶ status:fixed-pending-verify ──▶ status:verified (closed com
  └────────────────────┘  (tester bounces it back to owner:implementer)
 open ──▶ status:fixed-pending-verify + docs-review ──▶ status:reviewed (closed completed)
                                                        or back to owner:implementer
+open ──▶ status:fixed-pending-verify + ui-review ──▶ status:reviewed (closed completed), the tester,
+                                                     or back to owner:implementer
 open ──▶ status:needs-info ──▶ open
 open ──▶ wontfix (closed not planned) ──▶ (tester accepts, or reopens once)
 open ──▶ duplicate (closed not planned)

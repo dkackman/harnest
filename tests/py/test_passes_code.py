@@ -333,6 +333,20 @@ class Lead(InProcess):
         self.assertEqual(self.calls, [])
         self.assertEqual(self.labels(11), ["feature", "owner:don", "stage", "status:needs-approval"])
 
+    def test_a_ui_review_ticket_with_no_usable_check_is_not_built(self):
+        good = "UI invariant: x\nCheck: types `tsconfig.app.json`\nAfter review: close"
+        for body, built in (("tidy the UI", 0), (good, 1)):
+            for queue, n in (("lead:build", 11), ("implementer:fix", 5)):
+                self.calls.clear()
+                st, fx = stage(11, 10), issue(5, ["owner:implementer"])
+                for i in (st, fx):
+                    i["labels"].append({"name": "ui-review"})
+                    i["body"] = body
+                self.write_board([feature(10), st, fx])
+                code.run_item(queue, n, self.ctx())
+                self.assertEqual(len(self.calls), built, (queue, body))
+                self.assertEqual({"owner:don", "delegate:passed"} <= set(self.labels(n)), not built, queue)
+
     def test_the_freeze_parks_the_feature(self):
         self.write_board([feature(10), stage(11, 10)])
         code.run_item("lead:build", 11, self.ctx(HARNEST_DW_FROZEN="1"))

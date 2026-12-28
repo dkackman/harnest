@@ -84,6 +84,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   server nor the plugin serves) by reading the merged tree, since the tester can't see it
   and must not read source. See "Ticket protocol". Its `arch` kind reviews a hand-off that
   changed `dw/`/`dw_mcp/` against dw's `docs/ARCHITECTURE.md` before the tester (`arch-review`).
+  Its `ui` kind reviews a UI refactor against the invariant its ticket names (`ui-review`, R20): the
+  driver runs the ticket's one check with `lib/ui_invariant.py`, on the code before the change and on
+  `develop`, and the prompt carries both results. There is no bash version of it: under
+  `run-loop.sh` a handed-off `ui-review` ticket waits where it is.
 - `agents/tester/` — role prompt for the agent that talks to the MCP server *only* as a
   protocol consumer. It executes with cwd = this repo, which contains no code. That cwd split
   plus an enforced tool allowlist (`CONSUMER_PERMISSION_FLAGS` in `providers.sh`, see

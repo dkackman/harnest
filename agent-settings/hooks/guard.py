@@ -132,6 +132,12 @@ reviewer (docs review sessions, via `guard_settings reviewer`):
   - never adds `status:verified`: that label claims an MCP check, and a
     reviewed close carries `status:reviewed` instead
   - no lifting a park, and the one-owner rule, as for the implementer
+  - no adding `ui-review` but by the lead's design and decompose, no removing
+    it but by the UI review, and no rewriting the body of a ticket that
+    carries it: the body names the check the change is judged by (R20). The UI
+    review edits and closes its own ticket alone (HARNEST_ISSUE), and closes
+    it only when the driver found nothing for a tester to see
+    (HARNEST_UI_CLOSE=1);
   - in an architecture review (HARNEST_SESSION_KIND=arch), no close at all:
     a review passes the fix on to the tester or bounces it
 consumer (tester, regression):
@@ -1126,6 +1132,15 @@ def one_issue(words):
     if len(refs) != 1 or not re.fullmatch(r"#?\d+", refs[0]):
         return []
     return refs
+
+
+def own_issue(words):
+    """True when a gh issue command names the session's own issue (HARNEST_ISSUE, on HARNEST_TICKET_REPO)
+    and no other. With no repo named it is the working directory's, the ticket repo's own checkout."""
+    mine, repo = os.environ.get("HARNEST_ISSUE", ""), os.environ.get("HARNEST_TICKET_REPO", "")
+    if any(r != repo for r in flag_values(words, "--repo", "-R")):
+        return False
+    return bool(mine) and [n.lstrip("#") for n in one_issue(words)] == [mine]
 
 
 def owner_count(words):
@@ -2160,16 +2175,22 @@ RELEASE_MARKER = "harnest:release-"
 RELEASE_KEY_WORDS = r"release_mac|\.config/harnest|release\.key|release-ledger|release_key_file"
 
 
-def carries_release_marker(words):
+UI_MARKER = "harnest:ui-review "
+UI_MARKER_MSG = (
+    "the harnest:ui-review marker is the loop driver's record of what a UI review reads; no agent writes one."
+)
+
+
+def carries_marker(words, marker):
     """True when a gh issue comment/create/edit's text holds the marker,
     given inline (--body/-b) or as a file (--body-file/-F) the hook can read."""
-    if not (is_gh_issue(words, "comment") or is_gh_issue(words, "create") or is_gh_issue(words, "edit")):
+    if not any(is_gh_issue(words, sub) for sub in ("comment", "create", "edit", "close", "reopen")):
         return False
-    if any(RELEASE_MARKER in b for b in flag_values(words, "--body", "-b")):
+    if any(marker in b for b in flag_values(words, "--body", "-b", "--comment", "-c")):
         return True
     for path in flag_values(words, "--body-file", "-F"):
         try:
-            if RELEASE_MARKER in open(resolve(path)).read():
+            if marker in open(resolve(path)).read():
                 return True
         except OSError:
             pass
@@ -3539,15 +3560,17 @@ def unreadable_body_rule(paths):
         deny("a body file must be the only command on the line: the guard reads it before gh does.")
 
 
-def api_text_has_marker(fields, inputs):
+def api_text_has_marker(fields):
+    inputs = []
     for v in fields:
-        if RELEASE_MARKER in v:
+        if RELEASE_MARKER in v or UI_MARKER in v:
             return True
         if "=@" in v:
             inputs = inputs + [v.split("=@", 1)[1]]
     for path in inputs:
         try:
-            if RELEASE_MARKER in open(resolve(path)).read():
+            text = open(resolve(path)).read()
+            if RELEASE_MARKER in text or UI_MARKER in text:
                 return True
         except OSError:
             pass
@@ -3575,7 +3598,9 @@ def implementer_api_rule(words):
             deny("the PR merge endpoint takes PUT only.")
         return
     if API_COMMENT_EDIT.fullmatch(endpoint) and method.upper() == "PATCH":
-        if api_text_has_marker(fields, inputs):
+        if inputs:
+            deny("post a comment edit as -F body=@FILE: the text of an --input file is JSON, which escapes can hide.")
+        if api_text_has_marker(fields):
             deny(
                 "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; "
                 "no agent writes one."
@@ -4331,6 +4356,8 @@ def main():
             "no agent reads, signs or changes them (harnest#140)."
         )
     gh_config_line_rule([" ".join(deploy_text_words(seg)) for seg in segs])
+    if re.search(r"(?<![\w.-])gh(?![\w.-])", bare) and UI_MARKER in cmd + bare:  # a heredoc here may fill a --body-file
+        deny(UI_MARKER_MSG)
     if marker_through_punctuation(cmd):
         deny(
             "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; no agent writes one."
@@ -4434,7 +4461,9 @@ def main():
                 "gh issue comment --delete-last/--edit-last acts on the newest comment by the login every agent "
                 "and run-release.sh share, which may be a release marker or Don's reply: post a new comment instead."
             )
-        if carries_release_marker(words):
+        if carries_marker(words, UI_MARKER):
+            deny(UI_MARKER_MSG)
+        if carries_marker(words, RELEASE_MARKER):
             deny(
                 "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; no agent writes one."
             )
@@ -4529,9 +4558,34 @@ def main():
                 "only the reviewer removes arch-review, with its verdict: the architecture review comes "
                 "before the tester's."
             )
+        kind = os.environ.get("HARNEST_SESSION_KIND")
+        plans = role == "lead" and kind in ("design", "decompose")
+        if "ui-review" in added and not plans:
+            deny(
+                "ui-review comes with the ticket, from whoever files it or the lead's design: a session that "
+                "builds the change doesn't pick its verifier."
+            )
+        if is_gh_issue(words, "edit"):
+            if "ui-review" in flag_values(words, "--remove-label") and (role, kind) != ("reviewer", "ui"):
+                deny("only the UI review removes ui-review, with its verdict.")
+            if kind == "ui" and role == "reviewer" and not own_issue(words):
+                deny("a UI review edits its own ticket alone: name it once, by its number.")
+            rewrites = flag_values(words, "--body", "-b", "--body-file", "-F")
+            if rewrites and not plans and label_lookup(words, "ui-review") is not False:
+                deny(
+                    "this ticket carries ui-review: its body names the invariant and the check it is reviewed "
+                    "by, so only its author changes it. Put what you have to say in a comment."
+                )
         if role == "reviewer":
-            if os.environ.get("HARNEST_SESSION_KIND") == "arch" and is_gh_issue(words, "close"):
+            if kind == "arch" and is_gh_issue(words, "close"):
                 deny("an architecture review closes nothing: pass the fix on (remove arch-review) or bounce it.")
+            if kind == "ui" and is_gh_issue(words, "close") and os.environ.get("HARNEST_UI_CLOSE") != "1":
+                deny(
+                    "this ticket isn't yours to close: your prompt says what follows a pass, and why. Bounce it, "
+                    "or pass it on to the tester (remove ui-review)."
+                )
+            if kind == "ui" and is_gh_issue(words, "close") and not own_issue(words):
+                deny("a UI review closes its own ticket alone: name it once, by its number.")
             if adds_verified(words):
                 deny("status:verified claims an MCP check; a docs review adds status:reviewed instead.")
         if role == "delegate":

@@ -315,6 +315,7 @@ class HelpersTest(unittest.TestCase):
             ("curator", "curator"),
             ("reviewer", "reviewer:arch"),
             ("reviewer", "reviewer:docs"),
+            ("reviewer", "reviewer:ui"),
             ("delegate", "delegate:rule"),
             ("delegate", "delegate:suite"),
         ):
@@ -984,7 +985,7 @@ class CodeTreeLaunchTest(unittest.TestCase):
     def test_a_server_free_review_or_design_runs_its_shared_pass_on_any_slot(self):
         # spec section 0: the bash passes skip an unclaimed review or design off lem while
         # lem's loop runs (shared_passes_here); placed on mini-ai's slot it must still run
-        queues = ("lead:design", "lead:decompose", "reviewer:arch", "reviewer:docs", "implementer:fix")
+        queues = ("lead:design", "lead:decompose", "reviewer:arch", "reviewer:docs", "reviewer:ui", "implementer:fix")
         with mock.patch.dict(os.environ, {"SHARED_PASSES": "0"}):
             for i, q in enumerate(queues):
                 lp = self.lp = mk(servers=("lem", "mini-ai"), LOOP_CODE_SLOTS=2)
@@ -994,7 +995,7 @@ class CodeTreeLaunchTest(unittest.TestCase):
                 lp._wait = lambda rec: None
                 ok, _ = self.launch(Item(q, 10 + i, "lem", ("mini-ai",)))
                 self.assertEqual(ok, [True], q)
-        self.assertEqual([e.get("SHARED_PASSES") for e in self.envs], ["1"] * 4 + ["0"])
+        self.assertEqual([e.get("SHARED_PASSES") for e in self.envs], ["1"] * 5 + ["0"])
 
     def test_a_non_code_item_gets_none(self):
         os.environ["HARNEST_CODE_TREE"] = "/stale"
@@ -1455,6 +1456,22 @@ class ArchToolsRunTest(unittest.TestCase):
             g("-C", co, "rev-parse", "origin/develop:ui/package-lock.json") + "\n",
         )
         self.assertIn("installed", Path(log.path).read_text())
+        # a checkout behind develop installs its own lockfile's tools: they are not develop's
+        Path(co, "ui", "package-lock.json").write_text("{2}\n")
+        g("-C", co, "commit", "-qam", "newer")
+        g("-C", co, "push", "-q", "origin", "HEAD:develop")
+        g("-C", co, "checkout", "-q", "--detach", "HEAD~1")
+        with mock.patch.object(loop.arch_tools, "ARCH_RATCHET", t / "r" / "ratchet.py"):
+            loop.arch_tools.ensure_arch_tools(co, log, run=run, ui=True)
+            self.assertIn("the UI's tools in", Path(log.path).read_text())
+            g("-C", co, "checkout", "-q", "--detach", "origin/develop")
+            before = len(ran)
+            loop.arch_tools.ensure_arch_tools(co, log, run=run, ui=True)
+        self.assertTrue(any(a[0] == "npm" for a in ran[before:]))  # so once it follows develop, again
+        self.assertEqual(
+            Path(gitdir, "harnest-ui-deps").read_text(),
+            g("-C", co, "rev-parse", "origin/develop:ui/package-lock.json") + "\n",
+        )
 
     def test_argv_and_no_stamp_when_the_tools_are_not_ready(self):
         """The runner sees each probe and install by path (never by cwd); a stamp is written
@@ -1490,6 +1507,12 @@ class ArchToolsRunTest(unittest.TestCase):
         self.assertIn(["python3", ratchet, "ready", co], ran)
         self.assertIn(["python3", ratchet, "active", co], ran)
         self.assertIn(["python3", ratchet, "active-ui", co], ran)
+        asked = len(ran)
+        with mock.patch.object(loop.arch_tools, "ARCH_RATCHET", t / "r" / "off.py"):  # no ratchet is on
+            loop.arch_tools.ensure_arch_tools(co, log, run=run)
+            self.assertFalse(any(a[0] == "npm" for a in ran[asked:]))
+            loop.arch_tools.ensure_arch_tools(co, log, run=run, ui=True)
+        self.assertTrue(any(a[0] == "npm" for a in ran[asked:]))
         self.assertIn(["python3", "-m", "pip", "install", "-q", "-e", f"{co}[dev]"], ran)
         self.assertIn(["npm", "ci", "--prefix", os.path.join(co, "ui")], ran)
         self.assertFalse(any(a[:2] == ["sh", "-c"] for a in ran), ran)  # no stamp written
@@ -1599,6 +1622,26 @@ class ReviewerTreeTest(unittest.TestCase):
         self.lp.ended(b)
         self.assertFalse(os.path.exists(tb))
         self.assertNotIn(ta, _g(self.src, "worktree", "list"))
+
+    def test_a_ui_review_gets_the_code_checkouts_ui_tools(self):
+        self.lp.srv["lem"].source_dir, self.lp.code_src = str(self.src), "/code"
+        env = {}
+        self.lp.runner = mock.MagicMock(start=lambda i, s, slot, e: env.update(e) or mock.MagicMock())
+        order = mock.MagicMock()
+        with (
+            mock.patch.object(loop, "ensure_arch_tools", order.tools) as tools,
+            mock.patch.object(self.lp, "follow_develop", order.follow),
+        ):
+            self.start(Item("reviewer:ui", 4, "lem"))
+        self.assertEqual([c[0] for c in order.mock_calls], ["follow", "tools"])  # develop's lockfile, then its tools
+        self.assertEqual((env["SOURCE_DIR"], tools.call_args[0][0]), ("/code", "/code"))
+        self.assertTrue(tools.call_args[1]["ui"])  # with no freeze on, the UI ratchet asks for none
+        self.assertTrue(env["PLUGIN_TREE"].endswith("-review-s1"))
+        with (
+            mock.patch.object(loop, "ensure_arch_tools", side_effect=OSError("npm")),
+            mock.patch.object(self.lp, "follow_develop"),
+        ):
+            self.start(Item("reviewer:ui", 5, "lem"))  # the pass says what is missing
 
     def test_a_failed_fetch_defers_the_review(self):
         shutil_rm = __import__("shutil").rmtree

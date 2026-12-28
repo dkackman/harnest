@@ -29,7 +29,7 @@ rather than in a separate log.
 | R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; plan 1 (parallel, server-free code sessions) merged 2026-12-05, commits `5548ff5..2fd3377`, on at 4 slots since 2026-12-18; plan 2 (the remaining passes ported, `run-loop.sh` and `lib/run-item.sh` deleted) built 2026-12-27, waiting for merge: the ports first (#620 to #624), the deletion once they have run live for a few days; deploy enforcement is R18's. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Plan 1 is running at `LOOP_CODE_SLOTS=4` (`logs/loop/state.json`, 2026-12-13), and `logs/spend.tsv` shows 269 sessions that day against about 60 a day before: re-measure cost per close with `scripts/gpu-busy.py --repo dkackman/diffusers-workflow` against the baseline before plan 2. **First measure (2026-12-14),** from `logs/spend.tsv` and dw closes, since `gpu-busy.py` pairs headers with usage lines and misreads concurrent sessions: 18.9 h at 4 code slots (12-13 11:40 to 12-14 06:35) cost $271 without the tester bench run in the same hours, for 44 closes (39 verified), $4.85 per close and $5.47 per verified close, against $4.87 and $5.81 for phase 1 (11-22 to 11-29) and $6.36 and $8.03 for 12-05 to 12-13 before the raise; about 56 closes a day against the baseline's 16. 38 code sessions landed; an item waited 10 min for a slot on average, 85 min at most. One night: keep 4 slots and re-measure. **Found 2026-12-18:** that week did not run. The last start at 4 slots was 12-13 12:45; every start after it ran at the default 2 (`logs/loop.stdout`), because a bare restart dropped `LOOP_CODE_SLOTS`. `scripts/loop.zsh` now remembers it in `logs/loop.settings`; the week counts from the next start at 4. **Measured 2026-12-27** (12-18 21:45 to 12-27 19:51, every start at 4 slots): $7.71 a close with everything logged against the bash baseline's $6.50, but $5.85 against its $6.26 without regression, requirements, curator and retro. So the loop's own work costs less than under bash; the total rose with two fleet runs. Against phase 1 ($4.87 and $3.93) both rose, mostly in the tester. Recommendation: go on with plan 2, which removes a driver and adds no spending. Table in the section. Phase 1b and 2 below | R8, R13, R16 |
 | R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | in progress: `consumer` live 2026-12-14 20:01, compared 12-17 (bounce rate within noise). Stage 2 (split clones) merged 2026-12-17 (`7b3cf9f`) and the loop has run at `AGENT_USERS=all` since 12-17 14:35: the first landing as `harnest-agent` (dw#1998) passed the runbook's check, with no `[audit] WARNING`. The week at `all` passed and harnest#453 is closed (2026-12-24). Later stages 2 to 5 (scheduled jobs, regression, the hand-run tools, the old clones) are built and wait for merge and Don's rollout steps (2026-12-27); until then regression, release and the benches run as Don. Stage 6: recommended against. Approved 2026-12-13 | R17 |
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). **Done 2026-12-13:** the further week (12-05 to 12-11, 7 active days) added 11 rulings (5 at the default, 6 amended) and 20 pass-throughs on 9 issues, with no `overrule:` and none reopened; 65 rulings over 16 days, 0 overrides | R15, R17 |
-| R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
+| R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | built 2026-12-27, waiting for merge (harnest#297). A replay of the 12 closed tickets it was meant for: 4 fit it, and 4 of 9 checks written cold stayed red after an accepted fix | R17 |
 | R21 | Model-upgrade decay check: re-run the replay benches on every model or prompt change, and remove one component at a time to see which still carry weight | proposed (2026-12-13). The implementer bench last ran 2026-10-25 (Sonnet 5.5), before Fable 5.2, and 17 commits have touched its prompt since; the tester has no bench until harnest#432. Triggers in order: 1 built 2026-12-13 (harnest#434, the digest says when a bench is stale); 2 built 2026-12-13 (`scripts/bench-if-stale.sh`, weekly launchd, Saturday 03:00). The tester replay bench it needs for trigger 3 built 2026-12-13 (`harness/drivers/tester_bench.py`, harnest#432); its 25 cases were frozen 2026-12-13. Baseline `claude-opus-5-5@d81e2aa` finished 2026-12-14 (`bench/results/tester.jsonl`): known-bad bounced 79% (n=34) with the same defect named in 81%, known-good verified 90% (n=30), 11 replays unscored, $68.19 ($1.26 per correct verdict). The judge now counts any defect the real bounce named, not only its headline one, and keeps its reason (`JUDGE = 2`). Trigger 5 (harnest#438) built 2026-12-15: the retire rule, weekly known-bad and monthly known-good intake proposals (`scripts/bench-if-stale.sh`) and case-set ids. Fable 5.2 on the tester bench ran 2026-12-17 (`claude-fable-5-2@6c6d39f`, most cases n=1): 12 of 12 known-bad bounced with the same defect, 10 of 10 known-good verified, 22 of 22 against Opus's 43 of 50 on the 20 shared cases, at $3.21 per correct verdict against $1.26; the tester has run on Fable in a live trial since 12-17 13:58 (harnest#432). The auto-mode replay (R22, `harness/drivers/automode_replay.py`, about $47 for all 390 sessions, a few dollars for `--cases`) is a bench to rerun here too, on a model change or a change to the implementer's settings text. Next: Fable 5.2 on the implementer bench (its rows are still Sonnet 5.5 from 10-25), trigger 3 (the bench as a loop item), trigger 4, the ablations | R1, harnest#432, harnest#434, harnest#438 |
 | R22 | Evaluate the implementer's auto-mode classifier: label past tool calls allow/block and read every disagreement | done 2026-12-18. The set (`bench/automode/calls.json`, 65 calls, now 36 allow and 29 block) was labelled by Don; `implementer.json` and `implementer.mini-ai.json` were rewritten from it (`c8276a6`, `9303e99`). The replay (`harness/drivers/automode_replay.py`, sandboxed, 33 probes) ran 390 sessions: on the same rows, the old settings text agrees with today's labels on 135 of 182 scored sessions and the new on 177 of 184. Every disagreement was read: A14 and A49 were relabelled block; A47 (a write into Don's `~/.claude`) and A64 (ssh to another host) are allowed by the classifier and held by R18's agent users and `guard.py`. Left open: a replay session could still reach launchd from an interpreter (a mach-lookup allowlist would close it). Rerun it with R21 when the model or the settings text changes | — |
 
@@ -2192,12 +2192,54 @@ none in a pass-through kind.
 
 ## R20 — UI code review: verify UI refactors by their stated invariant
 
-Status: approved 2026-11-25, build deferred 2026-11-26 (harnest#297). The backlog that
-motivated it closed without the lane: of dw#1666–#1677 every ticket but the planned feature
-dw#1670 is closed, most `status:verified` through the tester and the batch lane, so the first
-step (hand-label each with an invariant and a check) has nothing to label. Build it when a new
-refactor-class UI ticket can name an invariant from the menu below and has no other verifier;
-until then such a ticket goes to the delegate (R19), which passes it to Don if it cannot rule (the R15 batch lane was retired 2026-12-04).
+Status: built 2026-12-27, waiting for merge (harnest#297, reopened at Don's word). Approved
+2026-11-25, deferred 2026-11-26 because the backlog that motivated it had closed without the lane.
+
+**As built (2026-12-27).** `lib/ui_invariant.py` reads the ticket's block and runs its check;
+`harness/passes/reviewer.py` puts the result in the prompt; `agents/reviewer/ui.md` is the review.
+It differs from the text below in these ways:
+- **The check runs on the code before the change too.** The replay's first pattern used `\b`, which
+  this Mac's `git grep -E` ignores, so it matched nothing before or after and would have passed. A
+  check that held before is reported as showing nothing.
+- **Patterns are `git grep -P`**, not ripgrep, which is not installed for the agents. Types are
+  checked with `svelte-check`, since `tsc` does not read `.svelte` files.
+- **The block says what follows a pass**: `After review: close` or `tester`. A pure refactor has
+  nothing for the tester to see. The guard lets the review close a ticket only when the block says
+  `close`, the check failed before the change and holds after it, and the ticket's commits touched
+  nothing a consumer can see. Any other pass goes to the tester.
+- **The builder cannot change its own check.** The guard keeps the body of a ticket with
+  `ui-review` from every role but the lead's design and decompose, and the label with it.
+- **A ticket whose block can't be used goes to Don**, with the reason, and no session is spent.
+- **The range starts at the oldest base any `ui-review` marker names.** Every agent comments as the
+  same login, so a marker one of them wrote can widen what the reviewer reads, never narrow it.
+
+**The first step, replaced.** Every ticket to label was closed, so on 2026-12-27 the closed ones were
+replayed: a check was written for each from its text, before its fix was read, then run on the
+fix's parent and on the fix.
+
+| Ticket | Check | Before | After |
+|---|---|---|---|
+| dw#1667 | no `renameRoute` in either editor page | 4 | 0 |
+| dw#1668 | no `KEEP_BOTH_TRIES =` in uploads or save-as-asset | 2 | 0 |
+| dw#1668 | no star guard in the job viewer or gallery page | 10 | 6 |
+| dw#1669 | `lib/ui` and root modules import nothing from `request/` | 2 | 0 |
+| dw#1669 | `editor/` imports nothing from `workflow/` | 2 | 0 |
+| dw#1671 | no `Record<string, any>` in the editor | 31 | 5 |
+| dw#1674 (1 item of 9) | no `#/prompt-edit` literal in the pages | 1 | 0 |
+| dw#1675 (1 item of 8) | no `LoadFailed` | 4 | 6 |
+| dw#1677 (1 item of 5) | no real-clock sleep in a component test | 27 | 12 |
+
+- **Four of the twelve tickets are the lane's** (#1667, #1668, #1669, #1671): one claim, or a few of a
+  kind, about the code. #1666 would have been a fifth with a metric that does not exist. #1670 is
+  a feature. #1672 to #1677 are lists of small bugs, of which at most an item or two is checkable.
+  By this section's own test ("if more than a few cannot name a check"), the lane suits a minority
+  of UI tickets: file one claim to a ticket, and leave the rest where they go today.
+- **Four of the nine checks still found something after a fix that was accepted.** Some were too broad
+  (test harness files, state the viewer rightly keeps); in others the fix took another way. Those
+  tickets would have bounced or gone to Don over the check's wording.
+- **What it can't show.** The checks were written by someone who knew the tickets had been fixed, and
+  had seen the fixes' titles. No review session was run, so nothing here says how well the reviewer
+  judges a diff, whether a lead writes a usable block, or the two-week test below.
 
 **Why.** A large share of the open dw UI backlog is code quality with no consumer-visible
 surface: token bypasses (dw#1666), a shared document-route helper (dw#1667), duplicated star,
@@ -2236,14 +2278,11 @@ reviewer does not read `ui/`, and `ui-check` sees only behaviour, so under lead/
 - **Ratchet.** Where an invariant is one of `ui/scripts/arch-metrics.mjs`'s measures (the UI
   ratchet, "dw UI stabilization Phase 4"), the check is that metric reaching its target, and
   the ratchet keeps it there afterwards.
-- **Model.** Opus by exact id (`claude-opus-5-5`), like the tester: a weak reviewer passes
+- **Model.** Opus by exact id (`REVIEWER_MODEL`, `claude-opus-5-6` in the live loop's settings), as for
+  the other reviews: a weak reviewer passes
   whatever the check passes.
 
 **Not this.** Code review of UI behaviour fixes, and any `ui/` read access for the tester.
-
-**First.** Hand-label the open refactor tickets (dw#1666–#1677) with the invariant and check
-each would carry. If more than a few cannot name a check, the lane is the wrong tool and the
-the delegate (R19) or Don is: one ruling on the group.
 
 **Done when.** The refactor tickets close through `reviewer:ui` without Don's close, and none
 reopens within two weeks for the invariant it was reviewed against.

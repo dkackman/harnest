@@ -6,10 +6,11 @@ python3 -m unittest tests.py.test_passes_lead -v
 import json
 import os
 import re
+import subprocess
 import unittest
 
 from tests.py.passes_parity import ALL, Parity, needs_agents
-from tests.py.test_passes_code import OWNER, R, c, issue
+from tests.py.test_passes_code import OWNER, REPO, R, c, issue
 
 PLAN = "<!-- harnest:plan v2 -->\n# The plan\n\nstage 1: `x`"
 BASE = "ab" * 20
@@ -17,6 +18,7 @@ BASE = "ab" * 20
 
 class Lead(Parity):
     NOT_LOGGED = re.compile(r"^=== .* feature run ")  # one item is one issue: the start line says it
+    NEW_ENV = ("HARNEST_SESSION_KIND=",)  # R20: test_the_guard_lets_it_file_a_ui_review reads it
 
     def setUp(self):
         super().setUp()
@@ -24,6 +26,22 @@ class Lead(Parity):
 
     def idea(self, *labels, comments=()):
         return [issue(30, ["feature", "owner:lead", *labels], comments)]
+
+    def test_the_guard_lets_it_file_a_ui_review(self):
+        # the guard, told what the pass really tells its session
+        self.NEW_ENV = ()
+        for kind, board in (("design", self.idea()), ("decompose", self.approved())):
+            got = self.one(["python3", "-m", "harness.passes.lead", f"lead:{kind}", "30"], board, {}, {})
+            env = dict(ln.split("=", 1) for ln in got["sessions"][0]["env"] if "=" in ln)
+            self.assertEqual(env["HARNEST_SESSION_KIND"], kind)
+            for label, code in (("ui-review", 0), ("arch-review", 2)):
+                cmd = f"gh issue create --repo o/r --title x --body y --label feature --label {label}"
+                p = subprocess.run(
+                    ["python3", str(REPO / "agent-settings/hooks/guard.py"), "lead"],
+                    input=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(self.t)}),
+                    capture_output=True, text=True, env={**self.proc_env(), **env},
+                )  # fmt: skip
+                self.assertEqual(p.returncode, code, p.stderr)
 
     def approved(self):
         return self.idea("status:plan-approved", comments=[c(OWNER, PLAN), c("stranger", PLAN + "!")])
