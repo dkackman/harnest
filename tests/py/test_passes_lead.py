@@ -1,4 +1,4 @@
-"""harness/passes/lead.py and curator.py against the bash passes (R17 plan 2).
+"""harness/passes/lead.py and curator.py held to what the bash passes did (R17 plan 2).
 
 python3 -m unittest tests.py.test_passes_lead -v
 """
@@ -47,7 +47,7 @@ class Lead(Parity):
         return self.idea("status:plan-approved", comments=[c(OWNER, PLAN), c("stranger", PLAN + "!")])
 
     def lead(self, kind, board, **kw):
-        return self.same("lead", "features", f"lead:{kind}", 30, board, **kw)
+        return self.same("lead", f"lead:{kind}", 30, board, **kw)
 
     def test_design(self):
         got = self.lead("design", self.idea())
@@ -109,8 +109,8 @@ class Lead(Parity):
             got = self.one([*argv, *cmd, "lead:design", "30"], self.idea(), {}, {})
             return got["exit"], len(got["sessions"]), got["log"], (self.h / "logs" / ".lead-session.30").exists()
 
-        want = self.recorded(lambda: run("bash", "lib/run-item.sh", "features"))
         got = run("python3", "-m", "harness.passes.lead")
+        want = self.recorded(lambda: got)
         self.assertEqual(self.steady(got), want)
         return got
 
@@ -138,7 +138,7 @@ class Curator(Parity):
     def curate(self, *labels, do="", **kw):
         (self.t / "do").write_text(f'export FAKE_GH_BOARD={self.board}; gh() {{ {self.t}/bin/gh "$@"; }}\n{do}\n')
         req = issue(5, ["suite", *labels], title="suite: drop S-F001", **kw.pop("issue", {}))
-        return self.same("curator", "curator", "curator", 5, {R: kw.pop("dw", []), "h/r": [req]}, **kw)
+        return self.same("curator", "curator", 5, {R: kw.pop("dw", []), "h/r": [req]}, **kw)
 
     def note(self, got):
         return json.loads(next(v for k, v in got["left"].items() if k.endswith(".land")))

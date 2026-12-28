@@ -1,10 +1,10 @@
 """The standing task's dry-round rule.
 
-note() (and run-loop.sh's note_task_round) counts the standing-task sessions in a row
+note() counts the standing-task sessions in a row
 that filed no issue and added no suite case, in logs/task-dry. From
 TESTER_TASK_DRY_ROUNDS of them the task waits twice its gap, doubling per
 further dry round up to TESTER_TASK_DRY_MAX times; 0 rounds turns the rule
-off. factor() here must agree with task_dry_factor in run-loop.sh.
+off.
 """
 
 import os

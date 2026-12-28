@@ -3,21 +3,19 @@
     python3 -m harness.passes.code implementer:fix|lead:build|lead:closeout <issue>
 
 One item for one issue, as the loop driver (harness/drivers/loop.py) starts
-it: a port of `lib/run-item.sh implementer|lead <queue> <issue>`, i.e. of
-run-loop.sh's implementer_pass and lead_pass in item mode (HARNEST_ITEM=1,
-ONLY_ISSUES=<issue> matched exactly, HARNEST_ITEM_QUEUE=<queue>), with the
-run_agent, set_base_commit and arch_review_after they call. The prompts are
-the bash's, byte for byte (tests/py/test_passes_code.py, Parity), and so are
-the log lines, the park comments and the session's flags and environment.
+it. The passes here were bash (run-loop.sh, deleted in R17 plan 2); what the
+bash did for each test's board is recorded in tests/fixtures/passes/, and the
+prompts, flags, environment, log lines and park comments are held to it
+(tests/py/test_passes_code.py, Parity).
 
-How item mode runs triage: the board hands a stranded issue out as an
-`implementer:fix` item (harness/board.py), and item_queue_allows lets that
-item read its issue's `stranded` row. Its queue then holds at most the one
+How an item runs triage: the board hands a stranded issue out as an
+`implementer:fix` item (harness/board.py), which also reads its issue's
+`stranded` row. Its queue then holds at most the one
 issue, so the "two or more wait" triage never fires in an item: triage runs
 exactly when the issue is stranded (and this loop unstrands it,
 stranded_here), with no fix after it. A ready issue gets its fix alone.
 
-It reads the environment lib/run-item.sh gets from Loop.env_for (DW_TARGET
+It reads the environment Loop.env_for makes (DW_TARGET
 and DW_URL name the item's verify server, Loop.verify_env, which its claim
 takes; SOURCE_DIR, DEPLOYED_HEAD, HARNEST_DW_FROZEN, HARNEST_LAST_SESSION
 and every role knob) plus HARNEST_CODE_TREE, the session's cwd when set
@@ -27,7 +25,7 @@ ensure_arch_tools (harness/arch_tools.py) under its git lock, so the pass
 fetches into no shared ref and installs nothing.
 
 Exit 0 when a session ran or nothing was ready, 1 when it could not start
-(a bad call, a bad knob) or on a driver error, as run-item.sh.
+(a bad call, a bad knob) or on a driver error.
 """
 
 from __future__ import annotations

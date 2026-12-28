@@ -1,7 +1,7 @@
 """Holding a Python pass to the bash pass it was ported from (R17 plan 2).
 
-`Parity.same(module, bash_pass, queue, n, board)` runs both over the same fake board, each with a
-stand-in `claude`, and wants the same of everything a pass does: the session's whole command line,
+`Parity.same(module, queue, n, board)` runs the pass over a fake board with a stand-in `claude`,
+and wants what the bash pass did there (World.recorded) of everything a pass does: the session's whole command line,
 its prompt file and MCP config, its cwd, its HARNEST_*, DW_* and SUITE_* environment, the OS user
 it runs as, the board afterwards, the lines logged and the files left in logs/. ALL runs it as the
 live loop does, at AGENT_USERS=all, with a stand-in `sudo` that records the user.
@@ -134,12 +134,12 @@ class Parity(tc.World):
         self.out = p.stdout + p.stderr
         return got
 
-    def same(self, module, bash_pass, queue, n, board, files=None, sessions=1, **extra):
+    def same(self, module, queue, n, board, files=None, sessions=1, **extra):
         files = files or {}
         item = [queue, str(n)] if n is not None else []
-        want = self.recorded(lambda: self.one(["bash", "lib/run-item.sh", bash_pass, *item], board, files, extra))
-        self.assertEqual((want["exit"], len(want["sessions"])), (0, sessions), "the recording")
         got = self.one(["python3", "-m", f"harness.passes.{module}", queue, *item[1:]], board, files, extra)
+        want = self.recorded(lambda: got)
+        self.assertEqual((want["exit"], len(want["sessions"])), (0, sessions), "the recording")
         self.assertEqual(got["exit"], 0, self.out)
         self.assertEqual(len(got["sessions"]), sessions, self.out)
         same = self.steady(got)

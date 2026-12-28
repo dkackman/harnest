@@ -2,20 +2,7 @@
 
 Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling files: Running → `running.md`, Tests → `tests.md`, Permissions → `permissions.md`, Ticket protocol → `ticket-protocol.md`, the component list → `components.md`.
 
-```sh
-./run-loop.sh                          # forever; SOURCE_DIR defaults to ~/src/dkackman/dw-agent
-MAX_CYCLES=3 SLEEP_SECS=60 ./run-loop.sh                # three cycles, then stop
-DRAIN=1 ./run-loop.sh                  # work the board, exit once only deferred issues are left
-TESTER_MODEL=opus IMPLEMENTER_MODEL=haiku ./run-loop.sh # per-role models (defaults claude-opus-5-6 / claude-sonnet-5-6)
-PROVIDER=ollama IMPLEMENTER_MODEL=qwen2.5:32b TESTER_MODEL=qwen2.5:32b ./run-loop.sh   # non-Anthropic: name every role
-IMPLEMENTER_BUDGET_USD=0 TESTER_TASK_EVERY=1 ./run-loop.sh   # no implementer cap; standing task every cycle
-tail -f logs/loop.log                  # combined stream, prefixed [implementer:#145] / [tester:task] etc.
-grep usage: logs/loop.log              # one line per session: turns, duration, cost, peak context
-TESTER_EFFORT=high REGRESSION_EFFORT=high ./run-loop.sh   # per-role --effort (default medium)
-./measure-base-ctx.sh lean --setting-sources project,local --tools "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,Skill,TodoWrite"   # turn-1 context of a flag set
-```
-
-## The R17 loop driver (replaces `run-loop.sh`)
+## The loop driver
 
 ```sh
 python3 -m harness.drivers.loop                       # one process, every server with `loop = true` (lem, mini-ai)
@@ -29,10 +16,14 @@ touch logs/stop-after-cycle.mini-ai                   # the same for mini-ai; th
 kill -TERM <pid>                                      # everything: sessions are TERMed, KILLed past CHILD_DRIVER_KILL_SECS
 tail -f logs/loop.log                                 # `[loop] start/end <label>`, `[loop:deploy]`, `[nightly]`, plus each item's stream
 jq . logs/loop/state.json                             # slots, deploy state, board, totals, heartbeat
+grep usage: logs/loop.log                             # one line per session: turns, duration, cost, peak context
+TESTER_EFFORT=high python3 -m harness.drivers.loop    # per-role --effort (default medium); *_MODEL picks the models
+PROVIDER=ollama IMPLEMENTER_MODEL=qwen2.5:32b TESTER_MODEL=qwen2.5:32b python3 -m harness.drivers.loop   # non-Anthropic: name every role
+./measure-base-ctx.sh lean --setting-sources project,local --tools "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,Skill,TodoWrite"   # turn-1 context of a flag set
 ```
 
 `scripts/loop.zsh` wraps the everyday moves: `start [driver args]` (detached, output to
-`logs/loop.stdout`; refuses while a driver or a bash loop runs, and brings the dashboard up if
+`logs/loop.stdout`; refuses while a driver runs, and brings the dashboard up if
 none is running), `stop` (graceful: the stop flags, then waits), `stop --now` (`kill -TERM`),
 `restart`, `status`, `log` and `dashboard`. Knobs pass through: `DRAIN=1 scripts/loop.zsh start`.
 From the loop's checkout, sessions of the consumer roles run as a separate macOS user by default:
@@ -47,14 +38,13 @@ The dashboard's Controls panel (the Controls button in the header of both pages)
 fleet run, for a browser on this Mac only ([watching.md](watching.md)).
 
 One process runs both servers: it takes `.driver.lock` / `.driver.lock.mini-ai` (owner name
-`run-loop`, so the bash passes and `lem_loop_running` see it), keeps server-free sessions
+`run-loop`, the name `lem_loop_running` and the other drivers look for), keeps server-free sessions
 (`LOOP_FREE_SLOTS`, 2 per server by default), up to `DELEGATE_SLOTS` (3) escalation-delegate sessions in a pool of their own, and one GPU session per server going at once, and owns every deploy and the nightly
 regression. Unclaimed fixes, builds, close-outs, designs and decomposes go to whichever server has the
 resources free (lem first); unclaimed reviews and spec/hand-off sessions go to the first server. A stop flag is per server: its items finish, the server's lock is released, the flag is
 consumed, shared work moves to the next server, and the driver exits when none is left. `DRAIN=1` exits when
 nothing runs and every server's `drain_left` is `done`; `MAX_SESSIONS` stops dispatching and exits when quiet.
-`TESTER_TASK_EVERY` and `MAX_CYCLES` are `run-loop.sh` only. Two brakes work the same in
-both drivers: `DAY_BUDGET_USD` (no session starts once today's `logs/spend.tsv` total reaches
+Two brakes: `DAY_BUDGET_USD` (no session starts once today's `logs/spend.tsv` total reaches
 it; the loop waits for midnight, or exits under `DRAIN=1`) and the dry-round rule
 (`TESTER_TASK_DRY_ROUNDS`: standing-task sessions that find nothing slow the task down). Dashboard: the loop card reads
 `logs/loop/state.json` (per server: deployed head, deploy state, GPU and card busy, running sessions, each with an estimated `cost_so_far` from its raw stream (`harness/live_cost.py`, list prices; the session's own `usage:` line is what the totals count);
@@ -70,10 +60,8 @@ beside the spec's baseline (lem 16.6%, mini-ai 8.4%).
 Raising the code pool: `LOOP_CODE_SLOTS=4 scripts/loop.zsh start`. It is Don's call, and a week at the
 raised slots is judged against the spec's measures: lem GPU slot busy above 16.6%, median code-slot wait
 under 10 min, refused pushes per landing under 0.5, no breakage on `develop`. The push guard is a
-mistake fence, not a boundary (`docs/harness/permissions.md`; hard enforcement is R18). The rollback
-bash loop sets `HARNEST_SERVER_FREE=0` itself (the old claim-and-backend rule in `lib/classify.jq`) and
-is retired with `run-loop.sh` in plan 2. Stop the bash loop first on a
-server; do not edit `run-loop.sh`/`providers.sh` while it runs. After a merge to a checkout run
+mistake fence, not a boundary (`docs/harness/permissions.md`; hard enforcement is R18). Never edit or
+pull the checkout a loop runs from: each item starts from the files as they are then. After a merge to a checkout run
 `cd tools/ui-check && npm install --no-audit --no-fund` once (the tester's web-UI runner).
 
 The measures are in `state.json`: `gpu.<server>.series_24h` (slot busy), `code.wait_median_secs`
@@ -85,11 +73,9 @@ stream whether git refused it or the guard did (its non-fast-forward denial ends
 `! [rejected] ... -> develop (non-fast-forward)` line).
 
 What else changed with parallel code sessions:
-- **Rolling back to `run-loop.sh` is not quite the old loop.** The bash implementer's pushes of
-  `develop` are now gated by the guard too; `run-loop.sh` sets no `HARNEST_DEVELOP_REMOTE`, so the
-  gate falls back to `HARNEST_BASE_COMMIT`, and pytest moves from the hand-off label to the push.
-  And the Python driver leaves `SOURCE_DIR` (`dw-agent`) on a detached HEAD at `origin/develop`
-  (R13): `git checkout develop` there before a bash run that expects the branch.
+- **There is no second loop to roll back to.** The bash loop (`run-loop.sh`) was deleted in R17
+  plan 2. To undo a harness change, revert it on `main` and restart.
+- **`SOURCE_DIR` (`dw-agent`) sits on a detached HEAD** at `origin/develop` (R13), not on the branch.
 - **A killed or stopped code session loses its uncommitted edits.** Its tree is force-removed
   when it ends; local commits (on its branch, in the shared repository) and pushed branches survive.
 - **A `pip install` after a `pyproject.toml` change can briefly disturb running sessions.** Every
@@ -101,7 +87,7 @@ Stopping it: `kill -TERM`, `SIGINT` and `SIGHUP` are handled alike (items TERMed
 deploy runs in a session of its own, so a Ctrl-C (or a closed terminal) reaches only the driver:
 since the final-review fix wave that is as safe as `kill -TERM`, even mid-deploy. Never `kill -9`
 the driver if you can help it: its items, which run in their own sessions, outlive it. After one,
-run `pgrep -fl 'lib/run-item.sh|harness.passes'` (and `pgrep -fl 'claude -p'`) and `kill -TERM` what is left before
+run `pgrep -fl harness.passes` (and `pgrep -fl 'claude -p'`) and `kill -TERM` what is left before
 restarting, or the new driver's items run beside the orphans. Each server's last deploy output
 is `logs/.deploy<sfx>.out` (`.deploy.out` for lem, `.deploy.mini-ai.out`).
 
@@ -126,38 +112,33 @@ the init event, and suite-commit trailers use that resolved id (`resolved_model`
 commits are attributed by trailer, honestly: a non-Anthropic model gets
 `<model> (via <provider>)`, not a Claude name and an anthropic.com address.
 
-The loop sleeps only when a cycle left the ticket board unchanged; if either agent's issue
-activity changed it, the next cycle starts immediately. (Whether an agent also appended a
-regression case in the same cycle isn't part of that check.) When an idle cycle has nothing
-left but issues waiting on Don's decision, the sleep doubles each time, from `SLEEP_SECS` up
-to `SLEEP_MAX_SECS`, and the loop looks at the board every `SLEEP_SECS` meanwhile, so a
-hand-back starts the next cycle at once (`drain_left`, `idle_wait`). The R17 loop does the
-same: only its housekeeping interval backs off, and it reads the board every
-`LOOP_POLL_SECS`, so a hand-back starts within a poll. A deferred issue
+When nothing is left but issues waiting on Don's decision, the loop's housekeeping interval
+doubles each time, up to `SLEEP_MAX_SECS`. It still reads the board every `LOOP_POLL_SECS`, so a
+hand-back starts within a poll. A deferred issue
 (`parked`, or parked by dw's stabilization freeze; `lib/classify.jq` starts its `don`
 reason with "deferred") doesn't count as waiting on him.
 
-`DRAIN=1 ./run-loop.sh` works the board and exits at the first cycle boundary where nothing
-is left for this loop but deferred issues and unclaimed ones waiting on another (`wait`).
-Issues with Don keep a drain going, under the backoff, and so does a `wait` on an issue this
-loop claimed (`target:<loop>` on it or its parent): a feature whose stage went to lem's tester
-comes back here for its close-out, and no other loop runs that. The tester's standing task still runs on its
-cadence. A drain doesn't wait on an unclaimed design or review that another loop's shared
-passes will run, or on curator escalations parked with Don on this repo.
+`DRAIN=1` works the board and exits once nothing runs and nothing
+is left on any server but deferred issues and unclaimed ones waiting on another (`drain_left` in
+`lib/board.sh`, `wait`). Issues with Don keep a drain going, under the backoff, and so does a `wait`
+on an issue claimed for a driven server (`target:<server>` on it or its parent), such as a feature
+whose close-out comes after a stage's verify elsewhere. The tester's standing task still runs on its
+cadence. A drain doesn't wait on curator escalations parked with Don on this repo.
 
-`run-loop.sh` and `run-regression.sh` never run at once: both take `logs/.driver.lock`
+The loop and a regression run never drive one server at once: both take `logs/.driver.lock`
 (`acquire_driver_lock`, a `mkdir` lock; a stale one is taken over) and wait for the other,
 because an implementer deploy restarts the server under a regression run. The lock is per
 server target (harnest#15; `target_row`, `resolve_target` and friends in `providers.sh`).
 Every target is an ssh host running dw from `~/diffusers-workflow`, deployed with dw's own
 `scripts/deploy.sh`; `scripts/testbed.sh <target> status|update|start|stop|logs` runs one by
-hand. With `DW_TARGET=mini-ai`, `run-loop.sh`, `run-features.sh` and `run-regression.sh` run
-against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongside the loop on lem.
+hand. The loop drives lem and mini-ai from one process;
+with `DW_TARGET=mini-ai`, `run-regression.sh` runs
+against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, while the loop runs lem.
 - **Per-target state.** Logs and state files carry a `.mini-ai` suffix (`loop.mini-ai.log`,
   `progress.mini-ai.tsv`, …), and the clones here a `-mini-ai` one (`dw-agent-mini-ai`,
-  `dw-agent-plugin-mini-ai`), so two loops never share a tree. The lead's trees are one pool
-  for every server under the R17 driver (`<LEAD_TREE>-s<N>` of lem's `SOURCE_DIR`,
-  `LOOP_LEAD_SLOTS`); `dw-agent-lead-mini-ai` is the rollback bash loop's only.
+  `dw-agent-plugin-mini-ai`), so two servers never share a tree. The lead's trees are one pool
+  for every server (`<LEAD_TREE>-s<N>` of lem's `SOURCE_DIR`,
+  `LOOP_LEAD_SLOTS`).
   `dw-agent-mini-ai` is no longer a code base: every code item, whichever server verifies it,
   gets a worktree of lem's `SOURCE_DIR` (`<SOURCE_DIR>-code-<slot>`), and the driver follows
   develop and maintains the ratchet's venv there alone. mini-ai's clone is what its plugin
@@ -178,14 +159,11 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, alongsi
   Unclaimed spec/build/close-out is claimable by any
   loop whose server the backend allows. `LEAD_STAGES_PER_CYCLE` is per loop, so each loop
   can have one feature in build.
-- **What stays on lem.** The tester's standing task. The server-free passes (features, reviewer, curator) run on the Mac
-  only while lem's loop isn't running (`lem_loop_running`, `SHARED_PASSES`), except the
-  design, decompose or docs/architecture review of an issue a loop has claimed: that runs in
-  the claiming loop (`claimed_here`), so the Mac's hand-offs don't sit behind a long lem lead
-  session, and Don sends a design to the Mac by labeling the issue `target:mini-ai`.
-  `lib/features-pass.sh` re-checks before every session, not once per run: it skips an issue
-  that is no longer ready, an unclaimed one once lem's loop has come up (`shared_here`), and
-  one whose `logs/.lead-session.<n>` lock is held by a live run in either loop (`claim_session`).
+- **What stays on lem.** The tester's standing task. The server-free passes (features, reviewer,
+  curator, delegate) run in any slot: the driver places each and tells it so (`SHARED_PASSES=1`).
+  A lead session re-checks its issue just before it starts, and skips one whose
+  `logs/.lead-session.<n>` lock a live run holds, so a hand run (`run-features.sh`) and the loop
+  never design one feature twice.
 - **Prompts.** The Mac implementer, tester and regression agent each get
   `agents/<role>/target.md` appended to the system prompt (`target_note`).
 - **Guard** (`HARNEST_TARGET`, `HARNEST_ROLE`):
@@ -225,11 +203,11 @@ logged, not warned; any other ruling that changed a suite still warns). Both log
 `[audit] WARNING` to `loop.log` and repair nothing: `grep '\[audit\]' logs/loop.log` after a
 model change is how drift from the prompts shows up.
 
-The tester's directory has no MCP config, so `run-loop.sh` hands it the `dw` server via
+The tester's directory has no MCP config, so the driver hands it the `dw` server via
 `--mcp-config` + `--strict-mcp-config` (it sees *only* `dw`) and loads the `dw` plugin via
 `--plugin-dir` from `PLUGIN_TREE` (default `~/src/dkackman/dw-agent-plugin`): a detached
 worktree of `SOURCE_DIR` that `refresh_plugin_tree` resets to `origin/develop` — the commit lem
-deploys — at startup and before every tester pass. Without `--plugin-dir` it would use the
+deploys — before every tester session. Without `--plugin-dir` it would use the
 frozen copy in `~/.claude/plugins/cache` and never see skill fixes; loading from `SOURCE_DIR`'s
 own working tree (the old way) meant loading whatever branch was checked out there, which on
 2026-09-22 was Don's in-progress feature branch. `run-regression.sh` uses the same tree. The implementer gets the same

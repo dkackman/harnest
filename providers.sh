@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034  # MODEL_ENV / MODEL_LABEL / MODEL_CONTEXT_TOKENS / CO_AUTHOR* are read by the sourcing driver
 # providers.sh — model/provider resolution and the helpers the drivers
-# (run-loop.sh, run-regression.sh, lib/features-pass.sh, and the standalone ones)
+# (run-regression.sh, lib/board.sh and the standalone ones)
 # would otherwise duplicate. Sourced, never executed.
 #
 # Claude Code takes its model from --model, and *where that model lives* from
@@ -300,7 +300,7 @@ fallback_model_flags() {
 # not, so a read of the source checkout by absolute path is still on the
 # honor system; the role prompts cover that.
 # The implementer needs open-ended shell (git, gh, ssh lem, pytest, uv, ...)
-# and gets --permission-mode auto in run-loop.sh instead.
+# and gets --permission-mode auto (harness/passes/flags.py) instead.
 #
 # gh is `gh issue` only. `Bash(gh *)` let a consumer read the whole source
 # tree (`gh api repos/.../contents`, `gh search code`, `gh repo clone`) and
@@ -375,7 +375,7 @@ CONSUMER_PERMISSION_FLAGS=(
     "Write(regression-perf/**)" "Edit(regression-perf/**)"
     "Write(qa-bible.md)" "Edit(qa-bible.md)"
     # the bible is git-ignored and lives only in the harness checkout: a
-    # tester whose cwd is a suite tree (run-loop.sh item mode) writes it
+    # tester whose cwd is a suite tree (the loop's) writes it
     # there, by its absolute path (`//` + the path)
     "Write(/$HARNEST_ROOT/qa-bible.md)" "Edit(/$HARNEST_ROOT/qa-bible.md)"
     "Write(/tmp/**)" "Edit(/tmp/**)"
@@ -427,8 +427,8 @@ CONSUMER_PERMISSION_FLAGS=(
 # - A few more read-only dw calls, to measure demand from real use.
 # The guard hook (guard_settings lead) refuses status:plan-approved and the
 # implementer's issue rules. Build and close-out sessions don't use this:
-# they run in run-loop.sh with the implementer's flags.
-# The live loop reads harness/passes/flags.py: change both while run-loop.sh stays.
+# they run in the loop with the implementer's flags.
+# The loop reads harness/passes/flags.py, not this.
 LEAD_DESIGN_PERMISSION_FLAGS=(
   --settings "$(guard_settings lead)"
   --permission-mode dontAsk
@@ -447,7 +447,7 @@ LEAD_DESIGN_PERMISSION_FLAGS=(
   "${RELEASE_KEY_DENY[@]}"
 )
 
-# Permission flags for the docs reviewer (run-loop.sh, reviewer_pass). It
+# Permission flags for the docs reviewer. It
 # verifies a fix that changed only files neither the server nor the plugin
 # serves (README, docs/ outside the guides), which the tester can't observe
 # over MCP and must not read: the tester's isolation from source is the
@@ -458,7 +458,7 @@ LEAD_DESIGN_PERMISSION_FLAGS=(
 # says. The guard (guard_settings reviewer) lets it close as completed with
 # no MCP call, and refuses status:verified: its close carries
 # status:reviewed instead.
-# The live loop reads harness/passes/flags.py: change both while run-loop.sh stays.
+# The loop reads harness/passes/flags.py, not this.
 REVIEWER_PERMISSION_FLAGS=(
   --settings "$(guard_settings reviewer)"
   --permission-mode dontAsk
@@ -473,14 +473,13 @@ REVIEWER_PERMISSION_FLAGS=(
 )
 REVIEWER_TOOLS="Bash,Read,Glob,Grep,ToolSearch,TodoWrite"
 
-# Permission flags for the escalation delegate (roadmap R19, run-loop.sh
-# delegate_pass). It rules on one owner:don ask for Don: it reads the thread
+# Permission flags for the escalation delegate (roadmap R19). It rules on one owner:don ask for Don: it reads the thread
 # and the dw tree at origin/develop (its cwd), posts one ruling comment
 # (staged with Write in /tmp, posted with --body-file, as the curator does)
 # and swaps the labels the ruling names. No dw MCP, no edits. The guard
 # (guard_settings delegate) lets it add status:plan-approved only after its
 # own ruling comment on that issue, never with a pass-through kind listed.
-# The live loop reads harness/passes/flags.py: change both while run-loop.sh stays.
+# The loop reads harness/passes/flags.py, not this.
 DELEGATE_PERMISSION_FLAGS=(
   --settings "$(guard_settings delegate)"
   --permission-mode dontAsk
@@ -519,8 +518,7 @@ RELEASE_PERMISSION_FLAGS=(
 RELEASE_TOOLS="Bash,Read,Write,Glob,Grep,ToolSearch,Agent,TodoWrite"
 ISOLATION_FLAGS_RELEASE=(--setting-sources local)
 
-# Permission flags for the curator's review sessions (run-loop.sh,
-# curator_pass). The curator rules on suite-change requests and applies the
+# Permission flags for the curator's review sessions. The curator rules on suite-change requests and applies the
 # ones it approves, so it gets Edit on this repo's files. Edit is unscoped
 # by path, as it is for the tester; the prompt limits it to the suite files.
 # Write stages the ruling comment in /tmp: a permission rule never matches a
@@ -530,7 +528,7 @@ ISOLATION_FLAGS_RELEASE=(--setting-sources local)
 # a renamed tool or field. The guard (guard_settings curator) refuses lifting Don's
 # owner:don and adding status:plan-approved. Audit sessions (run-curate.sh)
 # stay read-only and don't use this.
-# The live loop reads harness/passes/flags.py: change both while run-loop.sh stays.
+# The loop reads harness/passes/flags.py, not this.
 CURATOR_REVIEW_PERMISSION_FLAGS=(
   --settings "$(guard_settings curator)"
   --permission-mode dontAsk
@@ -579,7 +577,7 @@ RETRO_PERMISSION_FLAGS=(
 # plugin still arrives via --plugin-dir; project settings (the source
 # checkout's .claude/) still apply to the implementer. Two things the user
 # level used to supply are now passed explicitly: effort (effort_flags) and
-# the implementer's auto-mode environment (run-loop.sh, --settings).
+# the implementer's auto-mode environment (--settings).
 ISOLATION_FLAGS=(--setting-sources project,local)
 
 # Auto-memory is not a settings source, so --setting-sources doesn't touch
@@ -717,7 +715,7 @@ TARGET_HOST=""     # resolve_target: the ssh host, which /api/health must name
 TARGET_DIR=""      # resolve_target: the dw checkout on that host
 TARGET_HOME=""     # resolve_target: Don's home there, what ~ in TARGET_DIR means (R18)
 TARGET_HEALTH=""  # target_preflight sets it: "<device> on <host>"
-SUITE_EDITS=0     # run-loop.sh sets 1 after sourcing: its tester may add cases
+SUITE_EDITS=0     # 1 in the loop: its tester may add cases
 LOOP_LOG="$LOGS/loop.log"   # resolve_target sets the target's own; every driver sets LOGS first
 
 # target_row <target>: "<ssh host> <checkout on it> <backend> <Don's home there>", or 1 for an
@@ -767,8 +765,7 @@ resolve_target() {
 # DW_TOKEN_MINI_AI: the target name upper-cased, "-" as "_"; the Python
 # drivers read the same name from each server's token_env in
 # targets/dw/profile.toml). DW_TOKEN is the fallback, which is also how a
-# driver hands the token it resolved to a child (run-loop.sh's features and
-# nightly passes). resolve_token sets DW_TOKEN to the one that applies, and
+# driver hands the token it resolved to a child. resolve_token sets DW_TOKEN to the one that applies, and
 # returns 1 (stderr) when neither is set: a driver refuses to start rather
 # than send a guessed token.
 token_var() { printf 'DW_TOKEN_%s\n' "$(printf '%s' "${DW_TARGET:-lem}" | tr 'a-z-' 'A-Z_')"; }
@@ -780,7 +777,7 @@ token_var() { printf 'DW_TOKEN_%s\n' "$(printf '%s' "${DW_TARGET:-lem}" | tr 'a-
 # one pair of matching quotes around a value stripped, no inline comments.
 # Only DW_TOKEN and DW_TOKEN_* are taken from it; any other key is ignored
 # with a warning, so the file stays secrets only. A variable already set in
-# the environment wins, so `DW_TOKEN_LEM=x ./run-loop.sh` still overrides
+# the environment wins, so `DW_TOKEN_LEM=x ./run-regression.sh` still overrides
 # it. harness/profile.py's load_env_file reads it the same way.
 load_env_file() {
   local f="${HARNEST_ENV_FILE:-$HARNEST_ROOT/.env}" line key val
@@ -858,9 +855,7 @@ target_preflight() {
 }
 
 # deployed_head
-# What the target is running: for run-loop.sh, the implementer's "already
-# addressed?" check and the tester's record of what it verified against,
-# one ssh per cycle rather than per session; for run-regression.sh, the
+# What the target is running: for run-regression.sh, the
 # commit each level ran against, which a result is only worth knowing
 # alongside (the 0.4.0 gates ran four levels across three deploys, and which
 # commit each had to be pieced together afterwards). "unknown" on any
@@ -1115,8 +1110,7 @@ driver_traps() {
 }
 
 # run_child_driver <cmd...>
-# Runs a nested driver (run-loop.sh's lib/features-pass.sh and nightly
-# run-regression.sh) in the background and waits on it, so a TERM to this
+# Runs a nested driver in the background and waits on it, so a TERM to this
 # driver runs its trap at once (bash defers a trap until a foreground child
 # returns) and kill_child_driver forwards it. Returns the child's status.
 CHILD_DRIVER_PID=""  # the running nested driver, set by run_child_driver
@@ -1528,8 +1522,7 @@ spend_today() {
 # day_budget_reached: true when DAY_BUDGET_USD is set (not 0) and today's
 # recorded spend has reached it. The budget is the checkout's, not one
 # driver's: both loops, the regression drivers and the proposal drivers all
-# record into the one file. Only the loops hold for it (run-loop.sh
-# day_budget_hold and run_agent, the R17 driver's dispatch): a driver Don
+# record into the one file. Only the loop holds for it (its dispatch and its passes): a driver Don
 # starts by hand runs regardless.
 day_budget_reached() {
   [ -n "${DAY_BUDGET_USD:-}" ] || return 1
@@ -1854,7 +1847,7 @@ plan_text() {
 #
 # Cached for SNAPSHOT_TTL_SECS (0: never) in $LOGS/.snapshot<suffix>.json,
 # for the driver process tree that wrote it (HARNEST_SNAPSHOT_OWNER, the
-# top driver's pid, inherited by lib/features-pass.sh): an idle cycle listed the
+# top driver's pid, inherited by its children): an idle cycle listed the
 # board 16 times over, four calls each. What keeps a cached board from
 # being acted on after it changed: snapshot_invalidate after every session
 # (run_claude_session) and after every label edit a driver makes itself,
@@ -1889,15 +1882,11 @@ issue_snapshot() {
 # Don's own session, R19)), and
 # `delegate` {on, quiet_secs} from DELEGATE_IN_LOOP (on unless 0) /
 # DELEGATE_QUIET_HOURS, which turns on classify.jq's delegate:rule queue, and
-# `server_free`, false when HARNEST_SERVER_FREE is 0 (run-loop.sh's loop mode
-# sets it: its sessions claim for its own server, so the server-free queues
-# keep the old claim and backend rule there), and `driven`, the servers the
-# loop driver drives (HARNEST_DRIVEN, space-separated; null when unset, as in
-# the bash loop), for classify.jq's moved claims.
+# `driven`, the servers the loop driver drives (HARNEST_DRIVEN,
+# space-separated; null when unset), for classify.jq's moved claims.
 issue_snapshot_read() {
-  local issues raw markers dg=false sf=true quiet=7200 qh="${DELEGATE_QUIET_HOURS:-2}" driven=null
+  local issues raw markers dg=false quiet=7200 qh="${DELEGATE_QUIET_HOURS:-2}" driven=null
   [ "${DELEGATE_IN_LOOP:-1}" = 1 ] && dg=true
-  [ "${HARNEST_SERVER_FREE:-1}" = 0 ] && sf=false
   [ -n "${HARNEST_DRIVEN:-}" ] && driven="$(printf '%s\n' $HARNEST_DRIVEN | jq -R . | jq -cs .)"
   case "$qh" in ''|*[!0-9]*) ;; *) quiet=$((qh * 3600)) ;; esac
   issues="$(gh issue list --repo "$TICKET_REPO" --state open --limit 500 \
@@ -1922,8 +1911,8 @@ issue_snapshot_read() {
         | group_by(.key) | map({key: .[0].key, value: (map(.value) | add | unique)}) | from_entries')" || return 1
   printf '%s\n%s\n' "$issues" "$markers" \
     | jq -s --arg me "$TICKET_OWNER" --arg target "${DW_TARGET:-lem}" \
-        --argjson dg "$dg" --argjson quiet "$quiet" --argjson sf "$sf" --argjson driven "$driven" \
-        '.[1] as $m | {owner: $me, target: $target, now: (now | floor), delegate: {on: $dg, quiet_secs: $quiet}, server_free: $sf, driven: $driven,
+        --argjson dg "$dg" --argjson quiet "$quiet" --argjson driven "$driven" \
+        '.[1] as $m | {owner: $me, target: $target, now: (now | floor), delegate: {on: $dg, quiet_secs: $quiet}, driven: $driven,
           issues: [.[0][] | . + {markers: ($m[(.number | tostring)] // [])}]}'
 }
 
@@ -1934,8 +1923,7 @@ issue_snapshot_read() {
 # The title is marked "[<loop>] " with the loop that holds the issue (its own
 # target: claim, else its parent's, lem's when both claim it, as in
 # lib/classify.jq) and "(parked) " on a parked issue; the dashboard's loop
-# chart reads both. run-loop.sh's status_board and lib/board.sh's board file
-# both print it from here.
+# chart reads both. lib/board.sh prints it from here.
 status_board_from() {
   jq -r '(map({key: (.number|tostring), value: [.labels[].name | select(startswith("target:")) | ltrimstr("target:")]})
         | from_entries) as $claims
@@ -2062,37 +2050,20 @@ ratchet_deps_current() {
 # only_issues_filter
 # stdin: lines whose first field is an issue number and whose optional
 # third field is its parent. Keeps the lines ONLY_ISSUES names (the issue
-# or its parent), or all of them when it is unset. For a scheduler item
-# (HARNEST_ITEM=1 with HARNEST_ITEM_QUEUE, set by lib/run-item.sh) the match
-# is exact: an item for a feature parent never takes its stages along.
+# or its parent), or all of them when it is unset.
 only_issues_filter() {
   if [ -z "${ONLY_ISSUES:-}" ]; then cat; return 0; fi
-  local exact=0
-  [ "${HARNEST_ITEM:-}" = 1 ] && [ -n "${HARNEST_ITEM_QUEUE:-}" ] && exact=1
-  awk -F'\t' -v only="$ONLY_ISSUES" -v exact="$exact" 'BEGIN { n = split(only, a, /[ ,]+/); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1 }
-    ($1 in want) || (exact == 0 && ($3 in want))'
-}
-
-# item_queue_allows <queue>
-# Outside a scheduler item, every queue. In one (HARNEST_ITEM_QUEUE, set by
-# lib/run-item.sh), only the item's queue, so a pass runs that branch alone;
-# an implementer:fix item also takes the issue's stranded row, which its
-# triage unstrands (harness/board.py hands a stranded issue out as a fix).
-item_queue_allows() {
-  [ "${HARNEST_ITEM:-}" = 1 ] && [ -n "${HARNEST_ITEM_QUEUE:-}" ] || return 0
-  [ "$1" = "$HARNEST_ITEM_QUEUE" ] && return 0
-  [ "$HARNEST_ITEM_QUEUE" = implementer:fix ] && [ "$1" = stranded ]
+  awk -F'\t' -v only="$ONLY_ISSUES" 'BEGIN { n = split(only, a, /[ ,]+/); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1 }
+    ($1 in want) || ($3 in want)'
 }
 
 # queue_issues <queue>
 # The issues waiting in one queue of lib/classify.jq, ascending, one per
 # line: number, parent (or -), reason, tab-separated, after ONLY_ISSUES.
-# In a scheduler item, empty for any queue but the item's (item_queue_allows).
 # Prints nothing, and logs, when the snapshot fails, so a gh blip skips a
 # queue for one pass rather than stopping the driver.
 queue_issues() {
   local rows
-  item_queue_allows "$1" || return 0
   if ! rows="$(classify_issues)"; then
     echo "[loop] could not read the issue board for queue $1; skipping it this pass" | tee -a "$LOOP_LOG" >&2
     return 0

@@ -1,9 +1,8 @@
 """harness/passes/code.py: triage, fix, build and close-out in Python (R17 1b).
 
-The parity cases run the bash pass (lib/run-item.sh, which sources run-loop.sh
-in item mode) and the Python one over the same fake board, each with a stub
-`claude` that records its argv, and want the same argv, prompt file and
-session environment. The rest run the Python pass in process with
+The parity cases run the pass over a fake board with a stub `claude` that
+records its argv, and want the argv, prompt file and session environment the
+bash pass gave there (tests/fixtures/passes/, World.recorded). The rest run the Python pass in process with
 session.run replaced by a recorder.
 
     python3 -m unittest tests.py.test_passes_code -v
@@ -327,7 +326,7 @@ class Item(InProcess):
 
     def test_the_claim_cap_never_holds_back_an_items_own_issue(self):
         # IMPLEMENTER_CLAIM_MAX bounded the bash loop's batch claims; an item claims one issue,
-        # so even a cap of 1 lets it through (test-drivers.sh tested only the bash copy)
+        # so even a cap of 1 lets it through
         self.write_board([issue(5, ["owner:implementer"])])
         code.run_item("implementer:fix", 5, self.ctx(IMPLEMENTER_CLAIM_MAX="1"))
         self.assertEqual([x["label"] for x in self.calls], ["implementer:#5"])
@@ -562,7 +561,7 @@ MCP = re.compile(r"/logs/\.mcp\.[0-9.a-z_]+\.json$")
 
 
 class Parity(World):
-    """The Python pass sends what the bash pass sends: argv (the -p prompt
+    """The Python pass sends what the bash pass sent: argv (the -p prompt
     with its clock times normalized, and the mcp config file's random part),
     the system prompt file, the cwd and the HARNEST_* session environment."""
 
@@ -586,10 +585,9 @@ class Parity(World):
         return {"argv": words, "prompt file": Path(pf).read_text(), "cwd": (self.t / "capture.cwd").read_text(), "env": env}  # fmt: skip
 
     def same(self, queue, n, board, **extra):
-        pass_ = {"implementer:fix": "implementer", "lead:build": "lead", "lead:closeout": "lead"}[queue]
         self.env.update(extra)
-        want = self.recorded(lambda: self.capture(["bash", "lib/run-item.sh", pass_, queue, str(n)], board))
         got = self.capture(["python3", "-m", "harness.passes.code", queue, str(n)], board)
+        want = self.recorded(lambda: got)
         same = self.steady(got)
         self.assertEqual(same["argv"][:2], want["argv"][:2])  # -p <prompt>, the first diff to read
         self.assertEqual(same, want)

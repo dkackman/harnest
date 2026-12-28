@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the regression agent once per requested level against the live dw MCP
 # server. Standalone — not part of the implementer/tester alternation in
-# run-loop.sh. Each level has its own suite file and workspace, so a run
+# the loop. Each level has its own suite file and workspace, so a run
 # never mixes fixtures or timings across levels:
 #   smoke           regression-suite-smoke.md           regression-smoke
 #   complete        regression-suite-complete.md        regression-complete
@@ -21,7 +21,7 @@
 #   CASES_PER_SESSION=3 ./run-regression.sh  # split each level into 3-case sessions
 #   REGRESSION_BUDGET_USD=0 ./run-regression.sh  # no per-session cap (default $6)
 #
-# Waits for run-loop.sh if it is running (logs/.driver.lock), and stops the
+# Waits for the loop if it is running (logs/.driver.lock), and stops the
 # run when a session reports the MCP server unreachable (REGRESSION-ABORT).
 #   DW_URL=... DW_TOKEN_LEM=... ./run-regression.sh   # endpoint and token (resolve_token)
 #   tail -f logs/regression.log              # watch from another terminal
@@ -48,7 +48,7 @@
 # regression-suite-*.md (and regression-perf/, the per-case measurement log)
 # is a second channel the tester writes to directly (see its role prompt's
 # "Adding a case" step), not just this script.
-# run-loop.sh commits the tester's edits under the tester's identity; as a
+# The loop commits the tester's edits under the tester's identity; as a
 # fallback, before the first level runs, this script commits anything still
 # dirty under a neutral "unknown origin" trailer, and after each level it
 # commits that level's run under the regression model's own trailer.
@@ -82,9 +82,9 @@ case "${AGENT_USERS:-0}" in
 esac
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-tsfx="$( [ "${DW_TARGET:-lem}" = lem ] || echo "-$DW_TARGET" )"   # per-target clones, as in run-loop.sh
-SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent$tsfx}"          # the agents' clone (see run-loop.sh)
-PLUGIN_TREE="${PLUGIN_TREE:-$HOME/src/dkackman/dw-agent-plugin$tsfx}"  # origin/develop, shared with this target's run-loop.sh
+tsfx="$( [ "${DW_TARGET:-lem}" = lem ] || echo "-$DW_TARGET" )"   # per-target clones, as in the loop
+SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent$tsfx}"          # the agents' clone (harness/drivers/loop.py)
+PLUGIN_TREE="${PLUGIN_TREE:-$HOME/src/dkackman/dw-agent-plugin$tsfx}"  # origin/develop, shared with this target's loop
 TICKET_REPO="${TICKET_REPO:-dkackman/diffusers-workflow}"
 LOGS="$REPO/logs"
 PROVIDER="${PROVIDER:-anthropic}"  # where that model lives: anthropic|ollama|gateway
@@ -100,7 +100,7 @@ REGRESSION_PROVIDER="${REGRESSION_PROVIDER:-$PROVIDER}"
 FALLBACK_MODEL="${FALLBACK_MODEL:-}"   # optional; passed as --fallback-model
 CASES_PER_SESSION="${CASES_PER_SESSION:-}"  # cases per session; empty = pick from the context window (see header); 0 = one session per level
 # Per-session --max-budget-usd (0 = none) and autocompact point, as in
-# run-loop.sh. 116 chunk sessions to 2026-09-22: median $2.10, p90 $4.59,
+# the loop. 116 chunk sessions to 2026-09-22: median $2.10, p90 $4.59,
 # max $9.41 - the cap sits above a normal chunk and stops a runaway one.
 # A capped chunk loses its remaining cases for this run, not the suite.
 REGRESSION_BUDGET_USD="${REGRESSION_BUDGET_USD:-6}"
@@ -187,7 +187,7 @@ RESULTS_DIR="$REPO/regression-results${TARGET_SUFFIX:+/$DW_TARGET}"
 # resolve_target sets it here unexported.
 SESSION_ENV=(HARNEST_TARGET="$DW_TARGET" HARNEST_ROLE=regression HARNEST_TICKET_REPO="$TICKET_REPO" DW_URL="$DW_URL")
 
-# Never alongside run-loop.sh on the same target: an implementer deploy
+# Never alongside the loop on the same target: an implementer deploy
 # restarts the server mid-case, and both drivers keep per-session state
 # under logs/.
 acquire_driver_lock run-regression
@@ -248,7 +248,7 @@ workspace_for_suite_file() {
   esac
 }
 
-# Same isolation as the tester in run-loop.sh: this repo has no MCP config of
+# Same isolation as the tester in the loop: this repo has no MCP config of
 # its own, so dw is handed explicitly and --strict-mcp-config keeps it the
 # only server visible. --plugin-dir loads the dw plugin live from the source
 # checkout so skill fixes are covered without a reinstall. The permission
@@ -498,7 +498,7 @@ $text
 # parsed all of it before it runs, and editing this file mid-run can't make
 # bash resume at a stale byte offset. An edit takes effect at the next start.
 main() {
-# Fallback only: run-loop.sh commits the tester's own suite edits under the
+# Fallback only: the loop commits the tester's own suite edits under the
 # tester's identity, so anything still dirty here is of unknown origin (a
 # hand edit between runs, or a cycle that died before committing). It is
 # committed so this run's commit stays attributable to this run — but under a

@@ -527,7 +527,7 @@ s_sigterm() {
   eq  "SIGTERM: the driver exits 143" 143 "$rc"
   ok  "SIGTERM: within the kill bounds" test $((SECONDS - k0)) -le 5
   eq  "SIGTERM: no claude child is left" "" "$(pgrep -f 'sleep 30.8')"
-  eq  "SIGTERM: no item is left" "" "$(pgrep -f "$T/h/lib/run-item.sh")"
+  eq  "SIGTERM: no item is left" "" "$(pgrep -f "harness.passes.*$T\|$T.*harness.passes")"
   eq  "SIGTERM: the lock is released" "" "$(ls -d "$T/h/logs/.driver.lock" 2>/dev/null)"
   eq  "SIGTERM: state.json says stopped" stopped "$(state .status)"
   pkill -f 'sleep 30.8' 2>/dev/null
@@ -724,13 +724,13 @@ s_parallel_lead() {
 scenario parallel-lead s_parallel_lead
 
 # --- R17 1b: the code passes (implementer:fix, lead:build, lead:closeout) run
-# as `python3 -m harness.passes.code`, item by item. Ported from
-# tests/test-drivers.sh's run-loop.sh scenarios (the numbers are theirs).
+# as `python3 -m harness.passes.code`, item by item. The
+# numbers are those of the bash loop's scenarios they were ported from.
 with_events() { jq -c --argjson e "[$2]" '. + {events: $e}' <<<"$1"; }
 fgh() { FAKE_GH_BOARD="$T/board.json" gh "$@" 2>/dev/null; }
 
 # 2. a fix session that changes nothing, twice: the ledger parks it; and the
-# item is the Python pass, not run-item.sh
+# item is harness.passes.code
 s_code_ledger() {
   board "[$(issue 1 owner:implementer)]"
   parent='ps -o command= -p $PPID >> "$FAKE_CLAUDE_LOG.parent"'
@@ -760,8 +760,8 @@ scenario code-handoff s_code_handoff
 
 # 3a. a stranded issue: its item runs triage for it alone (no fix), and the
 # unstrand lets the tester verify it in the same run; a second one it can't
-# place goes to Don. (run-loop.sh triaged both in one session; an item is
-# one issue, so each gets a triage of its own.)
+# place goes to Don. (An item is one
+# issue, so each gets a triage of its own.)
 s_code_unstrand() {
   board "[$(issue 12 owner:implementer status:fixed-pending-verify), $(issue 13)]"
   run FAKE_CLAUDE_DO='case "$*" in *"TRIAGE session"*"#12: owner"*) printf "%s" "$*" > "$FAKE_CLAUDE_LOG.t12"; gh issue edit 12 --repo o/r --remove-label owner:implementer --add-label owner:tester ;; *"TRIAGE session"*"#13: owner"*) printf "%s" "$*" > "$FAKE_CLAUDE_LOG.t13"; gh issue edit 13 --repo o/r --add-label owner:don --add-label status:needs-approval ;; *"VERIFY session"*) gh issue edit 12 --repo o/r --remove-label status:fixed-pending-verify --add-label status:verified; gh issue close 12 --repo o/r --reason completed ;; esac' -- --once

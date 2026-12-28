@@ -38,7 +38,7 @@ Twenty files:
   and the file it leaves is the agent's. Skipped without the account, `sudo -n` to it, or Don in
   `harnest-code`.
 - `test-delegate.sh`: R19's escalation delegate outside the guard and the classifier:
-  `delegate_record` (run-loop.sh) logging a ruling, an amendment or a pass-through to
+  `record` (`harness/passes/delegate.py`) logging a ruling, an amendment or a pass-through to
   `logs/delegate.jsonl` from the comment the session posted, and the digest's Delegate rulings
   section. The delegate's guard rows are in `test-guard.sh`, its queue in `classify-cases.json`.
 - `test-bench.sh`: the weekly implementer bench, `scripts/bench-if-stale.sh` (R21 trigger 2), in a
@@ -53,18 +53,12 @@ Twenty files:
   `expect_reason` checks reasons too, for a state a driver reads by reason.
 - `test-consolidation.sh`: the curator's weekly consolidation (`lib/consolidation.py`) on a
   fixture tree with a canned `arch_report.py`.
-- `test-drivers.sh`: the real `run-loop.sh`, `lib/features-pass.sh`, `run-regression.sh`,
-  `run-release.sh`, `run-curate.sh` and `run-retro.sh` against `tests/fake-gh.py` (a JSON
+- `test-drivers.sh`: the real `run-regression.sh`,
+  `run-release.sh`, `run-curate.sh`, `run-retro.sh` and `run-digest.sh` against `tests/fake-gh.py` (a JSON
   board that edits change; it lists newest first within `--limit`, honours the `--search`
   qualifiers the drivers use, and stamps comments with `FAKE_GH_AUTHOR` and the time) and a
-  throwaway git origin. It keeps what the live loop still reaches through `lib/run-item.sh`,
-  `lib/board.sh` or the bash drivers it runs, and leaves to `test-loop-py.sh`, `tests/py` and
-  `test-regression-py.sh` what they already cover for the Python loop. It covers triage's
-  owner-only context, the closures window, withheld comments, a docs review, the arch reviewer's
-  map, a release freeze, the curator held by one and its audited removals, an outside filing,
-  stranger markers, the features pass (and the dw freeze and its unpark), the regression chunks
-  and the mini-ai test bed, release, curate, retro and digest, the Mac's closures, `drain_left`
-  waiting on Don or on a claimed feature's stage at another loop, and item mode (`lib/run-item.sh`: one session for one issue, no lock, no deploy, no suite commit, the suite tree as the tester's cwd, the task and closures split, `park`, the queue as part of the item: a feature parent's spec item runs no stage verify).
+  throwaway git origin: the regression chunks and the mini-ai test bed, release, curate, retro and
+  digest. The loop's own scenarios are in `test-loop-py.sh` and `tests/py/test_passes_*.py`.
 - `test-fleet.sh`: a whole regression fleet run (`harness/drivers/fleet.py`) against three
   `tests/fake-mcp.py` servers, `REGRESSION_CASES` narrowing its plan and a run, and the preflight
   (a server a session can't reach stops the run before any session, run record or commit;
@@ -94,7 +88,7 @@ Twenty files:
   renderer against `tests/fixtures/stream.expected`, model/effort validation, the
   no-progress ledger, `handoff_count`, `park_external_issues`, the driver lock, suite commits,
   the board snapshot cache, the spend record with `day_budget_reached`, and `status_board_from`
-  byte for byte against what `status_board` printed (`tests/fixtures/status-board.json` and
+  byte for byte against what the board printed (`tests/fixtures/status-board.json` and
   `.expected`).
 - `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`). R18's suite-tree hardening:
   - `test_suite_tree.PinnedGit`: a tree's `.git` swapped for a repo whose fsmonitor leaves a marker,
@@ -120,11 +114,11 @@ Twenty files:
   from `tests/fixtures/loop-state/*.json`; `LoopGithub`: "Needs you" from the live loop's
   file, the fallback, the refresh link), `test_dashboard_control` (the dashboard's
   controls: who may ask (loopback only, unlock cookie and key, token, JSON, same origin), what may be asked, and the
-  argv each ask becomes, plus the handler end to end with the runner stubbed), `test_regression_users` (the `AGENT_USERS` the regression and fleet drivers take, and the mirror they read the plugin from at `all`), and the code passes (`test_passes_code`), whose
-  prompts, flags and session environment are diffed against `lib/run-item.sh`'s), and the reviewer and
+  argv each ask becomes, plus the handler end to end with the runner stubbed), `test_regression_users` (the `AGENT_USERS` the regression and fleet drivers take, and the mirror they read the plugin from at `all`), and the code passes (`test_passes_code`), and the reviewer and
   delegate, tester, feature lead and curator passes (`test_passes_readers`, `test_passes_tester`,
-  `test_passes_lead`, `test_passes_housekeeping`, on `passes_parity.py`, which also compares the prompt file, MCP
-  config, OS user, board, log and files left), and the UI review: `test_ui_invariant` (what a
+  `test_passes_lead`, `test_passes_housekeeping`, on `passes_parity.py`). Each scenario's session (prompt, flags, environment, MCP config, OS user), board, log
+  and files left are compared with `tests/fixtures/passes/<module>.json`. Those recordings were made from the bash passes before R17 plan 2 deleted them.
+  `PASSES_RECORD=1` records what the Python does now: use it only for a change you mean, and read the fixture's diff. Also there: the UI review, `test_ui_invariant` (what a
   ticket's block may say, and each check on a small tree with stand-in tools) and `test_passes_ui`
   (its prompt, when it may close, what goes to Don, the hand-off's marker).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
@@ -136,7 +130,7 @@ Twenty files:
   deployed fixes with no deploy; a GitHub outage; a stale lock; stop-after-cycle for one
   server; SIGTERM; a rate-limit pause; the standing task's gate; suite trees landing, a
   suite conflict kept on a branch; the curator; the nightly regression; `DRAIN=1`; `--only`; and
-  the code passes in Python (`harness/passes/code.py`), ported from `test-drivers.sh`: the
+  the code passes in Python (`harness/passes/code.py`): the
   no-progress park, fix then verify, a stranded issue's triage, no triage for a ready fix, the
   architecture review a `dw/` hand-off queues, escalation and the park after bounces, the spec
   race and the owner's plan in a build, the freeze park, Don's hand-back, close-out and its park,

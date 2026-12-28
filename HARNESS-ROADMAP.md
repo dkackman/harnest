@@ -17,10 +17,10 @@ rather than in a separate log.
 | R5  | Scheduled suite curation                          | built; harnest#2 applied (smoke 97 → 56). Since R16: a per-case results ledger (`regression-results/`) and `scripts/rank-cases.py`, which the curator reads. The audit (`run-curate.sh`) runs weekly since 2026-11-22 (`com.harnest.curate`, Sunday 06:00); before that its last run was 2026-10-12 | — |
 | R6  | Graduate mechanical cases to an executable client | built: 22 script cases, 17 of smoke's 47 (36%, past the third); since 2026-12-05 the tester adds a script case at birth. Measured 2026-12-13 (two smoke runs since, 12-06 and 12-13): the 17 script cases run in the driver at $0, and a run takes 5 to 12 sessions and $1.55 to $4.97 against 27 to 31 sessions and about $7.60 before (82 to 87 cases then, 47 now, so part of the drop is curation). Per agent-run case it was $0.052 on 12-06 and $0.166 on 12-13 (two failures filed, dw#1921 and #1922) against $0.09 before: too noisy to claim a per-case drop yet. Open: the curator has no route to write a JSON for an approved graduation | R5 helps |
 | R7  | Retro agent (the self-improvement loop)           | built; the weekly launchd schedule is installed and running (last run 2026-11-16, which filed harnest#218 and #219). Since 2026-11-22 each retro first rules on the applied proposals that have no `retro-outcome:` comment, from a `measure:` line the driver counts | R1 |
-| R8  | Port the drivers to Python (Agent SDK optional, later) | built: `harness/` (stdlib only); `harness.drivers.regression` at parity with `run-regression.sh` (`tests/test-regression-py.sh`); the regression fleet (`harness.drivers.fleet`) and the requirements generator; the loop driver is Python since 2026-11-22 (`harness.drivers.loop`, R17), with its item passes still bash (`lib/run-item.sh`) until R17 plan 2 deletes `run-loop.sh` | R12 |
+| R8  | Port the drivers to Python (Agent SDK optional, later) | built: `harness/` (stdlib only); `harness.drivers.regression` at parity with `run-regression.sh` (`tests/test-regression-py.sh`); the regression fleet (`harness.drivers.fleet`) and the requirements generator; the loop driver is Python since 2026-11-22 (`harness.drivers.loop`, R17), its passes too since R17 plan 2, which deletes `run-loop.sh` (built 2026-12-27) | R12 |
 | R9  | Approval digest for `owner:don`                   | built (`run-digest.sh`); the dashboard's Needs you card lists the queue live. R15 adds the Batch and Deferred sections. The daily schedule is installed and running (07:00) | — |
 | R10 | Role prompts: dedupe, then assemble per session kind | done (implementer benched; tester/regression on live spot checks) | R1, R3     |
-| R11 | Feature lead: proposals as issues, designed with Don, built in stages | built; running unattended in `run-loop.sh`. 56 features closed since 2026-10-01 (about $19 each in logged sessions; a one-stage plugin feature runs 6 sessions, about $9). Design posts a resumable draft plan (R16) | R4 (absorbs it), R1 |
+| R11 | Feature lead: proposals as issues, designed with Don, built in stages | built; running unattended in the loop. 56 features closed since 2026-10-01 (about $19 each in logged sessions; a one-stage plugin feature runs 6 sessions, about $9). Design posts a resumable draft plan (R16) | R4 (absorbs it), R1 |
 | R12 | Hardening: driver defects, one state machine, tests; researcher folded into the lead | done 2026-09-24 (A, B, C; design queue in the loop) | before dw#378 runs live |
 | R13 | A reusable framework: target profile, per-target prompt packs, a second target; feature branches off the one `lem` server | partly built: `targets/dw/profile.toml` holds every server's policy (facts come from the server at startup), and the regression fleet runs a level across every server's lanes at once; a second dw *server* runs (harnest#15, the Mac loop), not a second target | R8 |
 | R14 | Releases: freeze, gates, whole-diff review, a private channel for security findings | built; 0.5.0 cut end to end with `run-release.sh` (2026-09-27); its five-item plan built; gate and waiver markers are HMAC-signed since 2026-10-25 (harnest#140); nightly regression cadence is Don's call | R12 |
@@ -1956,21 +1956,25 @@ the rollback bash loop only, until plan 2.
   switch.
 
 **Phase 1b (remaining).**
-- Port the item passes from bash to Python behind `Runner.start` (the seam), then retire
-  `run-loop.sh` and the `tests/test-drivers.sh` scenarios that cover it.
+- ~~Port the item passes from bash to Python behind `Runner.start` (the seam), then retire
+  `run-loop.sh` and the `tests/test-drivers.sh` scenarios that cover it.~~ Built 2026-12-27: the
+  ports are #620 to #624. The deletion is a PR of its own, to merge once the ports have run live for a
+  few days, since it removes the rollback. It takes `run-loop.sh`, `lib/run-item.sh`,
+  `lib/features-pass.sh` and `HARNEST_SERVER_FREE`. What the bash passes did in each test scenario is
+  kept in `tests/fixtures/passes/`, and the Python is held to it.
 - ~~`run-features.sh` becomes a thin wrapper over the driver (`--only lead:design,lead:decompose`).~~
   Done 2026-12-04: `--only` naming only those queues is lockless (no server lock, deploy,
   housekeeping or stop flag; its own state file and `<LEAD_TREE>-hand`), so it runs beside the
   loop. The pass body is `lib/features-pass.sh`.
-- Guard deploy name-matching evasions (`>` adjacency, quote-split names, globs, alias tricks,
-  piped exempt text): enforce at the deploy site instead (a driver-only key or forced command
-  on lem), so the guard stays a mistake fence.
-- UI-code verification gap: the tester cannot see UI code and the docs reviewer does not review
-  it, so UI-only fixes (#1450, #1453, #1462, #1467, #1468) wait on Don's close. `tools/ui-check`
-  (a fixed, origin-locked runner) is the first step; the cases that need more writes than
-  `/api/validate`, `/api/jobs` and cancel must add them to its `POST_ALLOWED` on purpose.
-  Stubbed writes for any same-origin route are harnest#296; UI fixes with no visible
-  surface (refactors) are R20.
+- ~~Guard deploy name-matching evasions: enforce at the deploy site instead.~~ Closed by R18: at
+  `AGENT_USERS=all` a code session reaches a server as `harnest-agent`, which cannot write the
+  checkout, restart `dw-serve` or signal Don's processes (`docs/harness/agent-users.md`, section 10).
+  The guard's name matching stays as a mistake fence. At `0` or `consumer` it is the only one.
+- ~~UI-code verification gap: the tester cannot see UI code and the docs reviewer does not review
+  it.~~ Three parts: a visible UI fix goes through `tools/ui-check` (a fixed, origin-locked runner;
+  a case that needs more writes than `/api/validate`, `/api/jobs` and cancel adds them to its
+  `POST_ALLOWED` on purpose), stubbed writes are harnest#296, and a refactor with nothing to see is
+  R20's. What stays with Don: a UI-only change whose ticket names no check a script can run.
 - ~~Live `cost_so_far` for running sessions; the standing-task clock surviving a restart.~~ Done
   2026-12-04 (`harness/live_cost.py`, `logs/task-last`).
 
@@ -2206,7 +2210,7 @@ It differs from the text below in these ways:
 - **The block says what follows a pass**: `After review: close` or `tester`. A pure refactor has
   nothing for the tester to see. The guard lets the review close a ticket only when the block says
   `close`, the check failed before the change and holds after it, and the ticket's commits touched
-  nothing a consumer can see. Any other pass goes to the tester.
+  nothing outside `ui/` but `docs/ARCHITECTURE.md`. Any other pass goes to the tester.
 - **The builder cannot change its own check.** The guard keeps the body of a ticket with
   `ui-review` from every role but the lead's design and decompose, and the label with it.
 - **A ticket whose block can't be used goes to Don**, with the reason, and no session is spent.

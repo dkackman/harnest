@@ -2,18 +2,16 @@
 
     python3 -m harness.drivers.loop [--servers lem,mini-ai] [--only QUEUE[,QUEUE]] [--once]
 
-It replaces run-loop.sh's serial cycle with an event loop
-(docs/superpowers/specs/2026-11-18-loop-scheduler-design.md). Each wake it
+An event loop (docs/superpowers/specs/2026-11-18-loop-scheduler-design.md). Each wake it
 reads every server's board (lib/board.sh, lib/classify.jq), turns the ready
 rows into work items (harness/board.py) and starts what harness/scheduler.py
 says may run now: GPU sessions (verify, answer, closures, the standing task)
 on the server's gpu slot, code and review sessions on minid's `free` slots,
-side by side. Each item is one pass of run-loop.sh for one issue
-(lib/run-item.sh, phase 1a), started by Runner, the seam phase 1b replaces
-pass by pass. The driver:
+side by side. Each item is one pass (harness/passes/) for one issue, a child
+process that Runner starts. The driver:
 
-- holds each server's .driver.lock<sfx> (owner "run-loop", which the bash
-  passes and the other drivers read) and releases it when that server stops;
+- holds each server's .driver.lock<sfx> (owner "run-loop", the name
+  every other driver reads) and releases it when that server stops;
 - owns every deploy: when a verify waits on a fix the server doesn't run
   (harness/deploy_policy.py), it stops handing out that server's gpu slot,
   waits for the running gpu sessions, deploys, preflights, and goes on;
@@ -79,33 +77,10 @@ from ..log import Log, err, ts
 from ..profile import ProfileError, clone_dir, load, mirror_dir, resolve_token, resolve_url
 from ..scheduler import CODE_QUEUES, LEAD_QUEUES, PRIORITY, Item, Pool, Scheduler
 
-RUN_ITEM = REPO / "lib" / "run-item.sh"
 LOCK_NAME = "run-loop"  # shared_passes_here (lem_loop_running) and HARNEST_HELD_LOCK read it
 
-# queue -> lib/run-item.sh pass (every queue's, for --only and the tree
-# families; a queue in PY_PASS runs that Python module instead)
+# queue -> the module that runs one item of it, as `python3 -m <module> <queue> <issue>`
 PASS = {
-    "implementer:fix": "implementer",
-    "lead:build": "lead",
-    "lead:closeout": "lead",
-    "lead:design": "features",
-    "lead:decompose": "features",
-    "tester:verify": "tester",
-    "tester:answer": "tester",
-    "tester:spec": "tester",
-    "tester:handoff": "tester",
-    "reviewer:arch": "reviewer-arch",
-    "reviewer:ui": "reviewer-ui",  # no bash pass: PY_PASS runs it
-    "reviewer:docs": "reviewer-docs",
-    "delegate:rule": "delegate",
-    "delegate:suite": "delegate-suite",
-    "curator": "curator",
-    "tester:closures": "tester-closures",
-    "tester:task": "tester-task",
-}
-# R17 1b: the passes ported to Python, queue -> module, run as
-# `python3 -m <module> <queue> <issue>` (run-loop.sh stays as the rollback).
-PY_PASS = {
     "implementer:fix": "harness.passes.code",
     "lead:build": "harness.passes.code",
     "lead:closeout": "harness.passes.code",
@@ -146,9 +121,8 @@ DEPLOY_KINDS = ("tester:verify", "tester:answer")
 # issue or reaches a server (a fix's repro): they run with their verify
 # server's DW_TARGET and DW_URL, whichever slot they run in (Loop.verify_env).
 VERIFY_ENV = frozenset({"implementer:fix", "lead:build", "lead:closeout", "tester:spec"})
-# The rest of the server-free queues read no server and claim nothing, but the bash
-# passes that run them (reviewer_pass, features_pass, features-pass.sh shared_here)
-# skip an unclaimed issue off lem while lem's loop holds its lock (shared_passes_here):
+# The rest of the server-free queues read no server and claim nothing, but the
+# passes that run them skip an unclaimed issue off lem while lem's loop holds its lock (shared_passes_here):
 # the driver placed it, so it runs them with SHARED_PASSES=1 in any slot.
 SHARED_ENV = frozenset({"lead:design", "lead:decompose", "reviewer:arch", "reviewer:ui", "reviewer:docs"})
 # The tester loads the plugin tree (--plugin-dir); a reviewer reads a merged
@@ -279,7 +253,7 @@ def label_of(item):
 
 def stream_tag(last):
     """An item's slot tag (`.item.s1`) from its last-session file: the tag
-    run-loop.sh (PROMPT_TAG) puts on the item's session logs."""
+    on the item's session logs."""
     name = Path(last).name
     return "." + name[len(".last-session.") :] if name.startswith(".last-session.") else ""
 
@@ -383,21 +357,13 @@ class Running:
 
 
 class Runner:
-    """Starts one work item as `lib/run-item.sh <pass> <queue> <issue>` (an
-    issue-less one as `<pass>`), or a ported pass as `python3 -m <module>
-    <queue> <issue>` (PY_PASS), in its own process group, stdout and stderr
-    on a pipe. The queue is part of the item: the pass runs that queue's
-    branch alone, for exactly that issue. The seam phase 1b replaces pass by
-    pass with Python sessions."""
+    """Starts one work item as `python3 -m <module> <queue> <issue>` (PASS), in its
+    own process group, stdout and stderr on a pipe. The queue is part of the
+    item: the pass runs that queue's branch alone, for exactly that issue."""
 
     def argv(self, item):
-        if item.queue in PY_PASS:
-            issue = [] if item.issue is None else [str(item.issue)]
-            return ["python3", "-m", PY_PASS[item.queue], item.queue, *issue]
-        args = ["bash", str(RUN_ITEM), PASS[item.queue]]
-        if item.issue is not None:
-            args += [item.queue, str(item.issue)]
-        return args
+        issue = [] if item.issue is None else [str(item.issue)]
+        return ["python3", "-m", PASS[item.queue], item.queue, *issue]
 
     def start(self, item, server, slot, env):
         return subprocess.Popen(
@@ -663,15 +629,11 @@ class Loop:
             "HARNEST_SESSION_TREE",
             "HARNEST_SESSION_BASE",
             "HARNEST_HELD_LOCK",
-            "HARNEST_ITEM",
             "HARNEST_BASE_COMMIT",
             "HARNEST_CODE_TREE",
             "HARNEST_LEAD_TREE",
             # the lead's board read's alone (snapshot), never a session's or another read's
             "HARNEST_GITHUB_DW",
-            # run-loop.sh's own (it exports 0 for the old classify rows); the driver's
-            # items are routed server-free, so its children classify the same way
-            "HARNEST_SERVER_FREE",
         ):
             e.pop(k, None)
         return e
@@ -927,7 +889,7 @@ class Loop:
 
     def _tree(self, knob_name, default, s):
         """A clone's path: the knob names lem's (the primary's), and another
-        server's takes its clone suffix (-mini-ai), as run-loop.sh's tsfx."""
+        server's takes its clone suffix (-mini-ai)."""
         v = os.environ.get(knob_name)
         if v:
             return os.path.expanduser(v + ("" if s.primary else s.clone_suffix))
@@ -943,7 +905,7 @@ class Loop:
     def preflight(self, srv, startup=False):
         """harness.deploy.preflight for the server. At startup a secondary that
         doesn't answer gets develop deployed once first (a test bed left
-        stopped), as run-loop.sh did; a primary that fails only warns there."""
+        stopped); a primary that fails only warns there."""
         why = self._preflight(srv)
         if why and startup and not srv.server.primary and deploy.health(srv.url, srv.token) is None:
             srv.log.say(f"[loop] no server answering at {srv.url}; deploying develop to {srv.server.host}")
@@ -1683,8 +1645,8 @@ class Loop:
         ltree = None
         if item.queue in LEAD_QUEUES:
             # its lead slot's own detached tree of the code checkout, at origin/develop: reset
-            # here, before the session starts, never while one reads it (lib/features-pass.sh
-            # reads HARNEST_LEAD_TREE and skips its own refresh)
+            # here, before the session starts, never while one reads it (the pass
+            # gets it as HARNEST_LEAD_TREE and refreshes nothing)
             ltree = self.lead_slot_tree()
             at = None
             if ltree is not None:

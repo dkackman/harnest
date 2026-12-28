@@ -89,8 +89,7 @@ def budget(environ=None):
     """DAY_BUDGET_USD as a float; 0 means uncapped. Raises ValueError on
     anything that is not a number >= 0."""
     raw = (os.environ if environ is None else environ).get("DAY_BUDGET_USD") or "0"
-    # The same shape run-loop.sh accepts (digits with at most one point): an
-    # item's bash pass validates it again and would exit on anything else.
+    # digits with at most one point, as the bash drivers' day_budget_reached compares it
     if not re.fullmatch(r"[0-9]+\.?[0-9]*|\.[0-9]+", raw):
         raise ValueError(raw)
     return float(raw)

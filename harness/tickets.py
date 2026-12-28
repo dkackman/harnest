@@ -2,10 +2,9 @@
 issue_context, issue_fingerprint, handoff_count, triaged_issue, plan_text,
 claim_issue, audit_issue and note_progress, plus batch_members.
 
-Same gh calls and the same output text as the bash (the prompts quote it), so
-the two can run side by side while run-loop.sh retires. Every gh call goes
+Same gh calls and the same output text as the bash had (the prompts quote it). Every gh call goes
 through _gh, which answers None on any failure and never raises; a helper
-then answers what its bash twin answers on a gh hiccup (not triaged, no
+then answers as if there were nothing to act on (not triaged, no
 progress, count 0), so a hiccup never escalates, parks or claims by accident.
 """
 

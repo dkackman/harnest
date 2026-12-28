@@ -68,7 +68,7 @@ this directly, the implementer included (it has no suite files checked out
 to edit anyway), and so does the curator's audit (`run-curate.sh`). Leave
 the case exactly as written until it's ruled on.
 
-A curator review session (`run-loop.sh`) rules on each request:
+A curator review session (the loop's) rules on each request:
 - it **applies** what the record settles: a stale reference, or an
   expectation that a verified or `breaking-change` issue changed on
   purpose;

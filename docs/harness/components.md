@@ -2,22 +2,18 @@
 
 Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling files: Running → `running.md`, Tests → `tests.md`, Permissions → `permissions.md`, Ticket protocol → `ticket-protocol.md`, the component list → `components.md`.
 
-- `run-loop.sh` — the driver. Runs the implementer's sessions, then the tester's, then prints a
-  ticket status board; repeats. Sessions are **per issue, not per role**: the implementer gets a
-  short triage session when 2+ issues wait (dispositions each with a `triage:` comment, which
-  is also where related issues get batched into one fix; it also runs for any stranded issue,
-  relabelling it when its own record settles where it belongs, else parking it `owner:don`,
-  each with an `unstrand:` comment), then one fresh `claude -p` per
-  remaining issue; the tester gets one per `status:fixed-pending-verify` issue, plus a "task"
-  session (closure responses + one step of the standing task, `agents/tester/standing-task.md`) every `TESTER_TASK_EVERY` cycles
-  (default 4 — it is the most expensive session in a cycle and is discovery, not verification;
-  on the cycles in between, a pending `wontfix`/`duplicate` closure gets a short "closures"
-  session of its own, tracked in `logs/closures-seen`, so the reopen window doesn't stretch
-  with the knob). A session that starts while the account's rate limit is rejected returns in
-  under a second at $0; `sleep_if_rate_limited` (`providers.sh`) then sleeps every driver
-  until the reset the event named instead of relaunching (37 such sessions spun on
-  2026-09-21). The driver re-checks an issue's labels right before its session so one already
-  handed off by a batch is skipped. Every session runs with `--max-budget-usd`
+- `harness/drivers/loop.py` — the loop driver (R17, described below with its modules). Sessions are
+  **per issue, not per role**: one fresh `claude -p` for each fix, build, review, spec, verify or
+  ruling. A stranded issue gets a triage session, which relabels it when its own record settles
+  where it belongs, else parks it `owner:don`, each with an `unstrand:` comment. The tester also has a
+  "task" session (one step of the standing task, `agents/tester/standing-task.md`, at most every
+  `TESTER_TASK_GAP_SECS`: it is the most expensive session and is discovery, not verification) and
+  a short "closures" session for a pending `wontfix`/`duplicate` closure, tracked in
+  `logs/closures-seen`. A session that starts while the account's rate limit is rejected returns in
+  under a second at $0; every driver then sleeps until the reset the event named instead of
+  relaunching (37 such sessions spun on 2026-09-21). An issue's labels are read again right before
+  its session, so one already handed off by a batch is skipped. Every session runs with
+  `--max-budget-usd`
   (`IMPLEMENTER_BUDGET_USD`/`TESTER_BUDGET_USD`/`TRIAGE_BUDGET_USD`, defaults 8/5/3, 0 = none;
   `REGRESSION_BUDGET_USD` 6 per chunk session in `run-regression.sh`) and `--autocompact $AUTOCOMPACT_TOKENS` (default 120k). The reason is measured, not
   theoretical: one six-issue implementer session ran 269 turns to a 352k-token peak and 60M
@@ -26,7 +22,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   prompt's "Adding a case" step, a `regression-suite-*.md` file) — the role prompts tell each
   agent to leave a resumable trail (branch pushed, progress comment) so a budget cut-off is
   picked up by the next session rather than lost.
-- `providers.sh` — sourced by both drivers. The one table mapping a (provider, model) pair to the
+- `providers.sh` — sourced by the bash drivers and `lib/board.sh`. The one table mapping a (provider, model) pair to the
   environment its `claude` process needs: `anthropic` (native — the default; sets nothing but
   scrubs ambient `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_DEFAULT_*_MODEL` via
   `env -u` so the label can't lie), `ollama` (local or Ollama-cloud tags; no proxy needed,
@@ -86,8 +82,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   changed `dw/`/`dw_mcp/` against dw's `docs/ARCHITECTURE.md` before the tester (`arch-review`).
   Its `ui` kind reviews a UI refactor against the invariant its ticket names (`ui-review`, R20): the
   driver runs the ticket's one check with `lib/ui_invariant.py`, on the code before the change and on
-  `develop`, and the prompt carries both results. There is no bash version of it: under
-  `run-loop.sh` a handed-off `ui-review` ticket waits where it is.
+  `develop`, and the prompt carries both results.
 - `agents/tester/` — role prompt for the agent that talks to the MCP server *only* as a
   protocol consumer. It executes with cwd = this repo, which contains no code. That cwd split
   plus an enforced tool allowlist (`CONSUMER_PERMISSION_FLAGS` in `providers.sh`, see
@@ -148,7 +143,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   the three agents may delete or rewrite a case to make it go away, however expensive or
   low-value it looks from a single run; the only route to changing or removing one is an issue
   proposing it, filed on this repo (`dkackman/harnest`) labeled `suite` +
-  `status:needs-approval`. A curator review session (`run-loop.sh`'s `curator_pass`,
+  `status:needs-approval`. A curator review session (`harness/passes/curator.py`,
   `agents/curator/review.md`, on the tester's model) rules on it:
   - it applies what the record settles: a stale reference, or an expectation a verified or
     `breaking-change` issue changed on purpose;
@@ -157,10 +152,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
     the security suite beyond a stale reference, and anything touching more than 3 cases.
     His escalation delegate rules on those first (R19, below).
 - **The escalation delegate** (R19): `agents/delegate/` (core + `rule`), run by
-  `run-loop.sh`'s `delegate_pass` (dw: the `delegate:rule` queue) and `delegate_suite_pass`
-  (harnest suite escalations, `delegate_suite_requests`) on `DELEGATE_MODEL` (Opus 5.6 by
-  default), in a merged tree of its own, under `DELEGATE_PERMISSION_FLAGS` and the guard's
-  `delegate` role. Every ruling goes to `logs/delegate.jsonl` (`delegate_record`) and the
+  `harness/passes/delegate.py` for dw (the `delegate:rule` queue) and for harnest suite
+  escalations (`delegate:suite`, `delegate_suite_requests` in `lib/board.sh`) on `DELEGATE_MODEL` (Opus 5.6 by
+  default), in a merged tree of its own, under `delegate()` in `harness/passes/flags.py` and the guard's
+  `delegate` role. Every ruling goes to `logs/delegate.jsonl` (`record`) and the
   digest's Delegate rulings section. `scripts/delegate-replay.py` replays Don's closed rulings
   through its prompt (cases, run, score); the results are
   `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`.
@@ -182,21 +177,18 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `harness/results.py` after every session and never by an agent (format in its `README.md`).
   A chunk session is handed its cases' text in the prompt (`scripts/case-text.sh`: the
   Fixtures section and each case's block) rather than reading the suite for it.
-- `agents/lead/` / `lib/features-pass.sh` (by hand: `run-features.sh`, the loop driver with only the design queues, lockless) — the feature lead (roadmap R11). It owns `feature`
+- `agents/lead/` / `harness/passes/lead.py` (by hand: `run-features.sh`, the loop driver with only the design queues, lockless) — the feature lead (roadmap R11). It owns `feature`
   issues from design to delivery, and `idea` issues: a design session decides whether an
   idea is a feature, a single fix it hands to `owner:implementer`, or not worth doing
   (R12 folded the old researcher role in here).
-  - **Design and decompose** run in `lib/features-pass.sh`, which `run-loop.sh`'s
-    `features_pass` starts in any cycle where one waits, first in the cycle so a
-    single fix design hands to `owner:implementer` is fixed that cycle
+  - **Design and decompose** run in `harness/passes/lead.py`, as soon as a lead slot is free
     (`LEAD_DESIGN_IN_LOOP=0` to leave them to a hand run). They are lock-free and read-only
-    against a detached worktree at `origin/develop` (`LEAD_TREE`; under the R17 driver, the
+    against a detached worktree at `origin/develop` (the
     item's lead slot tree `<LEAD_TREE>-s<N>`, below), behind
-    `LEAD_DESIGN_PERMISSION_FLAGS`: read-only source, `gh issue`, `WebFetch`, plus `Write`
+    `lead_design()` in `harness/passes/flags.py`: read-only source, `gh issue`, `WebFetch`, plus `Write`
     to /tmp, a `gh api` PATCH to edit the plan comment in place, the `Agent` tool for the
     one read-only code sweep, and read-only `dw` calls for measuring demand.
-  - **Builds and close-outs** run in `run-loop.sh`'s `lead_pass`, between the implementer
-    and tester passes. They use the implementer's flags, R3 gate included.
+  - **Builds and close-outs** run in `harness/passes/code.py`, from the code pool. They use the implementer's flags, R3 gate included.
   - **The tester's `spec` kind** (`status:needs-spec`) writes `pending: #<stage>` cases
     from the approved plan before any code exists. Its verify kind judges a stage by
     those cases and bounces it to `owner:lead`.
@@ -208,9 +200,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   - **Approval** (`status:plan-approved`) is Don's alone: `guard.py` refuses it from
     every role.
 - `harness/drivers/loop.py` (R17) — `python3 -m harness.drivers.loop [--servers lem,mini-ai]
-  [--only QUEUE,...] [--once]`: the event-loop scheduler that replaces `run-loop.sh`'s
-  cycle. It reads each server's board through `lib/board.sh` (classify rows plus the claim
-  holder; `hk`, `drain` and the other queries source `run-loop.sh` in item mode). On the first
+  [--only QUEUE,...] [--once]`: the event-loop scheduler. It reads each server's board through `lib/board.sh` (classify rows plus the claim
+  holder; its other queries give `drain`, the closures, the curator's requests and the freezes). On the first
   server's read it sets `HARNEST_GITHUB_DW`, and `board.sh` writes that read's status lines
   (`status_board_from` in `providers.sh`, the one copy of the status rule) and open issues to
   a file. The driver makes `state.json`'s board from it (with `board.fetched`, its epoch) and,
@@ -218,9 +209,9 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `harness/attention.py` fetches in a thread at most once a poll, writes
   `logs/loop/github.json`, the dashboard's "Needs you". A lockless run writes neither. It makes
   work items (`harness/board.py`), and starts what `harness/scheduler.py` allows as
-  `lib/run-item.sh` children (`Runner`, the phase-1b seam; `implementer:fix`, `lead:build` and
-  `lead:closeout` run as `python3 -m harness.passes.code` instead, `reviewer:*` as
-  `harness.passes.reviewer`, `delegate:*` as `harness.passes.delegate` `tester:*` as
+  children of its own (`Runner`; `implementer:fix`, `lead:build` and
+  `lead:closeout` run as `python3 -m harness.passes.code`, `reviewer:*` as
+  `harness.passes.reviewer`, `delegate:*` as `harness.passes.delegate`, `tester:*` as
   `harness.passes.tester`, `lead:design` and `lead:decompose` as `harness.passes.lead`, `curator` as
   `harness.passes.curator`), GPU sessions beside server-free
   ones. It holds each server's `.driver.lock<sfx>` as `run-loop`, owns every deploy
@@ -265,34 +256,32 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `HARNEST_SESSION_TREE` / `HARNEST_SESSION_BASE` (driver-set; add-only is checked against that sha).
 - `harness/passes/reviewer.py`, `delegate.py` (R17 plan 2) — the architecture and docs reviews and
   R19's delegate (`delegate:rule`, `delegate:suite`) in Python, `python3 -m harness.passes.<name>
-  <queue> <issue>`, at parity with `run-loop.sh`'s passes (`tests/py/test_passes_readers.py`, at
+  <queue> <issue>` (`tests/py/test_passes_readers.py`, at
   `AGENT_USERS=0` and `all`). `common.py` holds what the Python passes share (`Ctx`, `run_agent`,
-  the board helpers), `flags.py` the permission lists of the roles ported so far, mirroring
-  `providers.sh`'s until that copy goes.
+  the board helpers), `flags.py` the permission lists of their roles.
+  Every Python pass was held to the bash one it replaced: `tests/fixtures/passes/` keeps what the bash
+  did for each scenario, and the tests compare with it (`World.recorded`).
 - `harness/passes/housekeeping.py` (R17 plan 2) — what the loop driver does to the board with no
   session: `run` (once a poll: issues someone else filed go to Don, a lifted stabilization freeze
   hands back what it parked, the curator's weekly consolidation report), `park <issue> <reason>` and
-  `labels` (at startup). Held to the bash by `tests/py/test_passes_housekeeping.py`, but for one fix: an
-  issue `gh` could not read is no longer handed back as if nothing else held it.
+  `labels` (at startup). Tested in `tests/py/test_passes_housekeeping.py`; an
+  issue `gh` could not read is not handed back.
 - `harness/passes/lead.py`, `curator.py` (R17 plan 2) — the feature lead's read-only sessions
   (`lead:design`, `lead:decompose`, in the item's lead tree, one at a time per issue through
   `logs/.lead-session.<n>`) and the curator's ruling on one suite-change request, whose outcome on the
-  issue names the landing's commit. Two differences from `lib/features-pass.sh`: a design now obeys
-  `DAY_BUDGET_USD` like every other session, and external filings are parked by the housekeeping alone.
-  Held to the bash by `tests/py/test_passes_lead.py`.
+  issue names the landing's commit. A design obeys
+  `DAY_BUDGET_USD` like every other session. Tested in `tests/py/test_passes_lead.py`.
 - `harness/passes/tester.py` (R17 plan 2) — the tester's sessions, `python3 -m harness.passes.tester
   tester:spec|tester:verify|tester:handoff|tester:answer <issue>` and, with no issue, `tester:task`
   (the standing task, with `harness/task_dry.py`'s dry-round count) and `tester:closures` (the
   `closures-seen` ledger). It leaves `<last-session>.land` for the driver's suite landing. The tester
-  bench runs the same module. Held to `run-loop.sh`'s `tester_pass` by `tests/py/test_passes_tester.py`.
+  bench runs the same module. Tested in `tests/py/test_passes_tester.py`.
 - `harness/passes/code.py` (R17 1b) — `python3 -m harness.passes.code implementer:fix|lead:build|lead:closeout
-  <issue>`: the code passes in Python, one item each, at parity with `run-item.sh`'s
-  `implementer_pass` and `lead_pass` (same prompts, flags, park and escalation branches, audit,
-  progress ledger and `arch_review_after`; `tests/py/test_passes_code.py` diffs both against a stub
-  `claude`). A stranded issue's item runs the triage session that unstrands it, and nothing else; a
+  <issue>`: the code passes, one item each: prompts, flags, park and escalation branches, audit,
+  progress ledger and `arch_review_after` (`tests/py/test_passes_code.py`). A stranded issue's item runs the triage session that unstrands it, and nothing else; a
   ready one, its fix alone (an item's queue is one issue, so the many-issue triage never runs). The
   session's cwd is `HARNEST_CODE_TREE` when set, else `SOURCE_DIR`; `HARNEST_BASE_COMMIT` from the
-  driver stands for `set_base_commit`. `run-loop.sh`'s passes stay as the rollback.
+  driver is the base the gates compare with.
   The loop driver gives every code item its own worktree, `<SOURCE_DIR>-code-<slot>` at
   `origin/develop` (`harness/code_tree.py`, `venv` and `ui/node_modules` linked in), and removes it
   when the item ends (a stopped item's is kept until its slot's next code item, and the next startup
@@ -328,16 +317,6 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   each code item and since when it has waited for a code unit, `code.wait_median_secs` is the
   median wait (first offer to start) of the code items started in the last 24 h, and `code.cap` is
   `LOOP_CODE_SLOTS`. A landing is recorded only for a session that landed commits or was refused.
-- `lib/run-item.sh <pass> <queue> <issue>` (R17; issue-less passes take `<pass>` alone, `park`
-  `<issue> <reason>`) — one pass of `run-loop.sh` for one issue, as a child of the Python
-  scheduler. The queue is part of the item: the pass runs only that queue's branch, for exactly
-  that issue (`HARNEST_ITEM_QUEUE`; no parent-to-stage widening, so a feature parent's spec item
-  never runs a stage's verify outside the deploy drain). It sources `run-loop.sh` with `HARNEST_ITEM=1`, which skips
-  the lock, the startup deploy, `check_target_on_develop`, the plugin-tree refresh, every
-  suite commit and `main`. A tester or curator item runs in `HARNEST_SESSION_TREE` (its own
-  suite worktree, `harness/suite_tree.py`) and leaves `<last-session>.land` for the
-  scheduler's `land()`; `park <issue> <reason>` parks with Don for the scheduler (a deploy
-  that failed twice). The pass list and environment are in its header.
 - `run-release.sh` / `lib/release.sh` / `agents/release/` (R14) — cuts a release in stages
   Don runs: `freeze`, `check`, `review`, `notes`, `gates`, `accept`, `status`, `cut`. It
   records each gate as a marker comment on the release issue, keyed to the full
@@ -357,10 +336,10 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
 - `lib/classify.jq` (R12) — the ticket protocol's state machine, in one place. It maps
   every open issue (labels, parent, blockers, sub-issue counts, the lead's phase markers)
   to the queue that runs it next, or to `don`, `wait`, `external` or `stranded`. Every
-  driver queue (`queue_issues`/`still_ready` in `providers.sh`), the digest and the
+  driver queue (through `lib/board.sh`), the digest and the
   post-session audit read it. "Stranded" means no queue will ever pick the issue up: the
   audit warns on it, the digest lists it, and the implementer's triage unstrands it
-  (`stranded_here` in `run-loop.sh`). Change who acts on what here, not in a
+  (`stranded_here` in `harness/passes/code.py`). Change who acts on what here, not in a
   driver.
 - `run-bench.sh` / `bench/` — the replay benchmark (roadmap R1). It re-runs the
   implementer, with its real role prompt plus `bench/replay-note.md`, on curated
@@ -392,7 +371,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   no `launchctl`/`osascript`/`open`/`security`, no keychain or ssh agent, stub
   `gh`/`ssh`/`curl`, and no network but a local proxy to `api.anthropic.com`. `--probe`
   checks that from inside the sandbox (33 probes), and every run checks it first. No driver lock.
-- `run-curate.sh` / `agents/curator/` (R5; `audit` kind here, `review` kind in `run-loop.sh`), `run-retro.sh` / `agents/RETRO.agent.md`
+- `run-curate.sh` / `agents/curator/` (R5; `audit` kind here, `review` kind in `harness/passes/curator.py`), `run-retro.sh` / `agents/RETRO.agent.md`
   (R7) and `run-digest.sh` (R9; its "Deferred" section, R15, is built without the model)
   are standalone drivers that only propose changes. None of
   them edits a suite, prompt or driver, and none takes the driver lock (no MCP).

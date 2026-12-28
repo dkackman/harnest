@@ -55,7 +55,6 @@ TICKET_REPO="${TICKET_REPO:-dkackman/diffusers-workflow}"
 TICKET_OWNER="${TICKET_OWNER:-dkackman}"   # GitHub login whose issues the agents may act on unasked
 HARNESS_REPO="${HARNESS_REPO:-dkackman/harnest}"   # this repo: where suite-change requests are filed
 ONLY_ISSUES="${ONLY_ISSUES:-}"
-unset HARNEST_ITEM HARNEST_ITEM_QUEUE
 mkdir -p "$LOGS"
 # shellcheck source=../providers.sh
 . "$REPO/providers.sh"

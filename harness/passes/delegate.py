@@ -1,5 +1,4 @@
-"""The escalation delegate, one ruling for Don (R19; run-loop.sh's delegate_pass and
-delegate_suite_pass, ported in R17 plan 2).
+"""The escalation delegate, one ruling for Don (R19).
 
     python3 -m harness.passes.delegate delegate:rule|delegate:suite <issue>
 

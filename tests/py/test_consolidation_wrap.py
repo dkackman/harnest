@@ -62,7 +62,7 @@ class Wrap(unittest.TestCase):
 
 
 class RealParser(unittest.TestCase):
-    """The exact argv run-loop.sh's consolidation_pass passes at AGENT_USERS=all, through argparse."""
+    """The exact argv the loop's housekeeping passes at AGENT_USERS=all, through argparse."""
 
     def test_the_wrap_run_loop_passes_survives_argparse_and_reaches_the_clone_runner(self):
         from harness import agent_clone

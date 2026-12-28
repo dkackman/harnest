@@ -25,12 +25,12 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   that runs next.
 - **A release freeze** (R14): while an open issue labeled `release` exists (owner:don, titled
   with the version), `lib/classify.jq` holds every agent queue at `wait` except issues
-  labeled `release-blocker`, and `run-loop.sh` holds the tester's standing task
-  (`release_freeze` in `providers.sh`). Closing the release issue lifts it.
-  `touch logs/stop-after-cycle` is the other freeze: the loop exits at the next cycle
-  boundary. **dw's stabilization freeze** (`docs/stabilization/FREEZE` on its `develop`, read by
+  labeled `release-blocker`, and the loop holds the tester's standing task
+  (`release_freeze`). Closing the release issue lifts it.
+  `touch logs/stop-after-cycle` is the other freeze: the loop exits once its running
+  sessions end. **dw's stabilization freeze** (`docs/stabilization/FREEZE` on its `develop`, read by
   `lib/freeze.py`) stops features and lead builds and has `guard.py` refuse new surface and
-  metric rises (the ratchet is on only during it, Don 2026-12-05); the hot zone outlives it, and `unpark_pass` hands back what it parked (roadmap "stage C").
+  metric rises (the ratchet is on only during it, Don 2026-12-05); the hot zone outlives it, and the housekeeping hands back what it parked (roadmap "stage C").
 - **Security holes are private** (R14 item 3). A finding where a boundary didn't hold
   goes to a draft GitHub security advisory via `scripts/file-advisory.sh`, never a public
   issue. That covers a gate, a path, a URL, a disclosure, or a destructive call without
@@ -65,8 +65,8 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   ask for a proposal, or route out of band. It is also where any
   issue filed by a GitHub login other than `TICKET_OWNER` (default `dkackman`) lands: both agents
   run as that login, so their own filings pass, but a third party filing on the public repo must
-  not be picked up unattended. `run-loop.sh` (`park_external_issues`) relabels such issues
-  `owner:don` + `status:needs-approval` with an explanatory comment before every cycle, and the
+  not be picked up unattended. The loop's housekeeping (`park_external` in `harness/passes/housekeeping.py`) relabels such issues
+  `owner:don` + `status:needs-approval` with an explanatory comment once a poll, and the
   implementer's triage repeats the check; only a human hands one back in. The implementer
   triages every issue for duplicates and fixes already on `develop`/`lem` before reproducing,
   checking both open and closed issues (`gh issue list --state all`) — a closed issue is still
@@ -81,7 +81,7 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   The one exception is a fix that changed only text neither the server nor the plugin serves
   (README, non-guide `docs/`): the implementer labels it `docs-review` at hand-off (or the
   tester does on meeting one it can't observe), `lib/classify.jq` routes it to
-  `reviewer:docs`, and `run-loop.sh`'s `reviewer_pass` (`agents/reviewer/`, on the tester's
+  `reviewer:docs`, and `harness/passes/reviewer.py` (`agents/reviewer/`, on the tester's
   model, read-only against the plugin tree at `origin/develop`) closes it as `completed` with
   `status:reviewed` — never `status:verified`, which `guard.py` refuses it — or bounces it.
   The tester stays source-blind: that is why this is a separate role, not a wider fence.
@@ -143,5 +143,5 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
 
 When editing either role prompt, keep the asymmetry intact: any change that gives the tester
 code or box access, or lets the implementer self-verify, defeats the purpose of the setup.
-The status board in `run-loop.sh` queries `gh issue list --json number,title,labels`, so keep
+The board (`lib/board.sh`, `lib/classify.jq`) reads the labels, so keep
 the `owner:*` / `status:*` label prefixes if you change the label scheme.

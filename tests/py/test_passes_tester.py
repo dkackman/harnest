@@ -1,4 +1,4 @@
-"""harness/passes/tester.py against the bash passes (R17 plan 2).
+"""harness/passes/tester.py held to what the bash passes did (R17 plan 2).
 
 python3 -m unittest tests.py.test_passes_tester -v
 """
@@ -28,10 +28,10 @@ class Tester(Parity):
         (self.t / "do").write_text(sh + "\n")
 
     def per_issue(self, queue, n, board, **kw):
-        return self.same("tester", "tester", queue, n, board, **kw)
+        return self.same("tester", queue, n, board, **kw)
 
     def whole(self, kind, board, **kw):
-        return self.same("tester", f"tester-{kind}", f"tester:{kind}", None, board, **kw)
+        return self.same("tester", f"tester:{kind}", None, board, **kw)
 
     def closed(self, n, *labels):
         return dict(issue(n, ["owner:tester", *labels]), state="CLOSED")

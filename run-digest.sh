@@ -13,7 +13,7 @@
 # and a recommendation per issue. The commands are the driver's, built from
 # each issue's state, so a model can't hand a plan review to the
 # implementer. It can't act on anything, so it can't be talked into acting by an
-# issue body; comments by other logins are withheld as in run-loop.sh.
+# issue body; comments by other logins are withheld as in the loop's sessions.
 # Median days parked is printed on its own line: that is R9's measure.
 
 set -euo pipefail

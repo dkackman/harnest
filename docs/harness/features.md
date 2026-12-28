@@ -5,7 +5,7 @@ issue labeled `feature`, and you start one by swapping its `owner:don` for `owne
 An `idea` goes the same way: its first design session decides whether it is a feature, a
 single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
 
-1. **Design** (`lib/features-pass.sh`, which `run-loop.sh` runs each cycle when a design or
+1. **Design** (`harness/passes/lead.py`, run by the loop when a design or
    decompose waits). The lead first checks the proposal against the code
    with one read-only sweep, and measures demand (`field-report` issues, real use in your
    own workspaces). It then posts a plan that opens with a verdict: **build**, **build
@@ -14,15 +14,15 @@ single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
    `status:plan-review`. You answer in comments and swap the owner back. The plan is one
    comment, edited in place.
 2. **Approve.** You add `status:plan-approved`. No agent can: the guard refuses it.
-3. **Decompose** (`lib/features-pass.sh`). Each stage becomes a sub-issue, ordered by "blocked
+3. **Decompose** (`harness/passes/lead.py`). Each stage becomes a sub-issue, ordered by "blocked
    by" links. A stage that needs another feature is blocked by that issue.
-4. **Spec** (`run-loop.sh`, tester). The tester writes each stage's acceptance cases from
+4. **Spec** (tester). The tester writes each stage's acceptance cases from
    the plan, before any code, as `pending: #<stage>` suite cases. The regression agent
    skips them.
-5. **Build** (`run-loop.sh`, lead pass). One stage per cycle, once it has no open blocker.
+5. **Build** (lead, in the code pool). One stage at a time, once it has no open blocker.
    The lead fans code-only work out to `claude-sonnet-5-6` subagents, then integrates, merges to
-   `develop`, deploys once, and hands off.
-6. **Verify** (`run-loop.sh`, tester). The tester checks the stage's repro plus its
+   `develop` and hands off; the driver deploys.
+6. **Verify** (tester). The tester checks the stage's repro plus its
    pending cases. A pass removes the `pending:` lines; a bounce goes back to the lead.
 7. **Close out.** Once every stage is closed, the lead writes the design record as a comment
    on the parent (a file in dw only when something cites the plan), and the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # R19's escalation delegate, outside the guard (test-guard.sh) and the
-# classifier (classify-cases.json): run-loop.sh's delegate_record, which
+# classifier (classify-cases.json): harness/passes/delegate.py's record, which
 # logs a ruling to logs/delegate.jsonl from the comment the session posted,
 # and run-digest.sh's delegate_section, which lists them for Don.
 . "$(dirname "$0")/lib.sh"
@@ -8,7 +8,17 @@ L="$T/logs"; mkdir -p "$L"
 # shellcheck disable=SC2034  # read by the evaluated functions
 TICKET_REPO=dkackman/diffusers-workflow DELEGATE_MODEL=claude-opus-5-5 LOGS="$L" LAST_SESSION="$L/last"
 printf 'usage: turns=3 duration=20s cost=$0.17 ctx_peak=30k\n' > "$LAST_SESSION"
-eval "$(sed -n '/^delegate_record() {/,/^}/p' "$HARNEST/run-loop.sh")"
+delegate_record() {  # harness/passes/delegate.py's record, over the comment in GHOUT
+  (cd "$HARNEST" && GHOUT="$GHOUT" python3 - "$L" "$TICKET_REPO" "$DELEGATE_MODEL" "$1" <<'EOP'
+import os, sys, types
+from pathlib import Path
+from harness.passes import common, delegate
+logs, repo, model, n = sys.argv[1:]
+common._gh = lambda *a: os.environ["GHOUT"]
+delegate.record(types.SimpleNamespace(last=Path(logs, "last"), logs=Path(logs), role=lambda _: types.SimpleNamespace(model=model)), repo, int(n))
+EOP
+  )
+}
 eval "$(sed -n '/^delegate_section() {/,/^}/p' "$HARNEST/run-digest.sh")"
 gh() { printf '%s' "$GHOUT"; }
 

@@ -55,6 +55,6 @@ python3 -m harness.drivers.fleet preflight
 - **Commits:** the driver commits suite and `regression-perf/` changes before and after
   every level. It flags any commit that removed lines.
 
-Run it by hand, from cron, or with the `loop` skill. `run-loop.sh` and `run-regression.sh`
-share a lock (`logs/.driver.lock`) and wait for each other, because an implementer deploy
+Run it by hand, from cron, or with the `loop` skill. The loop and `run-regression.sh`
+share a lock per server (`logs/.driver.lock` for lem) and wait for each other, because a deploy
 would restart the server partway through a regression run.

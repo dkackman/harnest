@@ -2,7 +2,7 @@
 
 These are standalone, read-only drivers. Each one proposes changes and never applies
 them. Harness proposals go to a human. Suite proposals get a ruling from the curator's
-review session in `run-loop.sh` (below), which escalates judgment calls to a human.
+review session in the loop (below), which escalates judgment calls to a human.
 
 - **`run-curate.sh [level]`** runs one Opus session per regression level. It reads the
   suite, its perf history and what recent runs cost per chunk, then files one issue on this
@@ -12,7 +12,7 @@ review session in `run-loop.sh` (below), which escalates judgment calls to a hum
   The first run (harnest#2, applied 2026-09-23) moved 40 cases from smoke to complete,
   leaving smoke at 56 cases against a 30 min / $13 budget. The first measured run after
   it (61 cases, 2026-09-23) took 61 min and $14.53, so smoke's budget is now 65 min / $16.
-- **Curator review** (`curator_pass` in `run-loop.sh`, on the tester's model). One session
+- **Curator review** (`harness/passes/curator.py`, on the tester's model). One session
   per open `suite` request on this repo, from any agent or from an audit.
   - It applies what the record settles: a stale reference, an expectation that a
     verified or `breaking-change` issue changed on purpose, or a `pending:` case brought
