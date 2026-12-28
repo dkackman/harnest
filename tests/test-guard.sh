@@ -186,9 +186,13 @@ rowr 2 "$HARNEST/scripts/perf-check.sh x && date"
 rowr 2 "x=\$($HARNEST/scripts/perf-check.sh x)"
 rowr 0 "$HARNEST/scripts/file-advisory.sh --summary 'a; b & cd d' --description-file /tmp/y --severity low" /tmp
 rowr 0 'wc -l scripts/perf-check.sh'
-# a $ parted from its quote or bracket by a line continuation, whatever the role
+# a $ parted from what follows it by a line continuation, whatever the role
 for r in implementer lead curator reviewer consumer; do
-  for q in "'" '"' '(' '{'; do row 2 $r "" $none "$(printf 'echo $\\\n%sx' "$q")"; done
+  for q in "'" '"' '(' '{' L; do row 2 $r "" $none "$(printf 'echo $\\\n%sx' "$q")"; done
+done
+for r in implementer lead curator; do
+  row 2 $r "" $none "$(printf 'gh issue edit 5 --add-label $\\\nL')"
+  row 2 $r "" $none "$(printf 'gh issue edit 5 --add-label "$\\\nL"')"
 done
 row 0 lead "" $none "$(printf 'echo $HOME \\\n"x"')"
 # text in single quotes runs nothing, so a finding may quote code; everywhere else it runs
