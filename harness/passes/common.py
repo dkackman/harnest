@@ -1,0 +1,410 @@
+"""What every Python pass shares (R17 1b): the item's settings (Ctx), its board reads, one
+session (run_agent), and the frame of a pass's `python3 -m harness.passes.<name> <queue> <issue>`.
+Ported from run-loop.sh's item mode; harness/passes/code.py says how the ports are held to it.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import traceback
+from pathlib import Path
+
+from .. import REPO, board, deploy, outcome, prompts, providers, session, spend, tickets
+from ..log import Log, err
+from ..profile import ProfileError, load, resolve_token, resolve_url
+
+FREEZE = REPO / "lib" / "freeze.py"
+IMPLEMENTER_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,Skill,Agent,WebFetch,WebSearch,TodoWrite"
+
+
+class StartError(Exception):
+    """The item could not start: what run-loop.sh prints on stderr before exit 1."""
+
+
+def _gh(*args):
+    return tickets._gh(*args)
+
+
+def _int(env, key, default):
+    raw = env.get(key) or default
+    if not re.fullmatch(r"-?[0-9]+", raw):
+        raise StartError(f"{key} must be a whole number, got '{raw}'")
+    return int(raw), raw
+
+
+class Ctx:
+    """What run-loop.sh sets up before a pass, from <env> (default
+    os.environ). The server reads (deployed head, freeze, health) and the
+    mcp config file are made on first use. A `${K:-default}` knob takes its
+    default when empty, as in bash."""
+
+    def __init__(self, env=None, repo=None):
+        e = dict(os.environ if env is None else env)
+        self.env = e
+
+        def g(k, d=""):
+            return e.get(k) or d
+
+        self.repo = Path(repo) if repo else REPO
+        self.logs = self.repo / "logs"
+        self.target = g("DW_TARGET", "lem")
+        try:
+            prof = load()
+            self.server = prof.server(self.target)
+        except ProfileError as x:
+            raise StartError(str(x)) from x
+        self.mcp_name = prof.get("mcp.name", "dw")
+        self.sfx = self.server.suffix  # TARGET_SUFFIX
+        tsfx = "" if self.target == "lem" else f"-{self.target}"
+        self.source_dir = g("SOURCE_DIR", os.path.expanduser(f"~/src/dkackman/dw-agent{tsfx}"))
+        self.cwd = g("HARNEST_CODE_TREE", self.source_dir)
+        self.ticket_repo = g("TICKET_REPO", "dkackman/diffusers-workflow")
+        self.owner = g("TICKET_OWNER", "dkackman")
+        provider = g("PROVIDER", "anthropic")
+        self.impl_model = g("IMPLEMENTER_MODEL", "claude-sonnet-5-6")
+        self.tester_model = g("TESTER_MODEL", "claude-opus-5-6")
+        self.impl_provider = g("IMPLEMENTER_PROVIDER", provider)
+        self.tester_provider = g("TESTER_PROVIDER", provider)
+        self.triage_model = g("TRIAGE_MODEL", self.tester_model)
+        self.triage_provider = g("TRIAGE_PROVIDER", self.tester_provider)
+        self.lead_model = g("LEAD_MODEL", self.tester_model)
+        self.lead_provider = g("LEAD_PROVIDER", self.tester_provider)
+        self.lead_worker = g("LEAD_WORKER_MODEL", "claude-sonnet-5-6")
+        self.escalate_after, _ = _int(e, "IMPLEMENTER_ESCALATE_AFTER", "2")
+        # The escalated fix session's model. It follows the tester's unless set,
+        # so a tester trial on a costlier model need not move escalations with it.
+        self.escalate_model = g("IMPLEMENTER_ESCALATE_MODEL", self.tester_model)
+        self.escalate_provider = g("IMPLEMENTER_ESCALATE_PROVIDER", self.tester_provider)
+        self.park_after, self.park_after_raw = _int(e, "IMPLEMENTER_PARK_AFTER", "4")
+        self.claim_max, self.claim_max_raw = _int(e, "IMPLEMENTER_CLAIM_MAX", "10")
+        self.stages_per_cycle, _ = _int(e, "LEAD_STAGES_PER_CYCLE", "1")
+        self.fallback = g("FALLBACK_MODEL")
+        self.autocompact = g("AUTOCOMPACT_TOKENS", "120000")
+        self.impl_budget = g("IMPLEMENTER_BUDGET_USD", "8")
+        self.triage_budget = g("TRIAGE_BUDGET_USD", "3")
+        self.stage_budget = g("LEAD_STAGE_BUDGET_USD", "15")
+        self.closeout_budget = g("LEAD_CLOSEOUT_BUDGET_USD", "3")
+        effort = g("EFFORT", "medium")
+        self.impl_effort = g("IMPLEMENTER_EFFORT", effort)
+        tester_effort = g("TESTER_EFFORT", effort)
+        self.triage_effort = g("TRIAGE_EFFORT", tester_effort)
+        self.lead_effort = g("LEAD_EFFORT", effort)
+        self.day_budget_raw = g("DAY_BUDGET_USD", "0")
+        try:
+            self.day_budget = spend.budget({"DAY_BUDGET_USD": self.day_budget_raw})
+        except ValueError as x:
+            raise StartError(
+                f"DAY_BUDGET_USD must be a number of dollars (0 = uncapped), got '{self.day_budget_raw}'"
+            ) from x
+        try:
+            self.url = resolve_url(self.server, g("DW_URL"))
+            self.token = resolve_token(self.server, None if env is None else e)
+        except ProfileError as x:
+            raise StartError(str(x)) from x
+        last = e.get("HARNEST_LAST_SESSION") or ""
+        if not last:
+            raise StartError(
+                "HARNEST_LAST_SESSION is not set; each item needs its own last-session file "
+                "(logs/.last-session.item.<slot>)"
+            )
+        self.last = Path(last) if os.path.isabs(last) else self.repo / last
+        name = self.last.name
+        self.tag = "." + (name[len(".last-session.") :] if name.startswith(".last-session.") else name)  # PROMPT_TAG
+        self.log = Log(g("HARNEST_LOOP_LOG") or str(self.logs / f"loop{self.sfx}.log"))
+        # set_base_commit's value, or the driver's: None until either is known
+        self.base_commit = e.get("HARNEST_BASE_COMMIT") or None  # empty is unset, as bash's ${:-}
+        self._deployed = e.get("DEPLOYED_HEAD") or None
+        self._frozen = e.get("HARNEST_DW_FROZEN") if e.get("HARNEST_DW_FROZEN") in ("0", "1") else None
+        self._health = None
+        self._mcp = None
+
+    def preflight(self):
+        """run-loop.sh's startup checks that apply to a code item."""
+        if not os.path.isdir(self.source_dir):
+            raise StartError(
+                f"SOURCE_DIR not found: {self.source_dir} (clone it: git clone -b develop "
+                f'https://github.com/{self.ticket_repo}.git "{self.source_dir}" && '
+                f'(cd "{self.source_dir}" && bash ./install.sh))'
+            )
+        path = self.env.get("PATH")
+        for tool, what in (("claude", "claude CLI"), ("gh", "gh CLI"), ("jq", "jq")):
+            if not shutil.which(tool, path=path):
+                raise StartError(f"{what} not on PATH")
+        if _gh("auth", "status") is None:
+            raise StartError("gh CLI not authenticated")
+        try:
+            for p, m in (
+                (self.impl_provider, self.impl_model),
+                (self.tester_provider, self.tester_model),
+                (self.triage_provider, self.triage_model),
+                (self.lead_provider, self.lead_model),
+                (self.escalate_provider, self.escalate_model),
+            ):
+                providers.resolve_model_env(p, m, self.env)
+                providers.validate_fallback_model(p, self.fallback)
+            for x in (self.impl_effort, self.triage_effort, self.lead_effort):
+                providers.effort_flags("anthropic", x)
+        except providers.ProviderError as x:
+            raise StartError(str(x)) from x
+        self.logs.mkdir(parents=True, exist_ok=True)
+
+    # -- the server, read once, when first needed -----------------------------
+    @property
+    def deployed(self):
+        if self._deployed is None:
+            self._deployed = deploy.deployed_head(self.server)
+        return self._deployed
+
+    @property
+    def frozen(self):
+        """DW_FROZEN: "1" while dw's stabilization freeze is on (dw_frozen), read in the
+        driver's HARNEST_DW_MIRROR when it names one (R18 stage 2: Don's mirror at
+        AGENT_USERS=all, SOURCE_DIR itself below)."""
+        if self._frozen is None:
+            at = self.env.get("HARNEST_DW_MIRROR") or self.source_dir
+            p = subprocess.run(["python3", str(FREEZE), "active", at], capture_output=True, stdin=subprocess.DEVNULL)
+            self._frozen = "1" if p.returncode == 0 else "0"
+        return self._frozen
+
+    @property
+    def health(self):
+        """TARGET_HEALTH: "<device> on <host>" off lem, else ""."""
+        if self._health is None:
+            self._health = "" if self.target == "lem" else (deploy.health(self.url, self.token) or "")
+        return self._health
+
+    @property
+    def server_name(self):
+        return "lem" if self.target == "lem" else f"the {self.target} server ({self.health})"
+
+    def implementer_flags(self):
+        """IMPLEMENTER_FLAGS: the implementer's, and the lead's build and close-out."""
+        if self._mcp is None:
+            self._mcp = session.mcp_config(self.mcp_name, self.url, self.token)
+        return [
+            "--mcp-config",
+            self._mcp,
+            "--strict-mcp-config",
+            *session.ISOLATION_FLAGS,
+            "--tools",
+            IMPLEMENTER_TOOLS,
+            "--settings",
+            str(self.repo / "agent-settings" / f"implementer{self.sfx}.json"),
+            "--permission-mode",
+            "auto",
+        ]
+
+    def item_init(self):
+        """item_init: no land note, and an empty last-session file until a
+        session fills it (an item that runs none leaves it empty)."""
+        try:
+            os.unlink(str(self.last) + ".land")
+        except OSError:
+            pass
+        self.last.parent.mkdir(parents=True, exist_ok=True)
+        open(self.last, "w").close()
+
+
+def _ctx(env):
+    return env if isinstance(env, Ctx) else Ctx(env)
+
+
+# --- the board ----------------------------------------------------------------
+
+
+def _invalidate(c):
+    """snapshot_invalidate: the next board read is fresh."""
+    try:
+        os.unlink(board.REPO / "logs" / f".snapshot{c.sfx}.json")
+    except OSError:
+        pass
+
+
+def _rows(c, *queues):
+    """classify_issues for this server, or None (logged once per queue, as
+    queue_issues does) when the board can't be read."""
+    rows = board.snapshot(c.target)
+    if rows is None:
+        for q in queues:
+            c.log.say(f"[loop] could not read the issue board for queue {q}; skipping it this pass", err=True)
+    return rows
+
+
+def _in_queue(rows, n, queue):
+    return [r for r in rows or () if r.number == n and r.queue == queue]
+
+
+def still_ready(c, n, queue):
+    """still_ready: one fresh board read, the last look before a session."""
+    _invalidate(c)
+    return bool(_in_queue(_rows(c, queue), n, queue))
+
+
+def _labels(c, n):
+    out = _gh("issue", "view", str(n), "--repo", c.ticket_repo, "--json", "labels", "--jq", ".labels[].name")
+    return None if out is None else out.splitlines()
+
+
+def claimed_here(c, n):
+    """claimed_here <n>: #n carries this loop's target:<loop> label."""
+    return f"target:{c.target}" in (_labels(c, n) or [])
+
+
+def lem_loop_running(c):
+    try:
+        pid, name = (c.logs / ".driver.lock" / "owner").read_text().split()[:2]
+    except (OSError, ValueError):
+        return False
+    if name != "run-loop" or not pid.isdigit():
+        return False
+    try:
+        os.kill(int(pid), 0)  # as `kill -0`: a pid this user can't signal is not lem's loop
+    except OSError:
+        return False
+    return True
+
+
+def shared_passes_here(c):
+    sp = c.env.get("SHARED_PASSES") or ""
+    if sp in ("0", "1"):
+        return sp == "1"
+    return c.target == "lem" or not lem_loop_running(c)
+
+
+# --- one session --------------------------------------------------------------
+
+
+def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cwd, flags, env=None):
+    """run_agent: one fresh claude session in <cwd> with <flags>, <env> added to its
+    HARNEST_* variables, then the audit and the progress ledger. <tag> names what it works:
+    "#5" is an issue on the ticket repo. Returns whether it ran to its own end (SESSION_OK),
+    or None when none was started."""
+    label = f"{role}:{tag}"
+    if spend.reached(str(c.logs), c.day_budget):
+        open(c.last, "w").close()
+        c.log.say(
+            f"[{label}] not started: day budget reached (${spend.today(str(c.logs)):.2f} of "
+            f"DAY_BUDGET_USD=${c.day_budget_raw} today)"
+        )
+        return None
+    prompt_file = c.logs / f".prompt.{role}{c.sfx}.{kind}{c.tag}.md"
+    try:
+        model_env = providers.resolve_model_env(provider, model, c.env)
+        model_flags = providers.session_flags(provider, model, effort, budget, c.fallback, c.autocompact)
+        prompts.role_prompt(role, kind, prompt_file)
+    except (providers.ProviderError, prompts.PromptError, OSError):
+        c.log.say(f"[{label}] session failed, continuing")
+        return None
+    issue_n = int(tag[1:]) if re.fullmatch(r"#[0-9]+", tag) else None
+    before = tickets.issue_fingerprint(c.ticket_repo, issue_n) if issue_n is not None else ""
+    if c.sfx and (prompts.AGENTS / role / "target.md").is_file():
+        note = prompts.target_note(
+            role,
+            {
+                "TARGET": c.target,
+                "SERVER": c.health,
+                "URL": c.url,
+                "DEPLOY": deploy.deploy_cmd(c.server),
+                "HOST": c.server.host,
+                "SERVER_DIR": c.server.remote_dir,
+                "SERVER_HOME": c.server.home,
+            },
+        )
+        with open(prompt_file, "a", encoding="utf-8") as f:
+            f.write("\n" + note)
+    session_env = {
+        "HARNEST_SESSION_KIND": kind,
+        "HARNEST_TARGET": c.target,
+        "HARNEST_TARGET_HOST": c.server.host,
+        "HARNEST_ROLE": role,
+        "HARNEST_TICKET_REPO": c.ticket_repo,
+        "HARNEST_ISSUE": "" if issue_n is None else str(issue_n),
+        "SUITE_EDITS": "1",  # run-loop.sh exports it; providers.sh's 0 is the standalone drivers'
+    }
+    if c.base_commit is not None:
+        session_env["HARNEST_BASE_COMMIT"] = c.base_commit
+    session_env.update(env or {})
+    session.run(
+        label,
+        f"{role}{c.sfx}{c.tag}",
+        cwd,
+        prompt_file,
+        prompt + "\n\n" + prompts.runtime_note(role, provider, model),
+        [*model_flags, *flags],
+        model_env=model_env,
+        session_env=session_env,
+        logs=str(c.logs),
+        last=str(c.last),
+        log=c.log,
+        header=f"cycle item: {label}",
+        role=role,
+    )
+    ok = outcome.ok(str(c.last))
+    if issue_n is not None:
+        tickets.audit_issue(c.ticket_repo, issue_n, role, c.log.say, c.target)
+        if outcome.ran(str(c.last)):
+            tickets.note_progress(c.ticket_repo, issue_n, before, label, f"{role}:{kind}", c.logs, c.log.say, c.sfx)
+    return ok
+
+
+# --- the prompts' issue blocks ------------------------------------------------
+
+
+def _context_raw(c, n, brief=False):
+    """issue_context's output as bash's `issue_context n; echo` sees it: its
+    trailing newline(s) kept (a $( ) around the whole block strips them only
+    at its end)."""
+    body_cap, comment_n = (2000, 1) if brief else (8000, 6)
+    raw = _gh("issue", "view", str(n), "--repo", c.ticket_repo, "--json", "number,title,labels,body,comments,author")
+    out = (
+        tickets._jq(tickets._CONTEXT_JQ, raw, strs={"me": c.owner}, jsons={"bc": body_cap, "cn": comment_n})
+        if raw
+        else None
+    )
+    return out if out else "## #%d (the driver could not fetch it; use gh issue view)\n" % n
+
+
+def _context(c, n):
+    return tickets.issue_context(c.ticket_repo, n, owner=c.owner)
+
+
+def _ticket_head(c):
+    return f"Tickets are GitHub Issues on {c.ticket_repo}; use the gh CLI to read/act on them. The repo owner is @{c.owner}"
+
+
+# --- a pass as a command -------------------------------------------------------
+
+
+def item_main(queues, name, run_item, argv=None):
+    """`<module> <queue> <issue>`: the exit code, as lib/run-item.sh's. <queues> maps each queue
+    the pass takes to the name its driver-error line uses."""
+    argv = sys.argv[1:] if argv is None else argv
+    usage = f"usage: python3 -m harness.passes.{name} {'|'.join(queues)} <issue>"
+    if len(argv) != 2 or argv[0] not in queues:
+        err(usage)
+        return 1
+    queue, raw = argv
+    if not re.fullmatch(r"[0-9]+", raw):
+        err(f"{name}.py: <issue> must be a number, got '{raw}'")
+        return 1
+    n = int(raw)
+    session.stop_on_sigterm()
+    try:
+        c = Ctx()
+        c.preflight()
+    except StartError as e:
+        err(str(e))
+        return 1
+    os.environ.setdefault("LOGS", str(c.logs))  # tickets' snapshot_invalidate
+    c.item_init()
+    try:
+        run_item(queue, n, c)
+    except Exception:
+        traceback.print_exc()
+        c.log.say(f"[item] {queues[queue]} #{n} failed (driver error)", err=True)
+        return 1
+    return 0
