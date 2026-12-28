@@ -38,6 +38,11 @@ def run(argv, cwd=None, timeout=None, environ=None, check=False):
     )
 
 
+def run_bytes(argv, cwd):
+    """argv in the agent clone, its output as bytes: a diff or a test's output need not be UTF-8."""
+    return subprocess.run(agent_user.wrap(argv, ROLE, {}), cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True)
+
+
 def git(*args, cwd=None, check=False, timeout=None, environ=None):
     """gitops.git's signature and result, run by run()."""
     return run(["git", *args], cwd=cwd, timeout=timeout, environ=environ, check=check)
@@ -52,8 +57,7 @@ def main(argv=None):
     if len(a) < 3 or a[0] != "run":
         print("usage: python3 -m harness.agent_clone run <cwd> [--] <argv...>", file=sys.stderr)
         return 2
-    # bytes, not text: a diff or a test's output need not be UTF-8
-    cp = subprocess.run(agent_user.wrap(a[2:], ROLE, {}), cwd=a[1], stdin=subprocess.DEVNULL, capture_output=True)
+    cp = run_bytes(a[2:], cwd=a[1])
     sys.stdout.buffer.write(cp.stdout)
     sys.stderr.buffer.write(cp.stderr)
     return cp.returncode if cp.returncode >= 0 else 128 - cp.returncode

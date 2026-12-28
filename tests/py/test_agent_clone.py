@@ -100,6 +100,10 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.cli("run", "/tmp", "--", "sh", "-c", "exit 3").returncode, 3)
 
     def test_cli_passes_streams(self):
+        raw = subprocess.run(
+            [sys.executable, "-m", "harness.agent_clone", "run", "/tmp", "printf", r"\351"],
+            cwd=REPO, env={**os.environ, "AGENT_USERS": "0"}, capture_output=True)  # fmt: skip
+        self.assertEqual(raw.stdout, b"\xe9")  # not UTF-8, passed on as it is
         cp = self.cli("run", "/tmp", "--", "sh", "-c", "echo out; echo err >&2")
         self.assertEqual((cp.stdout, cp.stderr), ("out\n", "err\n"))
 
