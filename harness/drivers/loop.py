@@ -2361,8 +2361,9 @@ class Loop:
             # R18: as harnest-tester its sessions edit suite trees, which only the Python driver
             # makes; it finds the plugin's source itself (Don's mirror at `all`)
             name, argv = "harness.drivers.regression", [sys.executable, "-m", "harness.drivers.regression"]
-            env.pop("SOURCE_DIR", None)
-            env.pop("PLUGIN_TREE", None)
+            env.pop("PLUGIN_TREE", None)  # theirs is an export under AGENT_ROOT
+            if agent_trees():
+                env.pop("SOURCE_DIR", None)  # the agent's clone, which the driver refuses
         log = self.logs / f"nightly-regression{srv.sfx}.log"
         srv.log.say(f"[nightly] {name} {' '.join(self.nightly_level)} (log logs/{log.name})")
         try:

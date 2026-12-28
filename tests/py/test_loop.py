@@ -1632,7 +1632,8 @@ class NightlyDriverTest(unittest.TestCase):
             argv, env = self.nightly(users)
             self.assertEqual([loop.sys.executable, "-m", "harness.drivers.regression"], argv[:3])
             self.assertEqual(users, env["AGENT_USERS"])
-            self.assertNotIn("SOURCE_DIR", env)  # the driver refuses one at `all`
+            # the driver refuses one at `all`; below it the clone is Don's, and his to name
+            self.assertEqual(None if users == "all" else "/r/clones/dw-agent", env.get("SOURCE_DIR"))
             self.assertTrue(env["HARNEST_HELD_LOCK"].startswith(f"{os.getpid()} "))
 
     def test_at_0(self):

@@ -583,7 +583,8 @@ The first time, with the merged `main` pulled into the loop's checkout:
 
 To go back, revert the merge that moved it, pull, and restart the loop and the dashboard: the
 nightly and Controls run as you again. One run by hand as you: `AGENT_USERS=0` before the command.
-That edits the checkout itself, as before.
+That edits the checkout itself, as before. Either way back needs a dw clone of yours for the
+plugin: `~/src/dkackman/dw-agent`, or a loop or run started with `SOURCE_DIR` naming one.
 
 ## Undo
 
