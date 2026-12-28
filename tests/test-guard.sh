@@ -216,6 +216,9 @@ echo a'b'$(./scripts/perf-check.sh x)'c'
 echo "$( (./scripts/perf-check.sh x) )"
 echo "$(date '(')$(./scripts/perf-check.sh x)"
 echo $((`./scripts/perf-check.sh x`))
+echo "$( (./scripts/perf-check''.sh x) )"
+echo "$( (./scripts/perf-check\\.sh x) )"
+echo "$( (./scripts/perf-ch\\\neck.sh x) )"
 echo ./scripts/perf-check.sh x | sh
 cat ./scripts/perf-check.sh | bash
 ROWS
