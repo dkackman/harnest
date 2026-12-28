@@ -499,6 +499,11 @@ eq  "  a loop rolled back to 0 takes the jobs with it" 0 "$(rec unset "$T/ra/har
 printf 'AGENT_USERS=al\n' > "$T/ra/harnest/logs/loop.settings"
 eq  "  a value that is no mode refuses, never don" refused "$(rec unset "$T/ra/harnest")"
 rm "$T/ra/harnest/logs/loop.settings"
+mkdir -p "$T/ra/harnest/logs/loop"; echo '{"agent_users": "all"}' > "$T/ra/harnest/logs/loop/state.json"
+eq  "  settings forgotten under a running loop: the loop's own value" all "$(rec unset "$T/ra/harnest")"
+printf 'AGENT_USERS=0\n' > "$T/ra/harnest/logs/loop.settings"
+eq  "  the loop's own value comes before what the next start will take" all "$(rec unset "$T/ra/harnest")"
+rm -r "$T/ra/harnest/logs/loop" "$T/ra/harnest/logs/loop.settings"
 eq  "  nothing recorded: consumer, loop.zsh's default there" consumer "$(rec unset "$T/ra/harnest")"
 
 # --- R18 stage 2: git in the agent clone runs as the agent at AGENT_USERS=all

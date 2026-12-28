@@ -548,7 +548,8 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    `cd /Users/Shared/harnest/harnest && AGENT_USERS=consumer scripts/loop.zsh restart`.
    The dashboard started at `all` would keep `all` for its Controls, so it has to go too. The
    agent's clones and your mirrors stay where they are, so going forward again is step 4 alone.
-   `consumer` is remembered in place of `all` from then on.
+   `consumer` is remembered in place of `all` from then on, and the scheduled retro and audit go
+   back to running as you with it.
 
 What stays as you, at any setting: the nightly regression (it runs on the `~/src` clones at
 `AGENT_USERS=0`) and the weekly launchd bench. The other launchd jobs follow the loop's recorded

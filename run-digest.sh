@@ -271,7 +271,7 @@ agent_prepare digest "$REPO" || agent_ok=0
 - For a plan review (status:plan-review), 'approve' means approve the plan as posted; 'reject' means don't build.
 
 $context" --model "$DIGEST_MODEL" ${DIGEST_LIMIT[@]+"${DIGEST_LIMIT[@]}"} \
-  --strict-mcp-config "${ISOLATION_FLAGS[@]}" --tools "" < /dev/null)"
+  --strict-mcp-config "${ISOLATION_FLAGS[@]}" --tools "" < /dev/null)" || rows=""   # the rest of the digest stands without it
 
 # The table, most-overdue first, with the driver's commands.
 table="| # | days | the ask | recommended | approve / hand back | reject |

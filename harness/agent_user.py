@@ -14,6 +14,7 @@ docs/superpowers/specs/2026-12-14-r18-agent-users.md.
 
 import contextlib
 import grp
+import json
 import os
 import pwd
 import re
@@ -62,6 +63,36 @@ def mode(environ=None):
     if m not in MODES:
         raise ValueError(f"AGENT_USERS={m!r}: expected one of {', '.join(MODES)}")
     return m
+
+
+def recorded_mode(checkout, environ=None):
+    """The AGENT_USERS a driver started without one takes, or "" to leave it unset (0). In
+    AGENT_ROOT's checkout, the live loop's, that is what the loop driver last ran at
+    (agent_users in logs/loop/state.json), else what scripts/loop.zsh remembered for the next
+    start (logs/loop.settings, which its `forget` removes under a running loop), else loop.zsh's
+    own default there, consumer. A launchd or dashboard start has no AGENT_USERS of its own, and
+    must not run as don what the loop runs as an agent. A set value wins, and any other checkout
+    is left alone. ValueError on a recorded value that is not a mode: never don by accident."""
+    e = _env(environ)
+    if e.get("AGENT_USERS"):
+        return mode(e)
+    checkout = os.path.realpath(checkout)
+    if checkout != os.path.realpath(os.path.join(root(e), "harnest")):
+        return ""
+    logs = os.path.join(checkout, "logs")
+    v = ""
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        with open(os.path.join(logs, "loop", "state.json"), encoding="utf-8") as f:
+            v = str(json.load(f).get("agent_users") or "")
+    if not v:
+        with contextlib.suppress(FileNotFoundError), open(os.path.join(logs, "loop.settings"), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("AGENT_USERS="):
+                    v = line.rstrip("\n").partition("=")[2]
+    v = v or CONSUMER
+    if v not in MODES:
+        raise ValueError(f"the loop's logs record AGENT_USERS={v!r}: expected one of {', '.join(MODES)}")
+    return v
 
 
 def user_for(role, environ=None):
@@ -333,12 +364,19 @@ def main(argv=None):
     """`prepare [--secrets A,B] <role> <cwd> [file...]`: prints the cwd, one
     handed path per file, `--`, then one prefix word per line; exit 3 when
     the session must not start. `kill <pgid> <sig> <user>`: kill_group (an
-    empty user is don). Used by providers.sh."""
+    empty user is don). `recorded <checkout>`: recorded_mode. Used by providers.sh."""
     import sys
 
     a = list(sys.argv[1:] if argv is None else argv)
     if a[:1] == ["kill"] and len(a) == 4:
         kill_group(int(a[1]), int(a[2]), a[3] or None)
+        return 0
+    if a[:1] == ["recorded"] and len(a) == 2:
+        try:
+            print(recorded_mode(a[1]))
+        except (ValueError, OSError) as e:
+            print(f"agent_user: {e}", file=sys.stderr)
+            return 3
         return 0
     if a[:1] == ["prepare"]:
         a = a[1:]
@@ -356,7 +394,7 @@ def main(argv=None):
             return 3
         print("\n".join([cwd, *handed, "--", *prefix]))
         return 0
-    print("usage: python3 -m harness.agent_user prepare|kill ...", file=sys.stderr)
+    print("usage: python3 -m harness.agent_user prepare|kill|recorded ...", file=sys.stderr)
     return 2
 
 

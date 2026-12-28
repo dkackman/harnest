@@ -979,6 +979,7 @@ else
 fi
 # the scheduled drivers, started as launchd does (no AGENT_USERS) in AGENT_ROOT's checkout,
 # run as the loop's recorded mode says: retro and curate as the code agent, digest as the consumer
+rm -f "$T/h/logs/loop/state.json"  # an earlier scenario's loop, which would decide instead
 mkdir -p "$T/agent-root3"; ln -s "$T/h" "$T/agent-root3/harnest"
 printf 'AGENT_USERS=all\n' > "$T/h/logs/loop.settings"
 sched() {
@@ -1003,10 +1004,17 @@ fi
 if id harnest-tester >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-consumer; then
   sched ./run-digest.sh
   eq  "schedules: the digest exits cleanly at the recorded all" 0 $?
+  eq  "  with one session" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
   has "  its summary as harnest-tester" "-n -u harnest-tester -H" "$(cat "$T/sudo2.log" 2>/dev/null)"
 else
   echo "  (skipped: R18 scheduled digest check, no harnest-tester account here)"
 fi
+printf 'AGENT_USERS=0\n' > "$T/h/logs/loop.settings"
+mkdir -p "$T/badclaude"; printf '#!/bin/sh\nexit 78\n' > "$T/badclaude/claude"; chmod +x "$T/badclaude/claude"
+rm -f "$T/h/logs/digest.md"
+sched env PATH="$T/badclaude:$PATH" ./run-digest.sh
+eq  "digest: a session that fails does not lose the digest" 0 $?
+has "  which is still written" "1 parked" "$(cat "$T/h/logs/digest.md" 2>/dev/null)"
 printf 'AGENT_USERS=nonsense\n' > "$T/h/logs/loop.settings"
 sched ./run-retro.sh
 eq  "schedules: a recorded value that is no mode stops the job" 1 $?

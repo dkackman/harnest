@@ -188,6 +188,11 @@ and the plan works from it. In brief:
 
 ## The scheduled jobs (deferred)
 
+> Superseded 2026-12-27: retro, curate and digest now take the loop's own value
+> (`recorded_mode` in `harness/agent_user.py`, from `logs/loop/state.json`, then
+> `logs/loop.settings`), so there is no `AGENT_ROOT/agent-users` file. Neither the retro nor the
+> audit can edit files, so no suite-tree landing was needed. The launchd bench still runs as Don.
+
 `AGENT_USERS` reaches only what `scripts/loop.zsh` starts. The launchd jobs (`run-retro.sh`,
 weekly; `run-curate.sh`, weekly; `run-digest.sh`, daily; `bench-if-stale.sh`) never see it, so
 their sessions run as Don at any setting. That includes the digest, a consumer role. For the
