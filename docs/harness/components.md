@@ -10,7 +10,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   `TESTER_TASK_GAP_SECS`: it is the most expensive session and is discovery, not verification) and
   a short "closures" session for a pending `wontfix`/`duplicate` closure, tracked in
   `logs/closures-seen`. A session that starts while the account's rate limit is rejected returns in
-  under a second at $0; a bash driver then sleeps until the reset the event named, and the loop starts
+  under a second at $0; a standalone driver then sleeps until the reset the event named, and the loop starts
   nothing until then, instead of relaunching (37 such sessions spun on 2026-09-21). An issue's labels are read again right before
   its session, so one already handed off by a batch is skipped. Every session runs with
   `--max-budget-usd`
