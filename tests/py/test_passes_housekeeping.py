@@ -31,19 +31,21 @@ class Housekeeping(Parity):
     """run-item.sh's names for them and this module's, over the same board."""
 
     def both(self, bash, py, board, files=None, code=0, **extra):
-        out = []
-        for argv in (["bash", "lib/run-item.sh", *bash], ["python3", "-m", "harness.passes.housekeeping", *py]):
+        def one(argv):
             got = self.one(argv, board, files or {}, extra)
             self.assertEqual((got["exit"], got["sessions"]), (code, []), self.out)
             got["left"].pop(".unparked-stabilization", None)  # a date
             got["stamped"] = (self.h / "logs" / ".unparked-stabilization").exists()
             for f, text in got["left"].items():  # the second each side ran in
                 got["left"][f] = re.sub(r'(_at": )\d+', r"\1N", text) if f == "consolidation.json" else text
-            out.append(got)
-        for k in out[0]:
-            if k != "exit":
-                self.assertEqual(out[1][k], out[0][k], k)
-        return out[1]
+            return got
+
+        want = self.recorded(lambda: one(["bash", "lib/run-item.sh", *bash]))
+        got = one(["python3", "-m", "harness.passes.housekeeping", *py])
+        same = self.steady(got)
+        for k in want:
+            self.assertEqual(same[k], want[k], k)
+        return got
 
     def keep(self, board, **kw):
         return self.both(["housekeeping"], ["run"], board, **kw)
@@ -149,14 +151,15 @@ class Housekeeping(Parity):
         self.assertIn("could not park (gh failed)", " ".join(got["log"]))
 
     def test_labels(self):
-        made = []
-        for argv in (["bash", "lib/run-item.sh"], ["python3", "-m", "harness.passes.housekeeping"]):
+        def made(*argv):
             log = self.t / "gh.log"
             log.write_text("")
             self.assertEqual(self.one([*argv, "labels"], [], {}, {"FAKE_GH_LOG": str(log)})["exit"], 0, self.out)
-            made.append([ln for ln in log.read_text().splitlines() if "label create" in ln])
-        self.assertEqual(*made)
-        self.assertEqual(len(made[0]), 11)
+            return [ln for ln in log.read_text().splitlines() if "label create" in ln]
+
+        got = made("python3", "-m", "harness.passes.housekeeping")
+        self.assertEqual(self.steady(got), self.recorded(lambda: made("bash", "lib/run-item.sh")))
+        self.assertEqual(len(got), 11)
 
     def test_a_bad_call(self):
         for args in ([], ["park", "2"], ["park", "x", "why"], ["run", "2"], ["unpark"]):

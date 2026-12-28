@@ -104,12 +104,15 @@ class Lead(Parity):
     def held(self, owner):
         """The pass with logs/.lead-session.30 already there."""
         argv = ["sh", "-c", 'mkdir logs/.lead-session.30; [ -z "$1" ] || echo "$1" > logs/.lead-session.30/owner; shift; exec "$@"', "-", owner]  # fmt: skip
-        out = []
-        for cmd in (["bash", "lib/run-item.sh", "features"], ["python3", "-m", "harness.passes.lead"]):
+
+        def run(*cmd):
             got = self.one([*argv, *cmd, "lead:design", "30"], self.idea(), {}, {})
-            out.append((got["exit"], len(got["sessions"]), got["log"], (self.h / "logs" / ".lead-session.30").exists()))
-        self.assertEqual(*out)
-        return out[0]
+            return got["exit"], len(got["sessions"]), got["log"], (self.h / "logs" / ".lead-session.30").exists()
+
+        want = self.recorded(lambda: run("bash", "lib/run-item.sh", "features"))
+        got = run("python3", "-m", "harness.passes.lead")
+        self.assertEqual(self.steady(got), want)
+        return got
 
     def test_one_lead_session_an_issue(self):
         code, sessions, log, there = self.held(f"{os.getpid()} mini-ai")

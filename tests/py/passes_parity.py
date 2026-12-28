@@ -137,17 +137,19 @@ class Parity(tc.World):
     def same(self, module, bash_pass, queue, n, board, files=None, sessions=1, **extra):
         files = files or {}
         item = [queue, str(n)] if n is not None else []
-        want = self.one(["bash", "lib/run-item.sh", bash_pass, *item], board, files, extra)
-        self.assertEqual(want["exit"], 0, self.out)
-        self.assertEqual(len(want["sessions"]), sessions, self.out)
+        want = self.recorded(lambda: self.one(["bash", "lib/run-item.sh", bash_pass, *item], board, files, extra))
+        self.assertEqual((want["exit"], len(want["sessions"])), (0, sessions), "the recording")
         got = self.one(["python3", "-m", f"harness.passes.{module}", queue, *item[1:]], board, files, extra)
         self.assertEqual(got["exit"], 0, self.out)
         self.assertEqual(len(got["sessions"]), sessions, self.out)
-        for a, b in zip(got["sessions"], want["sessions"], strict=False):  # the first diff to read
+        same = self.steady(got)
+        for a, b in zip(same["sessions"], want["sessions"], strict=False):  # the first diff to read
             for k in b:
                 self.assertEqual(a[k], b[k], k)
         for k in want:
-            self.assertEqual(got[k], want[k], k)
+            self.assertEqual(same[k], want[k], k)
+        for s in got["sessions"]:
+            self.assertTrue(s["prompt file"], "no role prompt")
         return got
 
 

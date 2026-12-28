@@ -70,6 +70,15 @@ echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":10,"total
 """
 
 
+RECORDINGS = REPO / "tests" / "fixtures" / "passes"
+STEADY = (  # what differs between two runs of the same thing
+    (re.compile(r"\b\d\d:\d\d:\d\d\b"), "HH:MM:SS"),
+    (re.compile(r"\d{4}-\d\d-\d\d"), "DATE"),
+    (re.compile(r"\b(?=[a-f]*\d)[0-9a-f]{7,40}\b"), "SHA"),
+    (re.compile(r"/logs/\.mcp\.[0-9.A-Za-z_]+\.json"), "/logs/.mcp.X.json"),
+)
+
+
 class World(unittest.TestCase):
     """A fake board, a git origin with develop, a source clone, and a
     harness checkout of symlinks with its own logs/ (both passes write their
@@ -125,6 +134,34 @@ class World(unittest.TestCase):
         }
         for k in ("DW_TOKEN_LEM", "DW_TOKEN_MINI_AI", "DW_URL", "HARNEST_BASE_COMMIT", "HARNEST_CODE_TREE", "LOGS"):
             self.env[k] = None
+
+    def steady(self, x):
+        """<x> with the run's own paths, clocks and commits taken out, and no role prompt: that is
+        agents/<role>/*.md, which may change without a pass changing."""
+        if isinstance(x, dict):
+            return {k: self.steady(v) for k, v in x.items() if k != "prompt file"}
+        if isinstance(x, (list, tuple)):
+            return [self.steady(v) for v in x]
+        if isinstance(x, str):
+            for path, name in ((self.t, "<T>"), (REPO, "<REPO>"), (Path.home(), "~")):
+                x = x.replace(str(path), name).replace(str(path).removeprefix("/private"), name)
+            for rx, to in STEADY:
+                x = rx.sub(to, x)
+        return x
+
+    def recorded(self, run):
+        """What the bash pass did here, recorded before the bash loop was deleted (R17 plan 2). With
+        PASSES_RECORD=1 what <run> does now is recorded instead: for a change that is meant."""
+        self.calls_recorded = getattr(self, "calls_recorded", 0) + 1
+        module, _, test = self.id().removeprefix("tests.py.").partition(".")
+        f, key = RECORDINGS / f"{module}.json", f"{test} {self.calls_recorded}"
+        kept = json.loads(f.read_text()) if f.is_file() else {}
+        if os.environ.get("PASSES_RECORD") == "1":
+            kept[key] = self.steady(run())
+            f.parent.mkdir(exist_ok=True)
+            f.write_text(json.dumps(kept, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+        self.assertIn(key, kept, f"not in {f.name}: record it with PASSES_RECORD=1")
+        return kept[key]
 
     def write_board(self, issues):
         self.board.write_text(json.dumps({R: issues, "h/r": []}))
@@ -546,16 +583,17 @@ class Parity(World):
         pf = words[words.index("--append-system-prompt-file") + 1]
         env = [ln for ln in (self.t / "capture.env").read_text().splitlines() if not ln.startswith("HARNEST_SNAPSHOT")]
         env = [ln for ln in env if not ln.startswith(("HARNEST_ITEM", "HARNEST_LIB"))]
-        return words, Path(pf).read_text(), (self.t / "capture.cwd").read_text(), env
+        return {"argv": words, "prompt file": Path(pf).read_text(), "cwd": (self.t / "capture.cwd").read_text(), "env": env}  # fmt: skip
 
     def same(self, queue, n, board, **extra):
         pass_ = {"implementer:fix": "implementer", "lead:build": "lead", "lead:closeout": "lead"}[queue]
         self.env.update(extra)
-        want = self.capture(["bash", "lib/run-item.sh", pass_, queue, str(n)], board)
+        want = self.recorded(lambda: self.capture(["bash", "lib/run-item.sh", pass_, queue, str(n)], board))
         got = self.capture(["python3", "-m", "harness.passes.code", queue, str(n)], board)
-        self.assertEqual(got[0][:2], want[0][:2])  # -p <prompt>, the first diff to read
-        self.assertEqual(got, want)
-        return got
+        same = self.steady(got)
+        self.assertEqual(same["argv"][:2], want["argv"][:2])  # -p <prompt>, the first diff to read
+        self.assertEqual(same, want)
+        return got["argv"], got["prompt file"], got["cwd"], got["env"]
 
     def test_fix_prompt_matches_bash(self):
         board = [

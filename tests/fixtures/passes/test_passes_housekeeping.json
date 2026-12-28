@@ -1,0 +1,201 @@
+{
+ "Housekeeping.test_a_comment_by_a_deleted_account 1": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"stranger\"\n   },\n   \"body\": \"the body of 1\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": null,\n     \"body\": \"hi\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked for human review: filed by @stranger, not by @dkackman. The agent loop only acts on issues from @dkackman unasked; a human will triage this and hand it off (`owner:implementer`, drop `status:needs-approval`) if it should enter the loop.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 1,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 1\"\n  },\n  {\n   \"author\": {\n    \"login\": \"stranger\"\n   },\n   \"body\": \"the body of 2\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked for human review: filed by @stranger, not by @dkackman. The agent loop only acts on issues from @dkackman unasked; a human will triage this and hand it off (`owner:implementer`, drop `status:needs-approval`) if it should enter the loop.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 2,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 2\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [
+   "[loop] parked #2 (filed by @stranger) as owner:don + status:needs-approval",
+   "[loop] parked #1 (filed by @stranger) as owner:don + status:needs-approval",
+   "[lead:unpark] freeze lifted; stabilization issues: none"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": true,
+  "users": []
+ },
+ "Housekeeping.test_a_failed_edit_leaves_the_lift_for_the_next_poll 1": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 10\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 10,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 10\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 12\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"hot zone\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Left with Don after dw's stabilization freeze lifted: it was parked by the hot-zone rule, which outlives the freeze.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 12,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 12\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {
+   ".unparked-stabilization.told": "12\n"
+  },
+  "log": [
+   "[lead:unpark] freeze lifted; stabilization issues: #12:left(it was parked by the hot-zone rule, which outlives the freeze) #10:gh-failed; a gh call failed, so the next cycle tries again"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": false,
+  "users": []
+ },
+ "Housekeeping.test_a_failed_edit_leaves_the_lift_for_the_next_poll 2": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 10\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Unparked by the loop driver: dw's stabilization freeze has lifted (`docs/stabilization/FREEZE` left `develop`), so this goes back to `owner:implementer`, its owner before the park.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:implementer\"\n    }\n   ],\n   \"number\": 10,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 10\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 12\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"hot zone\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 12,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 12\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [
+   "[lead:unpark] freeze lifted; stabilization issues: #12:left(already said) #10->owner:implementer"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": true,
+  "users": []
+ },
+ "Housekeeping.test_a_failed_edit_leaves_the_lift_for_the_next_poll 3": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 10\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 10,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 10\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 12\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"hot zone\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 12,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 12\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [
+   "[loop] could not list issues to check for external filings; skipping this cycle",
+   "[lead:unpark] could not list stabilization issues; next cycle"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": false,
+  "users": []
+ },
+ "Housekeeping.test_a_lifted_freeze_hands_back_what_it_parked 1": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 10\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Unparked by the loop driver: dw's stabilization freeze has lifted (`docs/stabilization/FREEZE` left `develop`), so this goes back to `owner:lead`, its owner before the park.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:lead\"\n    }\n   ],\n   \"number\": 10,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 10\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 11\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Left with Don after dw's stabilization freeze lifted: it also carries status:needs-approval, your park.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 11,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 11\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 12\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked: rule hot-zone on dw/realize.py\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Left with Don after dw's stabilization freeze lifted: it was parked by the hot-zone rule, which outlives the freeze.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 12,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 12\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 13\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked: arch: 3 -> 4\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Left with Don after dw's stabilization freeze lifted: it was parked by the architecture ratchet, which outlives the freeze (arch-approved and a baseline.json raise waive it).\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 13,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 13\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 14\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Left with Don after dw's stabilization freeze lifted: its label history has no owner from before the park to restore.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 14,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 14\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 15\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"a plain park\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Unparked by the loop driver: dw's stabilization freeze has lifted (`docs/stabilization/FREEZE` left `develop`), so this goes back to `owner:implementer`, its owner before the park.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:implementer\"\n    }\n   ],\n   \"number\": 15,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 15\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 16\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    },\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Left with Don after dw's stabilization freeze lifted: it was parked by the hot-zone rule, which outlives the freeze.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    },\n    {\n     \"name\": \"hot-zone\"\n    }\n   ],\n   \"number\": 16,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 16\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [
+   "[lead:unpark] freeze lifted; stabilization issues: #16:left(it was parked by the hot-zone rule, which outlives the freeze) #15->owner:implementer #14:left(its label history has no owner from before the park to restore) #13:left(it was parked by the architecture ratchet, which outlives the freeze (arch-approved and a baseline.json raise waive it)) #12:left(it was parked by the hot-zone rule, which outlives the freeze) #11:left(it also carries status:needs-approval, your park) #10->owner:lead"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": true,
+  "users": []
+ },
+ "Housekeeping.test_labels 1": [
+  "gh label create target:lem --repo o/r --force --color 5319e7",
+  "gh label create target:mini-ai --repo o/r --force --color 5319e7",
+  "gh label create backend:shared --repo o/r --force --color 5319e7",
+  "gh label create backend:cuda --repo o/r --force --color 5319e7",
+  "gh label create backend:mps --repo o/r --force --color 5319e7",
+  "gh label create verified-on:mps --repo o/r --force --color 5319e7",
+  "gh label create claim-moved --repo o/r --force --color 5319e7",
+  "gh label create arch-review --repo o/r --force --color 5319e7",
+  "gh label create ui-review --repo o/r --force --color 5319e7",
+  "gh label create consolidation --repo o/r --force --color 5319e7",
+  "gh label create delegate:passed --repo o/r --force --color 5319e7"
+ ],
+ "Housekeeping.test_once_a_lift_and_never_while_frozen 1": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 10\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 10,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 10\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {
+   ".unparked-stabilization.told": "12\n"
+  },
+  "log": [],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": true,
+  "users": []
+ },
+ "Housekeeping.test_once_a_lift_and_never_while_frozen 2": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 10\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"ratchet: 3 -> 4, long before\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:lead\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:implementer\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"owner:don\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"labeled\",\n     \"label\": {\n      \"name\": \"stabilization\"\n     }\n    },\n    {\n     \"created_at\": \"WHEN\",\n     \"event\": \"unlabeled\",\n     \"label\": {\n      \"name\": \"owner:tester\"\n     }\n    }\n   ],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"stabilization\"\n    }\n   ],\n   \"number\": 10,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 10\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": false,
+  "users": []
+ },
+ "Housekeeping.test_outside_filings_go_to_don_once 1": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"stranger\"\n   },\n   \"body\": \"the body of 1\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked for human review: filed by @stranger, not by @dkackman. The agent loop only acts on issues from @dkackman unasked; a human will triage this and hand it off (`owner:implementer`, drop `status:needs-approval`) if it should enter the loop.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 1,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 1\"\n  },\n  {\n   \"author\": {\n    \"login\": \"stranger\"\n   },\n   \"body\": \"the body of 2\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked for human review: filed by @stranger, not by @dkackman. The agent loop only acts on issues from @dkackman unasked; a human will triage this and hand it off (`owner:implementer`, drop `status:needs-approval`) if it should enter the loop.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"bug\"\n    },\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 2,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 2\"\n  },\n  {\n   \"author\": {\n    \"login\": \"stranger\"\n   },\n   \"body\": \"the body of 3\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked for human review: filed by @stranger, not by @x\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:implementer\"\n    }\n   ],\n   \"number\": 3,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 3\"\n  },\n  {\n   \"author\": {\n    \"login\": \"stranger\"\n   },\n   \"body\": \"the body of 4\\nwith a second line\",\n   \"comments\": [],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 4,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 4\"\n  },\n  {\n   \"author\": {\n    \"login\": \"stranger\"\n   },\n   \"body\": \"the body of 5\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked for human review: filed by @stranger, not by @dkackman. The agent loop only acts on issues from @dkackman unasked; a human will triage this and hand it off (`owner:implementer`, drop `status:needs-approval`) if it should enter the loop.\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 5,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 5\"\n  },\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 6\\nwith a second line\",\n   \"comments\": [],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:implementer\"\n    }\n   ],\n   \"number\": 6,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 6\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [
+   "[loop] parked #5 (filed by @stranger) as owner:don + status:needs-approval",
+   "[loop] parked #2 (filed by @stranger) as owner:don + status:needs-approval",
+   "[loop] parked #1 (filed by @stranger) as owner:don + status:needs-approval",
+   "[lead:unpark] freeze lifted; stabilization issues: none"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": true,
+  "users": []
+ },
+ "Housekeeping.test_park 1": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 2\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked by the loop driver: environment: x.\\n\\n**Decision for Don:** fix what the driver hit, then hand this back with `owner:tester` and without `status:needs-approval`.\\n**Kind:** environment   **Default:** it waits here   **If otherwise:** close it   **Reversible:** yes\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"bug\"\n    },\n    {\n     \"name\": \"status:x\"\n    },\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 2,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 2\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [
+   "[loop:#2] parking with owner:don: environment: x"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": false,
+  "users": []
+ },
+ "Housekeeping.test_park 2": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 2\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked by the loop driver: environment: x.\\n\\n**Decision for Don:** fix what the driver hit, then hand this back with `owner:don` and without `status:needs-approval`.\\n**Kind:** environment   **Default:** it waits here   **If otherwise:** close it   **Reversible:** yes\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 2,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 2\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [
+   "[loop:#2] parking with owner:don: environment: x"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": false,
+  "users": []
+ },
+ "Housekeeping.test_park 3": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 2\\nwith a second line\",\n   \"comments\": [\n    {\n     \"author\": {\n      \"login\": \"dkackman\"\n     },\n     \"body\": \"Parked by the loop driver: environment: x.\\n\\n**Decision for Don:** fix what the driver hit, then hand this back with `the owner it had` and without `status:needs-approval`.\\n**Kind:** environment   **Default:** it waits here   **If otherwise:** close it   **Reversible:** yes\",\n     \"createdAt\": \"WHEN\"\n    }\n   ],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 2,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 2\"\n  }\n ]\n}",
+  "exit": 0,
+  "left": {},
+  "log": [
+   "[loop:#2] parking with owner:don: environment: x"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": false,
+  "users": []
+ },
+ "Housekeeping.test_park 4": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": [\n  {\n   \"author\": {\n    \"login\": \"dkackman\"\n   },\n   \"body\": \"the body of 2\\nwith a second line\",\n   \"comments\": [],\n   \"events\": [],\n   \"labels\": [\n    {\n     \"name\": \"owner:don\"\n    },\n    {\n     \"name\": \"status:needs-approval\"\n    }\n   ],\n   \"number\": 2,\n   \"state\": \"OPEN\",\n   \"title\": \"issue 2\"\n  }\n ]\n}",
+  "exit": 1,
+  "left": {},
+  "log": [
+   "[loop:#2] parking with owner:don: x",
+   "[loop:#2] could not park (gh failed)",
+   "[item] park #2 failed (driver error)"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": false,
+  "users": []
+ },
+ "Housekeeping.test_the_consolidation_report 1": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": []\n}",
+  "exit": 0,
+  "left": {
+   "consolidation.json": "{\n \"failed_at\": N\n}"
+  },
+  "log": [
+   "[lead:unpark] freeze lifted; stabilization issues: none",
+   "[curator:consolidation] arch_report.py failed (exit 1), retrying in a day: no report today"
+  ],
+  "ran as agents": [],
+  "sessions": [],
+  "stamped": true,
+  "users": []
+ },
+ "Housekeeping.test_the_consolidation_report_runs_as_the_agent_at_all 1": {
+  "board": "{\n \"h/r\": [],\n \"o/r\": []\n}",
+  "exit": 0,
+  "left": {
+   "consolidation.json": "{\n \"failed_at\": N\n}"
+  },
+  "log": [
+   "[lead:unpark] freeze lifted; stabilization issues: none",
+   "[curator:consolidation] arch_report.py failed (exit 1), retrying in a day: no report today"
+  ],
+  "ran as agents": [
+   "harnest-agent python3 scripts/arch_report.py HEAD=HEAD"
+  ],
+  "sessions": [],
+  "stamped": true,
+  "users": [
+   "harnest-agent"
+  ]
+ }
+}

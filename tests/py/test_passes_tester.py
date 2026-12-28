@@ -103,9 +103,9 @@ class PerIssue(Tester):
             {"TESTER_TASK_DRY_MAX": "0"},
             {"TESTER_TASK_DRY_ROUNDS": "x"},
         ):
-            for argv in (["bash", "lib/run-item.sh", "tester"], ["python3", "-m", "harness.passes.tester"]):
-                got = self.one([*argv, "tester:verify", "5"], [issue(5, HANDED)], {}, extra)
-                self.assertEqual((got["exit"], got["sessions"]), (1, []), (argv, extra, self.out))
+            argv = ["python3", "-m", "harness.passes.tester", "tester:verify", "5"]
+            got = self.one(argv, [issue(5, HANDED)], {}, extra)
+            self.assertEqual((got["exit"], got["sessions"]), (1, []), (extra, self.out))
 
 
 class Whole(Tester):
