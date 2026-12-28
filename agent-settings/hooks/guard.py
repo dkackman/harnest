@@ -3630,6 +3630,7 @@ def consumer_git_rule(words):
 HARNESS_SCRIPTS = ("perf-check.sh", "file-advisory.sh")
 HARNESS_SCRIPT_IN_WORD = r"(?<![\w.-])(?:perf-check\.(?:sh|py)|file-advisory\.sh)(?![\w.-])"
 # commands that name a file without running it, so the scripts' names may appear in their words
+SCRIPT_RUNNERS = ("sh", "bash", "zsh", "dash", "ksh", "source", ".", "eval", "xargs")
 SCRIPT_NAME_READERS = ("gh", "git", "echo", "printf", "ls", "wc", "file", "cat", "head", "tail", "grep", "rg", "diff")
 
 
@@ -3653,22 +3654,27 @@ def consumer_script_call_rule(line, segs):
     alone on the line. Not `./scripts/...`: a session's cwd is a worktree it may write, whose copy
     of the script is its own. Nothing before or beside the call either (a keyword, an assignment,
     export, a prefix, a runner, cd): each could steer what the script finds or runs. <line> is the
-    command, <segs> its commands with those inside $(...) and `...`, quoted or not: a finding's
-    summary may quote code, so a LITERAL_LINE, where nothing expands, is read as its words."""
+    command, <segs> its commands with those inside $(...) and `...`. A LITERAL_LINE, where nothing
+    expands, is read as its words, so a finding's summary may quote code; any other line that names
+    a script and holds a $(, a backtick or a <( is refused, not parsed: quoting can hide what runs."""
     if LITERAL_LINE.fullmatch(line):
         segs = segments(line)
-    elif re.search(r"\\\\(?:\$\(|`)", line) and re.search(HARNESS_SCRIPT_IN_WORD, line):
-        segs = segs + [["$("], [HARNESS_SCRIPTS[0]]]  # \\\\$( is live, and substitutions() takes it for text
-    if not any(
-        re.search(HARNESS_SCRIPT_IN_WORD, w)
-        for seg in segs
-        if os.path.basename((command_words(seg) or [""])[0]) not in SCRIPT_NAME_READERS
-        for w in seg
+        unsure = False
+    else:
+        unsure = bool(re.search(r"\$\(|`|[<>]\(", line))
+    words = [[os.path.basename(w) for w in command_words(seg)] or [""] for seg in segs]
+    named = [any(re.search(HARNESS_SCRIPT_IN_WORD, w) for w in seg) for seg in segs]
+    if not any(named) and not (unsure and re.search(HARNESS_SCRIPT_IN_WORD, line)):
+        return
+    if (
+        not unsure
+        and all(words[i][0] in SCRIPT_NAME_READERS for i, n in enumerate(named) if n)
+        and not any(w[0] in SCRIPT_RUNNERS for w in words)
     ):
         return
     calls = {os.path.join(r, "scripts", n) for r in harness_roots() for n in HARNESS_SCRIPTS}
     ran = [seg for seg in segs if seg]
-    if len(ran) != 1 or ran[0][0] not in calls:
+    if unsure or len(ran) != 1 or ran[0][0] not in calls:
         deny(
             "run a harness script by its full path, as your Runtime note spells it, alone on the line: "
             "%s/scripts/perf-check.sh <case> <metric> <condition> <value> [--perf-dir DIR] [--baseline X], or "

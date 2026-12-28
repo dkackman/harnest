@@ -199,6 +199,9 @@ rowr 2 "$fa --summary 'a' \$(date $tail" /tmp
 rowr 2 "$fa --summary 'a'; date '\$(b)'" /tmp
 rowr 2 "$fa --summary <(date) $tail" /tmp
 rowr 2 "date \"\$(./scripts/perf-check.sh a)\"" /tmp
+for x in '"$( (date) )"' "\"\$(date '(')\"" '$((`date`))' '"$(date)"' '<(date)'; do rowr 2 "$HARNEST/scripts/perf-check.sh a b $x 1" /tmp; done
+rowr 0 "$HARNEST/scripts/perf-check.sh a b c 1 2>&1" /tmp
+rowr 0 "gh issue comment 5 --body 'perf-check.sh said ok' && date" /tmp
 while IFS= read -r l; do rowr 2 "$(printf '%b' "$l")" /tmp; done <<'ROWS'
 echo "$(./scripts/perf-check.sh $(date))"
 echo "$(./scripts/perf-check.sh $((1)))"
@@ -210,6 +213,11 @@ date # it's\necho $(./scripts/perf-check.sh x) # it's
 echo "\\\\\\\\$(./scripts/perf-check.sh x)"
 echo \\\\\\\\`./scripts/perf-check.sh x`
 echo a'b'$(./scripts/perf-check.sh x)'c'
+echo "$( (./scripts/perf-check.sh x) )"
+echo "$(date '(')$(./scripts/perf-check.sh x)"
+echo $((`./scripts/perf-check.sh x`))
+echo ./scripts/perf-check.sh x | sh
+cat ./scripts/perf-check.sh | bash
 ROWS
 rowr 2 "$(printf "date # '\n./scripts/perf-check.sh x\n#'")" /tmp   # an apostrophe in a comment hides nothing
 rowr 2 "date \"'\$(./scripts/perf-check.sh a)'\"" /tmp
