@@ -1,11 +1,11 @@
 # The dw target profile (R8/R13): every dw constant the Python drivers
-# need, in one place, so harness/ holds no dw literal. Read by
-# harness/profile.py. Environment variables still override what they
-# always did (DW_TARGET, DW_URL, TICKET_REPO, ...); this file only holds
-# the defaults the bash drivers hard-code today.
+# need, in one place. Read by harness/profile.py, for the loop, the
+# regression drivers, the dashboard and the setup scripts. Environment
+# variables still override what they always did (DW_TARGET, DW_URL,
+# TICKET_REPO, ...); this file only holds the defaults. The bash drivers
+# hard-code their own (target_row in providers.sh).
 #
-# It grows as drivers are ported. What is here is what the regression
-# driver reads; the spec's full field list is in
+# The spec's full field list is in
 # docs/superpowers/specs/2026-09-27-r8-port-inputs.md, "The target profile".
 
 product = "diffusers-workflow"
@@ -24,7 +24,9 @@ deny_tools = ["delete_model", "update_diffusers"]
 # to start rather than guess.
 
 [clones]
-# ~-relative; a server's clone_suffix is appended to each.
+# ~-relative; a server's clone_suffix is appended to each. At AGENT_USERS=all
+# only the last name counts: the clones are AGENT_ROOT/clones/<name>, and Don's
+# mirrors of them AGENT_ROOT/mirror/<name>.git (docs/harness/agent-users.md).
 source = "~/src/dkackman/dw-agent"
 plugin = "~/src/dkackman/dw-agent-plugin"
 plugin_subdir = "plugins/dw"

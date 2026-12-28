@@ -1,12 +1,12 @@
 """The regression driver in Python (R8): run-regression.sh, ported.
 
-    python3 -m harness.drivers.regression [level] [suite-file]
+    python3 -m harness.drivers.regression [level|set|all] [suite-file]
 
 Same levels, knobs, log lines, state files and prompts as run-regression.sh,
 whose header documents them; this module keeps its behaviour and says only
 where the port differs. With agent users on (R18) the loop's nightly and
-run-release.sh's regression gate run this one, the only one that can; at
-AGENT_USERS=0 both still run the bash driver. Started in the live loop's checkout
+run-release.sh's regression gate run this one, since run-regression.sh
+refuses to; at AGENT_USERS=0 both still run the bash driver. Started in the live loop's checkout
 without an AGENT_USERS, it takes the loop's (agent_user.recorded_mode).
 
 Where it differs:

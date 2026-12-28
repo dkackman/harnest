@@ -13,12 +13,16 @@ issue (a deleted or edited comment) stops the stage. The helper refuses to sign 
 driver's agent session (`HARNEST_ROLE` or `HARNEST_SESSION_KIND` set), and `guard.py` refuses
 any agent command naming the key, the ledger or the helper.
 
+Run it in the loop's checkout (`/Users/Shared/harnest/harnest`): the driver lock and stop flags it
+reads are that checkout's `logs/`, and there it takes the loop's `AGENT_USERS`
+([agent-users.md](agent-users.md), section 14).
+
 ```sh
 ./run-release.sh 0.5.0 freeze      # opens "Release 0.5.0": the loop now moves only release-blockers
 ./run-release.sh 0.5.0 check       # nothing in flight, lem on develop, master merges cleanly
 ./run-release.sh 0.5.0 review      # four read-only area reviews; blockers become release-blocker issues
 ./run-release.sh 0.5.0 notes       # drafts the notes onto release/0.5.0-notes for you to edit and merge
-touch logs/stop-after-cycle         # then, once the loop has exited:
+scripts/loop.zsh stop               # every server; returns once the loop has exited, then:
 ./run-release.sh 0.5.0 gates       # CI + CodeQL, preflight in a worktree, regression (preflight: smoke, security)
 ./run-release.sh 0.5.0 status      # what passed on which commit
 ./run-release.sh 0.5.0 accept regression "filed #470-#472, all suite drift"
@@ -31,7 +35,7 @@ touch logs/stop-after-cycle         # then, once the loop has exited:
   carry a gate forward when every commit since its last pass is one it may cross:
   - the release notes (a commit touching only `docs/RELEASING.md`), for review,
     security and regression;
-  - a closed, verified `release-blocker`'s fix (`type(scope): #N`), for review and
+  - a closed, verified (or reviewed) `release-blocker`'s fix (`type(scope): #N`), for review and
     security only. Regression never carries across code.
 
   The carried marker lists the commits. ci and preflight always rerun, and so does
@@ -43,9 +47,11 @@ touch logs/stop-after-cycle         # then, once the loop has exited:
   commit. `status` lists the waivers.
 - **lem follows develop.** When lem is behind `origin/develop` (merging the notes moves
   it), `check` and the regression gate deploy develop themselves if no loop holds the
-  driver lock; a running loop redeploys it each cycle.
+  driver lock. A running loop deploys only when a waiting verify needs a newer commit, so
+  with it up, `check` can fail because lem is behind.
 - **The gates hold lem.** `gates` takes the driver lock for its whole run, so a loop
-  started mid-gate waits instead of redeploying lem. `run-regression.sh` runs under
+  started mid-gate waits instead of redeploying lem. The regression driver
+  (`harness.drivers.regression`, or `run-regression.sh` at `AGENT_USERS=0`) runs under
   the lock (`HARNEST_HELD_LOCK` names the holder it may run under). During a freeze the
   curator holds suite-change requests, and `cut` removes any `stop-after-cycle*` flag
   left behind.
@@ -63,8 +69,9 @@ touch logs/stop-after-cycle         # then, once the loop has exited:
 - **Real models run on this machine, twice.** dw's `scripts/preflight.sh` (the
   preflight gate) and `scripts/release.sh` (inside `cut`) both run `pytest -m
   integration`: SD 1.5 and mms-tts on the Mac's MPS, from the HF cache. release.sh
-  refuses without an accelerator. Neither checks for the Mac loop (`DW_TARGET=mini-ai`);
-  its server is on another box now, but stop the loop before `gates` and `cut`. The
+  refuses without an accelerator. `gates` refuses only while a loop holds lem, and `cut`
+  checks for none: stop the whole loop before both, since its code sessions run on this
+  Mac too. The
   release PR's checks, which `cut` waits on, include a Playwright e2e job that runs only
   on PRs into `master`.
 - **Security findings stay off the public tracker.** The review files each one as a

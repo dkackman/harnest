@@ -1,6 +1,6 @@
 # The regression suite
 
-`run-regression.sh` runs the regression agent. It uses the same consumer-only fence as the
+The regression drivers run the regression agent. It uses the same consumer-only fence as the
 tester, but it never hands work to anyone: it runs cases and reports failures on GitHub.
 Each level has its own file and its own workspace, so levels never share fixtures or
 affect each other's timings:
@@ -10,7 +10,7 @@ affect each other's timings:
 | `smoke` | `regression-suite-smoke.md` | `regression-smoke` | fast, fundamental, general-purpose; the default |
 | `complete` | `regression-suite-complete.md` | `regression-complete` | general-purpose but slower or more edge-case; runs after `smoke` |
 | `model-specific` | `regression-suite-model-specific.md` | `regression-model-specific` | tied to one video/image model or pipeline; opt-in |
-| `security` | `regression-suite-security.md` | `regression-security` | hostile-input probes against the default security posture; opt-in, and its issues carry `security` |
+| `security` | `regression-suite-security.md` | `regression-security` | hostile-input probes against the default security posture; opt-in; a hole it finds goes to a private draft advisory, never an issue ([ticket-protocol.md](ticket-protocol.md)) |
 
 A set names levels, not cases: `[suite.sets]` in `targets/dw/profile.toml` holds
 `preflight = ["smoke", "security"]`, the release gate. Every driver (`run-regression.sh`,
@@ -18,14 +18,26 @@ A set names levels, not cases: `[suite.sets]` in `targets/dw/profile.toml` holds
 name where it takes a level's, and runs each member from its own suite file, so a case added to
 smoke or security is in preflight with no other edit.
 
+Which driver to run depends on `AGENT_USERS`:
+
+- **`consumer` or `all`** (the live loop runs at `all`): `python3 -m harness.drivers.regression` for one server,
+  or the fleet for every server's lanes. Both must start from a checkout under `AGENT_ROOT`
+  that is on `main`, and in the loop's checkout an unset `AGENT_USERS` takes the loop's. Sessions run
+  as `harnest-tester`, each lane in a suite tree of its own that the driver lands on `main`.
+  The dashboard's Controls start the fleet.
+- **`0`**: any of these, or `./run-regression.sh`, which refuses any other `AGENT_USERS`.
+
+All three take the same levels, sets and `REGRESSION_CASES`; the fleet takes no suite-file override.
+
 ```sh
-./run-regression.sh                    # smoke (default)
-./run-regression.sh complete           # smoke, then complete
-./run-regression.sh security           # one opt-in level
-./run-regression.sh all                # all four, once each
-./run-regression.sh preflight          # a set: smoke, then security (the release gate)
-./run-regression.sh smoke my-suite.md  # override one level's file; workspace comes from the filename
-REGRESSION_CASES=M-F176 ./run-regression.sh model-specific  # one case, and the cases it depends on
+# one server; at AGENT_USERS=0, ./run-regression.sh takes the same arguments
+python3 -m harness.drivers.regression                    # smoke (default)
+python3 -m harness.drivers.regression complete           # smoke, then complete
+python3 -m harness.drivers.regression security           # one opt-in level
+python3 -m harness.drivers.regression all                # all four, once each
+python3 -m harness.drivers.regression preflight          # a set: smoke, then security (the release gate)
+python3 -m harness.drivers.regression smoke my-suite.md  # override one level's file; workspace comes from the filename
+REGRESSION_CASES=M-F176 python3 -m harness.drivers.regression model-specific  # one case, and the cases it depends on
 # the release set, across every server's lanes (add --plan first to see where each case would run)
 python3 -m harness.drivers.fleet preflight
 ```
@@ -52,9 +64,16 @@ python3 -m harness.drivers.fleet preflight
   and a failure becomes an issue.
 - **Removing a case:** no agent deletes or weakens one. The only route is a proposal filed
   on this repo, labeled `suite` + `status:needs-approval`.
-- **Commits:** the driver commits suite and `regression-perf/` changes before and after
-  every level. It flags any commit that removed lines.
+- **Commits:** the single-server drivers commit suite, `regression-perf/` and
+  `regression-results/` changes before the first level and after each one; the fleet commits
+  at the end of the run. They flag any commit that removed lines.
 
-Run it by hand, from cron, or with the `loop` skill. `run-loop.sh` and `run-regression.sh`
-share a lock (`logs/.driver.lock`) and wait for each other, because an implementer deploy
+Run it by hand, from cron, or with the `loop` skill. The loop and the regression drivers
+share a lock per server (`logs/.driver.lock` for lem) and wait for each other, because a deploy
 would restart the server partway through a regression run.
+
+**Nightly** is off by default. Start the loop with `REGRESSION_NIGHTLY_AT=<hour 0-23>` to turn it
+on: once a day, at or after that hour, each driven server runs `REGRESSION_NIGHTLY_LEVEL`
+(default `all`) when its GPU slot is free. A release freeze or a spent day budget holds it. Its output is
+`logs/nightly-regression.log` (`.mini-ai` before `.log` for mini-ai). `scripts/loop.zsh` doesn't
+remember the setting, so give it again on every restart.

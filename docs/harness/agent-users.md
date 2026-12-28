@@ -10,15 +10,16 @@ command block carries one. From step 3 on, run everything from `/tmp` (`cd /tmp`
 `sudo -u <agent>` started inside your home warns "getcwd: Permission denied", because the
 agents can no longer read it.
 
-Status (2026-12-14): steps 1 to 10 are done on minid, lem and mini-ai, and the loop runs from
-`/Users/Shared/harnest/harnest`. Sessions still run as `don`: `AGENT_USERS` is `0` until the
-rollout (step 12, plan Task 9). Every step can be undone; see "Undo" at the end.
+Status (2026-12-28): the setup is done on minid, lem and mini-ai. The loop runs from
+`/Users/Shared/harnest/harnest` at `AGENT_USERS=all` (step 14), and regression runs as
+`harnest-tester` (section 15). The old dw clones (section 16) are still in place. Every step can be
+undone; see "Undo" at the end.
 
 ## What you end up with
 
 | | `harnest-agent` | `harnest-tester` |
 |---|---|---|
-| Runs | code roles (implementer, lead, curator, reviewer, delegate, release, retro) | consumer roles (tester, regression, digest, bench) |
+| Runs | code roles (implementer, lead, curator, reviewer, delegate, release, retro) | consumer roles (tester, regression, digest, the benches' judges) |
 | Primary group | `harnest-code` | `harnest-consumer` |
 | Also in | `harnest-agents` | `harnest-agents` |
 | GitHub | two fine-grained PATs: dw (contents, issues, PRs read/write) and harnest (issues read/write, contents read) | two fine-grained PATs: dw and harnest (issues read/write, contents read) |
@@ -153,8 +154,9 @@ export GH_TOKEN_HARNEST=github_pat_...
 export GH_TOKEN="$GH_TOKEN_DW"
 ```
 
-Repeat for `harnest-tester` with its three tokens. `GH_TOKEN` is only a default. The plan's
-`agent-exec` picks `GH_TOKEN_DW` or `GH_TOKEN_HARNEST` by the repository a command names.
+Repeat for `harnest-tester` with its three tokens. `GH_TOKEN` is only a default. The `gh` that
+`agent-exec` puts first on PATH (`scripts/gh-route`) picks `GH_TOKEN_DW` or `GH_TOKEN_HARNEST` by the
+repository a command names, and gives any other repository no token.
 
 Check both files. This prints logins and modes, never a token. Expect `dkackman` four times and
 `-rw-------` twice:
@@ -171,6 +173,13 @@ done
 ```
 
 Then delete any other copies of the tokens. New ones can always be made.
+
+All four GitHub tokens act as your own login, `dkackman`: what an agent posts or pushes with one shows
+as yours, and only the token's permissions limit it.
+
+To change a token's permissions later, edit it on github.com. That keeps the same token value, so the
+env file needs no change. Regenerating a token replaces its value: store the new one in that user's
+env file, as above.
 
 ## 6. Claude Code for each user
 
@@ -213,8 +222,8 @@ The agents can't search `/Users/don`, so everything they read lives under `AGENT
 directory is for. It runs as you, not with `sudo`, and it is safe to run again.
 
 1. Before you start:
-   - The script comes from the checkout you run it from, so that checkout must hold it
-     (`main` once R18 is merged; until then, the `r18-agent-users` worktree).
+   - The script comes from the checkout you run it from, so that checkout must be on an up-to-date
+     `main`.
    - The new checkout is a fresh clone of `origin/main`. Commit **and push** what the loop should
      run; `git log origin/main..main` must be empty.
    - Stop the loop (`scripts/loop.zsh stop`) and the dashboard (`pkill -f dashboard/serve.py`):
@@ -234,7 +243,8 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    it makes your bare mirrors in `AGENT_ROOT/mirror` (0700; the loop reads them), makes
    `AGENT_ROOT/clones` `2770 harnest-code`, moves any clone there `harnest-agent` does not own to
    `AGENT_ROOT/clones.don-<date>/`, and, as `harnest-agent`, clones each dw repo and makes its venv
-   (the base python of your clone's venv, which must be outside your home) and `npm ci`. Every
+   (the base python of your clone's venv, or `python3.14`, else `python3`, from `PATH` when you have
+   no clone; it must be outside your home) and `npm ci`. Every
    step is skipped when done; it prints the boundary-check command. After stage 2, always pass
    `--code-agent` on a rerun: a plain run would chgrp and chmod the agent's clones as you, so it
    refuses before changing anything. The pip stamp `venv/.harnest-editable` is not refreshed when
@@ -273,7 +283,8 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    `loop.zsh` starts the dashboard from there.
 4. Check: `lsof -a -d cwd -p "$(pgrep -f harness.drivers.loop | head -1)"` shows
    `/Users/Shared/harnest/harnest`, and `scripts/loop.zsh log` shows the plugin tree refreshed.
-   `AGENT_USERS` is still `0`: nothing runs as an agent yet. That is plan Task 9.
+   `AGENT_USERS` is still `0`: nothing runs as an agent yet. That is step 12. At `0` and `consumer`
+   the loop works in dw clones of your own, one per server (the last block of section 16 makes them).
 
 Your `~/src/dkackman/harnest` stays your working clone. Pull there and push as before; the loop's
 checkout pulls `main` like any other clone.
@@ -488,7 +499,7 @@ Until you do, the runner reports `"runner_current": false` and the tester says s
 To undo it on lem: `sudo setfacl -x u:harnest-tester /home/don; sudo userdel -r harnest-tester;
 sudo rm -r /usr/local/libexec/harnest`.
 
-## 14. Stage 2: code roles as `harnest-agent` (loop only)
+## 14. Stage 2: code roles as `harnest-agent`
 
 `AGENT_USERS=all` runs the code roles (implementer, lead, reviewer, delegate, curator) as
 `harnest-agent`, in clones that user owns. Your own processes never run git, pip or npm in those
@@ -535,7 +546,7 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    - `pgrep -U harnest-agent -fl claude` shows the session.
    - The session's landing is recorded: `jq '.landings[-1]' /Users/Shared/harnest/harnest/logs/loop/state.json`
      names the issue and has a non-empty `commits` list (the dashboard's landings card shows the
-     same). The log's `[loop] <time> end implementer#N on <server> (exit 0, ...)` line only says the
+     same). The log's `[loop] <time> end implementer:#N on <server> (exit 0, ...)` line only says the
      session ended, not that it landed.
    - The item's code tree is gone afterwards.
    - There is no `[audit] WARNING`.
@@ -561,11 +572,14 @@ The launchd jobs and hand tools follow the loop's recorded mode in its checkout:
 - The tools that only read the dw repo's history (`scripts/delegate-replay.py`,
   `bench/snapshot.py`, `bench/tester_snapshot.py`, the tester bench) read your mirror. The replay's
   sessions run as `harnest-agent` at `all`, in trees it can read and not write.
+- Two do not follow it. The tester bench's replay sessions always run as you
+  (`harness/tester_bench_session.py`). `run-features.sh` takes only an `AGENT_USERS` you give it: with
+  none it runs the lead as you, from `~/src/dkackman/dw-agent`, so run `AGENT_USERS=all ./run-features.sh`.
 - A release at `all` runs its review and notes sessions as `harnest-agent` and its regression gate
   as `harnest-tester`. The rest stays yours, because it runs dw's code as you: git, preflight and
   `release.sh` work from `AGENT_ROOT/tools/dw-agent`, a clone and venv only you can write, which the
-  first run makes (about 100 MB, the venv and `node_modules` more) and each gate brings up to date.
-  It refuses a `SOURCE_DIR` you do not own. A session leaves its findings or notes in a folder made
+  first run makes (about 100 MB, the venv and `node_modules` more) and preflight and `cut` bring up to
+  date. It refuses a `SOURCE_DIR` outside `AGENT_ROOT/tools`, or one you do not own. A session leaves its findings or notes in a folder made
   for it, and the script copies the file from there without following a link.
 
 ## 15. Regression as `harnest-tester`
@@ -579,23 +593,28 @@ The first time, with the merged `main` pulled into the loop's checkout:
 
 1. Before restarting the loop, run one case by hand. It takes the loop's setting, waits for the
    loop's lock on a server the loop drives, and costs about one session and its sweep. `minid` is
-   regression only, so it does not wait:
+   regression only, so it does not wait, but its dw server must be running:
 
    ```sh
    cd /Users/Shared/harnest/harnest
    DW_TARGET=minid REGRESSION_CASES=S-F001 python3 -m harness.drivers.regression smoke
    ```
 
+   When the minid server is not running, lem does as well: stop the loop first
+   (`scripts/loop.zsh stop`), or the run waits for it, and use `DW_TARGET=lem`.
+
    Look for `AGENT_USERS=all, as the loop runs` first, no `[audit] WARNING`, a
    `regression: record smoke results from ...` commit, a clean `git status`, and no
-   `regression-minid` in `git worktree list`.
-2. Restart the loop and the dashboard. The next nightly says `[nightly] harness.drivers.regression`.
-3. After the first full run, `git log --format=%s -20` shows a `regression: update ...` commit for
+   `regression-minid` (or `regression-lem`) in `git worktree list`.
+2. Restart the loop and the dashboard. The nightly is off unless the loop is started with
+   `REGRESSION_NIGHTLY_AT` set ([knobs.md](knobs.md)); with it on, the next one says
+   `[nightly] harness.drivers.regression`.
+3. After the first full run (level `all`, from Controls or `python3 -m harness.drivers.fleet all`), `git log --format=%s -20` shows a `regression: update ...` commit for
    each lane that edited something, and `git branch --list 'suite-*'` nothing new.
 
-To go back, revert the merge that moved it, pull, and restart the loop and the dashboard: the
-nightly and Controls run as you again. One run by hand as you: `AGENT_USERS=0` before the command.
-That edits the checkout itself, as before. Either way back needs a dw clone of yours for the
+To go back, restart the loop at `AGENT_USERS=0` (step 12, item 6): the nightly and Controls follow it
+and run as you again, and so does every other role. One run by hand as you: `AGENT_USERS=0` before the
+command. That edits the checkout itself, as before. Either way back needs a dw clone of yours for the
 plugin: `~/src/dkackman/dw-agent`, or a loop or run started with `SOURCE_DIR` naming one.
 
 ## 16. Retiring your old dw clones
@@ -614,8 +633,9 @@ What is left is `AGENT_ROOT/clones.don-<date>`, your clones that section 14 move
 On 2026-12-27 a plain clone went back to `~/src/dkackman/dw-agent`, with the worktrees
 `dw-agent-plugin` and `dw-agent-plugin-mini-ai` beside it, so that regression could run from Controls
 at `0` until section 15 is live. They are clones and exports of `develop`, with no work in them. They
-go too, once a Controls run and a nightly have passed as `harnest-tester`, and never while a
-regression run is up.
+go too, once one full regression run (level `all`, from Controls or by hand) has passed as
+`harnest-tester`, and never while a regression run is up. A `preflight` run is not a full one, and
+the nightly is off unless `REGRESSION_NIGHTLY_AT` is set, so don't wait for it.
 
 1. Check again that nothing would be lost. Each command should print nothing:
 
@@ -639,7 +659,7 @@ regression run is up.
    fi
    ```
 
-3. Once a nightly regression, a weekly bench and a day of the loop have run:
+3. Once another regression run, a weekly bench and a day of the loop have run without them:
    `rm -rf ~/src/dkackman/retired-dw-clones`.
 
 To go back before step 3:

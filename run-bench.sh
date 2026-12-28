@@ -18,12 +18,16 @@
 # agents' checkout. Each case gets a fresh clone holding only history up to
 # the pre-fix commit (fetched by sha, so no later object — the fix included —
 # is reachable), with no remote, and PYTHONPATH pointed at it because the
-# shared venv's editable install otherwise imports SOURCE_DIR's code.
+# shared venv's editable install otherwise imports SOURCE_DIR's code. In the
+# loop's checkout it takes the loop's AGENT_USERS: at `all` the clones, tests
+# and session are harnest-agent's.
 #
 # Scores per case (one JSONL line in bench/results/results.jsonl):
-#   new_failures  full pytest failures not already failing at the pre-fix commit
+#   new_failures  full pytest failures not already failing at the pre-fix commit;
+#                 null when the suite no longer finishes
 #   hidden        the real fix's test changes applied on top of the agent's
-#                 tree: pass | fail | conflict | none (fix had no tests)
+#                 tree: pass | fail | conflict | crash (pytest did not finish) |
+#                 none (fix had no tests)
 #   file_recall   share of the real fix's non-test files the agent touched
 #   verdict       pass | partial | fail, from a fresh judge session comparing
 #                 the agent's diff to the real fix and the tester's verify

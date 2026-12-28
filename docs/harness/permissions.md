@@ -7,15 +7,16 @@ prompts — a call that would have prompted is denied and the denial comes back 
 tool result — so the choice is what gets auto-approved vs. auto-denied, per role:
 
 - Tester and regression agent: `--permission-mode dontAsk` + an explicit `--allowedTools` list
-  (`CONSUMER_PERMISSION_FLAGS` in `providers.sh`): `mcp__dw__*`, the dw skills, `gh issue`, file
+  (`consumer_permission_flags` in `harness/session.py`; `CONSUMER_PERMISSION_FLAGS` in
+  `providers.sh` is the bash drivers' copy): `mcp__dw__*`, the dw skills, `gh issue`, file
   tools for the suite files and `qa-bible.md`, and a few read-only shell helpers. No `ssh`, `curl`,
-  `python` (bar the tester's contract and dw setup runners, below), or `git` writes (the drivers commit suite edits themselves), and no other `gh`
+  `python` or `node` (bar the fixed contract, dw setup and web-UI runners, below), or `git` writes (the drivers commit suite edits themselves), and no other `gh`
   subcommand — a bare `gh *` let a consumer read the source through `gh api .../contents` or
   `gh repo clone`. `--disallowedTools` denies `delete_model` and `update_diffusers` outright
   (server-wide, used by no case); the other destructive dw tools are exercised by suite cases
   and stay on the prompts. This is what makes
   consumer-only isolation enforced rather than honor-system. `Write`/`Edit` are allowed only on
-  the suite files, `regression-perf/**`, `qa-bible.md` and `/tmp`; the remaining gap is that
+  the suite files, `contract/cases/*.json`, `regression-perf/**`, `qa-bible.md` and `/tmp`; the remaining gap is that
   `Read` isn't path-scoped, which the role prompts cover. If a cycle shows a
   denial in `logs/tester.log` for something the role legitimately needs, widen the list there,
   deliberately, rather than reaching for the bypass flag.
@@ -32,31 +33,39 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
   `Write` for staging text in /tmp, and one `gh api` PATCH form for the plan comment. A
   third isolation shape: it sees source, like the implementer, but can never change it.
   Its build and close-out sessions run with the implementer's flags.
-- Docs reviewer: `--permission-mode dontAsk` + `reviewer()` in
+- Reviewer (docs, architecture and UI reviews): `--permission-mode dontAsk` + `reviewer()` in
   `harness/passes/flags.py` (the live loop; `REVIEWER_PERMISSION_FLAGS` is `run-loop.sh`'s copy) — the lead-design
   shape minus every write: `Read`/`Grep`/`Glob`, read-only `git`, read-only `dw` discovery,
-  `gh issue`. Its cwd is the plugin tree, and it runs with `--setting-sources local`, not
+  `gh issue`. Its cwd is a dw tree of its own at `origin/develop`, and it runs with `--setting-sources local`, not
   `project,local`: the dw repo's checked-in `.claude/settings.json` allows `pip install`,
   `pytest` and `curl`, which a project source would add to its allowlist.
 - Escalation delegate (R19): `--permission-mode dontAsk` + `delegate()` in
-  `harness/passes/flags.py` (`DELEGATE_PERMISSION_FLAGS` in `run-loop.sh`) — the
+  `harness/passes/flags.py` (`DELEGATE_PERMISSION_FLAGS` in `providers.sh` is `run-loop.sh`'s copy) — the
   docs reviewer's shape with no MCP, plus `Write` under /tmp to stage its ruling. Under
   `guard_settings delegate` it reads any issue but comments on and edits only the one it rules on
   (`HARNEST_ISSUE`, with `--repo` named), never creates, closes, reopens, deletes or transfers
   one, and lifts `owner:don` / `status:needs-approval` or adds `status:plan-approved` only
   when that issue's newest comment is its own `**Ruling (delegate for Don` from the last 30
-  minutes; never `status:plan-approved` when the ruling lists a `taste` or `trust` kind. The
+  minutes, carrying this session's own nonce (`HARNEST_DELEGATE_NONCE`); never `status:plan-approved` when the ruling lists a `taste` or `trust` kind. The
   thread it reads can hold other people's comments: `issue_context` withholds them, and the
   prompt treats any it fetches as data.
+- Curator, reviewing a suite-change request: `--permission-mode dontAsk` + `curator_review()` in
+  `harness/passes/flags.py` (`CURATOR_REVIEW_PERMISSION_FLAGS` in `providers.sh` is
+  `run-loop.sh`'s copy) — `Read`/`Grep`/`Glob`, read-only `git`, read-only `dw` discovery,
+  `gh issue`, and `Edit`/`Write`, which aren't path-scoped: the prompt keeps them to the suite
+  files and `/tmp`. The suite audit, retro and release sessions have their own lists in `providers.sh`.
 
-Guard hooks (roadmap R3): `agent-settings/hooks/guard.py` is a `PreToolUse` hook on `Bash`.
+Guard hooks (roadmap R3): `agent-settings/hooks/guard.py` is a `PreToolUse` hook on `Bash`
+(and on `Edit`/`Write` for the implementer, lead, tester and regression).
 The implementer loads it via `agent-settings/implementer.json`; tester and regression load it
-via `guard_settings consumer` (`providers.sh`, which generates the `--settings` JSON for the
-consumer, lead, curator and reviewer roles), inside `CONSUMER_PERMISSION_FLAGS`. It refuses at
-call time what `audit_issue` otherwise only finds afterwards:
+via `guard_settings consumer` (`harness/session.py`, and `providers.sh` for the bash drivers;
+it generates the `--settings` JSON for the consumer, lead, curator, reviewer and delegate roles),
+inside the consumer's flags. It refuses at
+call time what `audit_issue` otherwise only finds afterwards (the main rules; its docstring lists
+them all by role):
 - `completed` closes and `status:verified` from the implementer;
 - lifting a `owner:don`/`needs-approval` park;
-- pushes to `master`, and force pushes, whatever git options precede `push` (`--no-pager`,
+- pushes to `master`, force and mirror pushes, and deleting a branch on the remote, from any role, whatever git options precede `push` (`--no-pager`,
   `--git-dir=…`, `-c k=v`, …: every global option is skipped to find the subcommand), and through
   a git alias (resolved in the checkout; `-c alias.*` is refused outright);
 - a `gh` flag before the subcommand, other than `-R`/`--repo` and `--hostname` (`gh issue --add-label x edit
@@ -64,7 +73,10 @@ call time what `audit_issue` otherwise only finds afterwards:
 - a redirection anywhere but at the end of a `gh` or `git` command (`gh pr >x merge 7`), and a `gh`
   subcommand that is not a plain word (empty, `-`, or a variable): the shell and gh skip these, and the
   rules would read them as the subcommand or as a flag's value. gh's aliases (`new`, `ls`) are read as what they name;
-- stacking `owner:*` labels;
+- stacking `owner:*` labels (the curator is exempt, and an issue with no owner may get its first);
+- labels that are Don's or the driver's to add: `status:plan-approved` (bar the delegate, above),
+  `release`, `release-blocker`, `bench-approved`, `arch-approved`, `arch-review`, and `security`
+  on an issue, since a security finding goes in a private advisory;
 - `ui-review` added by anyone but the lead's design and decompose, or removed by anyone but the UI
   review; the body of a ticket that carries it rewritten by any other role (it names the check the
   change is judged by); a UI review editing or closing any ticket but its own (`HARNEST_ISSUE`); and
@@ -73,13 +85,13 @@ call time what `audit_issue` otherwise only finds afterwards:
   `harnest:ui-review` marker in any agent's text;
 - a consumer verifying in a session with no `mcp__dw__*` call. A tester handoff session may
   close as `completed` without one, since it applies a harness-side edit with nothing to verify
-  (`HARNEST_SESSION_KIND`, set by `run_agent`). It still can't add `status:verified`;
+  (`HARNEST_SESSION_KIND`, set by the driver). It still can't add `status:verified`;
 - in a tester bench replay (`HARNEST_BENCH_DENY`), a `run_workflow` matching a pattern
   `bench/tester-deny.tsv` lists for the session's server, a `save_workflow` of one, or any
   `rerun_job` there: a replay
   runs an old commit without the server's later guards (harnest#438). The consumer's hook
   matcher includes `mcp__.*__(run_workflow|rerun_job|save_workflow)` for this; outside a replay those calls pass;
-- `status:verified` from the docs reviewer, which closes as `completed` without an MCP call
+- `status:verified` from the reviewer, which closes as `completed` without an MCP call
   and marks it `status:reviewed` instead.
 
 Reply size (harnest#422): `guard_settings consumer` also installs
@@ -90,9 +102,8 @@ reply that arrives inline, and a size case (S-F015) needs the measured figure, n
 It only measures: it never blocks, and it stays silent on input it can't read.
 
 What it does not cover: a command the hook never sees whole. That means a script the agent
-writes and then runs, a `bash -c` string (whose obfuscation detectors don't read inside it),
-and a line hidden from its lexers by a `#` comment or `$'…'` quoting (harnest#141, the
-hidden-script class). The consumer roles are held there by their tool allowlists instead:
+writes and then runs, and a `bash -c` string (its obfuscation detectors don't read inside it; for
+the implementer and lead, one holding `gh` or `git push` is refused). The consumer roles are held there by their tool allowlists instead:
 `Write`/`Edit` are allow-only on the suite files, `contract/cases/*.json`, `regression-perf/**`,
 `qa-bible.md` and `/tmp/**`, so a consumer can write a file under `/tmp`, but its `Bash`
 allowlist runs no file it wrote, and `dontAsk` denies the rest. The files it writes that
@@ -131,7 +142,7 @@ something reads are data for a fixed runner, which executes no code from them:
 It also gates the implementer's hand-off. The tree must be clean, `ruff` must pass on the
 changed files, the UI's `npm run check`/`lint`/`test` must pass when `ui/` changed (about
 15 s; absolute, since CI now holds `develop` to them), and no test may fail that passed on `HARNEST_BASE_COMMIT` (origin/develop
-when the session began, exported by `implementer_pass`). The gate is relative because
+when the session began, set by the driver). The gate is relative because
 `develop` isn't always green. When `ui/` changed it also builds the UI and runs its
 Playwright e2e (harnest#298), relative too: a test failing on HEAD and not on the base is
 refused. HEAD runs first, and the base (in a worktree) only when HEAD fails something, its
@@ -186,8 +197,8 @@ config or data dir can only run under a new name, and that name is refused. `gh 
 allowed only as `list` or `search`. No shell line names `~/.config/gh` or `~/.local/share/gh` or
 assigns `GH_CONFIG_DIR`, no gh line changes `HOME`, `XDG_CONFIG_HOME` or `XDG_DATA_HOME`, and no
 Edit/Write goes into those dirs. The path and variable rules match names only. A role that runs
-as Don can still write files he owns, such as the bench ledgers, until R18 moves code roles to
-`harnest-agent`.
+as Don (any role at `AGENT_USERS=0`, a code role at `consumer`) can still write files he owns, such as the bench
+ledgers.
 
 What the implementer's push refuses outright, before the gate (a push reached through an alias
 included):
@@ -232,48 +243,51 @@ push past it still can, by:
 - and under the rollback bash loop (`run-loop.sh`), which never sets `HARNEST_DEVELOP_REMOTE`, the
   push gate falls back to `HARNEST_BASE_COMMIT`.
 Hard enforcement is R18's: sessions run as separate OS users (`AGENT_USERS`,
-[agent-users.md](agent-users.md)). Its first phase is built and off by default. The tester cannot
+[agent-users.md](agent-users.md)). The default is `0` in a working clone and
+`consumer` when the loop starts from `AGENT_ROOT`'s checkout; `all` moves the code roles too. From
+`consumer` up, the tester cannot
 read the dw source or ssh anywhere, bar its one runner key, which runs only the dw setup runner
-(agent-users.md, step 13); a code session reaches a server as `harnest-agent`, which
-cannot write the checkout, restart `dw-serve` or signal Don's processes; and no agent can read
-Don's home or the loop's `.env`. Agents still hold a credential that can push `develop`;
+(agent-users.md, step 13). At `all`, a code session reaches a server as `harnest-agent`, which
+cannot write the checkout, restart `dw-serve` or signal Don's processes; and no
+session that runs as an agent user can read Don's home or the loop's `.env`. Agents still hold a credential that can push `develop`;
 removing it is R18's phase 2 (`HARNESS-ROADMAP.md`). A tester's suite tree is its to write, so Don's
 git there never trusts it. Every git call is pinned to the gitdir that harnest's own metadata
 names, with fsmonitor and hooks off and without descending into nested repos. A tree holding a
 nested `.git` is not landed. Renumbering reads the commit and writes without following links
 (`harness/suite_tree.py`, `harness/gitops.py`; [agent-users.md](agent-users.md), step 12).
-`HARNEST_HOOKS` (exported by `providers.sh`) is how the settings files find the script.
+`HARNEST_HOOKS` (exported by `providers.sh`, and by `harness/session.py` for the Python drivers) is how the settings files find the script.
 The role prompts' cores carry each guard rule as one line under "Enforced by the harness".
-`arch_gate` also refuses a hand-off or a push of `develop` whose own commits touch dw's hot zone or, while `docs/stabilization/FREEZE` is on dw's `develop`, worsen a
-`scripts/arch_metrics.py` metric (`lib/arch_ratchet.py`, fails closed; off outside the freeze); only Don's `arch-approved` with a matching `baseline.json` raise waives a rise.
+`arch_gate` also refuses a hand-off or a push of `develop` whose own commits touch dw's hot zone or, while `docs/stabilization/FREEZE` is on dw's `develop`, add a new surface file without `arch-approved` or worsen a
+`scripts/arch_metrics.py` or UI (`ui/scripts/arch-metrics.mjs`) metric (`lib/arch_ratchet.py`, fails closed; off outside the freeze), and a `gh pr merge` into `develop` while any of these is on; only Don's `arch-approved` with a matching `baseline.json` raise waives a rise.
 
-Two deploy paths, and the hand-off must say which one a fix needs (`deploy: server` or `deploy: plugin`). No agent session deploys, on any server (R17): the guard refuses *running* `deploy.sh` (in command position, after `bash`/`sh`/`zsh`/`exec`/`source`/`.`/`env`/`nohup`/`command`/`sudo`, inside a `sh -c`/`bash -c`/`su -c`/`eval` string, anywhere in an ssh remote command, in a `NAME=value` such as `GIT_SSH_COMMAND`, a git alias or `-c` value, or any text piped to a shell or `xargs`) and `scripts/testbed.sh update|start|restart|stop`, and restarting `dw-serve` by another name (`systemctl restart|start|stop dw-serve`, `launchctl kickstart|bootout … dw`, `kill`/`pkill`/`killall` with `dw.serve` on the line, locally or over ssh), for every role, tester included, on every target. Reading, editing, diffing, staging or grepping `deploy.sh` is allowed, and only through `cat`, `head`, `tail`, `wc`, `grep` (not `-r`/`-R`/`--pre`), `git add|diff|log|show|commit|status|blame`, `shellcheck`, Edit/Write, and exactly `bash|sh|zsh -n <path>`, the syntax check. The path must be a plain argument, not an option's value (`-f deploy.sh`, `--opt=…/deploy.sh`; `--` and a `-20` count are not options). Any other command naming it is refused, since it may run it (`sed` `e`, `sort --compress-program`, `rg --pre`, `awk` `system()`). A line that names it is refused outright when any segment writes a file (`>`, `>>`, `&>`, `>|`, `2>`, `<>`; a `>&1` duplication is fine), so an edit is an Edit/Write and never a shell write, or when another segment, past `sudo`/`env`/`nice`/`timeout`/`busybox`/`ssh <host>`, is a shell, an interpreter (`python*`, `node`, `perl`, `ruby`, `php`, `lua`, `osascript`), `xargs`, `parallel`, `source`, `.`, `eval` or `tee` (`runs_deploy` and `deploy_line_runs` in `guard.py`). Only a message's inline text (`git commit -m`, `gh issue|pr --body/--title`, `gh api -f body=`) may name `deploy.sh` in a `gh` command. This is name matching: an agent that copies the script under another name defeats it, which is why R18 proposes an OS-level boundary. The driver deploys `develop` between GPU sessions. Server code → the driver runs
+Two deploy paths, and the hand-off must say which one a fix needs (`deploy: server` or `deploy: plugin`). No agent session deploys, on any server (R17): the guard refuses *running* `deploy.sh` (in command position, after `bash`/`sh`/`zsh`/`exec`/`source`/`.`/`env`/`nohup`/`command`/`sudo`, inside a `sh -c`/`bash -c`/`su -c`/`eval` string, anywhere in an ssh remote command, in a `NAME=value` such as `GIT_SSH_COMMAND`, a git alias or `-c` value, or any text piped to a shell or `xargs`) and `scripts/testbed.sh update|start|restart|stop`, and restarting `dw-serve` by another name (`systemctl restart|start|stop dw-serve`, `launchctl kickstart|bootout … dw`, `kill`/`pkill`/`killall` with `dw.serve` on the line, locally or over ssh), for every role, tester included, on every target. Reading, editing, diffing, staging or grepping `deploy.sh` is allowed, and only through `cat`, `head`, `tail`, `wc`, `grep` (not `-r`/`-R`/`--pre`), `git add|diff|log|show|commit|status|blame`, `shellcheck`, Edit/Write, and exactly `bash|sh|zsh -n <path>`, the syntax check. The path must be a plain argument, not an option's value (`-f deploy.sh`, `--opt=…/deploy.sh`; `--` and a `-20` count are not options). Any other command naming it is refused, since it may run it (`sed` `e`, `sort --compress-program`, `rg --pre`, `awk` `system()`). A line that names it is refused outright when any segment writes a file (`>`, `>>`, `&>`, `>|`, `2>`, `<>`; a `>&1` duplication is fine), so an edit is an Edit/Write and never a shell write, or when another segment, past `sudo`/`env`/`nice`/`timeout`/`busybox`/`ssh <host>`, is a shell, an interpreter (`python*`, `node`, `perl`, `ruby`, `php`, `lua`, `osascript`), `xargs`, `parallel`, `source`, `.`, `eval` or `tee` (`runs_deploy` and `deploy_line_runs` in `guard.py`). Only a message's inline text (`git commit -m`, `gh issue|pr --body/--title`, `gh api -f body=`) may name `deploy.sh` in a `gh` command. This is name matching: an agent that copies the script under another name defeats it, which is why R18 adds an OS-level boundary. The driver deploys `develop` between GPU sessions. Server code → the driver runs
 `ssh lem '~/diffusers-workflow/scripts/deploy.sh develop'` (in the dw repo: fetch, ff-only pull,
 reinstall if `pyproject.toml` changed, wait for a running job, restart via the `dw-serve`
 systemd user unit if installed else its `screen` session, poll health — the one call that
 replaced ~40 hand-rolled ssh turns per issue and eleven `kill -9`s of the server), tool schemas
 refresh automatically; plugin/skill changes → merge to `develop` and push, no restart (the
-tester's plugin tree follows `origin/develop`). `run-loop.sh` also records what lem is running at the start of every cycle
-(`deployed_head`, one ssh) and puts it, plus the issue's title/labels/body/latest comments
+tester's plugin tree follows `origin/develop`). The driver also reads what each server is running
+(`deployed_head`, one ssh; at every housekeeping poll, or each cycle in `run-loop.sh`) and puts it, plus the issue's title/labels/body/latest comments
 (`issue_context`, capped), into every per-issue session prompt so neither role spends its first
 turns on `gh issue view`. `issue_context` withholds comments by any login other than
-`TICKET_OWNER` (a one-line stub instead): the repo is public, `park_external_issues` only vets
+`TICKET_OWNER` (a one-line stub instead): the repo is public, `park_external` only vets
 who *filed* an issue, and the implementer that reads the prompt runs in auto mode with push
 and ssh; every agent posts as `TICKET_OWNER`, so nothing the loop wrote is lost. The role
-prompts say the same of comments met via `gh`. `DEPLOYED_HEAD` is refreshed between the implementer and tester
-passes (the tester must be told what it is actually verifying against), and
-`check_target_on_develop` logs a warning and redeploys `develop` itself (`deploy_target`; `DEPLOY_ON_MISMATCH=0`
+prompts say the same of comments met via `gh`. The tester must be told what it is actually verifying against
+(`DEPLOYED_HEAD`), so the live loop holds a verify until its server runs the fix
+(`harness/deploy_policy.py`). `run-loop.sh` refreshes `DEPLOYED_HEAD` between its implementer and
+tester passes instead, and its `check_target_on_develop` logs a warning and redeploys `develop` itself (`deploy_target`; `DEPLOY_ON_MISMATCH=0`
 to only warn) if the server isn't on `origin/develop` at that point —
 the implementer merges every fix into `develop` and the driver deploys `develop` ("Fix" in `agents/implementer/fix.md`, "You never deploy" in the core)
-because lem can only be on one commit and a cycle hands off several fixes; on 2026-09-21
+because lem can only be on one commit and several fixes land between deploys; on 2026-09-21
 three branch-only deploys (then done by sessions) were wiped by a fourth session's `develop` deploy and had to be
 merged by hand before the tester ran. Both are driver-side (one `ls-remote`, the same ssh) —
 the tester still reaches lem only over MCP.
 
 Bounce escalation: `handoff_count` (labeled events for `status:fixed-pending-verify` on the
-issue's timeline since its last `reopened` event, so a reopened issue's earlier hand-offs don't
-count; a regression is a new issue and starts at zero) is how many fixes the tester has sent back. At `IMPLEMENTER_ESCALATE_AFTER`
-(default 2) the issue's next implementer session runs on `TESTER_MODEL`/`TESTER_PROVIDER`
+issue's timeline since it was last reopened or handed back by Don (`owner:don` removed), so
+earlier hand-offs don't count; a regression is a new issue and starts at zero) is how many fixes the tester has sent back. At `IMPLEMENTER_ESCALATE_AFTER`
+(default 2) the issue's next implementer session runs on `IMPLEMENTER_ESCALATE_MODEL`/`IMPLEMENTER_ESCALATE_PROVIDER` (default the tester's)
 with a prompt note that the bounce comments are now the spec; at `IMPLEMENTER_PARK_AFTER`
 (default 4) the driver parks it `owner:don` + `status:needs-approval` with a comment instead
 of launching another session. Two, not one, because a first bounce is usually a spec gap

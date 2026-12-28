@@ -21,13 +21,13 @@
 #   scripts/loop.zsh start --servers lem             # lem only
 #   scripts/loop.zsh restart --stop-now              # restart without waiting out the sessions
 #
-# From AGENT_ROOT's checkout (the live loop) an unset AGENT_USERS means
-# consumer (harnest#460, #453): a restart that forgot it once ran every session
+# From AGENT_ROOT's checkout (the live loop) an unset AGENT_USERS means the
+# remembered one (below), else consumer (harnest#460, #453): a restart that forgot it once ran every session
 # as don for most of a day. AGENT_USERS=0 is the rollback, said outright. A
 # working clone keeps the knob's default, 0.
 #
 # From AGENT_ROOT's checkout, start and restart remember the settings they ran with
-# (AGENT_USERS, the slot counts, DAY_BUDGET_USD and the role models, in logs/loop.settings) and reuse them when the
+# (AGENT_USERS, the slot counts, DAY_BUDGET_USD and the role models, providers and efforts, in logs/loop.settings) and reuse them when the
 # environment leaves them unset; set one to change it, set it empty to drop it.
 #
 # The driver's own output goes to logs/loop.stdout; logs/loop.log is the
