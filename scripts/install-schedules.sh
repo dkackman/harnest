@@ -11,6 +11,8 @@
 # 03:00, roadmap R21 trigger 2), which needs no loop: it is offline, and it
 # runs only when the bench is stale, so its rows land before Sunday's audit
 # and Monday's retro read them.
+# In the loop's checkout each job runs its sessions as the loop does: it takes
+# the loop's AGENT_USERS (recorded_agent_users in providers.sh).
 #
 #   scripts/install-schedules.sh             # write the plists
 #   scripts/install-schedules.sh --load      # write them and load them into launchd

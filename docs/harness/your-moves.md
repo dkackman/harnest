@@ -93,12 +93,12 @@ owner swap is the whole move. `lib/classify.jq` encodes this, and
 | Overrule the escalation delegate (R19) | Comment `overrule: <what you want instead>` on the issue. The agent holding it follows your overrule, and the delegate never rules on that issue again. The digest's "Delegate rulings" section lists what it ruled. |
 | Keep an ask from the delegate | Add `delegate:passed`, or comment on it from your own session (it waits `DELEGATE_QUIET_HOURS` after that). |
 | Let an outside filer's issue into the loop | Hand it back as in the first row. It is never re-parked after that. |
-| Handle a private security finding | `./scripts/file-advisory.sh --list` (also on the board line and in the digest). Fix it out of band, or hand it to the implementer yourself without the details going public; publish the advisory once the fix ships, or close it. |
+| Handle a private security finding | `./scripts/file-advisory.sh --list` (also in the digest and the dashboard's "Needs you"). Fix it out of band, or hand it to the implementer yourself without the details going public; publish the advisory once the fix ships, or close it. |
 | Approve an architecture exception | Add `arch-approved` to the issue and hand it back. It waives a blocking architecture-review finding, and, during dw's freeze (the only time the ratchet is on), a metrics-ratchet rise (a new `dw/` module, or a UI metric) when the same work raises `docs/stabilization/baseline.json` (or `docs/stabilization/ui/baseline.json`) by exactly that rise, in a commit saying why. |
 | Rule on a `consolidation` issue (filed weekly from dw's `arch_report.py`) | Plan it: swap `owner:don` for `owner:lead`. Or close it. |
 | Freeze for a release | Open an issue titled with the version (`Release 0.5.0`), labeled `release` + `owner:don`. Until you close it, only issues labeled `release-blocker` move, and the tester's standing task is held. Add `release-blocker` to what must land first. |
 | Send a Mac issue to lem (or fix a wrong claim) | `gh issue edit <n> --remove-label target:mini-ai --add-label target:lem`. lem's loop deploys `develop`, which has any Mac fix. |
-| Correct an issue's backend | Swap its `backend:` label. `cuda` keeps it off the Mac loop, `mps` off lem's. |
+| Correct an issue's backend | Swap its `backend:` label. `cuda` keeps its GPU sessions off the Mac, `mps` off lem; code sessions run anywhere. |
 | Check a Mac-only verification on CUDA | Issues with `verified-on:mps` were verified on the Mac only. Reopen one as `owner:tester` + `status:fixed-pending-verify` + `target:lem` and lem's tester re-verifies it. |
 
 **What doesn't move anything:**

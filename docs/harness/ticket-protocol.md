@@ -25,29 +25,29 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   that runs next.
 - **A release freeze** (R14): while an open issue labeled `release` exists (owner:don, titled
   with the version), `lib/classify.jq` holds every agent queue at `wait` except issues
-  labeled `release-blocker`, and `run-loop.sh` holds the tester's standing task
-  (`release_freeze` in `providers.sh`). Closing the release issue lifts it.
-  `touch logs/stop-after-cycle` is the other freeze: the loop exits at the next cycle
-  boundary. **dw's stabilization freeze** (`docs/stabilization/FREEZE` on its `develop`, read by
+  labeled `release-blocker`, and the loop holds the tester's standing task
+  (`release_freeze`). Closing the release issue lifts it.
+  `scripts/loop.zsh stop` is the other freeze: the loop exits once its running sessions end
+  (`logs/stop-after-cycle` stops lem alone, `logs/stop-after-cycle.mini-ai` mini-ai). **dw's stabilization freeze** (`docs/stabilization/FREEZE` on its `develop`, read by
   `lib/freeze.py`) stops features and lead builds and has `guard.py` refuse new surface and
-  metric rises (the ratchet is on only during it, Don 2026-12-05); the hot zone outlives it, and `unpark_pass` hands back what it parked (roadmap "stage C").
+  metric rises (the ratchet is on only during it, Don 2026-12-05); the hot zone outlives it, and the housekeeping hands back what it parked (roadmap "stage C").
 - **Security holes are private** (R14 item 3). A finding where a boundary didn't hold
   goes to a draft GitHub security advisory via `scripts/file-advisory.sh`, never a public
   issue. That covers a gate, a path, a URL, a disclosure, or a destructive call without
   acknowledgement. Only Don and the repo's admins can see a draft. The script dedupes
   by summary, appending "seen again" rather than filing twice. The tester and regression
-  agent may run it (`CONSUMER_PERMISSION_FLAGS`), and so may the implementer
+  agent may run it (`consumer_permission_flags` in `harness/session.py`), and so may the implementer
   (`$HARNEST_ROOT`), and `run-release.sh review` files its security findings the same
   way. `guard.py` refuses the `security` label on any issue from every agent. A
   security-level case that fails while its boundary held is an ordinary issue. The
-  board line and the digest count open drafts. Nothing in the loop works them: Don hands
+  digest and the dashboard list open drafts. Nothing in the loop works them: Don hands
   each one out.
 - **The owner label is the only signal.** A status addressed to Don (`needs-approval`,
   `plan-review`, or `needs-info` on an implementer's or lead's issue) is stale once he
   swaps the owner back. It never decides a queue, and the agent that receives the issue
   clears it. [your-moves.md](your-moves.md) lists Don's actions.
-- Status flow: no status label ("open", ready for the implementer) → (implementer fixes +
-  deploys to `lem`) → `status:fixed-pending-verify` → (tester re-runs repro over MCP) → close the
+- Status flow: no status label ("open", ready for the implementer) → (implementer fixes and
+  merges to `develop`; the driver deploys) → `status:fixed-pending-verify` → (tester re-runs repro over MCP) → close the
   issue as `completed` with `status:verified` added, or back to no status label / owner back to
   `owner:implementer`. `status:needs-info` is a question bounce. `wontfix` (GitHub's built-in
   label) is the implementer's call, reason in a comment, issue closed as `not planned`; the
@@ -65,8 +65,8 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   ask for a proposal, or route out of band. It is also where any
   issue filed by a GitHub login other than `TICKET_OWNER` (default `dkackman`) lands: both agents
   run as that login, so their own filings pass, but a third party filing on the public repo must
-  not be picked up unattended. `run-loop.sh` (`park_external_issues`) relabels such issues
-  `owner:don` + `status:needs-approval` with an explanatory comment before every cycle, and the
+  not be picked up unattended. The loop's housekeeping (`park_external` in `harness/passes/housekeeping.py`) relabels such issues
+  `owner:don` + `status:needs-approval` with an explanatory comment on every poll, and the
   implementer's triage repeats the check; only a human hands one back in. The implementer
   triages every issue for duplicates and fixes already on `develop`/`lem` before reproducing,
   checking both open and closed issues (`gh issue list --state all`) — a closed issue is still
@@ -81,8 +81,8 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   The one exception is a fix that changed only text neither the server nor the plugin serves
   (README, non-guide `docs/`): the implementer labels it `docs-review` at hand-off (or the
   tester does on meeting one it can't observe), `lib/classify.jq` routes it to
-  `reviewer:docs`, and `run-loop.sh`'s `reviewer_pass` (`agents/reviewer/`, on the tester's
-  model, read-only against the plugin tree at `origin/develop`) closes it as `completed` with
+  `reviewer:docs`, and `harness/passes/reviewer.py` (`agents/reviewer/`, on the tester's
+  model, read-only against a dw tree of its own at `origin/develop`) closes it as `completed` with
   `status:reviewed` — never `status:verified`, which `guard.py` refuses it — or bounces it.
   The tester stays source-blind: that is why this is a separate role, not a wider fence.
   A UI refactor with nothing to see from outside has the same exception (R20). Its ticket carries
@@ -134,7 +134,8 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
 - Breaking MCP interface changes get the `breaking-change` label plus a comment, so the tester
   adjusts its calls rather than filing the change as a new bug.
 - Agents never poll or sleep inside a session; "nothing to do" means exit and let the driver
-  re-run them. Because cycles are serialized, server restarts can't collide with tester calls.
+  re-run them. The driver deploys to a server only between its GPU sessions, so a restart can't
+  collide with tester calls.
 - Tickets filed before 2026-09-12 lived in `mcp-feedback.md` / `mcp-feedback-archive.md` in this
   repo; the ones still active then were carried forward as fresh Issues (#69–#79), cited in
   their body as "migrated from T0xx" so old cross-references still resolve. Those files have
@@ -143,5 +144,5 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
 
 When editing either role prompt, keep the asymmetry intact: any change that gives the tester
 code or box access, or lets the implementer self-verify, defeats the purpose of the setup.
-The status board in `run-loop.sh` queries `gh issue list --json number,title,labels`, so keep
+The board and the queues (`lib/classify.jq`) read the labels, so keep
 the `owner:*` / `status:*` label prefixes if you change the label scheme.

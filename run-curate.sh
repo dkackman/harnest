@@ -4,7 +4,7 @@
 # recent runs cost, and files a single issue of proposed moves, merges, contradictions, stale references and
 # retirements, on the harness repo (the suites live there), labeled
 # suite + status:needs-approval. It never edits a suite. A curator review
-# session in run-loop.sh rules on each item: it applies the objectively
+# session in the loop rules on each item: it applies the objectively
 # checkable ones and escalates the judgment calls to Don (agents/curator/). Case history — the failures and fixes a case cites — stays
 # on the ticket repo, which the curator searches but never files on.
 #

@@ -3,8 +3,8 @@
 One append-only JSONL file per regression case, named for the case id
 (`S-P001.jsonl`, `S-F015.jsonl`, …). This is where measurements live — the
 suite files (`regression-suite-*.md`) hold only the durable test and are never
-edited on a pass. Checked in and committed by `run-regression.sh` around every
-level, the same as the suite files: a measurement is evidence, and creep is only
+edited on a pass. Checked in and committed by the regression
+drivers, around every level or (the fleet) at the end of the run: a measurement is evidence, and creep is only
 visible across weeks if the history survives the machine.
 
 Which cases log: every performance case (`*-Pnnn`), and any functional case
