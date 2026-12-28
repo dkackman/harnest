@@ -103,7 +103,7 @@ tree_git_offenders() {
       bad = 0
       # python: a bare git(...) / _git_out(...) / subprocess git on a tree path
       if ($0 ~ /(^|[^_.A-Za-z0-9])(git|_git_out)\("-C", *(str\()?[A-Za-z_.]*(code_src|source_dir|tree|co)[A-Za-z_]*/) bad = 1
-      if ($0 ~ /\["git", "-C"/) bad = 1
+      if ($0 ~ /\["git", "-C"/ || $0 ~ /\["git",.*cwd=/) bad = 1
       # bash: git -C on a source dir or a tree, as the caller
       if ($0 ~ /git -C "\$(\{)?(SOURCE_DIR|PLUGIN_TREE|LEAD_TREE|CODE_TREE|tree|src|co|dir)[}"]/) bad = 1
       if (bad && $0 !~ okline && index(okfn, " " fn " ") == 0) printf "%s:%d:%s: %s\n", FILENAME, FNR, fn, $0

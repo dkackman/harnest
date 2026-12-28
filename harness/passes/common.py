@@ -401,6 +401,8 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt, *, cw
         "HARNEST_ISSUE": str(issue_n) if issue_n is not None and issue_repo == ticket_repo else "",
         "SUITE_EDITS": "1",  # run-loop.sh exports it; providers.sh's 0 is the standalone drivers'
     }
+    if ticket_repo != c.ticket_repo:
+        session_env["TICKET_REPO"] = ticket_repo
     if c.base_commit is not None:
         session_env["HARNEST_BASE_COMMIT"] = c.base_commit
     session_env.update(env or {})

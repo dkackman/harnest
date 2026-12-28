@@ -31,12 +31,14 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
   `Write` for staging text in /tmp, and one `gh api` PATCH form for the plan comment. A
   third isolation shape: it sees source, like the implementer, but can never change it.
   Its build and close-out sessions run with the implementer's flags.
-- Docs reviewer: `--permission-mode dontAsk` + `REVIEWER_PERMISSION_FLAGS` — the lead-design
+- Docs reviewer: `--permission-mode dontAsk` + `reviewer()` in
+  `harness/passes/flags.py` (the live loop; `REVIEWER_PERMISSION_FLAGS` is `run-loop.sh`'s copy) — the lead-design
   shape minus every write: `Read`/`Grep`/`Glob`, read-only `git`, read-only `dw` discovery,
   `gh issue`. Its cwd is the plugin tree, and it runs with `--setting-sources local`, not
   `project,local`: the dw repo's checked-in `.claude/settings.json` allows `pip install`,
   `pytest` and `curl`, which a project source would add to its allowlist.
-- Escalation delegate (R19): `--permission-mode dontAsk` + `DELEGATE_PERMISSION_FLAGS` — the
+- Escalation delegate (R19): `--permission-mode dontAsk` + `delegate()` in
+  `harness/passes/flags.py` (`DELEGATE_PERMISSION_FLAGS` in `run-loop.sh`) — the
   docs reviewer's shape with no MCP, plus `Write` under /tmp to stage its ruling. Under
   `guard_settings delegate` it reads any issue but comments on and edits only the one it rules on
   (`HARNEST_ISSUE`, with `--repo` named), never creates, closes, reopens, deletes or transfers

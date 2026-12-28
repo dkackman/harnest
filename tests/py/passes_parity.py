@@ -26,15 +26,17 @@ CLAUDE = """#!/usr/bin/env bash
 c=%(cap)s; k=$(ls -d $c.*.argv 2>/dev/null | wc -l | tr -d ' ')
 printf '%%s\\0' "$@" > $c.$k.argv
 pwd -P > $c.$k.cwd
-env | grep -E '^(HARNEST_|DW_|SUITE_|AGENT_)' | sort > $c.$k.env
+env | grep -E '^(HARNEST_|DW_|SUITE_|AGENT_|TICKET_|HARNESS_REPO)' | sort > $c.$k.env
 while [ $# -gt 0 ]; do case "$1" in --append-system-prompt-file) cp "$2" $c.$k.prompt ;; --mcp-config) [ ! -f "$2" ] || cp "$2" $c.$k.mcp ;; esac; shift; done
 [ ! -f %(t)s/do ] || . %(t)s/do
 echo '{"type":"system","subtype":"init","model":"claude-fake"}'
 echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":10,"total_cost_usd":0.01,"usage":{"input_tokens":1,"cache_read_input_tokens":1,"cache_creation_input_tokens":1,"output_tokens":1}}'
 """
 SUDO = """#!/usr/bin/env bash
-echo "$3" >> %(t)s/users
+u=$3
+echo "$u" >> %(t)s/users
 while [ $# -gt 0 ]; do case "$1" in */agent-exec) shift; break ;; esac; shift; done
+case "$1" in "") ;; claude) echo "$u claude" ;; *) echo "$u $*" ;; esac >> %(t)s/ran-as
 exec "$@"
 """
 SWAPS = (
@@ -88,7 +90,7 @@ class Parity(tc.World):
         logs.mkdir()
         for name, text in files.items():
             (logs / name).write_text(text)
-        for f in (*self.t.glob("cap.*"), self.t / "users"):
+        for f in (*self.t.glob("cap.*"), self.t / "users", self.t / "ran-as"):
             f.unlink(missing_ok=True)
         p = subprocess.run(
             argv, cwd=str(self.h), env=self.proc_env(**extra), capture_output=True, text=True, timeout=180
@@ -108,9 +110,16 @@ class Parity(tc.World):
                 }
             )
         users = self.t / "users"
+        # what ran as an agent user, in order: a git read of the agent's tree that Don made is missing here
+        ran = self.t / "ran-as"
+        got["ran as agents"] = norm(ran.read_text()).splitlines() if ran.exists() else []
         got["users"] = sorted(set(users.read_text().split())) if users.exists() else []
         got["board"] = norm(json.dumps(json.loads(self.board.read_text()), indent=1, sort_keys=True))
-        got["log"] = [norm(ln) for f in sorted(logs.glob("loop*.log")) for ln in f.read_text().splitlines()]
+        got["log"] = [
+            norm(ln)
+            for f in sorted([*logs.glob("loop*.log"), *logs.glob("delegate.log")])
+            for ln in f.read_text().splitlines()
+        ]
         got["left"] = {
             f.name: norm(f.read_text())
             for f in sorted(logs.iterdir())
