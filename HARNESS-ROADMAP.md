@@ -2060,9 +2060,10 @@ either window. Some sessions after the 12-16 07:06 restart ran as `don` (harnest
 **Stage 2: `all` for the loop (approved, Don 2026-12-17, loop only).** Each server gets an agent
 clone owned by `harnest-agent` (worktrees, venv; every git/pip/npm there runs as the agent) and a
 Don-only bare mirror fetched from GitHub that every driver decision reads (deploy gating, landing,
-code-tree base, arch-review trigger, freeze, plugin export). Don's `~/src` clones stay for what
-runs at `0`: the nightly regression, release, benches, replays. Release, `run-bench.sh` and the
-replays keep Don's clones and refuse `AGENT_USERS=all` in their own environment. Closes #453's
+code-tree base, arch-review trigger, freeze, plugin export). At this
+stage Don's `~/src` clones stayed for what ran at `0` (the nightly regression, release, benches,
+replays), and release, `run-bench.sh` and the replays refused `AGENT_USERS=all`; later stages 3 and
+4 below end both. Closes #453's
 file-write half; the label half stays with the guard, since the agents' PATs act as Don.
 Rollback: `AGENT_USERS=consumer`.
 
@@ -2079,14 +2080,15 @@ Rollback: `AGENT_USERS=consumer`.
    `harnest-agent`, digest as `harnest-tester`, at the mode the loop records in `logs/loop/state.json`
    or `logs/loop.settings`, so no second record is needed. No suite-tree landing either: neither
    job's tool list holds Edit or Write.
-3. Regression lanes. Built 2026-12-27, waiting for merge: each lane's sessions edit a suite tree of
+3. Regression lanes. Built 2026-12-27, waiting for merge (#612, then #613): each lane's sessions edit a suite tree of
    their own as `harnest-tester`, and the driver lands it. The nightly and Controls runs then move to
    it. That step changes live runs, so Don first runs one case by hand (runbook, section 15).
-4. The hand-run tools. Built 2026-12-27, waiting for merge: the history-only tools read Don's mirror,
+4. The hand-run tools. Built 2026-12-27, waiting for merge (#614, #615, #616): the history-only tools read Don's mirror,
    the implementer bench runs in the agent's own clone, and a release works from a clone and venv only
    Don can write (`AGENT_ROOT/tools`), since it runs dw's code as Don.
-5. The old clones. `~/src/dkackman/dw-agent*` were already gone on 2026-12-27, so a run at `0` or
-   `consumer` needs a new clone first. `AGENT_ROOT/clones.don-20261217` is what is left: clean, nothing
+5. The old clones. Code and runbook built 2026-12-27, waiting for merge (#617). `~/src/dkackman/dw-agent*`
+   were already gone on 2026-12-27, which broke a Controls regression that evening; a plain clone went
+   back until stage 3 is live. A loop at `0` or `consumer` needs a clone per server first. `AGENT_ROOT/clones.don-20261217` is what is left: clean, nothing
    unpushed or stashed. Runbook, section 16; removing it is Don's.
 6. Optional hardening: the tester drafts and the driver lands (harnest#445 option 2).
    **Recommendation 2026-12-27: don't build it.** What it would still close is Don typing a plain
