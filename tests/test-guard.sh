@@ -204,6 +204,25 @@ row 2 lead "" $none "$(printf 'gh issue edit 5 --repo x${\\\nIFS}--add-label${\\
 row 0 lead "" $none "$(printf 'echo $HOME \\\n"x"')"
 row 0 lead "" $none "$(printf 'echo $HOME\\\n  x')"
 row 0 lead "" $none "$(printf 'echo ${HOME}\\\n  x')"
+# an operator run into a < or > still ends the command before it (;<t, a comment ending in #<)
+for r in implementer lead curator reviewer consumer; do
+  for pre in 'date #<\n' 'date #>\n' 'date;<t ' 'date|<t ' 'date&<t ' 'date&&<t ' 'date\n<t ' 'date;>t ' '(date)<t;' 'date <(true)>t;'; do
+    row 2 $r "" $none "$(printf "${pre}gh issue edit 5 --add-label status:plan-approved")"
+  done
+done
+for pre in 'date #<\n' 'date #>\n' 'date;<t ' 'date|<t ' 'date\n<t '; do
+  rowr 2 "$(printf "$pre./scripts/perf-check.sh x")" /tmp
+  rowr 2 "$(printf "%s a${pre#date}./scripts/perf-check.sh x" "$HARNEST/scripts/perf-check.sh")" /tmp
+done
+rowr 2 "$(printf 'date #<\ngit diff --no-index a b')"
+rowr 2 "$(printf '\r%s/scripts/perf-check.sh x' "$HARNEST")"
+rowr 2 "printf -v 'a[\$(./scripts/perf-check.sh x)]' x"
+for r in implementer lead curator reviewer consumer; do
+  row 2 $r "" $none 'wc -l <(gh issue edit 5 --add-label status:plan-approved)'
+  row 2 $r "" $none 'date;wc -l <(date) <(gh issue edit 5 --add-label status:plan-approved)'
+done
+row 2 lead "" $none 'grep -n usage: <(gh issue view 5 --json comments)'
+for c in 'date 2>&1' 'date >/tmp/x 2>&1' 'date &>/tmp/x' 'date >|/tmp/x' 'wc -l </tmp/x' 'date 2>&1 | wc -l' 'date >&2'; do row 0 lead "" $none "$c"; done
 # text in single quotes runs nothing, so a finding may quote code; everywhere else it runs
 fa="$HARNEST/scripts/file-advisory.sh" tail="--description-file /tmp/a.md --severity high"
 rowr 0 "$fa --summary 'SE-F023: \`eval\` ran' $tail" /tmp

@@ -688,6 +688,10 @@ def segments(cmd):
     return out
 
 
+# bash's operators, longest first: shlex hands a run of them over as one word (;< or < and a newline)
+OPERATOR = re.compile(r"&&|\|\||\|&|&>>|&>|>>|>&|>\||<<<|<<|<&|<>|[<>]\(|[<>;|&()\n]")
+
+
 @_memo(lambda r: ([list(x) for x in r[0]], r[1]))
 def _segments(cmd):
     """segments' split, with whether it met an unmatched quote; no module state."""
@@ -696,20 +700,27 @@ def _segments(cmd):
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     lex.commenters = ""
-    out, cur = [], []
+    out, cur, inside = [], [], []
+
+    def end():
+        nonlocal cur, inside
+        out.extend(g for g in [cur] + [cur[k:] for k in inside] if g)
+        cur, inside = [], []
+
     try:
         for tok in lex:
-            if tok and set(tok) <= set("();|&\n"):
-                if cur:
-                    out.append(cur)
-                cur = []
-            else:
-                cur.append(tok)
+            for part in OPERATOR.findall(tok) if tok and set(tok) <= set("();<>|&\n") else (tok,):
+                if part in ("<(", ">("):  # read twice: as words of this command and as a command of its own
+                    cur.append(part)
+                    inside.append(len(cur))
+                elif part and set(part) <= set("();|&\n"):
+                    end()
+                else:
+                    cur.append(part)
     except ValueError:  # unbalanced quote: fall back to a plain split, quote characters dropped
         parts = re.split(r"[;&|()<>\n]", cmd)
         return [w for w in ([UNQUOTE.sub("", x) for x in part.split()] for part in parts) if w], True
-    if cur:
-        out.append(cur)
+    end()
     return out, False
 
 
@@ -3635,7 +3646,7 @@ HARNESS_SCRIPTS = ("perf-check.sh", "file-advisory.sh")
 HARNESS_SCRIPT_IN_WORD = r"(?<![\w.-])(?:perf-check\.(?:sh|py)|file-advisory\.sh)(?![\w.-])"
 # commands that name a file without running it, so the scripts' names may appear in their words
 SCRIPT_RUNNERS = ("sh", "bash", "zsh", "dash", "ksh", "source", ".", "eval", "xargs")
-SCRIPT_NAME_READERS = ("gh", "git", "echo", "printf", "ls", "wc", "file", "cat", "head", "tail", "grep", "rg", "diff")
+SCRIPT_NAME_READERS = ("gh", "git", "echo", "ls", "wc", "file", "cat", "head", "tail", "grep", "rg", "diff")
 
 
 def harness_roots():
@@ -3648,7 +3659,7 @@ def harness_roots():
 # escaped: bash expands nothing in it and runs nothing but its first word. Anything else (a comment,
 # an operator, $'...', a $, a newline outside quotes) does not match, and gets the cautious reading.
 LITERAL_LINE = re.compile(
-    r"""\s*(?:[\w./:=,@%+-]|'[^']*'|"(?:[^"$`\\]|\\.)*")+(?:[ \t]+(?:[\w./:=,@%+-]|'[^']*'|"(?:[^"$`\\]|\\.)*")+)*\s*""",
+    r"""[ \t\n]*(?:[\w./:=,@%+-]|'[^']*'|"(?:[^"$`\\]|\\.)*")+(?:[ \t]+(?:[\w./:=,@%+-]|'[^']*'|"(?:[^"$`\\]|\\.)*")+)*[ \t\n]*""",
     re.S | re.A,
 )
 
@@ -3660,12 +3671,12 @@ def consumer_script_call_rule(line, segs):
     export, a prefix, a runner, cd): each could steer what the script finds or runs. <line> is the
     command, <segs> its commands with those inside $(...) and `...`. A LITERAL_LINE, where nothing
     expands, is read as its words, so a finding's summary may quote code; any other line that names
-    a script and holds a $(, $', $", backtick or <( is refused, not parsed: quoting can hide what runs."""
+    a script and holds a $(, $', $", backtick, <( or carriage return is refused, not parsed: quoting can hide what runs."""
     if LITERAL_LINE.fullmatch(line):
         segs = segments(line)
         unsure = False
     else:
-        unsure = any(re.search(r"\$[('\"]|`|[<>]\(", t) for t in (line, line.replace("\\\n", "")))
+        unsure = any(re.search(r"\$[('\"]|`|\r|[<>]\(", t) for t in (line, line.replace("\\\n", "")))
     words = [[os.path.basename(w) for w in command_words(seg)] or [""] for seg in segs]
     named = [any(re.search(HARNESS_SCRIPT_IN_WORD, w) for w in seg) for seg in segs]
     # the name as written, and with quotes and backslashes dropped, however the lines are joined
