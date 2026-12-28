@@ -155,7 +155,7 @@ From the loop's checkout the retro, the audit and the digest run as the loop's s
 with no `AGENT_USERS` of their own they take the loop's (`logs/loop/state.json`, then
 `logs/loop.settings`; `consumer` when neither has one), and their log says which. At `all` the retro and the audit
 run as `harnest-agent`; the digest's summary runs as `harnest-tester` at `consumer` and `all`. The
-scripts themselves stay yours, and so does the weekly bench. To put one run back as you, say
+scripts themselves stay yours. The weekly bench follows it too. To put one run back as you, say
 `AGENT_USERS=0 ./run-retro.sh`.
 
 ## How a cycle goes (the rollback bash loop)

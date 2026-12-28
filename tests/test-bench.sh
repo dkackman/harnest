@@ -95,7 +95,7 @@ rm -rf "$R/bench"
 # --- run-bench.sh's run cap: checked before each case, against this label's rows
 B="$T/b"
 mkdir -p "$B/agents/implementer" "$B/agent-settings" "$B/bench/results"
-cp "$HARNEST/run-bench.sh" "$HARNEST/providers.sh" "$B/"
+cp "$HARNEST/run-bench.sh" "$HARNEST/providers.sh" "$B/"; cp -R "$HARNEST/harness" "$B/harness"
 cp "$HARNEST/agents/implementer/core.md" "$HARNEST/agents/implementer/fix.md" "$B/agents/implementer/"
 cp "$HARNEST/agent-settings/implementer.json" "$B/agent-settings/"
 cp "$HARNEST/bench/replay-note.md" "$B/bench/"
@@ -116,5 +116,81 @@ has "cap: 0 is none" "[bench:#1] no case at" "$out"
 out="$(bench BENCH_RUN_MAX_USD=40 BENCH_JOBS=2)"
 has "cap: refused with jobs > 1, where it can't be checked" "BENCH_RUN_MAX_USD needs BENCH_JOBS=1" "$out"
 eq  "cap: no session was started by any of it" "" "$(grep -c -- '-p' "$T/claude" 2>/dev/null | grep -v '^0$' || true)"
+
+# --- a whole case, as don and at AGENT_USERS=all, where everything that touches the case's clone
+# runs as harnest-agent (a stand-in sudo that runs it as this user, marked)
+if id harnest-agent >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-code; then
+  H="$T/h"; mkdir -p "$H" "$T/bin4"
+  (cd "$HARNEST" && tar cf - --exclude ./logs --exclude ./.git --exclude ./.env --exclude ./bench/cases .) | (cd "$H" && tar xf -)
+  : > "$H/bench/results/results.jsonl"
+  git -C "$H" init -q && git -C "$H" add -A && git -C "$H" -c user.name=t -c user.email=t@t commit -qm seed
+  # the dw clone: one module, one test, a fix; its venv's pytest reads the module
+  D="$T/root/clones/dw-agent"; mkdir -p "$D/dw" "$D/tests" "$D/venv/bin"; git init -q "$D"
+  echo venv > "$D/.gitignore"; echo broken > "$D/dw/m.py"; echo "expects: broken" > "$D/tests/test_m.py"
+  dg() { git -C "$D" -c user.name=t -c user.email=t@t "$@"; }
+  dg add -A; dg commit -qm before; prefix="$(dg rev-parse HEAD)"
+  echo fixed > "$D/dw/m.py"; echo "expects: fixed" > "$D/tests/test_m.py"; dg commit -qam fix
+  cat > "$D/venv/bin/python" <<'EOF'
+#!/usr/bin/env bash
+grep -q "expects: $(cat dw/m.py)" tests/test_m.py || echo "FAILED tests/test_m.py::test_m - no"
+echo "ERROR tests/test_mac.py - always"
+exit 1
+EOF
+  chmod +x "$D/venv/bin/python"
+  C="$H/bench/cases/7"; mkdir -p "$C"
+  echo '{"prefix":"'"$prefix"'","kind":"bug","note":"n","fix_files":["dw/m.py","tests/test_m.py"],"test_files":["tests/test_m.py"]}' > "$C/meta.json"
+  echo "m is broken" > "$C/issue.md"; echo "verified" > "$C/verify.md"
+  dg diff "$prefix" HEAD > "$C/fix.patch"; dg diff "$prefix" HEAD -- tests > "$C/tests.patch"
+  # what runs through sudo carries SUDOED; a git or venv python in an agent's clone without it is don's
+  cat > "$T/bin4/sudo" <<EOF
+#!/usr/bin/env bash
+echo "\$3" >> "$T/sudo.users"
+while [ \$# -gt 0 ]; do case "\$1" in */agent-exec) shift; break ;; esac; shift; done
+SUDOED=1 exec "\$@"
+EOF
+  cat > "$T/bin4/git" <<EOF
+#!/usr/bin/env bash
+case "\$PWD \$*" in *"$T/root/clones"*) [ -n "\${SUDOED:-}" ] || echo "\$PWD \$*" >> "$T/dons.git" ;; esac
+exec /usr/bin/git "\$@"
+EOF
+  cat > "$T/bin4/claude" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+*"replay session"*)
+  echo "\${SUDOED:-don} \$PWD \$PYTHONPATH" >> "$T/impl"
+  while [ \$# -gt 0 ]; do case "\$1" in --settings|--append-system-prompt-file) [ -s "\$2" ] && echo "\$1 \$2" >> "$T/impl.files" ;; esac; shift; done
+  echo fixed > dw/m.py; echo "expects: fixed" > tests/test_m.py; echo "handed off" > HANDOFF.md
+  echo '{"type":"system","subtype":"init","model":"m"}'
+  echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"total_cost_usd":0.5,"result":"done","usage":{}}' ;;
+*)
+  printf '%s' "\$*" > "$T/judge"; pwd > "$T/judge.cwd"
+  echo '{"result":"{\\"verdict\\": \\"pass\\", \\"reason\\": \\"ok\\"}"}' ;;
+esac
+EOF
+  chmod +x "$T/bin4/"*
+  replay() { (cd "$H" && env PATH="$T/bin4:$PATH" BENCH_LABEL="$1" BENCH_WORK="$T/work" SOURCE_DIR="$D" AGENT_ROOT="$T/root" AGENT_USERS="$2" ./run-bench.sh 7) > "$T/replay.$1" 2>&1; }
+  row() { jq -c --arg l "$1" 'select(.label == $l) | [.verdict, .new_failures, .hidden, .file_recall, .commits, .cost]' "$H/bench/results/results.jsonl"; }
+  want='["pass",0,"pass",1.00,0,0.5]' TP="$(cd "$T" && pwd -P)"
+  rm -f "$T/sudo.users"
+  replay zero 0
+  eq  "replay as don: scored" "$want" "$(row zero)"
+  eq  "  nothing through sudo" "" "$(cat "$T/sudo.users" 2>/dev/null)"
+  has "  the session in the case's clone" "don $T/work/zero/7/repo $T/work/zero/7/repo" "$(cat "$T/impl")"
+  rm -f "$T/impl" "$T/impl.files" "$T/dons.git"
+  replay all all
+  eq  "replay at all: scored the same" "$want" "$(row all)"
+  eq  "  its session as the agent, in a clone beside the agent's" "1 $TP/root/clones/bench/all/7/repo $T/root/clones/bench/all/7/repo" "$(cat "$T/impl")"
+  eq  "  with its prompt and settings handed over" 2 "$(grep -c " $T/root/handoff/harnest-agent/" "$T/impl.files")"
+  eq  "  which are gone afterwards" "" "$(ls -A "$T/root/handoff/harnest-agent")"
+  eq  "  no git of don's runs in an agent's clone" "" "$(cat "$T/dons.git" 2>/dev/null)"
+  has "  the judge read the hand-off and the diff" "handed off" "$(cat "$T/judge")"
+  has "  " "+fixed" "$(cat "$T/judge")"
+  eq  "  as harnest-tester, from a directory it can enter" "harnest-tester $TP/root" "$(tail -1 "$T/sudo.users") $(cat "$T/judge.cwd")"
+  eq  "  pre-fix failures are kept apart from don's" 2 "$(ls "$H/logs/bench" | grep -c "^baseline.*$prefix")"
+  replay all all
+  eq  "  a second run under the label replaces its session" 2 "$(row all | grep -cxF "$want")"
+else
+  echo "  (skipped: a replay as harnest-agent, no such account here)"
+fi
 
 finish

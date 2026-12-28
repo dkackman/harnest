@@ -550,13 +550,21 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    `consumer` is remembered in place of `all` from then on, and the scheduled retro and audit go
    back to running as you with it.
 
-What stays as you, at any setting: the weekly launchd bench. The other launchd jobs follow the
-loop's recorded mode: retro and curate run as `harnest-agent` at `all`, digest as `harnest-tester`
-from `consumer` up ([operating.md](operating.md), "Schedules"). Release and
-`run-bench.sh` use your clones and refuse `AGENT_USERS=all` in their own environment; start them
-with it unset or `0`. The tools that only read the dw repo's history (`scripts/delegate-replay.py`,
-`bench/snapshot.py`, `bench/tester_snapshot.py`, the tester bench) read your mirror; the replay's
-sessions follow the loop's mode, as `harnest-agent` at `all`, in trees it can read and not write. A release's regression gate is `run-regression.sh`, so it runs as you.
+What stays as you, at any setting: a release. `run-release.sh` uses your clone and refuses
+`AGENT_USERS=all` in its own environment; start it with it unset or `0`. Its regression gate is
+`run-regression.sh`, so that runs as you too.
+
+The other launchd jobs and hand tools follow the loop's recorded mode in its checkout:
+
+- Retro and curate run as `harnest-agent` at `all`, digest as `harnest-tester` from `consumer` up
+  ([operating.md](operating.md), "Schedules").
+- The implementer bench (`run-bench.sh`, and the weekly job that starts it) works at `all` in
+  `AGENT_ROOT/clones/bench`, made by `harnest-agent` from its own clone and venv: git, pytest and
+  the replayed session all run as it. You keep the prompts, transcripts, patches and scores
+  (`BENCH_WORK`), and the results file. The first run at `all` measures its own pre-fix failures.
+- The tools that only read the dw repo's history (`scripts/delegate-replay.py`,
+  `bench/snapshot.py`, `bench/tester_snapshot.py`, the tester bench) read your mirror. The replay's
+  sessions run as `harnest-agent` at `all`, in trees it can read and not write.
 
 ## 15. Regression as `harnest-tester`
 
