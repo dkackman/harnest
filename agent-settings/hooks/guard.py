@@ -2110,7 +2110,13 @@ def pr_merge_base(words):
         return None
     repo = flag_values(words, "--repo", "-R")
     if words[1:3] == ["pr", "merge"]:
-        named = [w for k, w in enumerate(words) if k > 2 and w[:1] != "-" and words[k - 1] not in PR_MERGE_VALUE_FLAGS]
+        named, k = [], 3
+        while k < len(words):  # as gh reads them: a value flag takes the next word, whatever it looks like
+            if words[k] in PR_MERGE_VALUE_FLAGS:
+                k += 1
+            elif words[k][:1] != "-":
+                named.append(words[k])
+            k += 1
         if len(named) > 1 or not all(re.fullmatch(r"#?\d+", w) for w in named):
             return ""  # a branch, a URL or +7 names a PR too
         nums = [w.lstrip("#") for w in named]
@@ -3369,7 +3375,7 @@ def command_words(words):
         while j < len(words) and words[j].startswith("-") and len(words[j]) > 1:
             n = 2 if words[j] in ("-R", "--repo", "--hostname") and j + 1 < len(words) else 1
             if words[j] == "--help":
-                break  # gh prints help, whatever follows
+                break  # gh prints help, whatever follows (but for --help=false, refused below)
             if not re.match(r"-R|--(repo|hostname)(=|$)", words[j]) and any(w[:1] != "-" for w in words[j + 1 :]):
                 deny(GH_FLAG_FIRST_MSG)
             moved += words[j : j + n]
@@ -3379,9 +3385,19 @@ def command_words(words):
             deny(GH_SUBCOMMAND_MSG)  # gh skips an empty word or a lone -, and a variable may hold any name
         if len(words) > 2 and words[1] in GH_GROUPS:
             words[2] = GH_SUB_ALIASES.get(words[2], words[2])
+        if any(w.startswith("--help=") for w in words):
+            deny(GH_FLAG_FIRST_MSG)
         if words[1:2] != ["api"] and sum(bool(re.match(r"--repo(=|$)|-R", w)) for w in words) > 1:
             deny(GH_ONE_REPO_MSG)
     return words
+
+
+def wrapped_gh_acts(rest):
+    """Whether <rest>, the words after a gh that is another command's argument, may be a gh command, not
+    a word of its text: its first is a gh group or api, or is one the guard can't read as a plain word."""
+    if any(re.match(r"(\d*|&)[<>]", w) for w in rest[:2]):  # sudo gh 2>x issue edit 7; `which gh 2>x` is a read
+        return any(w in GH_GROUPS or w == "api" or EXPANDS.search(w) for w in rest)
+    return bool(rest) and (rest[0] in GH_GROUPS or rest[0] == "api" or not re.match(r"[\w./]", rest[0]))
 
 
 ARG_GH_MSG = "gh/git may not be an argument of another command: run it directly."
@@ -3408,7 +3424,7 @@ def wrapper_rule(words):
             "one issue per call." % name
         )
     for j, w in enumerate(words[1:], 1):
-        if os.path.basename(w) == "gh" and re.match(r"-.|(issue|api|pr)$", "".join(words[j + 1 : j + 2])):
+        if os.path.basename(w) == "gh" and wrapped_gh_acts(words[j + 1 :]):
             deny(ARG_GH_MSG)
         if os.path.basename(w) == "git" and git_push_args(words[j:]):
             deny(ARG_GH_MSG)

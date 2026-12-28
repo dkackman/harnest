@@ -979,6 +979,13 @@ for w in +7 https://github.com/o/r/pull/7 some-branch '7 8'; do row 2 implemente
 # a flag after gh does not take it out of a wrapper's reach
 row 2 implementer "" $none 'caffeinate gh -R o/r issue edit 7 --add-label status:plan-approved'
 row 2 implementer "" $none 'sudo gh --repo=o/r pr merge 7'
+for w in 'gh >/dev/null issue edit 7 --add-label status:plan-approved' 'gh 2>/dev/null pr merge 7' 'gh "$X" edit 7' 'gh "" pr merge 7' \
+         'gh - pr merge 7' 'gh label create owner:don' 'gh >/dev/null "$X" merge 7'; do row 2 implementer "" $none "caffeinate $w"; done
+row 0 implementer "" $none 'which gh >/dev/null 2>&1 && echo yes'
+row 0 implementer "" $none 'which gh 2>/dev/null'
+row 2 implementer "" $none 'gh pr merge --body -t +7 --squash'
+row 2 implementer "" $none 'gh issue --help edit 5 --add-label status:plan-approved --help=false'
+row 2 implementer "" $none 'gh --help issue edit 5 --add-label status:plan-approved --help=false'
 row 0 implementer "" $none 'gh issue --help 2>&1 | head'
 row 0 implementer "" $none 'gh pr --help > /tmp/f'
 # gh takes the last of two repos: a rule must not look the issue up in the other
