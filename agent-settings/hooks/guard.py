@@ -3664,8 +3664,9 @@ def consumer_script_call_rule(line, segs):
         unsure = bool(re.search(r"\$\(|`|[<>]\(", line))
     words = [[os.path.basename(w) for w in command_words(seg)] or [""] for seg in segs]
     named = [any(re.search(HARNESS_SCRIPT_IN_WORD, w) for w in seg) for seg in segs]
-    # the name as written, and with quotes, backslashes and line continuations dropped
-    texts = (line, UNQUOTE.sub("", line.replace("\\\n", "")))
+    # the name as written, and with quotes and backslashes dropped, however the lines are joined
+    joined = (line, join_continuations(line), line.replace("\\\n", ""))
+    texts = (line, *(UNQUOTE.sub("", t) for t in joined))
     if not any(named) and not (unsure and any(re.search(HARNESS_SCRIPT_IN_WORD, t) for t in texts)):
         return
     if (
