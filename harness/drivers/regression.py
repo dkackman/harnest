@@ -625,8 +625,9 @@ class Regression:
                 self.run_level(level, override)
             finally:
                 if self.tree:  # stopped or failed part way: its edits are kept, once no session is left
-                    session.shutdown()
-                    self.commit_run(level, ", stopped early")
+                    with gitops.uninterrupted():
+                        session.shutdown()
+                        self.commit_run(level, ", stopped early")
 
 
 def _jq_num(v):

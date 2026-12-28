@@ -1120,8 +1120,9 @@ class Fleet:
         except BaseException:
             if self.trees:
                 self.halted = self.halted or "the run was stopped"  # the lanes' threads are still going
-                session.shutdown()
-                self.land_trees(", stopped early")
+                with gitops.uninterrupted():
+                    session.shutdown()
+                    self.land_trees(", stopped early")
             raise
 
     def make_trees(self):
