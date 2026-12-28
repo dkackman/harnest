@@ -1117,7 +1117,7 @@ def regression_state():
                 }
             )
     fleet = _read_json(FLEET / "state.json")
-    start = control.failed_start(fleet, procs)
+    start = control.failed_start(fleet)
     if fleet:
         fleet["locks"] = {n: lock(LOCKS[n]) for n in LOCKS if n != "delegate"}  # servers only
         live = fleet["status"] in ("starting", "running", "sweeping")

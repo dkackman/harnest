@@ -6,6 +6,7 @@ import http.client
 import importlib.util
 import json
 import os
+import subprocess
 import tempfile
 import threading
 import time
@@ -217,14 +218,18 @@ class FailedStart(unittest.TestCase):
 
     def start(self, sh):
         cmd = control.Command(
-            "regression.start", ["/bin/sh", "-c", sh], detach=True, out=self.out, summary="run smoke on lem"
+            "regression.start",
+            ["/bin/sh", "-c", ": harness.drivers.fleet; " + sh],
+            detach=True,
+            out=self.out,
+            summary="run smoke on lem",
         )
         return control.execute(cmd)
 
-    def wait_failed(self, fleet, procs=()):
+    def wait_failed(self, fleet):
         end = time.time() + 20
         while time.time() < end:
-            s = control.failed_start(fleet, procs)
+            s = control.failed_start(fleet)
             if s is None or s["status"] != "starting":
                 return s
             time.sleep(0.1)
@@ -235,35 +240,40 @@ class FailedStart(unittest.TestCase):
         old = {"started": time.time() - 9000}
         r = self.start("echo gathering; sleep 3; echo 'could not refresh the tree' >&2; exit 1")
         self.assertTrue(r["ok"])  # it outlived the 1.5 s look
-        s = control.failed_start(old, [])
+        s = control.failed_start(old)
         self.assertEqual((s["status"], s["summary"]), ("starting", "run smoke on lem"))
         s = self.wait_failed(old)
         self.assertEqual(s["status"], "failed")
         self.assertEqual(s["reason"], "gathering\ncould not refresh the tree")
         with open(self.out, "a") as f:
             f.write("\n--- 21:09:00 dashboard: run smoke on lem ---\nanother start\n")
-        self.assertNotIn("another start", control.failed_start(old, [])["reason"])
+        self.assertNotIn("another start", control.failed_start(old)["reason"])
         # the first run ever: no state file at all
-        self.assertEqual(control.failed_start(None, [])["status"], "failed")
+        self.assertEqual(control.failed_start(None)["status"], "failed")
 
     def test_a_run_that_came_up_or_a_later_one_clears_it(self):
         self.start("exit 1")
-        self.assertIsNone(control.failed_start({"started": time.time()}, []))
+        self.assertIsNone(control.failed_start({"started": time.time()}))
 
     def test_a_pid_taken_by_another_program_is_not_the_run(self):
         control.note_start(os.getpid(), "run smoke on lem", 0)
-        self.assertEqual(control.failed_start(None, [])["status"], "starting")
-        rec = json.loads(control.FLEET_START.read_text())
-        control.FLEET_START.write_text(json.dumps({**rec, "at": rec["at"] - 60}))
-        self.assertEqual(control.failed_start(None, [proc(os.getpid(), "fleet")])["status"], "starting")
-        self.assertEqual(control.failed_start(None, [])["status"], "failed")
+        self.assertEqual(control.failed_start(None)["status"], "failed")
+
+    def test_a_live_run_is_never_called_failed(self):
+        control.note_start(os.getpid(), "run smoke on lem", 0)
+        no_ps = subprocess.TimeoutExpired("ps", 5)
+        with mock.patch.object(control.subprocess, "run", side_effect=no_ps):
+            self.assertEqual(control.failed_start(None)["status"], "starting")
+        named = subprocess.CompletedProcess([], 0, "/x/python3 -m harness.drivers.fleet smoke\n", "")
+        with mock.patch.object(control.subprocess, "run", return_value=named):
+            self.assertEqual(control.failed_start(None)["status"], "starting")
 
     def test_no_record_or_a_broken_one_shows_nothing(self):
-        self.assertIsNone(control.failed_start(None, []))
+        self.assertIsNone(control.failed_start(None))
         control.FLEET_START.parent.mkdir(parents=True)
         for bad in ("", "[]", '{"at": 1}'):
             control.FLEET_START.write_text(bad)
-            self.assertIsNone(control.failed_start(None, []))
+            self.assertIsNone(control.failed_start(None))
 
 
 class Http(unittest.TestCase):

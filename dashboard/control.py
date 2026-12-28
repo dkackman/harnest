@@ -384,7 +384,19 @@ def note_start(pid, summary, offset):
         pass
 
 
-def failed_start(fleet, procs, start=None, out=None):
+def _still_fleet(pid):
+    """Whether <pid> is a live fleet run. A pid taken by another program is not; one `ps`
+    could not name is, so a slow machine never calls a healthy run failed."""
+    if not hlock._alive(str(pid)):
+        return False
+    try:
+        cmd = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return not cmd.stdout.strip() or "harness.drivers.fleet" in cmd.stdout
+
+
+def failed_start(fleet, start=None, out=None):
     """The last fleet run started here while it has no state of its own: the
     fleet writes logs/fleet/state.json only once its setup is done, so until
     then `fleet` (that file) is the run before. {"status": "starting"} while
@@ -398,9 +410,7 @@ def failed_start(fleet, procs, start=None, out=None):
     if fleet and (fleet.get("started") or 0) >= at:
         return None
     res = {"at": at, "summary": str(rec.get("summary") or "")}
-    # `procs` can be a scan from just before the start; later, a pid it doesn't
-    # know as a fleet is another program's
-    if hlock._alive(str(pid)) and (time.time() - at < 15 or any(p["pid"] == pid for p in procs)):
+    if _still_fleet(pid):
         return {**res, "status": "starting"}
     try:
         with open(out or FLEET_OUT, "rb") as f:
