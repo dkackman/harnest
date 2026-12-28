@@ -25,7 +25,7 @@ import tempfile
 import threading
 import time
 
-from . import REPO, agent_user, outcome, spend
+from . import REPO, agent_user, gitops, outcome, spend
 from .log import ts
 from .stream import Renderer
 
@@ -391,7 +391,8 @@ def _attempt(argv, cwd, env, label, jsonl, logfile, last, log, on_line=None, use
     live progress). Returns claude's exit status."""
     r = Renderer()
     prefix = f"[{label}] "
-    with _LIVE_LOCK:  # started and listed in one step, so shutdown() misses none
+    # started and listed in one step, so shutdown() misses none
+    with gitops.uninterrupted(), _LIVE_LOCK:
         if _STOPPING.is_set():
             raise OSError("not started: the driver is stopping")
         proc = subprocess.Popen(
@@ -459,6 +460,21 @@ def stop_on_sigterm():
 
 def _sigterm(*_):
     sys.exit(143)
+
+
+def stop_once():
+    """For a driver with work to land when it is stopped (R18's suite trees): the first SIGTERM,
+    SIGHUP or SIGINT becomes an exit (128 + the signal), and later ones are ignored, so none cuts
+    short the stopping of its sessions or the landing after it. One ignored already (nohup) stays so."""
+
+    def stop(signum, _frame):
+        for s in gitops.STOP_SIGNALS:
+            signal.signal(s, signal.SIG_IGN)
+        sys.exit(128 + signum)
+
+    for s in gitops.STOP_SIGNALS:
+        if signal.getsignal(s) is not signal.SIG_IGN:
+            signal.signal(s, stop)
 
 
 def run(

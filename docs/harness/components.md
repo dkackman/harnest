@@ -409,7 +409,11 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   each once its sessions are gone, stopped runs included, then commits the results ledger, which it
   writes in the checkout itself. A session on another server lands only its own
   `regression-perf/<server>`; a suite edit there goes to a `suite-stranded/` branch, where at `0`
-  the fleet's closing commit takes it. The checkout must be on `main`, and a suite-file override a file on it.
+  the fleet's closing commit takes it. The checkout must be on `main` and under
+  `AGENT_ROOT`, and a suite-file override a file on it. The case text and Fixtures section a prompt
+  carries come from the tree, so a sweep knows a fixture an earlier session added. The first SIGTERM,
+  SIGHUP or Ctrl-C stops such a run; later ones are ignored while its sessions end and its trees land
+  (`session.stop_once`, `gitops.uninterrupted`).
 - `contract/` (R6) holds script-run regression cases: a standard-library MCP client
   (`mcp_client.py`), a runner (`run.py`) and JSON cases keyed by suite case IDs.
   `run-regression.sh` runs a case by script only when its suite block carries

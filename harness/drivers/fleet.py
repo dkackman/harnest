@@ -74,6 +74,7 @@ from .. import (
     deploy,
     durations,
     facts,
+    gitops,
     lane_tree,
     lock,
     outcome,
@@ -953,7 +954,7 @@ class Fleet:
                 lane,
                 "chunk",
                 level,
-                reg.chunk_instructions(cases, suite.case_text(self.suite_files[level], cases, level)),
+                reg.chunk_instructions(cases, self.case_text(lane, cases, level)),
                 label,
                 on_line,
             )
@@ -1055,7 +1056,7 @@ class Fleet:
                 reg.sweep_instructions(
                     lane.workspace(base),
                     notes.get((lane.name, level), ""),
-                    suite.case_text(self.suite_files[level], [], level),
+                    self.case_text(lane, [], level),
                 ),
                 label,
             )
@@ -1113,6 +1114,7 @@ class Fleet:
         landed once no session is left to write to it."""
         try:
             if self.user:
+                session.stop_once()
                 self.make_trees()
             return self._run()
         except BaseException:
@@ -1146,6 +1148,9 @@ class Fleet:
                 self.servers[lane.server.name].log.say,
                 self.profile.get("suite.perf_dir", "regression-perf"),
             )
+
+    def case_text(self, lane, ids, level):
+        return self.trees.get(lane.name, suite).case_text(self.suite_files[level], ids, level)
 
     def land_trees(self, stopped=""):
         """Lands each lane's suite edits, one after the other, under the model that made them."""
@@ -1194,16 +1199,17 @@ class Fleet:
         primary = self.servers[self.lanes[0].server.name]
         name, email = self.co_author(self.lanes[0].name)
         if self.trees:
-            self.land_trees()
-            lane_tree.commit_results(
-                REPO,
-                self.logs,
-                [results.results_dir(self.results_root, s.server) for s in self.servers.values()],
-                f"regression: record {','.join(self.levels)} results from {ts()} fleet run ({self.model_env.label})",
-                name,
-                email,
-                primary.log.say,
-            )
+            with gitops.uninterrupted():
+                self.land_trees()
+                lane_tree.commit_results(
+                    REPO,
+                    self.logs,
+                    [results.results_dir(self.results_root, s.server) for s in self.servers.values()],
+                    f"regression: record {','.join(self.levels)} results from {ts()} fleet run ({self.model_env.label})",
+                    name,
+                    email,
+                    primary.log.say,
+                )
             return self.finish("done")
         suite.commit_changes(
             REPO,

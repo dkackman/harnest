@@ -317,7 +317,7 @@ EOS
   sed -i.bak "s#\$FAKE_CLAUDE_LOG#$FAKE_CLAUDE_LOG#" "$T/bin3/sudo"
   chmod +x "$T/bin3/sudo" "$T/bin3/claude"
   rtree="$(cd "$T" && pwd -P)/.harnest-worktrees/h/regression-lem"
-  as_tester() { local out="$1"; shift; reg py "$out" PATH="$T/bin3:$PATH" AGENT_USERS=consumer AGENT_ROOT="$T/agent-root" CASES_PER_SESSION=1 "$@"; }
+  as_tester() { local out="$1"; shift; reg py "$out" PATH="$T/bin3:$PATH" AGENT_USERS=consumer AGENT_ROOT="$T" CASES_PER_SESSION=1 "$@"; }
   git -C "$T/h" checkout -q -- . ; rm -rf "$T/h/logs"/.driver.lock*
   cat > "$T/do.sh" <<EOS
 echo "\$PWD \$HARNEST_SESSION_TREE" >> "$T/tree.cwd"
@@ -341,7 +341,7 @@ EOS
   # stopped mid-session
   echo 'echo "a line before the stop" >> regression-suite-tiny.md; echo $$ > '"$T/hang.pid"'; sleep 60.6' > "$T/do.sh"
   (cd "$T/h" && exec env PATH="$T/bin3:$PATH" FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman SOURCE_DIR="$T/src" \
-     AGENT_USERS=consumer AGENT_ROOT="$T/agent-root" CASES_PER_SESSION=1 DW_TOKEN=tok python3 -m harness.drivers.regression smoke regression-suite-tiny.md) > "$T/stop18.out" 2>&1 &
+     AGENT_USERS=consumer AGENT_ROOT="$T" CASES_PER_SESSION=1 DW_TOKEN=tok python3 -m harness.drivers.regression smoke regression-suite-tiny.md) > "$T/stop18.out" 2>&1 &
   regpid=$!
   for _ in $(seq 60); do [ -s "$T/hang.pid" ] && break; sleep 0.5; done
   kill "$regpid"; wait "$regpid" 2>/dev/null

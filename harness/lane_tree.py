@@ -11,9 +11,10 @@ Every call here is the driver's main thread's (the fleet's lanes only read `path
 """
 
 import os
+import tempfile
 from pathlib import Path
 
-from . import agent_user, suite, suite_tree
+from . import agent_user, gitops, suite, suite_tree
 from .gitops import git
 
 
@@ -31,7 +32,15 @@ def paths(server, perf_dir="regression-perf"):
 
 def check_checkout(repo):
     """Trees come from `main` and land there, and the driver reads the suites and commits its
-    results in <repo>: one that is not on main would mix the two. Raises LaneTreeError."""
+    results in <repo>: one that is not on main would mix the two. They are made beside <repo>, and
+    a session can only work in one under AGENT_ROOT: elsewhere it is started in another directory
+    (session.as_agent), and git refuses the tree as another user's. Raises LaneTreeError."""
+    root = os.path.realpath(agent_user.root())
+    if not Path(suite_tree.default_base_dir(repo)).is_relative_to(root):
+        raise LaneTreeError(
+            f"{repo} is not under {root}: with agent users on, a regression session can only edit the "
+            "suites of a checkout there (AGENT_USERS=0 edits this one as you)"
+        )
     at = git("-C", str(repo), "symbolic-ref", "-q", "--short", "HEAD").stdout.strip()
     if at != suite_tree.BASE_NAME:
         raise LaneTreeError(
@@ -78,9 +87,29 @@ class LaneTree:
             )
         return Path(self.tree.path) / rel
 
+    def case_text(self, suite_file, ids, level=""):
+        """suite.case_text of the tree's <suite_file>: with what the run's earlier sessions wrote in
+        it, a durable fixture above all, which a sweep deletes unless its prompt lists it. Read as a
+        file the session user can swap (suite_tree.read_in); the checkout's own when it cannot be."""
+        rel = os.path.relpath(self.map(suite_file), self.tree.path)
+        with tempfile.TemporaryDirectory(prefix="suite-text.") as d:
+            copy = Path(d) / os.path.basename(rel)
+            try:
+                copy.write_text(suite_tree.read_in(self.tree.path, rel), encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as e:
+                self.say(f"[audit] WARNING: could not read {rel} in {self.path} ({e}): using the checkout's")
+                copy = suite_file
+            return suite.case_text(copy, ids, level)
+
     def land(self, msg, name, email):
         """Lands the tree's edits as suite_tree.land does, says anything that did not land, and
-        removes the tree. A failure is said and keeps the tree: the next make() strands it."""
+        removes the tree. A failure is said and keeps the tree: the next make() strands it. A stop
+        signal waits until it is done."""
+        with gitops.uninterrupted():
+            return self._land(msg, name, email)
+
+    def _land(self, msg, name, email):
+        renamed = {}
         try:
             result = suite_tree.land(
                 self.repo,
@@ -92,10 +121,14 @@ class LaneTree:
                 suite_tree.SuiteLock(self.logs),
                 paths=self.paths,
                 logs=os.path.join(self.logs, ".land"),  # land() commits under a lock of its own there
+                renamed=renamed,
             )
         except Exception as e:  # noqa: BLE001 - nothing is dropped, and the run's own end goes on
             self.say(f"[audit] WARNING: could not land the suite tree {self.path}: {e!r}")
             result = "error"
+        if renamed and result in ("landed", "stranded"):
+            ids = ", ".join(f"{old} is now {new}" for old, new in renamed.items())
+            self.say(f"[audit] WARNING: {ids}: an issue this run filed on the case may name the old id")
         if result == "error":
             self.say(f"[audit] WARNING: {self.path} is left in place ({suite_tree.KEPT})")
         else:

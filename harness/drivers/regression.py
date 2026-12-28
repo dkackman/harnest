@@ -28,6 +28,7 @@ from .. import (
     REPO,
     agent_user,
     deploy,
+    gitops,
     lane_tree,
     lock,
     outcome,
@@ -512,7 +513,7 @@ class Regression:
                     workspace,
                     f".{session_no} of {nchunks}",
                     "chunk",
-                    chunk_instructions(chunk, suite.case_text(suite_file, chunk, level)),
+                    chunk_instructions(chunk, self.case_text(suite_file, chunk, level)),
                     head,
                     chunk,
                 )
@@ -537,7 +538,7 @@ class Regression:
                     workspace,
                     ".sweep",
                     "sweep",
-                    sweep_instructions(workspace, script_note, suite.case_text(suite_file, [], level)),
+                    sweep_instructions(workspace, script_note, self.case_text(suite_file, [], level)),
                     head,
                 )
 
@@ -556,6 +557,9 @@ class Regression:
             self.log.say(f"[{self.rpfx}] stopping: the account turned a session away: {refused}")
             raise Abort(1)
 
+    def case_text(self, suite_file, ids, level):
+        return (self.tree or suite).case_text(suite_file, ids, level)
+
     def commit_run(self, level, stopped=""):
         """What a level's sessions changed, committed under the regression model's name: from the
         checkout, or landed from their tree with the results beside it."""
@@ -568,17 +572,18 @@ class Regression:
         if self.tree is None:
             self.commit(msg, name, email)
             return
-        tree, self.tree = self.tree, None
-        tree.land(msg, name, email)
-        lane_tree.commit_results(
-            REPO,
-            self.logs,
-            [self.results_dir],
-            f"regression: record {level} results from {what}",
-            name,
-            email,
-            self.log.say,
-        )
+        with gitops.uninterrupted():
+            tree, self.tree = self.tree, None
+            tree.land(msg, name, email)
+            lane_tree.commit_results(
+                REPO,
+                self.logs,
+                [self.results_dir],
+                f"regression: record {level} results from {what}",
+                name,
+                email,
+                self.log.say,
+            )
 
     def commit(self, msg, name, email):
         suite.commit_changes(
@@ -598,6 +603,7 @@ class Regression:
     def main(self):
         self.check_cases()
         if self.user:
+            session.stop_once()
             try:
                 lane_tree.check_checkout(REPO)
             except lane_tree.LaneTreeError as e:
@@ -618,7 +624,8 @@ class Regression:
             try:
                 self.run_level(level, override)
             finally:
-                if self.tree:  # stopped or failed part way: its sessions are gone, their edits are not
+                if self.tree:  # stopped or failed part way: its edits are kept, once no session is left
+                    session.shutdown()
                     self.commit_run(level, ", stopped early")
 
 

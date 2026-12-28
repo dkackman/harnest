@@ -26,6 +26,7 @@ import fnmatch
 import os
 import re
 import shutil
+import stat
 import tempfile
 import threading
 import time
@@ -184,6 +185,11 @@ def make(harnest, session_id, base_dir=None, say=print):
             with gitops.pinned(tree, *pin):
                 if git("-C", tree, "rev-parse", "--git-dir").returncode != 0:
                     pass
+                elif orig := _mid_rebase(pin[0]):
+                    try:
+                        _strand(tree, "suite-stranded", "its landing was cut short in a rebase", say, sha=orig)
+                    except StrandError:
+                        kept = _move_aside(harnest, tree, say)
                 elif _holds_nothing(harnest, tree):
                     say(
                         f"[audit] stale tree {tree} from session {session_id} was clean and on {BASE_NAME}: replaced, nothing to keep"
@@ -303,6 +309,19 @@ def _free_branch(tree, prefix):
     ):
         n += 1
     return name if n == 1 else f"{name}-{n}"
+
+
+def _mid_rebase(gitdir):
+    """The commit a rebase cut short in <gitdir>'s worktree was moving, "" when none was. HEAD is
+    on main's tip by then, so the tree looks clean and landed while its work is on no ref."""
+    for d in ("rebase-merge", "rebase-apply"):
+        if os.path.isdir(os.path.join(gitdir, d)):
+            try:
+                with open(os.path.join(gitdir, d, "orig-head")) as f:
+                    return f.read().strip() or "unknown"
+            except OSError:
+                return "unknown"  # no such commit: stranding fails, and the tree is moved aside
+    return ""
 
 
 def _holds_nothing(harnest, tree):
@@ -550,6 +569,22 @@ def _dir_in(tree, rel):
         os.close(fd)
         raise
     return fd, parts[-1]
+
+
+def read_in(tree, rel):
+    """The text of <tree>/<rel>, a file the tree's user can replace: opened without following a
+    link anywhere on the way, and only a regular file with no other name (a hard link could be to
+    a file of Don's). OSError when it is anything else, UnicodeDecodeError when not text."""
+    fd, name = _dir_in(tree, rel)
+    try:
+        f = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    finally:
+        os.close(fd)
+    with os.fdopen(f, "rb") as fh:
+        st = os.fstat(fh.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise OSError(f"{rel} is not a plain file of the tree's own")
+        return fh.read().decode("utf-8")
 
 
 def _write_in(tree, rel, text):

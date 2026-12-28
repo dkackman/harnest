@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from harness import agent_user, lane_tree, session, suite_tree
+from harness import agent_user, gitops, lane_tree, session, suite_tree
 
 SUITE = "### S-F001 — first\nexpected: one.\n"
 LEM = SimpleNamespace(name="lem", primary=True)
@@ -39,6 +39,9 @@ class Lane(unittest.TestCase):
         g(self.h, "commit", "-qm", "init")
         (self.h / "logs").mkdir()
         self.said = []
+        env = mock.patch.dict(os.environ, {"AGENT_ROOT": str(self.h.parent)})
+        env.start()
+        self.addCleanup(env.stop)
         patch = mock.patch.object(agent_user, "checked_gid", lambda u: os.getgid())
         patch.start()
         self.addCleanup(patch.stop)
@@ -75,6 +78,7 @@ class Lane(unittest.TestCase):
         text = (self.h / "regression-suite-smoke.md").read_text()
         self.assertIn("### S-F002 — from fleet-lem-1", text)
         self.assertIn("### S-F003 — from fleet-lem-2", text)  # the second one's id was taken
+        self.assertTrue(any("WARNING: S-F002 is now S-F003" in s for s in self.said), self.said)
 
     def test_the_drivers_results_do_not_stop_a_landing(self):
         t = self.make()
@@ -139,6 +143,71 @@ class Lane(unittest.TestCase):
         with self.assertRaisesRegex(lane_tree.LaneTreeError, "is on other, not main"):
             lane_tree.check_checkout(self.h)
 
+    def test_only_a_checkout_the_agent_user_can_work_beside(self):
+        with (
+            mock.patch.dict(os.environ, {"AGENT_ROOT": str(self.h.parent / "elsewhere")}),
+            self.assertRaisesRegex(lane_tree.LaneTreeError, "is not under .*/elsewhere"),
+        ):
+            lane_tree.check_checkout(self.h)
+
+    def test_a_stop_during_a_landing_waits_for_it(self):
+        keep_signals(self)
+        t = self.make()
+        self.append(t, "regression-suite-smoke.md", "\n### S-F002 — second\nexpected: two.\n")
+        (self.h / "other.md").write_text("main moved\n")
+        g(self.h, "add", "-A")
+        g(self.h, "commit", "-qm", "other")
+        rebase = suite_tree._rebase
+
+        def stopped(*a):
+            signal.raise_signal(signal.SIGTERM)
+            return rebase(*a)
+
+        session.stop_once()
+        with mock.patch.object(suite_tree, "_rebase", stopped), self.assertRaises(SystemExit) as e:
+            self.land(t)
+        self.assertEqual(143, e.exception.code)
+        self.assertIn("S-F002", (self.h / "regression-suite-smoke.md").read_text())
+        self.assertFalse(os.path.exists(t.path))
+
+    def test_a_tree_killed_in_its_landing_rebase_is_kept(self):
+        t = self.make()
+        self.append(t, "regression-suite-smoke.md", "\n### S-F002 — second\nexpected: two.\n")
+        g(t.path, "commit", "-qam", "the landing")
+        work = g(t.path, "rev-parse", "HEAD")
+        g(t.path, "checkout", "-q", "--detach", "main")  # where git's rebase has HEAD at the time
+        state = Path(g(t.path, "rev-parse", "--absolute-git-dir")) / "rebase-merge"
+        state.mkdir()
+        (state / "orig-head").write_text(work + "\n")
+        self.make()
+        self.assertEqual(work, g(self.h, "rev-parse", "suite-stranded/regression-lem"))
+
+    def test_the_prompts_text_is_the_trees(self):
+        t = self.make()
+        suite_file = self.h / "regression-suite-smoke.md"
+        self.append(t, "regression-suite-smoke.md", "\n### S-F002 — second\nexpected: two.\n")
+        self.assertIn("expected: two.", t.case_text(suite_file, ["S-F002"], "smoke"))
+        self.assertEqual([], self.said)
+
+    def test_a_swapped_suite_file_is_not_followed(self):
+        t = self.make()
+        suite_file, theirs = self.h / "regression-suite-smoke.md", Path(t.path) / "regression-suite-smoke.md"
+        secret = self.h.parent / "secret"
+        secret.write_text("### S-F001 — secret\n")
+        for swap in (lambda: os.symlink(secret, theirs), lambda: os.link(secret, theirs), lambda: os.mkfifo(theirs)):
+            theirs.unlink()
+            swap()
+            self.said.clear()
+            text = t.case_text(suite_file, ["S-F001"], "smoke")
+            self.assertIn("expected: one.", text)  # the checkout's
+            self.assertNotIn("secret", text)
+            self.assertIn("could not read regression-suite-smoke.md", self.said[0])
+
+
+def keep_signals(case):
+    for s in gitops.STOP_SIGNALS:
+        case.addCleanup(signal.signal, s, signal.getsignal(s))
+
 
 class Shutdown(unittest.TestCase):
     """session.shutdown(): what runs is stopped, and nothing starts after it."""
@@ -169,6 +238,43 @@ class Shutdown(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "the driver is stopping"):
             self.attempt(["touch", str(self.d / "ran")])
         self.assertFalse((self.d / "ran").exists())
+
+    def test_a_second_stop_does_not_cut_the_first_short(self):
+        keep_signals(self)
+        session.stop_once()
+        slow = f"trap 'sleep 1.5; touch {self.d}/ended; exit' TERM; echo $$ > {self.d}/pid; while :; do sleep 0.1; done"
+
+        def stop_twice():
+            while not (self.d / "pid").exists():
+                time.sleep(0.05)
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.5)
+            os.kill(os.getpid(), signal.SIGINT)
+
+        th = threading.Thread(target=stop_twice)
+        th.start()
+        with self.assertRaises(SystemExit) as e:
+            self.attempt(["bash", "-c", slow])
+        th.join()
+        self.assertEqual(143, e.exception.code)
+        self.assertTrue((self.d / "ended").exists())  # it was waited for
+        self.assertEqual(set(), session._LIVE)
+
+    def test_an_agent_sessions_group_is_killed_however_it_ended(self):
+        killed = []
+        with mock.patch.object(agent_user, "kill_group", lambda pgid, sig, user: killed.append((sig, user))):
+            rc = session._attempt(
+                ["true"],
+                str(self.d),
+                dict(os.environ),
+                "l",
+                self.d / "j",
+                self.d / "l",
+                self.d / "last",
+                self.log,
+                user="harnest-tester",
+            )
+        self.assertEqual((0, [(signal.SIGKILL, "harnest-tester")]), (rc, killed))
 
 
 if __name__ == "__main__":

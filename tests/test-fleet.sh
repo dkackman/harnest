@@ -369,10 +369,10 @@ EOS
   chmod +x "$T/bin3/sudo"
   : > "$FAKE_TIMELINE.short"; rm -f "$T/sudo.log" "$T"/sudo-env.*
   # with agent users on, the [clones] live under AGENT_ROOT/clones and the plugin is an export
-  mkdir -p "$T/agent-root/clones" && ln -sfn "$T/src" "$T/agent-root/clones/src"
+  mkdir -p "$T/clones" && ln -sfn "$T/src" "$T/clones/src"
   (cd "$T/h" && env HARNEST_PROFILE="$T/profile2.toml" FAKE_GH_BOARD="$T/board.json" SESSION_RETRY_PAUSE_SECS=0 \
      PATH="$T/bin3:$T/bin2:$PATH" FLEET_SERVERS=beta REGRESSION_CASES=S-F002 DW_TOKEN_BETA=tok-beta \
-     AGENT_USERS=consumer AGENT_ROOT="$T/agent-root" GH_TOKEN=dons-gh SSH_AUTH_SOCK=/dons/agent \
+     AGENT_USERS=consumer AGENT_ROOT="$T" GH_TOKEN=dons-gh SSH_AUTH_SOCK=/dons/agent \
      python3 -m harness.drivers.fleet smoke) > "$T/fleet.out" 2>&1
   eq  "agent users: the run exits 0" 0 $?
   has "  the preflight goes through sudo as harnest-tester" "-n -u harnest-tester -H" "$(grep -m1 HARNEST-PREFLIGHT "$T/sudo.log")"
@@ -380,15 +380,15 @@ EOS
       "$(grep -v HARNEST-PREFLIGHT "$T/sudo.log" | grep -c -- '-n -u harnest-tester -H')"
   eq  "  no session sees don's GH_TOKEN or ssh agent" "" "$(cat "$T"/sudo-env.* | grep -E '^(GH_TOKEN|SSH_AUTH_SOCK)=')"
   has "  the case still passes" "pass" "$(case_of S-F002 outcome)"
-  eq  "  no handed-over file is left behind" "" "$(ls -A "$T/agent-root/handoff/harnest-tester" 2>/dev/null)"
-  has "  the session loads the export under AGENT_ROOT/plugins" "--plugin-dir $T/agent-root/plugins/beta/plugins/dw" "$(cat "$T/sudo.log")"
-  eq  "  which holds no .git" "" "$(ls -A "$T/agent-root/plugins/beta/" | grep -x .git)"
+  eq  "  no handed-over file is left behind" "" "$(ls -A "$T/handoff/harnest-tester" 2>/dev/null)"
+  has "  the session loads the export under AGENT_ROOT/plugins" "--plugin-dir $T/plugins/beta/plugins/dw" "$(cat "$T/sudo.log")"
+  eq  "  which holds no .git" "" "$(ls -A "$T/plugins/beta/" | grep -x .git)"
 
   # --- a suite tree per lane (R18 stage 3), on the primary, whose sessions may edit the suites
   as_tester() { # as_tester <VAR=value...>: becomes the fleet run (exec, so a test can stop it)
     cd "$T/h" && exec env HARNEST_PROFILE="$T/profile2.toml" FAKE_GH_BOARD="$T/board.json" SESSION_RETRY_PAUSE_SECS=0 \
       PATH="$T/bin3:$T/bin2:$PATH" FLEET_SERVERS=alpha REGRESSION_CASES=S-F001 DW_TOKEN_ALPHA=tok-alpha HARNEST_FAKE_EDIT=1 \
-      AGENT_USERS=consumer AGENT_ROOT="$T/agent-root" "$@" python3 -m harness.drivers.fleet smoke
+      AGENT_USERS=consumer AGENT_ROOT="$T" "$@" python3 -m harness.drivers.fleet smoke
   }
   eq  "suite trees: a clean checkout to start from" "" "$(git -C "$T/h" status --porcelain)"
   runs18="$(git -C "$T/h" rev-parse HEAD)"; : > "$FAKE_TIMELINE.cwd"
