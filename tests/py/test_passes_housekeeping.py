@@ -3,6 +3,7 @@
 python3 -m unittest tests.py.test_passes_housekeeping -v
 """
 
+import re
 import unittest
 
 from tests.py.passes_parity import ALL, Parity, needs_agents
@@ -36,6 +37,8 @@ class Housekeeping(Parity):
             self.assertEqual((got["exit"], got["sessions"]), (code, []), self.out)
             got["left"].pop(".unparked-stabilization", None)  # a date
             got["stamped"] = (self.h / "logs" / ".unparked-stabilization").exists()
+            for f, text in got["left"].items():  # the second each side ran in
+                got["left"][f] = re.sub(r'(_at": )\d+', r"\1N", text) if f == "consolidation.json" else text
             out.append(got)
         for k in out[0]:
             if k != "exit":
