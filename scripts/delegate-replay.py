@@ -192,6 +192,9 @@ def _session(model: str, effort: str, system: Path, message: str, cwd: Path) -> 
     return out
 
 
+MAX_IN_A_ROW = 3  # one case can fail for good (too long a prompt); this many is the account or the network
+
+
 def run(args) -> int:
     key = json.loads((OUT / "key.json").read_text())["cases"]
     ids = list(key)[: args.limit] if args.limit else list(key)
@@ -199,6 +202,7 @@ def run(args) -> int:
     budget = float(os.environ.get("DELEGATE_REPLAY_BUDGET_USD") or 100)
     effort = os.environ.get("DELEGATE_EFFORT") or "high"
     spent, costs = 0.0, []
+    failed, in_a_row = 0, 0
     for m in models:
         for f in (OUT / "runs" / m).glob("*.json"):
             c = json.loads(f.read_text()).get("total_cost_usd") or 0.0
@@ -219,7 +223,16 @@ def run(args) -> int:
                     print(f"stopping: ${spent:.2f} spent, the next session would pass ${budget:.0f}")
                     return 0
                 tree = tree or _tree(case["repo"], case["asked_before"], case.get("dw_commit"), work)
-                out = _session(m, effort, system, dr.render_case(case), tree)
+                try:
+                    out = _session(m, effort, system, dr.render_case(case), tree)
+                except (RuntimeError, TimeoutError) as e:  # nothing saved: asked again on the next run
+                    failed, in_a_row = failed + 1, in_a_row + 1
+                    print(f"{cid} {m}: no answer: {e}", file=sys.stderr)
+                    if in_a_row == MAX_IN_A_ROW:
+                        print(f"stopping: {in_a_row} sessions in a row gave no answer", file=sys.stderr)
+                        return 1
+                    continue
+                in_a_row = 0
                 out["answer"] = dr.parse_answer(out.get("result") or "")
                 out["model"], out["case"], out["effort"] = m, cid, effort
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -231,8 +244,8 @@ def run(args) -> int:
                 print(f"{cid} {m}: {a.get('outcome', '?')}/{a.get('verdict', '?')} ${c:.2f} (total ${spent:.2f})")
             if tree:
                 _drop_tree(tree)
-    print(f"done: ${spent:.2f}")
-    return 0
+    print(f"done: ${spent:.2f}" + (f", {failed} without an answer: run it again for those" if failed else ""))
+    return 1 if failed else 0
 
 
 def score(args) -> int:

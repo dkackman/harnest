@@ -2,13 +2,14 @@
 
 import importlib.util
 import io
+import json
 import os
 import signal
 import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -255,6 +256,38 @@ echo '{{"result": "{{}}", "total_cost_usd": 0.5}}'
         )
         with self.assertRaisesRegex(RuntimeError, "exited 1: Invalid API key"):
             self.session("0")
+
+    def test_a_case_that_fails_does_not_hold_up_the_rest(self):
+        ids = [f"c{i}" for i in range(6)]
+        out = self.d / "out"
+        (out / "cases").mkdir(parents=True)
+        (out / "key.json").write_text(json.dumps({"cases": {i: {} for i in ids}}))
+        for i in ids:
+            (out / "cases" / f"{i}.json").write_text('{"repo": "o/r", "asked_before": "2026-12-01T00:00:00Z"}')
+
+        def go(bad):
+            asked = []
+
+            def session(m, _effort, _system, case, _tree):
+                asked.append(case)
+                if case in bad:
+                    raise RuntimeError("prompt is too long")
+                return {"result": "", "total_cost_usd": 0.0}
+
+            args = script.argparse.Namespace(limit=0, models="m")
+            with (
+                mock.patch.dict(os.environ, {"AGENT_USERS": "0"}),
+                mock.patch.multiple(script, OUT=out, _session=session, _tree=lambda *a: None),
+                mock.patch.object(script.dr, "render_case", lambda c: ids[len(asked)] if len(asked) < 6 else ""),
+                redirect_stdout(io.StringIO()),
+                redirect_stderr(io.StringIO()),
+            ):
+                return script.run(args), asked, sorted(f.stem for f in (out / "runs").glob("m/*.json"))
+
+        self.assertEqual((1, ids, ["c0", "c2", "c3", "c4", "c5"]), go({"c1"}))
+        for f in (out / "runs" / "m").iterdir():
+            f.unlink()
+        self.assertEqual((1, ids[:4], ["c0"]), go({"c1", "c2", "c3", "c4"}))
 
     def test_a_closed_terminal_ends_it_as_a_stop_does(self):
         for sig in script.gitops.STOP_SIGNALS:
