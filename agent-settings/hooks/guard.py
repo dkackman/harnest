@@ -153,8 +153,8 @@ consumer (tester, regression):
     run-loop.sh) may close as completed, since it applies a harness-side
     edit with nothing to verify; it still may not add status:verified
   - the same exactly-one-owner rule
-  - perf-check runs only as `./scripts/perf-check.sh` (a wrapper that runs the
-    script isolated): the consumer may Write under /tmp, so any other path or
+  - perf-check runs only as `<HARNEST_ROOT>/scripts/perf-check.sh`, or `./scripts/perf-check.sh`
+    from that root (a wrapper that runs the script isolated): the consumer may Write under /tmp, so any other path or
     interpreter would run whatever it wrote to the cwd or sys.path first
   - node only as the UI runner (Task 8b): `node <HARNEST_ROOT>/tools/ui-check/ui-check.mjs
     /tmp/dw-ui-<name>.json`, alone on the line, the spec a regular file in /tmp (no symlink, at
@@ -3626,40 +3626,57 @@ def consumer_git_rule(words):
 
 
 PERF_CHECK = "./scripts/perf-check.sh"
+SCRIPT_CALLS = (PERF_CHECK, "./scripts/file-advisory.sh")
+
+
+def harness_roots():
+    """The harness checkout this session belongs to, as given and resolved."""
+    root = os.environ.get("HARNEST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+    return {root, os.path.realpath(root)}
+
+
+def absolute_script_calls():
+    """The same scripts by their full path under the harness root: the one form a session in a
+    worktree of its own can use, where ./scripts/... is the worktree's copy. No cwd steers it."""
+    return {os.path.join(r, c[2:]) for r in harness_roots() for c in SCRIPT_CALLS}
+
+
 PERF_CHECK_NAMES = ("perf-check.py", "perf-check.sh")
 
 
 def consumer_perf_check_rule(words):
-    """perf-check only by the wrapper spelling on the allowlist."""
+    """perf-check only by the wrapper spellings on the allowlist."""
     cmd = os.path.basename(words[0])
     if cmd in PERF_CHECK_NAMES or (
         (cmd.startswith("python") or cmd in ("bash", "sh", "zsh", "env"))
         and any(os.path.basename(w) in PERF_CHECK_NAMES for w in words[1:])
     ):
-        if words[0] != PERF_CHECK:
+        if words[0] != PERF_CHECK and words[0] not in absolute_script_calls():
             deny(
-                "run the perf check as: ./scripts/perf-check.sh <case> <metric> "
-                "<condition> <value> [--perf-dir DIR] [--baseline X]."
+                "run the perf check as your Runtime note spells it: <harness root>/scripts/perf-check.sh "
+                "<case> <metric> <condition> <value> [--perf-dir DIR] [--baseline X]."
             )
 
 
-SCRIPT_CALLS = ("./scripts/perf-check.sh", "./scripts/file-advisory.sh")
 SCRIPT_PREFIXES = ("env", "sudo", "nice", "nohup", "time", "command", "exec", "xargs", "timeout", "stdbuf", "builtin")
 SCRIPT_RUNNERS = ("bash", "sh", "zsh", "dash", "ksh")
 
 
 def consumer_script_call_rule(segs, cwd):
-    """A consumer's allowlisted script call is `./scripts/<name> args` and nothing else around it:
-    no NAME=value or env/sudo/nice/... prefix (PATH, BASH_ENV and the like steer what runs), and no
-    cd/pushd on the line (the path is cwd-relative, so a changed directory runs a script of its own)."""
+    """A consumer's allowlisted script call is `<harness root>/scripts/<name> args`, or from that root
+    `./scripts/<name> args`, and nothing else around it: no NAME=value or env/sudo/nice/... prefix
+    (PATH, BASH_ENV and the like steer what runs), and no cd/pushd on the line (a changed directory
+    runs a script of its own by the relative path, and moves perf-check's relative --perf-dir)."""
     names = {os.path.basename(c) for c in SCRIPT_CALLS}
-    called = False
+    absolute = absolute_script_calls()
+    called = relative = False
     for seg in segs:
         if not seg:
             continue
         first = seg[0]
-        if first in SCRIPT_CALLS:
+        if first in SCRIPT_CALLS or first in absolute:
             called = True
+            relative = relative or first in SCRIPT_CALLS
             continue
         base = os.path.basename(first)
         prefixed = (
@@ -3670,24 +3687,26 @@ def consumer_script_call_rule(segs, cwd):
         )
         if prefixed and any(os.path.basename(w) in names for w in seg[1:]):
             deny(
-                "run the script exactly as ./scripts/perf-check.sh ... or ./scripts/file-advisory.sh ...: "
-                "no variable assignment or command prefix before it."
+                "run the script exactly as your Runtime note spells it (<harness root>/scripts/perf-check.sh ... "
+                "or file-advisory.sh ...): no variable assignment or command prefix before it."
             )
-        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", first) and any(w in SCRIPT_CALLS for w in command_words(seg)[:1]):
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", first) and any(
+            w in SCRIPT_CALLS or w in absolute for w in command_words(seg)[:1]
+        ):
             deny("no variable assignment before a harness script call.")
     if not called:
         return
-    root = os.path.realpath(
-        os.environ.get("HARNEST_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-    )
-    if not cwd or os.path.realpath(cwd) != root:
-        deny("run harness scripts from the harness root: ./scripts/... resolves against your cwd.")
+    if relative and (not cwd or os.path.realpath(cwd) not in harness_roots()):
+        deny(
+            "./scripts/... resolves against your cwd, which is not the harness root: "
+            "call the script by its full path, as your Runtime note spells it."
+        )
     for seg in segs:
         words = command_words(seg)
         while words and words[0] in ("builtin", "command", "exec", "--"):
             words = words[1:]
         if (words and os.path.basename(words[0]) in ("cd", "pushd", "popd", "chdir")) or ENV_CHDIR:
-            deny("no directory change on a line that calls a harness script: the path is relative to your cwd.")
+            deny("no directory change on a line that calls a harness script.")
 
 
 UI_CHECK = os.path.join("tools", "ui-check", "ui-check.mjs")

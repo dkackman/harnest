@@ -132,6 +132,9 @@ def consumer_permission_flags(mcp_name="dw", deny=("delete_model", "update_diffu
         "Bash(git show *)",
         "Bash(./scripts/file-advisory.sh *)",
         "Bash(./scripts/perf-check.sh *)",
+        # by full path, for a session whose cwd is a worktree of its own (guard.py refuses ./ there)
+        f"Bash({REPO}/scripts/file-advisory.sh *)",
+        f"Bash({REPO}/scripts/perf-check.sh *)",
         f"Bash(node {REPO}/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)",
         f"Bash(python3 {REPO}/contract/run.py --cases-dir /tmp/dw-contract *)",
         f"Bash(python3 {REPO}/tools/dw-setup/dw-setup.py /tmp/dw-setup-*.json)",  # harnest#458

@@ -164,6 +164,19 @@ rowr 2 'builtin cd /tmp && ./scripts/perf-check.sh x y z 1'
 rowr 2 'command cd /tmp && ./scripts/perf-check.sh x y z 1'
 rowr 2 './scripts/perf-check.sh x y z 1' /tmp
 rowr 0 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
+# by full path under the harness root, from any cwd: a session in a worktree of its own
+for d in "$HARNEST" /tmp; do
+  rowr 0 "$HARNEST/scripts/perf-check.sh S-P001 render_secs cuda 12.3 --perf-dir regression-perf/mini-ai" "$d"
+  rowr 0 "$HARNEST/scripts/file-advisory.sh --summary x --description-file /tmp/y --severity high" "$d"
+  for s in perf-check file-advisory; do
+    rowr 2 "PATH=/tmp $HARNEST/scripts/$s.sh x" "$d"
+    rowr 2 "env PATH=/tmp $HARNEST/scripts/$s.sh x" "$d"
+    rowr 2 "cd /tmp && $HARNEST/scripts/$s.sh x" "$d"
+    rowr 2 "bash $HARNEST/scripts/$s.sh x" "$d"
+  done
+  rowr 2 "/tmp/other$HARNEST/scripts/perf-check.sh x" "$d"
+done
+rowr 2 './scripts/file-advisory.sh --summary x' /tmp
 row 2 consumer "" $none '/tmp/other/perf-check.sh x'
 row 2 consumer "" $none 'scripts/perf-check.sh x'
 row 0 implementer "" $none 'python3 scripts/perf-check.py x'
