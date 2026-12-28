@@ -222,6 +222,7 @@ echo "$( (./scripts/perf-ch\\\neck.sh x) )"
 echo "$( (echo "it's"; ./scripts/perf-ch\\\neck.sh x) )"
 echo "$( (echo a\\\\\n./scripts/perf-check''.sh x) )"
 echo "$( (date # b\\\n./scripts/perf-check''.sh x\n) )"
+file t $'\\''\n./scripts/perf-check.sh x\n$'\\''
 echo ./scripts/perf-check.sh x | sh
 cat ./scripts/perf-check.sh | bash
 ROWS

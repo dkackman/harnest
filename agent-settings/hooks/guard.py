@@ -3656,12 +3656,12 @@ def consumer_script_call_rule(line, segs):
     export, a prefix, a runner, cd): each could steer what the script finds or runs. <line> is the
     command, <segs> its commands with those inside $(...) and `...`. A LITERAL_LINE, where nothing
     expands, is read as its words, so a finding's summary may quote code; any other line that names
-    a script and holds a $(, a backtick or a <( is refused, not parsed: quoting can hide what runs."""
+    a script and holds a $(, $', $", backtick or <( is refused, not parsed: quoting can hide what runs."""
     if LITERAL_LINE.fullmatch(line):
         segs = segments(line)
         unsure = False
     else:
-        unsure = bool(re.search(r"\$\(|`|[<>]\(", line))
+        unsure = bool(re.search(r"\$[('\"]|`|[<>]\(", line))
     words = [[os.path.basename(w) for w in command_words(seg)] or [""] for seg in segs]
     named = [any(re.search(HARNESS_SCRIPT_IN_WORD, w) for w in seg) for seg in segs]
     # the name as written, and with quotes and backslashes dropped, however the lines are joined
