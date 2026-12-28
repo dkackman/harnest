@@ -92,7 +92,7 @@ def source_dir(server):
     base = os.environ.get("SOURCE_DIR")
     if base:
         return os.path.expanduser(base + ("" if server.primary else server.clone_suffix))
-    return os.path.expanduser(prof.load().get("clones.source") + server.clone_suffix)
+    return prof.history_dir(prof.load().get("clones.source") + server.clone_suffix)
 
 
 def reachable(server) -> bool:

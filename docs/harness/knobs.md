@@ -4,7 +4,7 @@ Every environment variable a driver reads is named here or elsewhere under `docs
 
 | var | default | what |
 |---|---|---|
-| `SOURCE_DIR` | `~/src/dkackman/dw-agent` (`-<target>` on another target) | agents' clone of the dw repo, with its own `venv`; the base of every code item's worktree (`<SOURCE_DIR>-code-<slot>`), for every server, so another target's clone (`-mini-ai`) is read only for its plugin tree and develop/deploy reads |
+| `SOURCE_DIR` | `~/src/dkackman/dw-agent` (`-<target>` on another target) | agents' clone of the dw repo, with its own `venv`; the base of every code item's worktree (`<SOURCE_DIR>-code-<slot>`), for every server, so another target's clone (`-mini-ai`) is read only for its plugin tree and develop/deploy reads. The tools that only read history (`scripts/delegate-replay.py`, `bench/snapshot.py`, `bench/tester_snapshot.py`, the tester bench) take it as given; unset, they read `AGENT_ROOT/mirror/<clone>.git` where it exists, else the clone |
 | `PLUGIN_TREE` | `~/src/dkackman/dw-agent-plugin` (`-<target>` on another target) | detached worktree reset to `origin/develop`; where the tester and regression agent load the `dw` plugin from. With `AGENT_USERS` on they load an export instead, `AGENT_ROOT/plugins/<server>` (`harness/plugin_export.py`, no `.git`); at `all` the `[clones]` paths also move, under `AGENT_ROOT/clones` |
 | `TICKET_REPO` / `TICKET_OWNER` | `dkackman/diffusers-workflow` / `dkackman` | where the tickets live; the only login whose issues and comments are trusted |
 | `DW_URL` | the target's (`http://lem:8765/mcp`) | the MCP endpoint |

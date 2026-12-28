@@ -13,7 +13,10 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.environ.get("SOURCE_DIR", os.path.expanduser("~/src/dkackman/dw-agent"))
+sys.path.insert(0, os.path.dirname(HERE))
+from harness.profile import history_dir  # noqa: E402
+
+SRC = history_dir("~/src/dkackman/dw-agent")
 REPO = os.environ.get("TICKET_REPO", "dkackman/diffusers-workflow")
 
 

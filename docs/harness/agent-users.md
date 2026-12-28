@@ -552,9 +552,11 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
 
 What stays as you, at any setting: the weekly launchd bench. The other launchd jobs follow the
 loop's recorded mode: retro and curate run as `harnest-agent` at `all`, digest as `harnest-tester`
-from `consumer` up ([operating.md](operating.md), "Schedules"). Release, `run-bench.sh` and the
-replays use your clones and refuse `AGENT_USERS=all` in their own environment; start them with it
-unset or `0`. A release's regression gate is `run-regression.sh`, so it runs as you.
+from `consumer` up ([operating.md](operating.md), "Schedules"). Release and
+`run-bench.sh` use your clones and refuse `AGENT_USERS=all` in their own environment; start them
+with it unset or `0`. The tools that only read the dw repo's history (`scripts/delegate-replay.py`,
+`bench/snapshot.py`, `bench/tester_snapshot.py`, the tester bench) read your mirror; the replay's
+sessions follow the loop's mode, as `harnest-agent` at `all`, in trees it can read and not write. A release's regression gate is `run-regression.sh`, so it runs as you.
 
 ## 15. Regression as `harnest-tester`
 

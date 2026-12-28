@@ -1,8 +1,22 @@
 """harness/delegate_replay.py: R19's replay cases (no network)."""
 
+import importlib.util
+import io
+import os
+import tempfile
 import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest import mock
 
+from harness import agent_user
 from harness import delegate_replay as dr
+
+_SPEC = importlib.util.spec_from_file_location(
+    "delegate_replay_script", Path(__file__).resolve().parents[2] / "scripts" / "delegate-replay.py"
+)
+script = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(script)
 
 
 def c(body, t, who="dkackman"):
@@ -138,6 +152,69 @@ class ScoreTest(unittest.TestCase):
     def test_an_unparsed_reply_is_listed_not_scored(self):
         s = dr.score(self.KEY, {"a": {"answer": None, "total_cost_usd": 0.5}})
         self.assertEqual((s["answered"], s["unparsed"], s["pass_recall_pct"]), (0, ["a"], None))
+
+
+class SessionTest(unittest.TestCase):
+    """A replay session as each AGENT_USERS runs it (a stand-in sudo and claude)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(os.path.realpath(tmp.name))
+        (self.d / "bin").mkdir()
+        (self.d / "root").mkdir()
+        sudo = f"""#!/bin/bash
+echo "$3" >> {self.d}/users
+while [ $# -gt 0 ]; do case "$1" in */agent-exec) shift; break ;; esac; shift; done
+exec "$@"
+"""
+        claude = f"""#!/bin/bash
+env > {self.d}/env; pwd > {self.d}/cwd
+while [ $# -gt 0 ]; do [ "$1" = --append-system-prompt-file ] && cat "$2" > {self.d}/system; shift; done
+echo '{{"result": "{{}}", "total_cost_usd": 0.5}}'
+"""
+        for name, text in (("sudo", sudo), ("claude", claude)):
+            (self.d / "bin" / name).write_text(text)
+            (self.d / "bin" / name).chmod(0o755)
+        self.system = self.d / "system.md"
+        self.system.write_text("the delegate")
+
+    def session(self, users):
+        env = {
+            "PATH": f"{self.d}/bin:/usr/bin:/bin",
+            "AGENT_USERS": users,
+            "AGENT_ROOT": str(self.d / "root"),
+            "GH_TOKEN": "dons",
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(agent_user, "checked_gid", lambda u: os.getgid()),
+            agent_user.reading_room("delegate-replay", agent_user.user_for("delegate")) as room,
+        ):
+            out = script._session("claude-fable-5-2", "high", self.system, "the case", room)
+            mode = room.stat().st_mode & 0o7777
+        self.assertFalse(room.exists())
+        return out, room, mode
+
+    def test_all_runs_as_the_code_agent_in_a_tree_it_cannot_write(self):
+        out, room, mode = self.session("all")
+        self.assertEqual(0.5, out["total_cost_usd"])
+        self.assertEqual("harnest-agent\n", (self.d / "users").read_text())
+        self.assertEqual((self.d / "root", 0o2750), (room.parent, mode))
+        self.assertEqual(str(room), (self.d / "cwd").read_text().strip())
+        self.assertNotIn("GH_TOKEN", (self.d / "env").read_text())
+        self.assertEqual("the delegate", (self.d / "system").read_text())  # its copy, handed over
+        self.assertEqual([], list((self.d / "root" / "handoff" / "harnest-agent").iterdir()))
+
+    def test_below_all_runs_as_don(self):
+        out, room, _ = self.session("consumer")
+        self.assertEqual(0.5, out["total_cost_usd"])
+        self.assertFalse((self.d / "users").exists())
+        self.assertNotEqual(self.d / "root", room.parent)
+
+    def test_a_mode_that_is_none_is_refused(self):
+        with mock.patch.dict(os.environ, {"AGENT_USERS": "nonsense"}), redirect_stderr(io.StringIO()):
+            self.assertEqual(2, script.main(["score"]))
 
 
 if __name__ == "__main__":

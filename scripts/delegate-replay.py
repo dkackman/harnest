@@ -26,8 +26,10 @@
         .score) and writes the tables and every disagreement, side by side,
         to FILE (default logs/delegate-replay/score.md).
 
-SOURCE_DIR (the README's) names the dw clone whose origin/develop gives each
-case's dw commit.
+The dw clone whose origin/develop gives each case's dw commit is SOURCE_DIR,
+else your mirror under AGENT_ROOT, else ~/src/dkackman/dw-agent. At
+AGENT_USERS=all (taken from the loop when started in its checkout) the
+sessions run as harnest-agent, in trees it can read and not write.
 """
 
 from __future__ import annotations
@@ -36,23 +38,33 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from harness import (
     REPO,  # noqa: E402
+    agent_user,  # noqa: E402
+    gitops,  # noqa: E402
+    profile,  # noqa: E402
     session,  # noqa: E402
 )
 from harness import delegate_replay as dr  # noqa: E402
 
 OUT = REPO / "logs" / "delegate-replay"
+ROLE = "delegate"
+
+
+def dw_source() -> str:
+    """The dw clone to read, whose origin/develop gives each case's commit: Don's mirror where
+    there is one (profile.history_dir), never the agent's clone."""
+    return profile.history_dir("~/src/dkackman/dw-agent")
 
 
 def cases(args) -> int:
-    source = os.path.expanduser(os.environ.get("SOURCE_DIR") or "~/src/dkackman/dw-agent")
+    source = dw_source()
     (OUT / "cases").mkdir(parents=True, exist_ok=True)
     (OUT / "answers").mkdir(parents=True, exist_ok=True)
     index = []
@@ -89,7 +101,7 @@ MODELS = ("claude-fable-5-2", "claude-opus-5-5")
 def _tree(repo: str, when: str, commit: str | None, work: Path) -> Path:
     """A detached checkout of the case's repo as of the ask."""
     if repo.endswith("diffusers-workflow"):
-        src = os.path.expanduser(os.environ.get("SOURCE_DIR") or "~/src/dkackman/dw-agent")
+        src = dw_source()
         ref = commit or dr.develop_at(src, when)
     else:
         src = str(REPO)
@@ -103,13 +115,13 @@ def _tree(repo: str, when: str, commit: str | None, work: Path) -> Path:
 
 
 def _drop_tree(path: Path) -> None:
-    for src in (os.path.expanduser(os.environ.get("SOURCE_DIR") or "~/src/dkackman/dw-agent"), str(REPO)):
+    for src in (dw_source(), str(REPO)):
         subprocess.run(["git", "-C", src, "worktree", "remove", "--force", str(path)], capture_output=True)
     shutil.rmtree(path, ignore_errors=True)
 
 
 def _session(model: str, effort: str, system: Path, message: str, cwd: Path) -> dict:
-    p = subprocess.run(
+    argv, env, cwd, user, handed = session.as_agent(
         [
             "claude",
             "-p",
@@ -147,12 +159,17 @@ def _session(model: str, effort: str, system: Path, message: str, cwd: Path) -> 
             "WebSearch",
             "--strict-mcp-config",
         ],
-        cwd=str(cwd),
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=3600,
+        dict(os.environ),
+        str(cwd),
+        ROLE,
     )
+    try:
+        p = gitops.run_bounded(
+            argv, cwd, 3600, env, on_timeout=lambda pgid: agent_user.kill_group(pgid, signal.SIGKILL, user)
+        )
+    finally:
+        for h in handed:
+            Path(h).unlink(missing_ok=True)
     try:
         out = json.loads(p.stdout)
     except ValueError:
@@ -175,8 +192,7 @@ def run(args) -> int:
             spent += c
             costs.append(c)
     core = (REPO / "agents" / "delegate" / "core.md").read_text()
-    with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp)
+    with agent_user.reading_room("delegate-replay", agent_user.user_for(ROLE)) as work:
         system = work / "system.md"
         system.write_text(core + "\n" + dr.REPLAY_INSTRUCTIONS)
         for cid in ids:
@@ -259,12 +275,11 @@ def main(argv=None) -> int:
     sc = sub.add_parser("score")
     sc.add_argument("--out", default="")
     args = ap.parse_args(argv)
-    if os.environ.get("AGENT_USERS", "0") == "all":
-        print(
-            "AGENT_USERS=all is not supported by delegate-replay.py: it runs git as you in trees the agent user "
-            "can write; run it at AGENT_USERS=0 or consumer",
-            file=sys.stderr,
-        )
+    try:
+        agent_user.adopt_recorded(REPO, lambda m: print(m, file=sys.stderr))
+        agent_user.mode()
+    except ValueError as e:
+        print(f"delegate-replay.py: {e}", file=sys.stderr)
         return 2
     return {"cases": cases, "run": run, "score": score}[args.cmd](args)
 
