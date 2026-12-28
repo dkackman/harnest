@@ -75,7 +75,8 @@ STEADY = (  # what differs between two runs of the same thing
     (re.compile(r"\d{4}-\d\d-\d\d"), "DATE"),
     (re.compile(r"/logs/\.mcp\.[0-9.A-Za-z_]+\.json"), "/logs/.mcp.X.json"),
 )
-COMMIT = re.compile(r"\b(?=[a-f]*\d)[0-9a-f]{7,40}\b")
+# about one short hash in a thousand has no digit; the two exempt are commits the tests make up
+COMMIT = re.compile(r"\b(?!feedbee\b|(?:ab){20}\b)[0-9a-f]{7,40}\b")
 
 
 def prompt_parts(text):
