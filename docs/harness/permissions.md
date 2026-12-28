@@ -26,7 +26,8 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
   means here) is `agent-settings/implementer.json`, passed via `--settings`; it used to be
   inherited from user settings and described a different checkout.
 - Feature lead, design and decompose: `--permission-mode dontAsk` +
-  `LEAD_DESIGN_PERMISSION_FLAGS` (`providers.sh`) — read-only against the source
+  `lead_design()` in `harness/passes/flags.py` (the live loop; `LEAD_DESIGN_PERMISSION_FLAGS` in
+  `providers.sh` is `run-loop.sh`'s copy) — read-only against the source
   (`Read`/`Grep`/`Glob`, read-only `git`), read-only `dw` calls, `gh issue`, `WebFetch`,
   `Write` for staging text in /tmp, and one `gh api` PATCH form for the plan comment. A
   third isolation shape: it sees source, like the implementer, but can never change it.

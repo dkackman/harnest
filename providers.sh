@@ -428,6 +428,7 @@ CONSUMER_PERMISSION_FLAGS=(
 # The guard hook (guard_settings lead) refuses status:plan-approved and the
 # implementer's issue rules. Build and close-out sessions don't use this:
 # they run in run-loop.sh with the implementer's flags.
+# The live loop reads harness/passes/flags.py: change both while run-loop.sh stays.
 LEAD_DESIGN_PERMISSION_FLAGS=(
   --settings "$(guard_settings lead)"
   --permission-mode dontAsk
@@ -529,6 +530,7 @@ ISOLATION_FLAGS_RELEASE=(--setting-sources local)
 # a renamed tool or field. The guard (guard_settings curator) refuses lifting Don's
 # owner:don and adding status:plan-approved. Audit sessions (run-curate.sh)
 # stay read-only and don't use this.
+# The live loop reads harness/passes/flags.py: change both while run-loop.sh stays.
 CURATOR_REVIEW_PERMISSION_FLAGS=(
   --settings "$(guard_settings curator)"
   --permission-mode dontAsk

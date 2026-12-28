@@ -68,6 +68,7 @@ class Ctx:
             self.server = prof.server(self.target)
         except ProfileError as x:
             raise StartError(str(x)) from x
+        self.loop_servers = [s.name for s in prof.servers if s.loop]
         self.mcp_name = prof.get("mcp.name", "dw")
         self.deny_tools = prof.get("mcp.deny_tools", ())
         self.sfx = self.server.suffix  # TARGET_SUFFIX

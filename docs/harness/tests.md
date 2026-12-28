@@ -123,7 +123,7 @@ Twenty files:
   argv each ask becomes, plus the handler end to end with the runner stubbed), `test_regression_users` (the `AGENT_USERS` the regression and fleet drivers take, and the mirror they read the plugin from at `all`), and the code passes (`test_passes_code`), whose
   prompts, flags and session environment are diffed against `lib/run-item.sh`'s), and the reviewer and
   delegate, tester, feature lead and curator passes (`test_passes_readers`, `test_passes_tester`,
-  `test_passes_lead`, on `passes_parity.py`, which also compares the prompt file, MCP
+  `test_passes_lead`, `test_passes_housekeeping`, on `passes_parity.py`, which also compares the prompt file, MCP
   config, OS user, board, log and files left).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh` (and the `HARNEST_GITHUB_DW` file its
