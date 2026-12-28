@@ -117,10 +117,14 @@ with the one repository. Set only "Repository permissions":
 |---|---|---|
 | `harnest-agent-dw` | diffusers-workflow | Contents, Issues, Pull requests: read and write |
 | `harnest-agent-harnest` | harnest | Issues: read and write; Contents: read-only |
-| `harnest-tester-dw` | diffusers-workflow | Issues: read and write; Contents: read-only |
+| `harnest-tester-dw` | diffusers-workflow | Issues, Repository security advisories: read and write; Contents: read-only |
 | `harnest-tester-harnest` | harnest | Issues: read and write; Contents: read-only |
 
 Metadata read-only is added automatically.
+
+Only the tester's token may file private security reports (`scripts/file-advisory.sh`). GitHub has no
+file-only permission: this one also reads and edits unpublished drafts. A tester session can use it
+only through that script; the code roles run far more commands, so `harnest-agent-dw` goes without.
 
 ### Claude: two long-lived tokens
 
