@@ -36688,7 +36688,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1832 — the `long-form` skill has a section on saving a cut's sounds as separate files for an editor, with its steps and warnings, and the tasks guide's `export_timeline` text points to it
-pending: #2297
 source: tester, spec for #2297 from #2291's plan v4 (claude-fable-5-2 via anthropic)
 Free: plugin and guide reading. Invoke `dw:long-form` with the `Skill` tool and read
 `references/run-and-repair.md` from its base directory, as any skill consumer would. Then read the tasks guide's
@@ -36730,7 +36729,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1833 — the parts copy made from the guide's text alone saves, validates and runs without a model, and writes one WAV per sound, each as long as the film to within one frame
-pending: #2297
 source: tester, spec for #2297 from #2291's plan v4 (claude-fable-5-2 via anthropic)
 CPU utility work only, under a minute a run on lem. Workspace `regression-complete`. Fixtures:
 `asset:qa-cast/ep3-shot1-incident.mp4` and `asset:qa-cast/ep3-shot2-reply.mp4` (124 frames each, 24 fps) and
@@ -36790,7 +36788,6 @@ J-film, J-parts and the copy). `delete_workflow(name="qa-c-f1833-parts24", works
 metrics: none.
 
 ### C-F1834 — each part carries only its own sound, and the three parts added together plus the reported `gain_db` match the film's soundtrack to within 1 dB with `limit` off
-pending: #2297
 source: tester, spec for #2297 from #2291's plan v4 (claude-fable-5-2 via anthropic)
 CPU utility work only. Workspace `regression-complete`. Uses **A**, **J-film**, **J-parts** and the saved copy
 `qa-c-f1833-parts` from C-F1833 (make them as C-F1833's steps 1 to 4 say if they are gone). `limit` is false
@@ -36844,7 +36841,6 @@ cleanup: `delete_output(job_id=...)` for J-film, J-parts, J-scaled and the sum j
 metrics: none.
 
 ### C-F1835 — the parts copy accepts fractional gains such as 0.45 for every sound, and the guide's instruction for a whole-number gain gives a copy that still does
-pending: #2297
 source: tester, spec for #2297 from #2291's plan v4 (claude-fable-5-2 via anthropic)
 Free apart from one short CPU run. Workspace `regression-complete`. Uses **A** and the saved copy
 `qa-c-f1833-parts` from C-F1833 (make it as C-F1833's step 2 says if it is gone). The template's own gain
