@@ -17034,7 +17034,7 @@ metrics: none.
 ### C-F747 — a checked dialogue chain quotes more than the same chain unchecked, and counts segment 1's re-rolls
 source: tester, spec for #1298 from #1262's plan v2 (claude-opus-5-5 via anthropic)
 Free (validate only). Call `validate_workflow` on the dialogue carrier three times, and read each `plan.estimate`:
-- (a) the base arguments, with `check: true` and `retries: 1`;
+- (a) the base arguments, with `check: {"words_similarity_min": 0.8}` and `retries: 1`;
 - (b) (a) with `check: false` and `retries: 0`;
 - (c) (a) with `prompts: [P, P]`, so no segment has a line.
 expected:
@@ -17049,6 +17049,8 @@ It is a **finding** if (a) quotes no more than (b), or if (a)'s worst case leave
 Amended 2026-11-09 (harnest#200, approved by Don): (b) uses `retries: 0`, since retries with the check off is
 refused (C-F713 (b)). (c) is 4 with no words term: a guide chain carrying its audio is level-checked, segment 1
 included (Don's #1199 ruling, dw bd668eb6).
+Amended 2026-12-28 (harnest#638): (a), and so (c), sets `words_similarity_min`, since #1298 shipped it `null` (off
+under `check: true`). No expectation changed.
 cleanup: none.
 metrics: none.
 
