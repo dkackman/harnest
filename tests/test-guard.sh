@@ -194,7 +194,16 @@ for r in implementer lead curator; do
   row 2 $r "" $none "$(printf 'gh issue edit 5 --add-label $\\\nL')"
   row 2 $r "" $none "$(printf 'gh issue edit 5 --add-label "$\\\nL"')"
 done
+# and one inside a variable's name or ${...}
+for r in implementer lead curator reviewer consumer; do
+  for x in 'x$IF\\\nS--add-label' 'x$I\\\nF\\\nS--y' 'x$IF\\\n\\\nS--y' 'x${\\\nIFS}--y' 'x${IF\\\nS}--y' '${\\\n=L}' '$=\\\nL'; do
+    row 2 $r "" $none "$(printf "gh issue view 5 --repo $x")"
+  done
+done
+row 2 lead "" $none "$(printf 'gh issue edit 5 --repo x${\\\nIFS}--add-label${\\\nIFS}status:plan-approved')"
 row 0 lead "" $none "$(printf 'echo $HOME \\\n"x"')"
+row 0 lead "" $none "$(printf 'echo $HOME\\\n  x')"
+row 0 lead "" $none "$(printf 'echo ${HOME}\\\n  x')"
 # text in single quotes runs nothing, so a finding may quote code; everywhere else it runs
 fa="$HARNEST/scripts/file-advisory.sh" tail="--description-file /tmp/a.md --severity high"
 rowr 0 "$fa --summary 'SE-F023: \`eval\` ran' $tail" /tmp

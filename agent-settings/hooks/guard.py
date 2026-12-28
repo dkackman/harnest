@@ -3520,6 +3520,10 @@ IFS_MSG = "$IFS is not allowed in a command word: bash splits it where the guard
 EXPANSION = r"\$(?:\{[^}]*\}|\w+|.)"
 
 
+# a line continuation right after a $, inside a variable's name ($IF\<newline>S) or inside ${...}
+BROKEN_EXPANSION = r"\$(?:\\\n|[=^~#+]*\w*\\\n(?:\\\n)*\w|\{[^}]*\\\n)"
+
+
 def ifs_rule(text, segs):
     """$IFS (or any expansion inside a gh/git word, g${X}h, gh$E) is split or
     filled in by bash after the guard has read the word."""
@@ -4306,8 +4310,8 @@ def main():
     if data.get("tool_name") != "Bash":
         return
     cmd = fold_case(data.get("tool_input", {}).get("command", ""))
-    if "$\\\n" in cmd:  # bash joins them first; the readers below would not
-        deny("no line break right after a $: write the $ and what follows it together.")
+    if re.search(BROKEN_EXPANSION, cmd):  # bash joins them first; the readers below would not
+        deny("no line break right after a $ or inside a variable's name or ${...}: write it on one line.")
     stripped, written = heredoc_cut(inline_cat_subs(cmd))  # a quoted-delimiter heredoc body is data, not commands
     subsegs, inner, residual = substitutions(stripped)
     segs = segments(stripped) + subsegs
