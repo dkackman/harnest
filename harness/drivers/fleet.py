@@ -89,7 +89,7 @@ from .. import (
 )
 from ..gitops import refresh_plugin_tree
 from ..log import Log, err, ts
-from ..profile import ProfileError, clone_dir, load, resolve_token, resolve_url
+from ..profile import ProfileError, clone_dir, load, mirror_dir, resolve_token, resolve_url
 from ..stream import resolved_model
 from . import regression as reg
 
@@ -573,7 +573,8 @@ class Fleet:
         FLEET_DIR.mkdir(parents=True, exist_ok=True)
         (FLEET_DIR / "runs").mkdir(exist_ok=True)
         primary_log = self.servers[self.lanes[0].server.name].log
-        src = Path(clone_dir(self.profile.get("clones.source")))
+        # at `all` the clone is the agent's: the plugin is exported from Don's bare mirror instead
+        src = Path(mirror_dir(self.profile.get("clones.source")))
         for name, s in self.servers.items():
             lock.acquire(str(self.logs / f".driver.lock{s.server.suffix}"), "run-fleet", s.log.say)
             branch = self.profile.get("integration_branch", "develop")
@@ -1286,12 +1287,12 @@ def main(argv=None):
     )
     ap.add_argument("level", nargs="?", default="smoke")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
-    if os.environ.get("AGENT_USERS", "0") == "all":
-        err(
-            "AGENT_USERS=all is not supported by harness.drivers.fleet: it runs git as you in the clones the agent "
-            "user can write; run it at AGENT_USERS=0 or consumer"
-        )
-        return 2
+    try:
+        agent_user.adopt_recorded(REPO, err)
+        agent_user.mode()
+    except ValueError as e:
+        err(str(e))
+        return 1
     session.stop_on_sigterm()
     try:
         profile = load()

@@ -1598,14 +1598,13 @@ class ReviewerTreeTest(unittest.TestCase):
         self.assertEqual(self.lp.runner.started, [])
 
 
-class NightlyRunsAsDonTest(unittest.TestCase):
-    """R18: regression does not run as an agent user yet (its sessions write the loop's own
-    checkout; run-regression.sh refuses AGENT_USERS), so the nightly child gets AGENT_USERS=0."""
+class NightlyDriverTest(unittest.TestCase):
+    """R18: with agent users on the nightly is the Python driver, whose sessions run as
+    harnest-tester in suite trees; at 0 it is run-regression.sh, as Don, as it always was."""
 
-    def test_the_nightly_child_runs_at_agent_users_0(self):
-        lp = mk(AGENT_USERS="consumer")
-        srv = lp.srv["lem"]
-        seen = {}
+    def nightly(self, users):
+        lp = mk(AGENT_USERS=users)
+        srv, seen = lp.srv["lem"], {}
 
         class P:
             pid = 4242
@@ -1613,13 +1612,34 @@ class NightlyRunsAsDonTest(unittest.TestCase):
             def poll(self):
                 return None
 
+            def wait(self):
+                return 0
+
         def popen(argv, **kw):
-            seen.update(kw["env"])
+            seen.update(argv=argv, env=kw["env"])
             return P()
 
-        with mock.patch.object(loop.subprocess, "Popen", popen), mock.patch.dict(os.environ, AGENT_USERS="consumer"):
+        with (
+            mock.patch.object(loop.subprocess, "Popen", popen),
+            mock.patch.dict(os.environ, AGENT_USERS=users, AGENT_ROOT="/r"),
+        ):
+            srv.source_dir, srv.plugin_tree = "/r/clones/dw-agent", "/r/clones/dw-agent-plugin"
             lp.start_regression(srv)
-        self.assertEqual("0", seen.get("AGENT_USERS"))
+        return seen["argv"], seen["env"]
+
+    def test_agent_users_on(self):
+        for users in ("consumer", "all"):
+            argv, env = self.nightly(users)
+            self.assertEqual([loop.sys.executable, "-m", "harness.drivers.regression"], argv[:3])
+            self.assertEqual(users, env["AGENT_USERS"])
+            # the driver refuses one at `all`; below it the clone is Don's, and his to name
+            self.assertEqual(None if users == "all" else "/r/clones/dw-agent", env.get("SOURCE_DIR"))
+            self.assertTrue(env["HARNEST_HELD_LOCK"].startswith(f"{os.getpid()} "))
+
+    def test_at_0(self):
+        argv, env = self.nightly("0")
+        self.assertEqual("run-regression.sh", os.path.basename(argv[1]))
+        self.assertEqual("/r/clones/dw-agent", env["SOURCE_DIR"])
 
 
 class NightlyTest(unittest.TestCase):
@@ -2630,33 +2650,3 @@ class AllModeDecisionsTest(SplitWorld):
         self.assertEqual(self.srv.waiting, [])
         self.assertEqual(self.srv.develop, fix[:7])
         self.assertEqual(self.dons_in_clones(), [])
-
-
-class AllModeNightlyTest(unittest.TestCase):
-    def test_nightly_gets_dons_clones_at_all(self):
-        lp = mk(AGENT_USERS="all")
-        srv = lp.srv["lem"]
-        seen = {}
-
-        class P:
-            pid = 4242
-
-            def poll(self):
-                return None
-
-            def wait(self):
-                return 0
-
-        def popen(argv, **kw):
-            seen.update(kw["env"])
-            return P()
-
-        with (
-            mock.patch.object(loop.subprocess, "Popen", popen),
-            mock.patch.dict(os.environ, AGENT_USERS="all", AGENT_ROOT="/r"),
-        ):
-            srv.source_dir, srv.plugin_tree = "/r/clones/dw-agent", "/r/clones/dw-agent-plugin"
-            lp.start_regression(srv)
-        self.assertEqual("0", seen.get("AGENT_USERS"))
-        self.assertEqual(seen["SOURCE_DIR"], os.path.expanduser("~/src/dkackman/dw-agent"))
-        self.assertEqual(seen["PLUGIN_TREE"], os.path.expanduser("~/src/dkackman/dw-agent-plugin"))

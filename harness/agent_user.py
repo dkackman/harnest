@@ -95,6 +95,15 @@ def recorded_mode(checkout, environ=None):
     return v
 
 
+def adopt_recorded(checkout, say):
+    """recorded_mode for a Python driver: puts it in this process's environment, saying so (the
+    twin of providers.sh recorded_agent_users). ValueError as recorded_mode."""
+    v = recorded_mode(checkout)
+    if v and not os.environ.get("AGENT_USERS"):
+        say(f"AGENT_USERS={v}, as the loop runs")
+        os.environ["AGENT_USERS"] = v
+
+
 def user_for(role, environ=None):
     """The user <role> runs as, or None for don. The role's class is its
     prefix before `:` or `#` (`tester:verify`, `lead#1573`)."""

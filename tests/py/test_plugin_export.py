@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from harness import plugin_export
 
@@ -95,6 +96,18 @@ class Export(unittest.TestCase):
         at = plugin_export.refresh(self.clone, "plugins/dw", self.dest, "develop")
         self.assertEqual(git("rev-parse", "--short", "origin/develop", cwd=self.clone), at)
         self.assertEqual("two\n", (self.dest / "plugins" / "dw" / "x").read_text())
+
+    def test_a_fetch_that_meets_another_is_tried_again(self):
+        fails, real = [1], plugin_export.git
+
+        def once(*a, **k):
+            if "fetch" in a and fails:
+                fails.pop()
+                return subprocess.CompletedProcess(a, 1, "", "cannot lock ref")
+            return real(*a, **k)
+
+        with mock.patch.object(plugin_export, "git", once):
+            self.assertIsNotNone(plugin_export.refresh(self.clone, "plugins/dw", self.dest, "develop"))
 
     def test_refresh_is_none_and_leaves_the_tree_when_the_fetch_fails(self):
         plugin_export.export(self.clone, "plugins/dw", self.dest)

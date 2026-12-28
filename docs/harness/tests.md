@@ -118,7 +118,7 @@ Twenty files:
   from `tests/fixtures/loop-state/*.json`; `LoopGithub`: "Needs you" from the live loop's
   file, the fallback, the refresh link), `test_dashboard_control` (the dashboard's
   controls: who may ask (loopback only, unlock cookie and key, token, JSON, same origin), what may be asked, and the
-  argv each ask becomes, plus the handler end to end with the runner stubbed), `test_refuse_all` (the regression and fleet drivers refuse `AGENT_USERS=all`), and the code passes (`test_passes_code`), whose
+  argv each ask becomes, plus the handler end to end with the runner stubbed), `test_regression_users` (the `AGENT_USERS` the regression and fleet drivers take, and the mirror they read the plugin from at `all`), and the code passes (`test_passes_code`), whose
   prompts, flags and session environment are diffed against `lib/run-item.sh`'s).
 - `test-loop-py.sh`: the R17 loop driver (`harness/drivers/loop.py`) end to end, each
   scenario in its own world in parallel: `lib/board.sh` (and the `HARNEST_GITHUB_DW` file its

@@ -88,7 +88,10 @@ def refresh(clone, subdir, dest, branch="develop", timeout=None):
     """Fetch origin/<branch> into <clone> and export it to <dest>, as
     gitops.refresh_plugin_tree does for a worktree. Returns the short commit,
     or None (leaving the current tree alone) when either step fails."""
-    if git("-C", str(clone), "fetch", "-q", "origin", branch, timeout=timeout).returncode != 0:
+    fetch = lambda: git("-C", str(clone), "fetch", "-q", "origin", branch, timeout=timeout).returncode == 0  # noqa: E731
+    # tried twice: the loop and a regression run it started share a mirror, and git fails a fetch
+    # that meets another's ref lock
+    if not fetch() and not fetch():
         return None
     try:
         return export(clone, subdir, dest, f"origin/{branch}", timeout=timeout)

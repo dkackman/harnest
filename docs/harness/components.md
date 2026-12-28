@@ -404,7 +404,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   Nothing is stored between runs, so a case a run missed goes first in the next. Release
   gates and `REGRESSION_CASES` runs never rotate.
   At `AGENT_USERS=0` both drivers' sessions edit the checkout, which the driver commits. As
-  `harnest-tester` (R18) they edit a suite tree of `main` (`harness/lane_tree.py`): one per level
+  `harnest-tester` (R18), which the loop's checkout takes from the loop's own setting, they edit a suite tree of `main` (`harness/lane_tree.py`): one per level
   (`regression-<server>`), or one per fleet lane for the run (`fleet-<lane>`). The driver lands
   each once its sessions are gone, stopped runs included, then commits the results ledger, which it
   writes in the checkout itself. A session on another server lands only its own
@@ -564,7 +564,7 @@ runs everything as `don`). Setup and the boundary check: [agent-users.md](agent-
 - Mirrors (stage 2): `AGENT_ROOT/mirror/<clone>.git`, Don's bare mirror of each dw repo, mode 0700,
   fetched from GitHub by the driver. At `all` every decision reads there (`HARNEST_DW_MIRROR`), not
   in the agent's clone. The split: `AGENT_ROOT/clones` is the agent's; Don's `~/src` clones serve
-  what runs at `0` (nightly regression, release, benches, replays).
+  what runs at `0` (release and its regression gate, benches, replays).
 - `harness/plugin_export.py`: the consumer roles' plugin tree when agent users are on, a
   `git archive` of `plugins/dw` under `AGENT_ROOT/plugins/<server>`, no `.git`, swapped in by one
   symlink rename. The tester never sees the dw clone.
