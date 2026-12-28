@@ -131,8 +131,10 @@ w2="$T/b/work"; g "$w2" checkout -q -B ui-x origin/develop; echo '// complex' >>
 hrow 0 "the UI ratchet is off while develop has no UI script" "$w2"
 # the driver installs the UI's tools when the UI ratchet is on and they are missing
 export TICKET_REPO=o/r TICKET_OWNER=me
-. "$HARNEST/providers.sh"
-HARNEST_LIB="$HARNEST/lib"; LOOP_LOG="$T/loop.log"
+ensure_ui_tools() {  # as the loop driver before a code item (harness/arch_tools.py)
+  ( cd "$HARNEST" && python3 -c 'import sys, types; from harness import arch_tools
+arch_tools.ensure_arch_tools(sys.argv[1], types.SimpleNamespace(path=sys.argv[2], say=lambda m: None))' "$1" "$T/loop.log" )
+}
 mkdir -p "$T/bin"; printf '#!/bin/sh\necho "npm $*" >> "%s/npm.log"\n' "$T" > "$T/bin/npm"; chmod +x "$T/bin/npm"
 rm -rf "$w/ui/node_modules"
 PATH="$T/bin:$PATH" ensure_ui_tools "$w"
@@ -143,6 +145,7 @@ eq "  and does nothing when they are there" "" "$(cat "$T/npm.log" 2>/dev/null)"
 rm -f "$T/npm.log"; PATH="$T/bin:$PATH" ensure_ui_tools "$w2"
 eq "  nor when develop has no UI script" "" "$(cat "$T/npm.log" 2>/dev/null)"
 printf '{"lockfileVersion": 3}\n' > "$s/ui/package-lock.json"; g "$s" add -A; g "$s" commit -qm "a lockfile"; g "$s" push origin develop; g "$w" fetch -q origin
+git -C "$w" show origin/develop:ui/package-lock.json > "$w/ui/package-lock.json"   # the checkout follows develop
 rm -f "$T/npm.log"; PATH="$T/bin:$PATH" ensure_ui_tools "$w"
 has "  a lockfile on develop it has not installed from: npm ci" "npm ci --prefix ui" "$(cat "$T/npm.log" 2>/dev/null)"
 rm -f "$T/npm.log"; PATH="$T/bin:$PATH" ensure_ui_tools "$w"

@@ -12,7 +12,7 @@ the new one, never half of each. The tree a running session already opened
 stays until the next-but-one refresh (the previous one is kept).
 
 The commit is stamped into `<dest>/.export-commit`, since there is no .git to
-ask: providers.sh's plugin_loaded reads it for the tester's prompt (harnest#416).
+ask: harness/passes/tester.py's plugin_loaded reads it for the tester's prompt (harnest#416).
 """
 
 import os

@@ -203,7 +203,7 @@ tests/run.sh                                             # the harness's own tes
 harness/                            the Python drivers: loop, fleet, regression, tester bench; passes and state
 run-regression.sh / run-features.sh / run-release.sh / run-bench.sh / run-curate.sh / run-retro.sh / run-digest.sh
 lib/classify.jq                     the ticket protocol's state machine: issue -> queue
-providers.sh                        provider table and shared helpers (isolation, permissions, logging, audits)
+providers.sh                        provider table and shared helpers (isolation, permissions, logging)
 agents/<role>/                      role prompts: core.md plus one fragment per session kind
 agent-settings/hooks/guard.py       the guard (protocol invariants, the hand-off and push gates)
 regression-suite-*.md               the suites, one file per level; regression-perf/ and regression-results/ their history

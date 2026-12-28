@@ -29,7 +29,7 @@
 #              the issue waits on a trigger (parked, stabilization) rather
 #              than on his decision
 #   wait       a legitimate pause: blocked, or its parent isn't building yet
-#   external   filed by another login and not yet parked; park_external_issues
+#   external   filed by another login and not yet parked; the housekeeping's park_external
 #              parks it. Once Don hands a parked one back, it is ordinary.
 #   stranded   no queue selects it: a label slip or a protocol hole. The
 #              implementer's triage unstrands it (relabels it, or parks it
@@ -111,7 +111,7 @@ def plan_drafted: any((.markers // [])[]; startswith("<!-- harnest:plan") and te
 # to Don (delegate:passed), one Don overruled (`overrule:`), or one his own
 # session commented on in the last quiet_secs: he may be working it. Never
 # an issue another login filed: only Don hands one of those in, even once
-# the loop has parked it with him (park_external_issues).
+# the loop has parked it with him (park_external).
 def don_session_times:
   [ (.markers // [])[] | capture("^<!-- harnest:don-session (?<t>[0-9TZ:.-]+) -->") | .t
     | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 ];

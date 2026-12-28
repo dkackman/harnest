@@ -65,6 +65,8 @@ class SpendTest(unittest.TestCase):
         self.assertEqual(0.0, spend.budget({}))
         self.assertEqual(40.5, spend.budget({"DAY_BUDGET_USD": "40.5"}))
         self.assertEqual(0.5, spend.budget({"DAY_BUDGET_USD": ".5"}))
+        for zero in ("0", "00", "0.000", ".0", "0."):
+            self.assertEqual(0.0, spend.budget({"DAY_BUDGET_USD": zero}))
         for bad in ("x", "-1", "nan", "inf", "+5", "1e3", " 5", "1_0", ".", "1.2.3"):
             with self.assertRaises(ValueError):
                 spend.budget({"DAY_BUDGET_USD": bad})

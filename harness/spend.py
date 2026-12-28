@@ -4,8 +4,8 @@ The model is the id the session's init event resolved to, `-` when the log
 names none; lines written before 2026-12-27 have no model field.
 
 DAY_BUDGET_USD is checked against it, because loop.log carries HH:MM:SS
-only. providers.sh (spend_record, spend_today, day_budget_reached) writes
-and reads the same file for the bash drivers; the format here must match.
+only. providers.sh (spend_record) writes the same file for the bash drivers;
+the format here must match.
 """
 
 import os
@@ -89,7 +89,7 @@ def budget(environ=None):
     """DAY_BUDGET_USD as a float; 0 means uncapped. Raises ValueError on
     anything that is not a number >= 0."""
     raw = (os.environ if environ is None else environ).get("DAY_BUDGET_USD") or "0"
-    # digits with at most one point, as the bash drivers' day_budget_reached compares it
+    # digits with at most one point
     if not re.fullmatch(r"[0-9]+\.?[0-9]*|\.[0-9]+", raw):
         raise ValueError(raw)
     return float(raw)

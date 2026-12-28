@@ -157,6 +157,8 @@ def run_bounded(argv, cwd, timeout, env, on_timeout=None, label=None, check=Fals
         errs = (errs or "") + f"{label or ' '.join(argv[:3])}: timed out after {timeout}s\n"
     except BaseException:  # a stop: in its own group, it would outlive this process
         kill()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            p.wait(timeout=5)  # collect it, or a dead process still looks alive
         raise
     cp = subprocess.CompletedProcess(argv, rc, out or "", errs or "")
     if check:

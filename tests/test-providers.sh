@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The shared helpers in providers.sh: session outcome checks on canned
 # logs, the stream renderer against a golden file, model/provider/effort
-# validation, ONLY_ISSUES filtering, the no-progress ledger, handoff_count,
-# park_external_issues and the driver lock, with gh stubbed throughout.
+# validation, ONLY_ISSUES filtering, suite commits, the board snapshot and
+# the driver lock, with gh stubbed throughout. The ticket helpers are
+# harness/tickets.py's: tests/test-tickets.sh, tests/py/test_tickets.py.
 . "$(dirname "$0")/lib.sh"
 export TICKET_REPO=o/r TICKET_OWNER=me
 . "$HARNEST/providers.sh"
@@ -27,9 +28,8 @@ eq "rate limit: no resets_epoch at all sleeps the fallback too" "sleeping 0s" "$
 RATE_LIMIT_FALLBACK_SECS=0 sleep_if_rate_limited "$T/rl" >/dev/null; eq "rate limit: returns 1 when it slept" 1 $?
 sleep_if_rate_limited "$T/done"; eq "rate limit: returns 0 when not rejected" 0 $?
 
-# --- the spend record and the day budget (DAY_BUDGET_USD)
+# --- the spend record (the day budget: tests/py/test_spend.py)
 keep_logs="${LOGS:-}"; LOGS="$T/spendlogs"; mkdir -p "$LOGS"
-eq "spend: nothing recorded reads as 0.00" "0.00" "$(spend_today)"
 printf 'model: claude-a-1\nmodel: said by the session\nusage: turns=3 duration=4s cost=$1.25 ctx_peak=1k\n  claude-x: in=1 cost=$9.99\n' > "$T/paid"
 grep -v '^model: ' "$T/paid" > "$T/paid-nomodel"
 spend_record "tester:#1" "$T/paid"; spend_record "lead:#2" "$T/paid-nomodel"
@@ -37,13 +37,6 @@ spend_record "tester:#3" "$T/died"
 eq "spend: one line per session with a usage: line" 2 "$(wc -l < "$LOGS/spend.tsv" | tr -d ' ')"
 eq "spend: date, epoch, dollars, label" "$(date +%F) 1.25 tester:#1" "$(awk -F'\t' 'NR == 1 { print $1, $3, $4 }' "$LOGS/spend.tsv")"
 eq "spend: the session's model, or - when the log names none" "claude-a-1 -" "$(awk -F'\t' '{ printf "%s%s", s, $5; s = " " }' "$LOGS/spend.tsv")"
-printf '2001-01-01\t978307200\t50.00\told\n' >> "$LOGS/spend.tsv"
-eq "spend: today's total leaves out another day's" "2.50" "$(spend_today)"
-DAY_BUDGET_USD=0 day_budget_reached; eq "day budget: 0 is uncapped" 1 $?
-for z in 00 0.000 .0 0.; do DAY_BUDGET_USD=$z day_budget_reached; eq "day budget: $z is zero too, uncapped" 1 $?; done
-DAY_BUDGET_USD=2.51 day_budget_reached; eq "day budget: under it" 1 $?
-DAY_BUDGET_USD=2.5 day_budget_reached; eq "day budget: reached at the amount" 0 $?
-( unset DAY_BUDGET_USD; day_budget_reached ); eq "day budget: unset is uncapped" 1 $?
 LOGS="$keep_logs"
 
 # --- renderer
@@ -100,12 +93,6 @@ eq "consumer flags: Write/Edit on nothing else" 19 "$(grep -oE '"(Write|Edit)\([
 has "consumer flags: the release key is denied" '"Read(~/.config/harnest/**)" "Write(~/.config/harnest/**)" "Edit(~/.config/harnest/**)"' "$cflags"
 has "consumer flags: the installed plugin cache is denied (harnest#416)" '"Read(~/.claude/plugins/**)"' "$cflags"
 
-# --- plugin_loaded: the tester's prompt names the plugin it loaded (harnest#416)
-mkdir -p "$T/plug/p/.claude-plugin"; echo '{"name":"dw","version":"9.8.7-alpha.6"}' > "$T/plug/p/.claude-plugin/plugin.json"
-git -C "$T/plug" init -q && git -C "$T/plug" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x
-has "plugin_loaded: version and commit" "version 9.8.7-alpha.6 at commit $(git -C "$T/plug" rev-parse --short HEAD), from $T/plug/p." "$(plugin_loaded "$T/plug/p")"
-has "plugin_loaded: unreadable reads unknown" "version unknown at commit unknown" "$(plugin_loaded "$T/nope")"
-
 # --- status_board_from: the one copy of the status rule, which status_board and the
 # board file (lib/board.sh rows with HARNEST_GITHUB_DW) both print. The expected text
 # is what status_board printed over this fixture before it became gh | status_board_from.
@@ -118,91 +105,6 @@ eq "status_board_from: an empty board prints nothing" "" "$(echo '[]' | status_b
 rows=$'5\tq\t-\tr\n7\tq\t12\tr\n9\tq\t-\tr'
 eq "no filter keeps all" "5 7 9" "$(printf '%s\n' "$rows" | only_issues_filter | cut -f1 | xargs)"
 eq "filter by number or parent" "5 7" "$(printf '%s\n' "$rows" | ONLY_ISSUES="5, 12" only_issues_filter | cut -f1 | xargs)"
-
-# --- no-progress ledger
-stub_gh 'echo "{\"state\":\"OPEN\",\"labels\":[{\"name\":\"stage\"},{\"name\":\"owner:lead\"}],\"comments\":[]}"'
-fp="$(issue_fingerprint o/r 5)"
-NO_PROGRESS_PARK_AFTER=2 note_progress o/r 5 "$fp" t lead:build
-eq "one unchanged session is counted" "1" "$(cut -f3 "$LOGS/progress.tsv")"
-NO_PROGRESS_PARK_AFTER=2 note_progress o/r 5 "$fp" t lead:decompose
-eq "another kind counts separately" "2" "$(wc -l < "$LOGS/progress.tsv" | tr -d ' ')"
-has "nothing parked yet" "" "$(grep 'issue edit' "$GH_CALLS" || true)"
-NO_PROGRESS_PARK_AFTER=2 note_progress o/r 5 "$fp" t lead:build >/dev/null
-has "second unchanged build parks with Don" "issue edit 5 --repo o/r --remove-label owner:lead --add-label owner:don --add-label status:needs-approval" "$(cat "$GH_CALLS")"
-NO_PROGRESS_PARK_AFTER=2 note_progress o/r 5 "OPEN|other|" t lead:decompose
-eq "a change resets that kind's count" "0" "$(grep -c ':lead:decompose' "$LOGS/progress.tsv" || true)"
-# the fingerprint query itself, over a real-shaped issue: a fix that keeps
-# owner:implementer and pushes a commit per session is progress (harnest#184)
-fp_issue() {  # <progress comment bodies, as a JSON array>
-  printf '{"state":"OPEN","labels":[{"name":"owner:implementer"}],"comments":[{"author":{"login":"me"},"body":"<!-- harnest:plan v1 -->\\n# plan"},%s]}\n' \
-    "$(printf '%s' "$1" | jq -c '.[] | {author: {login: (if startswith("x:") then "x" else "me" end)}, body: ltrimstr("x:")}' | paste -sd, -)" > "$T/issue.json"
-}
-stub_gh 'cat "'"$T"'/issue.json"'
-fp_issue '["progress: pushed c4e6f5c2 to develop (2026-11-07, 20261107). Still open: deadbeef, facade."]'
-eq "fingerprint: state, labels, markers, then cited SHAs (no dates or words)" \
-  "OPEN|owner:implementer|<!-- harnest:plan v1 -->|c4e6f5c2" "$(issue_fingerprint o/r 6)"
-fp1="$(issue_fingerprint o/r 6)"
-fp_issue '["progress: pushed c4e6f5c2 to develop.", "progress: pushed 82e849fa to develop."]'
-NO_PROGRESS_PARK_AFTER=2 note_progress o/r 6 "$fp1" t implementer:fix
-eq "a session citing a new commit is progress" "0" "$(grep -c '^o/r#6:' "$LOGS/progress.tsv" || true)"
-fp2="$(issue_fingerprint o/r 6)"
-fp_issue '["progress: pushed c4e6f5c2 to develop.", "progress: pushed 82e849fa to develop.", "progress: still open, see 82e849fa."]'
-NO_PROGRESS_PARK_AFTER=2 note_progress o/r 6 "$fp2" t implementer:fix
-eq "a progress comment citing only old commits is not" "1" "$(grep '^o/r#6:' "$LOGS/progress.tsv" | cut -f3)"
-: > "$GH_CALLS"
-NO_PROGRESS_PARK_AFTER=2 note_progress o/r 6 "$fp2" t implementer:fix >/dev/null
-has "and two of those still park" "issue edit 6 --repo o/r --remove-label owner:implementer --add-label owner:don" "$(cat "$GH_CALLS")"
-fp_issue '["thanks, see c4e6f5c2"]'
-eq "a SHA outside a progress: comment does not count" "OPEN|owner:implementer|<!-- harnest:plan v1 -->|" "$(issue_fingerprint o/r 6)"
-fp_issue '["x:progress: pushed abc1234", "x:<!-- harnest:decomposed v9 -->"]'
-eq "a stranger's progress: or marker comment does not count (public repo)" "OPEN|owner:implementer|<!-- harnest:plan v1 -->|" "$(issue_fingerprint o/r 6)"
-
-# concurrent items (R17) note progress at once: every key survives, and no
-# temp file or lock is left behind
-race_lost=0
-for round in 1 2 3 4 5 6; do
-  rl="$T/race$round"; mkdir -p "$rl"
-  for k in 1 2 3 4 5 6 7 8; do
-    ( issue_fingerprint() { printf 'OPEN|x|'; }; LOGS="$rl" NO_PROGRESS_PARK_AFTER=9 note_progress o/r "$k" "OPEN|x|" t race ) &
-  done
-  wait
-  [ "$(cut -f1 "$rl/progress.tsv" 2>/dev/null | sort -u | wc -l | tr -d ' ')" = 8 ] || race_lost=$((race_lost + 1))
-done
-eq "concurrent note_progress: every key survives, every round" 0 "$race_lost"
-eq "concurrent note_progress: no temp file or lock left" "" "$(find "$T"/race[0-9] \( -name '*.tmp*' -o -name '*.lock' \) -print)"
-# a stale lock (its pid is gone) is taken over, not waited on forever
-rl="$T/race-stale"; mkdir -p "$rl/progress.tsv.lock"; echo 999999 > "$rl/progress.tsv.lock/pid"
-( issue_fingerprint() { printf 'OPEN|x|'; }; LOGS="$rl" NO_PROGRESS_PARK_AFTER=9 note_progress o/r 1 "OPEN|x|" t race )
-eq "note_progress takes over a stale ledger lock" "o/r#1:race" "$(cut -f1 "$rl/progress.tsv")"
-
-# --- handoff_count: hand-offs since the last reopen, or Don's last hand-back
-stub_gh 'printf "%s\n" labeled labeled reopened labeled'
-eq "hand-offs since the last reopen" "1" "$(handoff_count 5)"
-stub_gh 'printf "%s\n" labeled labeled labeled labeled handback'
-eq "Don's hand-back starts the count again (#499 was re-parked without a session)" "0" "$(handoff_count 5)"
-stub_gh 'printf "%s\n" labeled labeled handback labeled'
-eq "and hand-offs after it count" "1" "$(handoff_count 5)"
-# the jq itself, over a real-shaped timeline (the stub above prints what it emits)
-ev='[{"event":"labeled","label":{"name":"status:fixed-pending-verify"}},{"event":"labeled","label":{"name":"owner:don"}},
-     {"event":"labeled","label":{"name":"status:fixed-pending-verify"}},{"event":"unlabeled","label":{"name":"owner:don"}},
-     {"event":"labeled","label":{"name":"status:fixed-pending-verify"}},{"event":"unlabeled","label":{"name":"owner:lead"}}]'
-printf '%s\n' "$ev" > "$T/events.json"
-stub_gh 'while [ $# -gt 0 ]; do [ "$1" = --jq ] && q="$2"; shift; done; jq -r "$q" "'"$T"'/events.json"'
-eq "the timeline query: one hand-off after Don's hand-back" "1" "$(handoff_count 5)"
-stub_gh 'exit 1'
-eq "gh failure counts as zero, and returns 0" "0" "$(handoff_count 5)"
-
-# --- park_external_issues
-: > "$GH_CALLS"
-stub_gh 'case "$1 $2" in
-  "issue list") echo "[{\"number\":3,\"author\":{\"login\":\"x\"},\"labels\":[{\"name\":\"owner:implementer\"}],\"comments\":[]},
-                     {\"number\":4,\"author\":{\"login\":\"x\"},\"labels\":[{\"name\":\"owner:implementer\"}],\"comments\":[{\"author\":{\"login\":\"me\"},\"body\":\"Parked for human review: filed by @x\"}]}]" ;;
-esac'
-park_external_issues >/dev/null
-has "a new outside issue is parked" "issue edit 3 --repo o/r --remove-label owner:implementer --add-label owner:don" "$(cat "$GH_CALLS")"
-eq  "one Don handed back is left alone" "" "$(grep 'edit 4' "$GH_CALLS" || true)"
-stub_gh 'exit 1'
-ok "a gh failure is logged, not fatal" park_external_issues
 
 # --- mcp_config_file: the dw --mcp-config in a private file, built by jq
 f="$(mcp_config_file "http://x/\"q" 't"k')"
@@ -273,21 +175,6 @@ has "session KILL: says it killed it" "ignored TERM for 1s" "$(cat "$T/term2.out
 eq  "session KILL: the lock is released" "" "$(ls -d "$LOGS/.driver.lock" 2>/dev/null)"
 pkill -f 'sleep 30.7' 2>/dev/null
 
-# --- a nested driver that ignores TERM is KILLed after CHILD_DRIVER_KILL_SECS
-# (the driver is a file: the masked-TERM child's quoting doesn't survive a bash -c string)
-printf '%s\n' '. "$HARNEST/providers.sh"; driver_traps' \
-  'run_child_driver bash -c '"'"'trap "" TERM; sleep 30.6'"'"'; echo "after child"' > "$T/stubborn.sh"
-HARNEST="$HARNEST" CHILD_DRIVER_KILL_SECS=1 bash "$T/stubborn.sh" > "$T/stubborn.out" 2>&1 &
-drv=$!
-for _ in $(seq 50); do pgrep -f 'sleep 30.6' >/dev/null && break; sleep 0.1; done
-ok  "child KILL: the stubborn child is running" pgrep -f 'sleep 30.6'
-t0=$(date +%s); kill -TERM "$drv"
-wait "$drv"; rc=$?; t1=$(date +%s)
-eq  "child KILL: the driver exits 143" 143 "$rc"
-ok  "child KILL: within the bound, not the child's lifetime" [ "$((t1 - t0))" -lt 10 ]
-eq  "child KILL: the child is gone" "" "$(pgrep -f 'sleep 30.6')"
-has "child KILL: says it killed the child" "ignored TERM for 1s" "$(cat "$T/stubborn.out")"
-pkill -f 'sleep 30.6' 2>/dev/null
 # a holder killed outright (KILL) leaves its claude session running: wait for it
 mkdir "$LOGS/.driver.lock"; echo "999999 dead" > "$LOGS/.driver.lock/owner"
 set -m; sleep 30.2 & orphan=$!; set +m
@@ -393,53 +280,12 @@ eq  "the note leaves no placeholder" "" "$(printf '%s' "$note" | grep -o '{{[A-Z
 # --- per-target resources for the loop (harnest#15 part 2)
 eq  "mini-ai: its own loop log" "$LOGS/loop.mini-ai.log" "$(tgt mini-ai 'echo "$LOOP_LOG"')"
 eq  "lem: the loop log is unchanged" "$LOGS/loop.log" "$(tgt lem 'echo "$LOOP_LOG"')"
-eq  "target_default picks the target's value" "a|b" "$(tgt lem 'target_default a b')|$(tgt mini-ai 'target_default a b')"
 has "lem: deploy over ssh, unchanged" "ssh -o ConnectTimeout=8 -o BatchMode=yes lem '~/diffusers-workflow/scripts/deploy.sh develop'" "$(tgt lem deploy_cmd)"
 has "mini-ai: deploy over ssh the same way" "ssh -o ConnectTimeout=8 -o BatchMode=yes mini-ai '~/diffusers-workflow/scripts/deploy.sh develop'" "$(tgt mini-ai deploy_cmd)"
-eq  "lem: server name" "lem" "$(tgt lem server_name)"
-eq  "mini-ai: server name" "the mini-ai server (mps on mini-ai.lan)" "$(tgt mini-ai 'TARGET_HEALTH="mps on mini-ai.lan"; server_name')"
 ok  "mini-ai: deploy_target runs it" tgt mini-ai deploy_target
 has "mini-ai: and logs it" "[loop:deploy] deploy ~/diffusers-workflow/scripts/deploy.sh develop" "$(cat "$LOGS/loop.mini-ai.log")"
 fails "mini-ai: a failed deploy fails" env FAKE_SSH_FAIL=1 DW_TARGET=mini-ai bash -c '. "$1/providers.sh"; resolve_target; deploy_target' _ "$HARNEST"
 rm -f "$T/bin/ssh"
-# claim_issue: a clean claim holds; a tie goes to the claim the events show first
-# The stub answers an issue view from $T/views/<n>: one line per call (the
-# pre-check, then the read-back), the last line repeating.
-mkdir -p "$T/views"
-# An events call answers from $T/events/<n>, already in the --jq's
-# "<event> <label>" form; none there means the events couldn't be read.
-mkdir -p "$T/events"
-stub_gh 'case "$1 $2" in "issue view") f="'"$T"'/views/$3"; c="$f.n"; k=$(( $(cat "$c" 2>/dev/null || echo 0) + 1 )); echo $k > "$c"; l=$(sed -n "${k}p" "$f"); [ -n "$l" ] || l=$(tail -1 "$f"); printf "%s\n" $l ;; "api --paginate") n=$(echo "$3" | cut -d/ -f5); cat "'"$T"'/events/$n" 2>/dev/null || exit 1 ;; *) exit 0 ;; esac'
-printf 'none\ntarget:mini-ai\n' > "$T/views/5"
-ok    "claim: an unclaimed issue is held" tgt mini-ai 'TICKET_REPO=o/r claim_issue 5'
-printf 'none\ntarget:mini-ai target:lem\n' > "$T/views/6"
-fails "claim: a tie the events can't settle is yielded" env DW_TARGET=mini-ai bash -c '. "$1/providers.sh"; resolve_target; TICKET_REPO=o/r claim_issue 6' _ "$HARNEST"
-has   "claim: the yielded claim is removed" "gh issue edit 6 --repo o/r --remove-label target:mini-ai" "$(cat "$GH_CALLS")"
-printf 'none\ntarget:lem target:mini-ai\n' > "$T/views/7"
-fails "claim: lem yields an unsettled tie too" tgt lem 'TICKET_REPO=o/r claim_issue 7'
-has   "claim: lem removes its own" "gh issue edit 7 --repo o/r --remove-label target:lem" "$(cat "$GH_CALLS")"
-# a tie the events settle: both loops reach the same answer, so neither livelocks
-printf 'none\ntarget:lem target:mini-ai\n' > "$T/views/10"
-printf 'labeled target:mini-ai\nlabeled target:lem\n' > "$T/events/10"
-: > "$GH_CALLS"
-ok    "claim: the first claim keeps a tie" tgt mini-ai 'TICKET_REPO=o/r claim_issue 10'
-eq    "claim: and keeps its label" "" "$(grep 'remove-label' "$GH_CALLS" || true)"
-rm -f "$T/views/10.n"
-fails "claim: the later claim yields it" tgt lem 'TICKET_REPO=o/r claim_issue 10'
-has   "claim: and removes its own" "gh issue edit 10 --repo o/r --remove-label target:lem" "$(cat "$GH_CALLS")"
-# an earlier claim, since released, doesn't count: lem's re-add is the later one
-printf 'none\ntarget:lem target:mini-ai\n' > "$T/views/11"
-printf 'labeled target:lem\nunlabeled target:lem\nlabeled target:mini-ai\nlabeled target:lem\n' > "$T/events/11"
-ok    "claim: a released claim's old event doesn't count" tgt mini-ai 'TICKET_REPO=o/r claim_issue 11'
-# a label on the issue its events don't show yet: yield
-printf 'none\ntarget:lem target:mini-ai\n' > "$T/views/12"
-printf 'labeled target:mini-ai\n' > "$T/events/12"
-fails "claim: a label the events don't show yet is yielded" tgt mini-ai 'TICKET_REPO=o/r claim_issue 12'
-printf 'target:mini-ai\n' > "$T/views/8"
-fails "claim: an issue another loop holds is skipped" tgt lem 'TICKET_REPO=o/r claim_issue 8'
-eq    "claim: without adding a label" "" "$(grep 'issue edit 8' "$GH_CALLS" || true)"
-printf 'target:lem\n' > "$T/views/9"
-ok    "claim: a loop keeps its own earlier claim" tgt lem 'TICKET_REPO=o/r claim_issue 9'
 # lem_loop_running: only a live run-loop holder counts
 mkdir -p "$LOGS/.driver.lock"
 echo "$$ run-loop" > "$LOGS/.driver.lock/owner"
@@ -476,8 +322,6 @@ HARNEST_SNAPSHOT_OWNER=other issue_snapshot >/dev/null
 eq  "snapshot: another driver tree reads its own" 18 "$(snaps)"
 SNAPSHOT_TTL_SECS=0 issue_snapshot >/dev/null
 eq  "snapshot: TTL 0 never caches" 24 "$(snaps)"
-issue_snapshot >/dev/null; still_ready 1 implementer:fix
-eq  "snapshot: still_ready reads a fresh board" 36 "$(snaps)"
 
 # --- a ruling on an owner:lead question issue reaches classify.jq as a marker
 # (harnest#400): the delegate's ruling comment, and only the owner's
@@ -529,11 +373,6 @@ eq  "agent_clone_run: at 0 it runs directly" "one|" "$got|$(cat "$T/sudo.log")"
 got="$(AGENT_USERS=consumer PATH="$T/sbin:$PATH" agent_clone_run "$T/ac" git log -1 --format=%s)"
 eq  "  and at consumer" "one|" "$got|$(cat "$T/sudo.log")"
 AGENT_USERS=0 agent_clone_run "$T/ac" sh -c 'exit 3'; eq "  its exit code passes through" 3 $?
-# plugin_loaded: an export's stamp wins; else git is asked in the clone, as the agent at all
-: > "$T/sudo.log"
-got="$(AGENT_USERS=all AGENT_ROOT="$T/root" PATH="$T/sbin:$PATH" plugin_loaded "$T/ac")"
-has "plugin_loaded: at all, the commit comes from git run as the agent" "-n -u harnest-agent" "$(cat "$T/sudo.log")"
-has "  and names that commit" "at commit $(git -C "$T/ac" rev-parse --short HEAD)" "$got"
 # dw_frozen reads the mirror when the loop names one
 printf '#!/usr/bin/env bash\necho "$*" >> "%s/git.log"\nexit 1\n' "$T" > "$T/bin/git"; chmod +x "$T/bin/git"
 : > "$T/git.log"; HARNEST_DW_MIRROR="$T/m" SOURCE_DIR="$T/s" dw_frozen

@@ -19,6 +19,7 @@ from unittest import mock
 
 from harness import REPO
 from harness.passes import code
+from tests.py.recorded import Recorded
 
 R = "o/r"
 OWNER = "dkackman"
@@ -69,7 +70,6 @@ echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":10,"total
 """
 
 
-RECORDINGS = REPO / "tests" / "fixtures" / "passes"
 STEADY = (  # what differs between two runs of the same thing
     (re.compile(r"\b\d\d:\d\d:\d\d\b"), "HH:MM:SS"),
     (re.compile(r"\d{4}-\d\d-\d\d"), "DATE"),
@@ -95,7 +95,7 @@ def prompt_parts(text):
     return [name for _, name in sorted(at)] + ([text.strip()] if text.strip() else [])
 
 
-class World(unittest.TestCase):
+class World(Recorded, unittest.TestCase):
     """A fake board, a git origin with develop, a source clone, and a
     harness checkout of symlinks with its own logs/ (both passes write their
     prompt files and logs there)."""
@@ -180,20 +180,6 @@ class World(unittest.TestCase):
 
         return go(x)
 
-    def recorded(self, run):
-        """What the bash pass did here, recorded before the bash loop was deleted (R17 plan 2). With
-        PASSES_RECORD=1 what <run> does now is recorded instead: for a change that is meant."""
-        self.calls_recorded = getattr(self, "calls_recorded", 0) + 1
-        module, _, test = self.id().removeprefix("tests.py.").partition(".")
-        f, key = RECORDINGS / f"{module}.json", f"{test} {self.calls_recorded}"
-        kept = json.loads(f.read_text()) if f.is_file() else {}
-        if os.environ.get("PASSES_RECORD") == "1":
-            kept[key] = self.steady(run())
-            f.parent.mkdir(exist_ok=True)
-            f.write_text(json.dumps(kept, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
-        self.assertIn(key, kept, f"not in {f.name}: record it with PASSES_RECORD=1")
-        return kept[key]
-
     def write_board(self, issues):
         self.board.write_text(json.dumps({R: issues, "h/r": []}))
 
@@ -251,6 +237,27 @@ class InProcess(World):
     def flag(self, call, name):
         f = call["flags"]
         return f[f.index(name) + 1] if name in f else None
+
+
+class LastLook(InProcess):
+    def test_still_ready_never_reads_a_cached_board(self):
+        logs = self.t / "last" / "logs"
+        logs.mkdir(parents=True)
+        c = self.ctx()
+        cached = logs / f".snapshot{c.sfx}.json"
+        cached.write_text("{}")
+        rows = []
+
+        def snapshot(target):
+            self.assertFalse(cached.exists(), "the cached board was still there")
+            return rows
+
+        board = code.common.board
+        with mock.patch.object(board, "REPO", logs.parent), mock.patch.object(board, "snapshot", snapshot):
+            self.assertFalse(code.common.still_ready(c, 5, "implementer:fix"))
+            cached.write_text("{}")
+            rows.append(board.Row(5, "implementer:fix", None, "ready"))
+            self.assertTrue(code.common.still_ready(c, 5, "implementer:fix"))
 
 
 class Fix(InProcess):
