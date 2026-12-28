@@ -4,6 +4,7 @@ python3 -m unittest tests.py.test_passes_tester -v
 """
 
 import json
+import os
 import unittest
 from datetime import date
 
@@ -155,6 +156,10 @@ class Whole(Tester):
 
     def test_a_suite_file_it_cannot_read(self):
         self.do(f"ln -sf /nope {self.tree}/regression-suite-x.md")
+        # alone first: beside the bash pass, which runs before it, it never meets the link new
+        self.one(["python3", "-m", "harness.passes.tester", "tester:task"], [], {}, {})
+        self.assertEqual((self.h / "logs" / "task-dry").read_text(), "1\n", self.out)
+        os.unlink(f"{self.tree}/regression-suite-x.md")
         for _ in range(2):  # left by the session, then there before it
             self.assertIn("task-dry", self.whole("task", [])["left"])
 

@@ -178,14 +178,14 @@ def closures(c):
 
 
 def _suites(c):
-    """What the suite files hold; one that can't be read counts as empty, as bash's cat had it."""
+    """What the suite files hold, end to end: one that can't be read adds nothing, as bash's cat had it."""
     texts = []
     for f in sorted(Path(c.suite_cwd).glob("regression-suite-*.md")):
         try:
             texts.append(f.read_bytes())
         except OSError:
-            texts.append(b"")
-    return texts
+            continue
+    return b"".join(texts)
 
 
 def task(c):
