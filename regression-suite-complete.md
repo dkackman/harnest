@@ -36919,7 +36919,6 @@ cleanup: `delete_output(job_id=...)` for the four jobs.
 metrics: none.
 
 ### C-F1837 — a list of image members reports `progress.time_left` from the second member on, counted in members, and it is close to the time the rest then take
-pending: #2310
 source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
 GPU, one run of about three minutes on SD 1.5. `workspace="regression-complete"` on every call. This case
 defines the workflow **L** that C-F1838, C-F1839, C-F1842 and C-F1843 reuse.
@@ -36968,7 +36967,6 @@ cleanup: `delete_output(job_id=J)`, and the same for any tuning job.
 metrics: none.
 
 ### C-F1838 — a utility task after the list is named in `not_counted`, does not null the figure while members run, and the figure is null while the task itself runs
-pending: #2310
 source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
 GPU, one run of about three minutes. `workspace="regression-complete"`. L is C-F1837's workflow with the member
 settings that case ended on.
@@ -36998,7 +36996,6 @@ cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
 ### C-F1839 — a different pipeline step after the list keeps `time_left` null until that step is no longer ahead
-pending: #2310
 source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
 GPU, one run of about four minutes. `workspace="regression-complete"`. L is C-F1837's workflow.
 
@@ -37029,7 +37026,6 @@ cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
 ### C-F1840 — a chained take reports `time_left` in segments, and `total` counts only the segments this run renders (`stop_after`, `resume_from`)
-pending: #2310
 source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
 GPU, three short LTX chain runs, about a minute each. `workspace="regression-complete"`. Uses the saved fixture
 `chain-1451` (Fixtures; C-F1073 describes it): step `chained_image_to_video`, 256², 25 frames a segment,
@@ -37062,7 +37058,6 @@ cleanup: after C-F1841 has read them, `delete_output(job_id=…)` for A, B and C
 metrics: none.
 
 ### C-F1841 — a chained take logs one `segment_start` per rendered segment, with `time_left_seconds` null on the first and positive after, and one more for a re-rolled segment
-pending: #2310
 source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
 Arms 1 to 3 read the event logs of C-F1840's three jobs (run that case first; no new run). Arm 4 is one short
 GPU run. `workspace="regression-complete"`.
@@ -37097,7 +37092,6 @@ cleanup: `delete_output(job_id=…)` for R, then C-F1840's cleanup.
 metrics: none.
 
 ### C-F1842 — a job with one image step never shows a figure, and neither does a succeeded, failed or cancelled job
-pending: #2310
 source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
 GPU, three short SD 1.5 runs. `workspace="regression-complete"`. L is C-F1837's workflow.
 
@@ -37130,7 +37124,6 @@ cleanup: `delete_output(job_id=…)` for each job.
 metrics: none.
 
 ### C-F1843 — a run served from the step cache shows no figure, and reused members set no pace
-pending: #2310
 source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthropic)
 GPU, three SD 1.5 runs, the second nearly free. `workspace="regression-complete"`. L is C-F1837's workflow.
 The step cache keeps only the latest run of a step per worker, so run the three back to back, and treat an arm
