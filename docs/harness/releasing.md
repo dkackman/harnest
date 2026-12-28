@@ -77,7 +77,8 @@ touch logs/stop-after-cycle         # then, once the loop has exited:
 
 | Variable | Default | Controls |
 |---|---|---|
-| `RELEASE_TREE` | `~/src/dkackman/dw-agent-release` | the detached worktree the review and preflight run in |
+| `RELEASE_TREE` | `~/src/dkackman/dw-agent-release`; `AGENT_ROOT/tools/dw-agent-release` at `AGENT_USERS=all` | the detached worktree the review and preflight run in |
+| `RELEASE_PYTHON` | `python3.14` when there is one, else `python3` | at `AGENT_USERS=all`: what makes the venv of the release's own clone, the first time ([agent-users.md](agent-users.md), section 14) |
 | `RELEASE_MODEL` / `RELEASE_PROVIDER` | the tester's | the review and notes sessions |
 | `RELEASE_EFFORT` | `EFFORT` | their `--effort` |
 | `RELEASE_REVIEW_BUDGET_USD` | `8` | per review area (four areas) |

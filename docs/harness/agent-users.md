@@ -550,11 +550,7 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    `consumer` is remembered in place of `all` from then on, and the scheduled retro and audit go
    back to running as you with it.
 
-What stays as you, at any setting: a release. `run-release.sh` uses your clone and refuses
-`AGENT_USERS=all` in its own environment; start it with it unset or `0`. Its regression gate is
-`run-regression.sh`, so that runs as you too.
-
-The other launchd jobs and hand tools follow the loop's recorded mode in its checkout:
+The launchd jobs and hand tools follow the loop's recorded mode in its checkout:
 
 - Retro and curate run as `harnest-agent` at `all`, digest as `harnest-tester` from `consumer` up
   ([operating.md](operating.md), "Schedules").
@@ -565,6 +561,12 @@ The other launchd jobs and hand tools follow the loop's recorded mode in its che
 - The tools that only read the dw repo's history (`scripts/delegate-replay.py`,
   `bench/snapshot.py`, `bench/tester_snapshot.py`, the tester bench) read your mirror. The replay's
   sessions run as `harnest-agent` at `all`, in trees it can read and not write.
+- A release at `all` runs its review and notes sessions as `harnest-agent` and its regression gate
+  as `harnest-tester`. The rest stays yours, because it runs dw's code as you: git, preflight and
+  `release.sh` work from `AGENT_ROOT/tools/dw-agent`, a clone and venv only you can write, which the
+  first run makes (about 100 MB, the venv and `node_modules` more) and each gate brings up to date.
+  It refuses a `SOURCE_DIR` you do not own. A session leaves its findings or notes in a folder made
+  for it, and the script copies the file from there without following a link.
 
 ## 15. Regression as `harnest-tester`
 

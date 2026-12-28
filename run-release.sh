@@ -34,15 +34,6 @@
 # one is a blocker, unless `accept security` says otherwise.
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# R18: this tool runs git and the dw venv as don in clones the agent users may write
-case "${AGENT_USERS:-0}" in
-  all) echo "AGENT_USERS=all is not supported by run-release.sh: it runs git and dw's venv as you in trees the agent user can write; run it at AGENT_USERS=0 or consumer" >&2; exit 1 ;;
-esac
-SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent}"
-# A detached worktree of SOURCE_DIR the release works in - review reads it,
-# preflight runs in it - so neither SOURCE_DIR's branch nor Don's own
-# checkout is ever touched. Reset to the commit under test each time.
-RELEASE_TREE="${RELEASE_TREE:-$HOME/src/dkackman/dw-agent-release}"
 TICKET_REPO="${TICKET_REPO:-dkackman/diffusers-workflow}"
 TICKET_OWNER="${TICKET_OWNER:-dkackman}"
 HARNESS_REPO="${HARNESS_REPO:-dkackman/harnest}"   # where suite-drift requests go
@@ -71,14 +62,30 @@ shift 2
 echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
   || { echo "not a version: $version" >&2; exit 1; }
 
-[ -d "$SOURCE_DIR" ] || { echo "SOURCE_DIR not found: $SOURCE_DIR" >&2; exit 1; }
 for tool in gh jq git python3; do
   command -v "$tool" >/dev/null || { echo "$tool not on PATH" >&2; exit 1; }
 done
 gh auth status >/dev/null 2>&1 || { echo "gh CLI not authenticated" >&2; exit 1; }
 mkdir -p "$LOGS"
 . "$REPO/providers.sh"
+recorded_agent_users || exit 1   # R18: in the loop's checkout, run as the loop's sessions do
+# RELEASE_TREE: a detached worktree of SOURCE_DIR the release works in - review reads it,
+# preflight runs in it - so neither SOURCE_DIR's branch nor Don's own checkout is ever
+# touched. Reset to the commit under test each time.
+# At AGENT_USERS=all the review and notes sessions are harnest-agent's, and everything else
+# here is don's: git, preflight and release.sh run from a clone and venv only don can write,
+# made by the first run (release_clone, release_tools), never the agent's own.
+if [ "${AGENT_USERS:-0}" = all ]; then
+  AGENT_ROOT="${AGENT_ROOT:-/Users/Shared/harnest}"
+  SOURCE_DIR="${SOURCE_DIR:-$AGENT_ROOT/tools/dw-agent}"
+  RELEASE_TREE="${RELEASE_TREE:-$AGENT_ROOT/tools/dw-agent-release}"
+else
+  SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent}"
+  RELEASE_TREE="${RELEASE_TREE:-$HOME/src/dkackman/dw-agent-release}"
+fi
 driver_traps   # review and notes take no lock: TERM still stops their claude session (providers.sh)
+RELEASE_DROP=""   # the running session's folder (run_release_session); a stopped one's goes too
+trap 'driver_exit; [ -z "$RELEASE_DROP" ] || rm -rf "$RELEASE_DROP"' EXIT
 # A release reads the board fresh every time (no snapshot cache): its gates
 # count what it just filed, and a stale board is the costly mistake here.
 # shellcheck disable=SC2034  # read by issue_snapshot (providers.sh)
@@ -97,6 +104,49 @@ mkdir -p "$WORK"
 ts() { date '+%H:%M:%S'; }
 say() { echo "[release $version] $*" | tee -a "$LOGS/loop.log"; }
 die() { say "$*"; exit 1; }
+
+# release_clone: SOURCE_DIR, there and don's. At `all` a missing one is cloned, from the
+# origin of don's mirror; its files are the agent group's to read, for the sessions.
+release_clone() {
+  local mirror url
+  if [ "${AGENT_USERS:-0}" != all ]; then
+    [ -d "$SOURCE_DIR" ] || die "SOURCE_DIR not found: $SOURCE_DIR"
+    return 0
+  fi
+  # it is checked out at each candidate and pip-installed into, and the sessions read its git
+  # from $AGENT_ROOT: never one don works in
+  case "$SOURCE_DIR/" in
+    */../*|*/./*) die "SOURCE_DIR must be a plain path: $SOURCE_DIR" ;;
+    "$AGENT_ROOT/tools/"?*) ;;
+    *) die "at AGENT_USERS=all a release works in a clone of its own under $AGENT_ROOT/tools: unset SOURCE_DIR ($SOURCE_DIR)" ;;
+  esac
+  if [ ! -e "$SOURCE_DIR" ]; then
+    mirror="$AGENT_ROOT/mirror/dw-agent.git"
+    url="$(git -C "$mirror" remote get-url origin 2>/dev/null)" || die "no SOURCE_DIR at $SOURCE_DIR, and no mirror at $mirror to clone it from"
+    mkdir -p "$(dirname "$SOURCE_DIR")"
+    chgrp harnest-code "$(dirname "$SOURCE_DIR")" && chmod 2750 "$(dirname "$SOURCE_DIR")" || die "could not open $(dirname "$SOURCE_DIR") to harnest-code"
+    say "cloning $url to $SOURCE_DIR for releases"
+    git clone -q -b develop "$url" "$SOURCE_DIR" || die "could not clone $url"
+  fi
+  [ -O "$SOURCE_DIR" ] && [ -O "$SOURCE_DIR/.git" ] || die "$SOURCE_DIR is not yours: a release runs its code as you, so it never uses the agent's clone"
+}
+# release_tools <sha>: at `all`, SOURCE_DIR's venv and ui/node_modules as <sha>'s
+# pyproject.toml and package-lock.json want them; nobody else keeps them current.
+# Below `all` they are the ones already there.
+release_tools() {
+  local sha="$1" want py log="$WORK/tools.log" stamp="$SOURCE_DIR/venv/.harnest-release"
+  [ "${AGENT_USERS:-0}" = all ] || return 0
+  want="$(git -C "$SOURCE_DIR" rev-parse "$sha:pyproject.toml" "$sha:ui/package-lock.json" 2>/dev/null | tr '\n' ' ')"
+  [ "$(cat "$stamp" 2>/dev/null)" != "$want" ] || return 0
+  py="${RELEASE_PYTHON:-$(command -v python3.14 || command -v python3)}"
+  say "installing dw's tools in $SOURCE_DIR (log $log)"
+  { git -C "$SOURCE_DIR" checkout -q --detach "$sha" \
+      && { [ -x "$SOURCE_DIR/venv/bin/python" ] || "$py" -m venv "$SOURCE_DIR/venv"; } \
+      && (cd "$SOURCE_DIR" && venv/bin/python -m pip install -q -e ".[server,dev]") \
+      && { [ ! -f "$SOURCE_DIR/ui/package-lock.json" ] || npm ci --prefix "$SOURCE_DIR/ui"; }; } > "$log" 2>&1 \
+    || { say "could not install dw's tools (log $log)"; return 1; }
+  printf '%s' "$want" > "$stamp"
+}
 
 # The open issue labeled `release` whose title names this version.
 release_issue() {
@@ -256,6 +306,7 @@ gate_ci() {
 gate_preflight() {
   local sha="$1" log="$WORK/preflight-${1:0:10}.log" rc=0 dirty
   tree_at "$sha"
+  release_tools "$sha" || { record preflight "$sha" fail "dw's tools did not install. Log: $WORK/tools.log"; return 1; }
   ln -sfn "$SOURCE_DIR/venv" "$RELEASE_TREE/venv"
   ln -sfn "$SOURCE_DIR/ui/node_modules" "$RELEASE_TREE/ui/node_modules"
   # A fixture server left on e2e's port by an earlier run fails every spec
@@ -284,7 +335,11 @@ gate_regression() {
   start="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   for level in $RELEASE_REGRESSION_LEVELS; do
     say "regression: $level on ${sha:0:10}"
-    "$REPO/run-regression.sh" "$level" >> "$WORK/regression-${sha:0:10}.log" 2>&1 || rc=$?
+    # with agent users on, the driver that gives each session its user and suite tree; it
+    # takes the plugin from don's mirror and refuses a SOURCE_DIR
+    if [ "${AGENT_USERS:-0}" = 0 ]; then set -- "$REPO/run-regression.sh"
+    else set -- env -u SOURCE_DIR python3 -m harness.drivers.regression; fi
+    (cd "$REPO" && "$@" "$level") >> "$WORK/regression-${sha:0:10}.log" 2>&1 || rc=$?
   done
   # Every regression filed during the gate blocks, whichever server filed
   # it or holds it: a backend:mps regression blocks a release too (Don,
@@ -339,17 +394,33 @@ stage_gates() {
   return "$failed"
 }
 
-# run_review_session <kind> <tag> <budget> <instructions>
+# run_release_session <kind> <tag> <budget> <out> <instructions>
+# The session writes <out>, a file in $WORK that <instructions> name. An agent user cannot
+# write there: it gets a folder of its own for the file, which don then reads as something
+# the agent could have swapped (no link followed) and copies to <out>.
 run_release_session() {
-  local kind="$1" tag="$2" budget="$3" instructions="$4" prompt_file
-  prompt_file="$(role_prompt release "$kind" "$LOGS/.prompt.release.$kind.md")" || return 1
-  resolve_model_env "$RELEASE_PROVIDER" "$RELEASE_MODEL" || return 1
-  session_flags "$RELEASE_PROVIDER" "$RELEASE_MODEL" "$RELEASE_EFFORT" "$budget" || return 1
+  local kind="$1" tag="$2" budget="$3" out="$4" instructions="$5" prompt_file drop="" name
+  name="$(basename "$out")"
+  if [ "${AGENT_USERS:-0}" = all ]; then
+    drop="$(mktemp -d "$AGENT_ROOT/.release.XXXXXX")" || return 1
+    RELEASE_DROP="$drop"
+    chgrp harnest-code "$drop" && chmod 2770 "$drop" || { rm -rf "$drop"; return 1; }
+    instructions="${instructions//"$out"/$drop/$name}"
+  fi
+  { prompt_file="$(role_prompt release "$kind" "$LOGS/.prompt.release.$kind.md")" \
+      && resolve_model_env "$RELEASE_PROVIDER" "$RELEASE_MODEL" \
+      && session_flags "$RELEASE_PROVIDER" "$RELEASE_MODEL" "$RELEASE_EFFORT" "$budget"; } \
+    || { [ -z "$drop" ] || rm -rf "$drop"; return 1; }
   SESSION_HEADER="release $version: $tag" run_claude_session "release:$tag" release "$RELEASE_TREE" "$prompt_file" \
     "Tickets are GitHub Issues on $TICKET_REPO. $instructions Your working directory is a detached worktree of the diffusers-workflow source at the release candidate, origin/develop $(git -C "$RELEASE_TREE" rev-parse --short HEAD); read it, never edit it. Then stop.
 
 $(runtime_note release "$RELEASE_PROVIDER" "$RELEASE_MODEL")" \
     "${SESSION_FLAGS[@]}" "${ISOLATION_FLAGS_RELEASE[@]}" --tools "$RELEASE_TOOLS" "${RELEASE_PERMISSION_FLAGS[@]}"
+  [ -n "$drop" ] || return 0
+  if ! PYTHONPATH="$REPO" python3 -m harness.agent_user read "$drop" "$name" > "$out"; then
+    rm -f "$out"; say "$tag: no usable $name from the session"
+  fi
+  rm -rf "$drop" || true
 }
 
 REVIEW_AREAS="security engine mcp-and-docs templates-ui-packaging"
@@ -366,7 +437,7 @@ stage_review() {
       say "review: $area already done on ${sha:0:10}"; continue
     fi
     rm -f "$out"
-    run_release_session review "review:$area" "$RELEASE_REVIEW_BUDGET_USD" \
+    run_release_session review "review:$area" "$RELEASE_REVIEW_BUDGET_USD" "$out" \
       "This is a REVIEW session for area '$area' of release $version: the whole diff ${base:0:10}..${sha:0:10} (master...develop). Write your findings, as your role instructions say, to exactly this file: $out" || true
     release_findings_valid "$out" || bad="$bad $area"
   done
@@ -441,7 +512,7 @@ stage_notes() {
     | release_open_with_commits "$(gh issue list --repo "$TICKET_REPO" --state open --limit 300 --json number --jq '[.[].number] | join(" ")')" \
     > "$WORK/open-with-commits.txt" || true
   rm -f "$out"
-  run_release_session notes notes "$RELEASE_NOTES_BUDGET_USD" \
+  run_release_session notes notes "$RELEASE_NOTES_BUDGET_USD" "$out" \
     "This is a NOTES session for release $version: draft its section of docs/RELEASING.md. The last release is $tag. What shipped since then is listed one per line in three files: the issues closed as completed in $WORK/closed-since-$tag.txt, the pull requests merged into develop in $WORK/merged-prs-since-$tag.txt, and the issues still open whose commits are in this candidate in $WORK/open-with-commits.txt (describe what their commits ship, and say they are unfinished). Each closed issue's closing comment, which says what actually shipped, is in $WORK/closing-comments-since-$tag.md: read it there rather than with gh. Write the section body (no heading) to exactly this file: $out" || true
   [ -s "$out" ] || die "notes: the session wrote nothing to $out"
   wt="$(mktemp -d "${TMPDIR:-/tmp}/release-notes.XXXXXX")"
@@ -555,6 +626,7 @@ stage_cut() {
     [ -e "$master_wt/.git" ] || git -C "$SOURCE_DIR" worktree add -q "$master_wt" master 2>/dev/null \
       || git -C "$SOURCE_DIR" worktree add -q -B master "$master_wt" origin/master
     git -C "$master_wt" pull -q --ff-only origin master
+    release_tools "$sha" || die "cut: dw's tools did not install (log $WORK/tools.log)"
     # release.sh runs the integration tests (pytest -m integration) on this
     # machine's accelerator, with a bare `python`: the venv's, importing the
     # master tree being released rather than SOURCE_DIR's editable install
@@ -585,6 +657,7 @@ stage_cut() {
 # main: in a function, called with exit on the same line, so an edit to this
 # file mid-run can't make bash resume at a stale offset.
 main() {
+release_clone
 case "$stage" in
   freeze) stage_freeze ;;
   check) stage_check ;;
