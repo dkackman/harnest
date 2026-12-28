@@ -293,7 +293,9 @@ $(runtime_note implementer "$IMPLEMENTER_PROVIDER" "$IMPLEMENTER_MODEL")" \
   # candidate's doing: a row with no count, never a clean one.
   if pytest_failures "$out/failures.txt" "$dir" || pytest_failures "$out/failures.txt" "$dir"; then
     newfail="$(comm -13 "$base" "$out/failures.txt" | tee "$out/new-failures.txt" | wc -l | tr -d ' ')"
-  elif in_clone venv/bin/python -m pytest --version >/dev/null 2>&1; then   # pytest itself still starts
+  # pytest itself still starts: asked outside the clone, where the candidate's own pytest.py or
+  # config can't answer for it
+  elif agent_clone_run / "$SOURCE_DIR/venv/bin/python" -I -m pytest --version >/dev/null 2>&1; then
     newfail=null hidden=crash
   else
     echo "$tag cannot run pytest in $dir (its venv is $SOURCE_DIR/venv): not scored; BENCH_RESCORE=1 tries again" >&2; return 0

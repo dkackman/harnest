@@ -132,7 +132,8 @@ if id harnest-agent >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-c
   echo fixed > "$D/dw/m.py"; echo "expects: fixed" > "$D/tests/test_m.py"; dg commit -qam fix
   cat > "$D/venv/bin/python" <<'EOF'
 #!/usr/bin/env bash
-case "$*" in *--version*) echo "pytest 8"; exit 0 ;; esac
+case "$*" in *--version*) [ ! -e pytest.py ]; exit ;; esac
+[ ! -e pytest.py ] || exit 1
 grep -q "expects: $(cat dw/m.py)" tests/test_m.py || echo "FAILED tests/test_m.py::test_m - no"
 echo "ERROR tests/test_mac.py - always"
 printf 'a byte that is no UTF-8: \351\n'
@@ -163,7 +164,7 @@ case "\$*" in
 *"replay session"*)
   echo "\${SUDOED:-don} \$PWD \$PYTHONPATH" >> "$T/impl"
   while [ \$# -gt 0 ]; do case "\$1" in --settings|--append-system-prompt-file) [ -s "\$2" ] && echo "\$1 \$2" >> "$T/impl.files" ;; esac; shift; done
-  [ -e "$T/wrong" ] && echo worse > dw/m.py || echo fixed > dw/m.py; echo "expects: fixed" > tests/test_m.py; echo "handed off" > HANDOFF.md
+  [ -e "$T/wrong" ] && echo worse > dw/m.py || echo fixed > dw/m.py; [ ! -e "$T/shadow" ] || touch pytest.py; echo "expects: fixed" > tests/test_m.py; echo "handed off" > HANDOFF.md
   echo '{"type":"system","subtype":"init","model":"m"}'
   echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"total_cost_usd":0.5,"result":"done","usage":{}}' ;;
 *)
@@ -202,6 +203,8 @@ EOF
     eq  "replay at all: a suite that no longer finishes ($how) is not clean" '["pass",null,"crash"]' "$(row "$how" | jq -c '.[0:3]')"
   done
   has "  and the judge is told" "the test suite no longer finishes" "$(cat "$T/judge")"
+  touch "$T/shadow"; replay shadow all; rm "$T/shadow"
+  eq  "  nor is one whose own pytest.py stops it, which is no broken venv" '["pass",null,"crash"]' "$(row shadow | jq -c '.[0:3]')"
   # a venv that is gone is not the candidate's crash
   mv "$D/venv" "$D/venv.off"; BENCH_RESCORE=1 replay wrong all; mv "$D/venv.off" "$D/venv"
   has "  a venv that cannot start pytest is not scored" "cannot run pytest" "$(cat "$T/replay.wrong")"
@@ -216,7 +219,7 @@ EOF
   replay 'm[1m]' all
   touch -t 202601010000 "$T/root/clones/bench/all" "$T/root/clones/bench/m[1m]"
   replay 'm[1m]' all
-  eq  "  another label's old clones are cleared, recent ones and its own stay" "internal interrupt m[1m] silent wrong" "$(ls "$T/root/clones/bench" | xargs)"
+  eq  "  another label's old clones are cleared, recent ones and its own stay" "internal interrupt m[1m] shadow silent wrong" "$(ls "$T/root/clones/bench" | xargs)"
   patch="$(cksum < "$T/work/all/7/agent.patch")"; rows="$(row all | grep -c .)"
   BENCH_RESCORE=1 replay all all
   has "  a rescore without its clone says so" "its clone is gone" "$(cat "$T/replay.all")"
