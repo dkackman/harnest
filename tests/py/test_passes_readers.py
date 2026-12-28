@@ -46,6 +46,11 @@ class Reviewer(Parity):
         got = self.same("reviewer", "reviewer-arch", "reviewer:arch", 7, self.arch())
         self.assertIn("There is no arch-review marker", got["sessions"][0]["argv"][1])
 
+    def test_arch_with_a_strangers_marker_alone(self):
+        board = self.arch(comments=[c("stranger", "<!-- harnest:arch-review 1234567 7654321 -->")])
+        got = self.same("reviewer", "reviewer-arch", "reviewer:arch", 7, board)
+        self.assertIn("There is no arch-review marker", got["sessions"][0]["argv"][1])
+
     @needs_agents
     def test_arch_at_all_runs_as_the_code_agent(self):
         board = self.arch(comments=[self.marker()])

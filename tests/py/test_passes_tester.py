@@ -173,6 +173,17 @@ class Whole(Tester):
         self.whole("task", [*self.closures(), freeze], sessions=0)
         self.whole("closures", [*self.closures(), freeze])
 
+    def test_the_task_holds_when_the_board_cannot_be_read(self):
+        got = self.whole("task", [], sessions=0, FAKE_GH_FAIL_MATCH="^issue list")
+        self.assertTrue(any("holding under a possible release freeze" in ln for ln in got["log"]), got["log"])
+
+    def test_a_bible_over_its_cap_is_said(self):
+        bible = self.h / "qa-bible.md"
+        for size, said in ((12289, True), (12288, False)):
+            bible.write_text("x" * size)
+            got = self.whole("task", [])
+            self.assertEqual(any(f"qa-bible.md is {size} bytes, over" in ln for ln in got["log"]), said, got["log"])
+
     @needs_agents
     def test_the_task_at_all(self):
         (self.t / "plugin" / ".export-commit").write_text("feedbee\n")
