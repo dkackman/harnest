@@ -7,9 +7,10 @@ import os
 import subprocess
 import unittest
 from datetime import date
+from pathlib import Path
 from unittest import mock
 
-from harness.passes import code
+from harness.passes import code, reviewer
 from tests.py.passes_parity import ALL, Parity, needs_agents
 from tests.py.test_passes_code import OWNER, R, World, c, issue
 
@@ -80,8 +81,53 @@ class UiReview(Parity):
         self.assertIn("close it", self.after_a_pass(self.review()))
         self.push("dw/core.py", "served\n", "fix: #7 - and the server")
         got = self.review()
-        self.assertIn("what a consumer can see: dw/core.py", self.after_a_pass(got))
+        self.assertIn("which a consumer may see: dw/core.py", self.after_a_pass(got))
         self.assertIn("Files outside ui/ that commits naming #7 changed: dw/core.py.", got["sessions"][0]["argv"][1])
+
+    def test_any_file_outside_ui_goes_to_the_tester(self):
+        self.push("docs/ARCHITECTURE.md", "x\n", "docs: #7 - the map")
+        self.assertIn("close it", self.after_a_pass(self.review()))
+        self.push("dw/moved.ts", "one\ntwo\nthree\n", "feat: other")
+        seed = str(self.t / "seed")
+        self.genv_run("git", "-C", seed, "mv", "dw/moved.ts", "ui/src/moved.ts")
+        self.push("ui/src/a.ts", "import star\n", "refactor: #7 - move")
+        self.assertIn("may see: dw/moved.ts)", self.after_a_pass(self.review()))
+        self.push("workflows/w.json", "x\n", "feat: #7 - a template")
+        self.push("dw/é.py", "x\n", "feat: #7 - an accent")
+        self.assertIn("may see: dw/moved.ts dw/é.py workflows/w.json)", self.after_a_pass(self.review()))
+
+    def test_a_merge_counts_what_it_brought(self):
+        seed = str(self.t / "seed")
+        self.genv_run("git", "-C", seed, "checkout", "-q", "-b", "side")
+        Path(seed, "dw", "core.py").write_text("served\n")
+        self.genv_run("git", "-C", seed, "commit", "-qam", "stage work")
+        self.genv_run("git", "-C", seed, "checkout", "-q", "-")
+        self.genv_run("git", "-C", seed, "merge", "-q", "--no-ff", "-m", "feat: #7 - land", "side")
+        self.push("ui/src/z.ts", "z\n", "chore: tip")
+        self.assertIn("may see: dw/core.py)", self.after_a_pass(self.review()))
+
+    def test_a_checked_file_that_moved_away_goes_to_the_tester(self):
+        self.push("ui/src/b.ts", "import star\n", "refactor: #7 - b")
+        self.genv_run("git", "-C", str(self.t / "seed"), "mv", "ui/src/a.ts", "ui/other.ts")
+        self.push("ui/src/b.ts", "import star // x\n", "refactor: #7 - moved")
+        got = self.review(BLOCK.replace("`ui/src/**`", "`ui/src/a.ts` `ui/src/b.ts`"))
+        self.assertIn("no file matches `ui/src/a.ts`", self.after_a_pass(got))
+
+    def test_when_a_pass_may_not_close(self):
+        check, change = {"after": "close"}, {"files": {"ui/a"}}
+        good = {"before": {"count": 1}, "after": {"count": 0}}
+        self.assertEqual(reviewer.ui_why_not(check, good, change), "")
+        for found, ch, why in (
+            (good, None, "could not be read"),
+            ({**good, "before": {"error": "x"}}, change, "no result from before"),
+            ({**good, "after": {"count": 0, "files": 0}}, change, "does not hold"),
+            ({**good, "after": {"error": "x"}}, change, "does not hold"),
+        ):
+            self.assertIn(why, reviewer.ui_why_not(check, found, ch))
+        metric = {"after": "close", "most": 5}
+        for before, after, why in ((6, 5, ""), (6, 6, "does not hold"), (5, 5, "held before")):
+            got = reviewer.ui_why_not(metric, {"before": {"count": before}, "after": {"count": after}}, change)
+            self.assertTrue(got.startswith(why) if not why else why in got, got)
 
     def test_a_change_no_commit_claims_goes_to_the_tester(self):
         base = self.push("ui/src/c.ts", "let other\n", "feat: other")
@@ -91,7 +137,7 @@ class UiReview(Parity):
 
     def test_a_path_that_never_matched_is_said(self):
         got = self.review(BLOCK.replace("`ui/src/**`", "`ui/src/**` `ui/src/gone.ts`"))
-        self.assertIn("no file ever matched `ui/src/gone.ts`", self.after_a_pass(got))
+        self.assertIn("no file matches `ui/src/gone.ts`", self.after_a_pass(got))
         self.assertIn("No file matches `ui/src/gone.ts`.", got["sessions"][0]["argv"][1])
 
     def test_a_file_called_binary_is_still_read(self):

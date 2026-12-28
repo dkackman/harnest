@@ -622,6 +622,12 @@ row 2 reviewer arch $none 'gh issue edit 5 --remove-label ui-review'
 HARNEST_ISSUE=5 row 0 reviewer ui $none 'gh issue edit 5 --remove-label ui-review'
 HARNEST_ISSUE=6 row 2 reviewer ui $none 'gh issue edit 5 --remove-label ui-review'
 HARNEST_ISSUE=5 row 2 reviewer ui $none 'gh issue edit 5 6 --remove-label ui-review'
+HARNEST_ISSUE=5 HARNEST_TICKET_REPO=o/r row 0 reviewer ui $none 'gh issue edit 5 -R o/r --remove-label ui-review'
+HARNEST_ISSUE=5 HARNEST_TICKET_REPO=o/r row 2 reviewer ui $none 'gh issue edit 5 -R o/q --remove-label ui-review'
+HARNEST_ISSUE=5 HARNEST_TICKET_REPO=o/r HARNEST_UI_CLOSE=1 row 2 reviewer ui $none 'gh issue close 5 --repo o/q --reason completed'
+for r in implementer lead reviewer consumer; do
+  row 2 $r "" $none 'gh issue comment 5 --body "<!-- harnest:ui-review abc1234 def5678 -->"'
+done
 # a body edit: #7 carries the label, #8 does not, and #5 is an issue gh cannot read
 for r in implementer reviewer; do
   row 2 $r "" $none 'gh issue edit 7 --body "Check: none"'

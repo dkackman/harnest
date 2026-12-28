@@ -68,6 +68,12 @@ class Parse(unittest.TestCase):
     def test_written_as_markdown(self):
         body = "- **UI invariant:** x\r\n- **Check:** types `tsconfig.json`\r\n- **After review:** close.\r\n"
         self.assertEqual(ui.parse(body)["after"], "close")
+        for body in (  # how the lead's own instructions show them
+            "`UI invariant:` x\n`Check:` types `tsconfig.json`\n`After review:` `close`",
+            "### UI invariant: x\n### Check: types `tsconfig.json`\n### After review: close",
+            "1. UI invariant: x\n2. **Check**: `` types `tsconfig.json` ``\n3. After review: **close**",
+        ):
+            self.assertEqual((ui.parse(body)["kind"], ui.parse(body)["after"]), ("types", "close"), body)
 
     def test_what_it_refuses(self):
         for check in (

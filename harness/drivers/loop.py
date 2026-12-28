@@ -1671,6 +1671,7 @@ class Loop:
             env["SOURCE_DIR"] = self.code_src
             try:
                 with self.git_mx:
+                    self.follow_develop(srv, at)
                     self.ensure_tools(srv, ui=True)
             except Exception as e:  # noqa: BLE001 - the pass says what is missing
                 srv.log.say(f"[loop] WARNING: could not ready the UI tools for {label_of(item)} ({e})")

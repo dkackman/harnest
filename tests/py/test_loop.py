@@ -1456,6 +1456,22 @@ class ArchToolsRunTest(unittest.TestCase):
             g("-C", co, "rev-parse", "origin/develop:ui/package-lock.json") + "\n",
         )
         self.assertIn("installed", Path(log.path).read_text())
+        # a checkout behind develop installs its own lockfile's tools: they are not develop's
+        Path(co, "ui", "package-lock.json").write_text("{2}\n")
+        g("-C", co, "commit", "-qam", "newer")
+        g("-C", co, "push", "-q", "origin", "HEAD:develop")
+        g("-C", co, "checkout", "-q", "--detach", "HEAD~1")
+        with mock.patch.object(loop.arch_tools, "ARCH_RATCHET", t / "r" / "ratchet.py"):
+            loop.arch_tools.ensure_arch_tools(co, log, run=run, ui=True)
+            self.assertIn("the UI's tools in", Path(log.path).read_text())
+            g("-C", co, "checkout", "-q", "--detach", "origin/develop")
+            before = len(ran)
+            loop.arch_tools.ensure_arch_tools(co, log, run=run, ui=True)
+        self.assertTrue(any(a[0] == "npm" for a in ran[before:]))  # so once it follows develop, again
+        self.assertEqual(
+            Path(gitdir, "harnest-ui-deps").read_text(),
+            g("-C", co, "rev-parse", "origin/develop:ui/package-lock.json") + "\n",
+        )
 
     def test_argv_and_no_stamp_when_the_tools_are_not_ready(self):
         """The runner sees each probe and install by path (never by cwd); a stamp is written
@@ -1611,12 +1627,20 @@ class ReviewerTreeTest(unittest.TestCase):
         self.lp.srv["lem"].source_dir, self.lp.code_src = str(self.src), "/code"
         env = {}
         self.lp.runner = mock.MagicMock(start=lambda i, s, slot, e: env.update(e) or mock.MagicMock())
-        with mock.patch.object(loop, "ensure_arch_tools") as tools:
+        order = mock.MagicMock()
+        with (
+            mock.patch.object(loop, "ensure_arch_tools", order.tools) as tools,
+            mock.patch.object(self.lp, "follow_develop", order.follow),
+        ):
             self.start(Item("reviewer:ui", 4, "lem"))
+        self.assertEqual([c[0] for c in order.mock_calls], ["follow", "tools"])  # develop's lockfile, then its tools
         self.assertEqual((env["SOURCE_DIR"], tools.call_args[0][0]), ("/code", "/code"))
         self.assertTrue(tools.call_args[1]["ui"])  # with no freeze on, the UI ratchet asks for none
         self.assertTrue(env["PLUGIN_TREE"].endswith("-review-s1"))
-        with mock.patch.object(loop, "ensure_arch_tools", side_effect=OSError("npm")):
+        with (
+            mock.patch.object(loop, "ensure_arch_tools", side_effect=OSError("npm")),
+            mock.patch.object(self.lp, "follow_develop"),
+        ):
             self.start(Item("reviewer:ui", 5, "lem"))  # the pass says what is missing
 
     def test_a_failed_fetch_defers_the_review(self):

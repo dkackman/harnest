@@ -41,7 +41,7 @@ from .. import agent_user, board, deploy, session, tickets  # noqa: F401 - deplo
 from ..arch_tools import ensure_arch_tools
 from ..gitops import git
 from ..log import ts
-from . import common
+from . import common, housekeeping, reviewer
 from .common import (  # noqa: F401 - Ctx and IMPLEMENTER_TOOLS: this module's own names for its callers
     IMPLEMENTER_TOOLS,
     Ctx,
@@ -232,6 +232,18 @@ def ui_review_after(n, base, source_dir, repo, say=print):
         say(f"[reviewer:#{n}] could not comment the UI review's range (gh failed); the reviewer works without it")
 
 
+def ui_unusable(c, n):
+    """#n asks for the UI review with a check that can't be read: to Don now, before it is built (R20)."""
+    if "ui-review" not in (_labels(c, n) or ()):
+        return False
+    why = reviewer.ui_check(c, n)
+    if isinstance(why, dict):
+        return False
+    housekeeping.park(c, n, f"it asks for a UI review, but {why}", "delegate:passed")
+    _invalidate(c)
+    return True
+
+
 # --- the implementer ----------------------------------------------------------
 
 
@@ -295,6 +307,8 @@ def fix(issue, env):
         last_on = ", the most recent on a stronger model"
     if not still_ready(c, n, "implementer:fix"):
         c.log.say(f"[implementer:#{n}] no longer ready (handed off or batched), skipping")
+        return
+    if ui_unusable(c, n):
         return
     bounces = tickets.handoff_count(c.ticket_repo, n)
     model, provider, escalation = c.impl_model, c.impl_provider, ""
@@ -430,6 +444,8 @@ def build(stage, parent, env):
         c.log.say(
             f"[lead:#{n}] feature #{'-' if parent is None else parent} held by another loop (or gh failed); skipping"
         )
+        return
+    if ui_unusable(c, n):
         return
     set_base_commit(c)
     sent_back = (

@@ -30,7 +30,7 @@ UI_INPUTS = (
     "ui/eslint.config.js", "ui/tsconfig*.json", "ui/scripts", "ui/package.json", "ui/package-lock.json",
     ".gitattributes", ":(glob)ui/**/.gitattributes",
 )  # fmt: skip
-SERVED = ("dw/", "dw_mcp/", "plugins/")  # what a consumer can see change: the tester's to verify
+UI_ALONE = ("ui/", "docs/ARCHITECTURE.md")  # a consumer may see a change to any other file: the tester's to verify
 SILENCERS = r"^\+.*(eslint-disable|@ts-(expect-error|ignore|nocheck)|svelte-ignore)"
 
 
@@ -139,10 +139,18 @@ def ui_change(c, n, base):
     span = f"{base}..HEAD"
     own = ["-E", f"--grep=#{n}([^0-9]|$)", span]
     try:
-        diff = git("diff", "-U0", base, "HEAD", "--", "ui/src", "ui/e2e")
+        diff = git("diff", "--text", "-U0", base, "HEAD", "--", "ui/src", "ui/e2e")
         return {
             "log": git("log", "--format=%h %s", span, "--", "ui"),
-            "files": {f for f in git("log", "--diff-merges=first-parent", "--name-only", "--format=", *own) if f},
+            # -z: git quotes an unusual name otherwise; --no-renames: a move is a change in both places
+            "files": {
+                f.strip("\n")
+                for ln in git(
+                    "log", "--diff-merges=first-parent", "--no-renames", "-z", "--name-only", "--format=", *own
+                )
+                for f in ln.split("\0")
+                if f
+            },
             "inputs": git("diff", "--name-only", base, "HEAD", "--", *UI_INPUTS),
             "quiet": [ln[:200] for ln in diff if re.match(SILENCERS, ln)],
         }
@@ -164,14 +172,14 @@ def ui_why_not(check, found, change):
         return "the check has no result from before the change"
     if before["count"] <= most:
         return "the check held before the change too, so holding now shows nothing"
-    if gone := set(before.get("empty") or ()) & set(now.get("empty") or ()):
-        return f"no file ever matched {', '.join(f'`{x}`' for x in sorted(gone))}, which the check names"
+    if gone := now.get("empty"):  # the code it looked at may have moved out of its sight
+        return f"no file matches {', '.join(f'`{x}`' for x in gone)}, which the check names"
     if change is None:
         return "the change could not be read"
     if not any(f.startswith("ui/") for f in change["files"]):
         return "no commit under ui/ names the ticket"
-    if served := sorted(f for f in change["files"] if f.startswith(SERVED)):
-        return f"its commits changed what a consumer can see: {' '.join(served[:8])}"
+    if outside := sorted(f for f in change["files"] if not f.startswith(UI_ALONE)):
+        return f"its commits changed files outside ui/, which a consumer may see: {' '.join(outside[:8])}"
     return ""
 
 

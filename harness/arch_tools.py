@@ -165,7 +165,12 @@ def ensure_arch_tools(
         return
     log.say(f"[loop] installing the UI's tools ({co})")
     if logged(["npm", "ci", "--prefix", "ui"], ["npm", "ci", "--prefix", os.path.join(co, "ui")]):
-        stamp(os.path.join(gitdir, "harnest-ui-deps"), want)
+        # what was installed is the checkout's own lockfile's, which is behind develop's when the checkout is
+        have = git_out("-C", co, "hash-object", os.path.join(co, "ui", "package-lock.json"))
+        if want and want == have:
+            stamp(os.path.join(gitdir, "harnest-ui-deps"), want)
+        else:
+            log.say(f"[loop] WARNING: the UI's tools in {co} are not origin/develop's: the checkout is behind it")
     else:
         log.say(
             f"[loop] WARNING: npm ci --prefix ui failed in {co}; the UI ratchet and the UI review can't run until it works"

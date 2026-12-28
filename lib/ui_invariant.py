@@ -53,7 +53,8 @@ class Unusable(Exception):
 
 
 def _field(body, name):
-    found = re.findall(rf"(?mi)^[ \t>*-]*{name}:\**[ \t]*(.*?)[ \t]*$", body)
+    # as a list item, a heading, in bold or in backticks: how a plan is likely to carry it
+    found = re.findall(rf"(?mi)^[ \t>*#`-]*(?:\d+[.)][ \t]*)?[*`]*{name}[*`]*:[*`]*[ \t]*(.*?)[ \t]*$", body)
     if len(found) != 1:
         raise Unusable(f"the ticket needs exactly one `{name}:` line, and has {len(found)}")
     if not found[0]:
@@ -76,7 +77,9 @@ def parse(body):
     """The ticket's block: {claim, after, kind, ...}. Raises Unusable."""
     body = (body or "").replace("\r\n", "\n")
     claim, check, after = (_field(body, f) for f in ("UI invariant", "Check", "After review"))
-    got = {"claim": claim[:300], "check": check[:600], "after": after.rstrip(".").lower()}
+    if m := re.fullmatch(r"``+ (.+) ``+", check):  # a code span around backticks
+        check = m[1]
+    got = {"claim": claim[:300], "check": check[:600], "after": after.strip("`*. ").lower()}
     if got["after"] not in ("close", "tester"):
         raise Unusable(f"`After review:` is `close` or `tester`, not {after[:60]!r}")
     if m := re.fullmatch(rf"no-match `([^`]+)` in{TICKS}", check):

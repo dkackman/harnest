@@ -19,7 +19,7 @@ ticket" template. Agents work on them only through `gh issue`.
   the ticket means to remove:
 
   ```sh
-  H=~/testing/harnest; python3 $H/lib/ui_invariant.py run . - . "$(python3 $H/lib/ui_invariant.py parse < t.md)"
+  H=/Users/Shared/harnest/harnest; python3 $H/lib/ui_invariant.py run . - . "$(python3 $H/lib/ui_invariant.py parse < t.md)"
   ```
 - **`wontfix`** is the implementer's call. It gives a reason and closes the issue as
   `not planned`. The tester may reopen once with new evidence, and a second `wontfix` is

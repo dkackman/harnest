@@ -196,8 +196,8 @@ After the verdict:
     regex finds before you write it. For types, `tsconfig.app.json` and
     `tsconfig.e2e.json` can pass; `tsconfig.json` and `tsconfig.node.json`
     report unresolved modules today. A claim no check fits is not this
-    review's, nor is a stage that also changes `dw/`, `dw_mcp/` or
-    `plugins/`: the tester verifies that one after the review. Any other stage with no MCP surface names who verifies it
+    review's, nor is a stage that also changes files outside
+    `ui/` (`docs/ARCHITECTURE.md` aside): the tester verifies that one after the review. Any other stage with no MCP surface names who verifies it
     instead, and that line is one more thing Don approves. That is never the
     tester: it has no checkout and no shell beyond its runners. In a
     probe stage whose kit is a script or workflows in the checkout, the

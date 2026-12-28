@@ -69,7 +69,8 @@ call time what `audit_issue` otherwise only finds afterwards:
   review; the body of a ticket that carries it rewritten by any other role (it names the check the
   change is judged by); a UI review editing or closing any ticket but its own (`HARNEST_ISSUE`); and
   one closing its ticket when the driver found that the tester has to see it (`HARNEST_UI_CLOSE`, set
-  by the reviewer pass; [ticket-protocol.md](ticket-protocol.md) says when);
+  by the reviewer pass; [ticket-protocol.md](ticket-protocol.md) says when); and the driver's
+  `harnest:ui-review` marker in any agent's text;
 - a consumer verifying in a session with no `mcp__dw__*` call. A tester handoff session may
   close as `completed` without one, since it applies a harness-side edit with nothing to verify
   (`HARNEST_SESSION_KIND`, set by `run_agent`). It still can't add `status:verified`;

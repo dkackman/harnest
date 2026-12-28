@@ -1135,8 +1135,11 @@ def one_issue(words):
 
 
 def own_issue(words):
-    """True when a gh issue command names the session's own issue (HARNEST_ISSUE) and no other."""
-    mine = os.environ.get("HARNEST_ISSUE", "")
+    """True when a gh issue command names the session's own issue (HARNEST_ISSUE, on HARNEST_TICKET_REPO)
+    and no other. With no repo named it is the working directory's, the ticket repo's own checkout."""
+    mine, repo = os.environ.get("HARNEST_ISSUE", ""), os.environ.get("HARNEST_TICKET_REPO", "")
+    if any(r != repo for r in flag_values(words, "--repo", "-R")):
+        return False
     return bool(mine) and [n.lstrip("#") for n in one_issue(words)] == [mine]
 
 
@@ -2172,16 +2175,19 @@ RELEASE_MARKER = "harnest:release-"
 RELEASE_KEY_WORDS = r"release_mac|\.config/harnest|release\.key|release-ledger|release_key_file"
 
 
-def carries_release_marker(words):
+UI_MARKER = "harnest:ui-review "
+
+
+def carries_marker(words, marker):
     """True when a gh issue comment/create/edit's text holds the marker,
     given inline (--body/-b) or as a file (--body-file/-F) the hook can read."""
     if not (is_gh_issue(words, "comment") or is_gh_issue(words, "create") or is_gh_issue(words, "edit")):
         return False
-    if any(RELEASE_MARKER in b for b in flag_values(words, "--body", "-b")):
+    if any(marker in b for b in flag_values(words, "--body", "-b")):
         return True
     for path in flag_values(words, "--body-file", "-F"):
         try:
-            if RELEASE_MARKER in open(resolve(path)).read():
+            if marker in open(resolve(path)).read():
                 return True
         except OSError:
             pass
@@ -4446,7 +4452,11 @@ def main():
                 "gh issue comment --delete-last/--edit-last acts on the newest comment by the login every agent "
                 "and run-release.sh share, which may be a release marker or Don's reply: post a new comment instead."
             )
-        if carries_release_marker(words):
+        if carries_marker(words, UI_MARKER):
+            deny(
+                "the harnest:ui-review marker is the loop driver's record of what a UI review reads; no agent writes one."
+            )
+        if carries_marker(words, RELEASE_MARKER):
             deny(
                 "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; no agent writes one."
             )

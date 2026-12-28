@@ -98,9 +98,9 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   `` types `<tsconfig>` ``, `` eslint `<rule>` in `<path>`... `` or `` metric `<name>` at most <n> ``. After the
   hand-off `reviewer:ui` closes it with `status:reviewed`, passes it on to the tester, or bounces it.
   It closes only when the ticket says `After review: close`, the check failed before the change and
-  holds after it, and none of the ticket's commits touched `dw/`, `dw_mcp/` or `plugins/`; a pass
-  short of that goes to the tester. An `arch-review` on the same ticket comes first. A block it can't
-  use goes to Don, past the delegate (`delegate:passed`): the ticket's body is his to correct. A pass
+  holds after it, every path it names still matches a file, and the ticket's commits touched nothing
+  outside `ui/` but `docs/ARCHITECTURE.md`; a pass short of that goes to the tester. An `arch-review` on the same ticket comes first. A block it can't
+  use goes to Don before anything is built, past the delegate (`delegate:passed`): the ticket's body is his to correct. A pass
   to the tester takes `ui-review` off, so if the tester then bounces the ticket, its next fix is not
   reviewed against the claim again.
   A verify, review or spec (`fixed-pending-verify`, `needs-spec`) with an open blocker waits
