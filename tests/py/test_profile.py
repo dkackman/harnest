@@ -1,5 +1,6 @@
 """harness/profile.py: [suite.sets], named sets of levels (preflight)."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -54,6 +55,23 @@ class Sets(unittest.TestCase):
     def test_the_dw_profile_preflight_is_smoke_and_security(self):
         """The release gate's default (RELEASE_REGRESSION_LEVELS) runs it."""
         self.assertEqual(load().expand("preflight"), ["smoke", "security"])
+
+
+class HistoryDir(unittest.TestCase):
+    """The clone a tool Don runs reads history from: never one an agent can write."""
+
+    def test_order(self):
+        from harness.profile import history_dir
+
+        with tempfile.TemporaryDirectory() as root:
+            env = {"AGENT_ROOT": root, "AGENT_USERS": "all"}
+            path = "~/src/dkackman/dw-agent-mini-ai"
+            self.assertEqual(os.path.expanduser(path), history_dir(path, env))  # no mirror here
+            m = os.path.join(root, "mirror", "dw-agent-mini-ai.git")
+            os.makedirs(m)
+            for users in ("all", "consumer", "0"):
+                self.assertEqual(m, history_dir(path, {**env, "AGENT_USERS": users}))
+            self.assertEqual("/x/dw", history_dir(path, {**env, "SOURCE_DIR": "/x/dw"}))
 
 
 if __name__ == "__main__":

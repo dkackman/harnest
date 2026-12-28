@@ -110,7 +110,7 @@ def run_bounded(argv, cwd, timeout, env, on_timeout=None, label=None, check=Fals
     With a timeout it runs in its own process group (with ssh told to give up and never to
     prompt), and past the timeout <on_timeout>(pgid) kills the group (default: SIGKILL it) and
     the result is exit 124, stderr saying so (<label> names the command, default argv's first
-    three words)."""
+    three words). Interrupted, it kills the group the same way and raises."""
     if timeout is None:
         return subprocess.run(
             argv,
@@ -136,21 +136,28 @@ def run_bounded(argv, cwd, timeout, env, on_timeout=None, label=None, check=Fals
         errors="replace",
         start_new_session=True,
     )
-    try:
-        out, errs = p.communicate(timeout=timeout)
-        rc = p.returncode
-    except subprocess.TimeoutExpired:
+
+    def kill():
         if on_timeout:
             on_timeout(p.pid)
         else:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(p.pid, signal.SIGKILL)
+
+    try:
+        out, errs = p.communicate(timeout=timeout)
+        rc = p.returncode
+    except subprocess.TimeoutExpired:
+        kill()
         try:
             out, errs = p.communicate(timeout=5)
         except subprocess.TimeoutExpired:
             out, errs = "", ""
         rc = 124
         errs = (errs or "") + f"{label or ' '.join(argv[:3])}: timed out after {timeout}s\n"
+    except BaseException:  # a stop: in its own group, it would outlive this process
+        kill()
+        raise
     cp = subprocess.CompletedProcess(argv, rc, out or "", errs or "")
     if check:
         cp.check_returncode()

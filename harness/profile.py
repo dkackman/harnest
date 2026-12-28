@@ -217,6 +217,20 @@ def mirror_dir(path, environ=None):
     return os.path.join(agent_user.root(environ), "mirror", os.path.basename(path.rstrip("/")) + ".git")
 
 
+def history_dir(path, environ=None):
+    """A dw clone to read history from, or make a worktree of, for a tool Don runs: SOURCE_DIR
+    as given; else his bare mirror of <path> (a [clones] path) where there is one, whatever
+    AGENT_USERS is, since only he can write it; else <path>. Its branches are origin/* in
+    each. The clones under AGENT_ROOT are the agent's, and no tool of Don's runs git there."""
+    from . import agent_user
+
+    e = os.environ if environ is None else environ
+    if e.get("SOURCE_DIR"):
+        return os.path.expanduser(e["SOURCE_DIR"])
+    mirror = os.path.join(agent_user.root(e), "mirror", os.path.basename(path.rstrip("/")) + ".git")
+    return mirror if os.path.isdir(mirror) else os.path.expanduser(path)
+
+
 def load_env_file(path=None, environ=None, warn=None):
     """The secrets file into <environ> (os.environ by default), the way
     providers.sh's load_env_file reads it: HARNEST_ENV_FILE, default .env at

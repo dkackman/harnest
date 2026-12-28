@@ -92,7 +92,7 @@ def source_dir(server):
     base = os.environ.get("SOURCE_DIR")
     if base:
         return os.path.expanduser(base + ("" if server.primary else server.clone_suffix))
-    return os.path.expanduser(prof.load().get("clones.source") + server.clone_suffix)
+    return prof.history_dir(prof.load().get("clones.source") + server.clone_suffix)
 
 
 def reachable(server) -> bool:
@@ -247,6 +247,8 @@ def run(args) -> int:
     rc = 0
     try:
         develop = develop_tip(src)
+        # a case's commit is checked out from <src>, which may be a mirror nothing has fetched lately
+        subprocess.run(["git", "-C", src, "fetch", "-q", "origin"], stdin=subprocess.DEVNULL, timeout=300)
         copy, prompt = sess.make_copy(REPO, work)
         base = sess.head_of(copy)
         label = args.label or f"{model}@{prompt}"

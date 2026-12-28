@@ -1,8 +1,26 @@
 """harness/delegate_replay.py: R19's replay cases (no network)."""
 
+import importlib.util
+import io
+import json
+import os
+import signal
+import tempfile
+import threading
+import time
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
 
+from harness import agent_user
 from harness import delegate_replay as dr
+
+_SPEC = importlib.util.spec_from_file_location(
+    "delegate_replay_script", Path(__file__).resolve().parents[2] / "scripts" / "delegate-replay.py"
+)
+script = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(script)
 
 
 def c(body, t, who="dkackman"):
@@ -138,6 +156,156 @@ class ScoreTest(unittest.TestCase):
     def test_an_unparsed_reply_is_listed_not_scored(self):
         s = dr.score(self.KEY, {"a": {"answer": None, "total_cost_usd": 0.5}})
         self.assertEqual((s["answered"], s["unparsed"], s["pass_recall_pct"]), (0, ["a"], None))
+
+
+class SessionTest(unittest.TestCase):
+    """A replay session as each AGENT_USERS runs it (a stand-in sudo and claude)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(os.path.realpath(tmp.name))
+        (self.d / "bin").mkdir()
+        (self.d / "root").mkdir()
+        sudo = f"""#!/bin/bash
+echo "$3" >> {self.d}/users
+while [ $# -gt 0 ]; do case "$1" in */agent-exec) shift; break ;; esac; shift; done
+exec "$@"
+"""
+        claude = f"""#!/bin/bash
+env > {self.d}/env; pwd > {self.d}/cwd
+while [ $# -gt 0 ]; do [ "$1" = --append-system-prompt-file ] && cat "$2" > {self.d}/system; shift; done
+echo '{{"result": "{{}}", "total_cost_usd": 0.5}}'
+"""
+        for name, text in (("sudo", sudo), ("claude", claude)):
+            (self.d / "bin" / name).write_text(text)
+            (self.d / "bin" / name).chmod(0o755)
+        self.system = self.d / "system.md"
+        self.system.write_text("the delegate")
+
+    def session(self, users):
+        env = {
+            "PATH": f"{self.d}/bin:/usr/bin:/bin",
+            "AGENT_USERS": users,
+            "AGENT_ROOT": str(self.d / "root"),
+            "GH_TOKEN": "dons",
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(agent_user, "checked_gid", lambda u: os.getgid()),
+            agent_user.reading_room("delegate-replay", agent_user.user_for("delegate")) as room,
+        ):
+            out = script._session("claude-fable-5-2", "high", self.system, "the case", room)
+            mode = room.stat().st_mode & 0o7777
+        self.assertFalse(room.exists())
+        return out, room, mode
+
+    def test_all_runs_as_the_code_agent_in_a_tree_it_cannot_write(self):
+        out, room, mode = self.session("all")
+        self.assertEqual(0.5, out["total_cost_usd"])
+        self.assertEqual("harnest-agent\n", (self.d / "users").read_text())
+        self.assertEqual((self.d / "root", 0o2750), (room.parent, mode))
+        self.assertEqual(str(room), (self.d / "cwd").read_text().strip())
+        self.assertNotIn("GH_TOKEN", (self.d / "env").read_text())
+        self.assertEqual("the delegate", (self.d / "system").read_text())  # its copy, handed over
+        self.assertEqual([], list((self.d / "root" / "handoff" / "harnest-agent").iterdir()))
+
+    def test_below_all_runs_as_don(self):
+        out, room, _ = self.session("consumer")
+        self.assertEqual(0.5, out["total_cost_usd"])
+        self.assertFalse((self.d / "users").exists())
+        self.assertNotEqual(self.d / "root", room.parent)
+
+    def slow(self, body):
+        (self.d / "bin" / "claude").write_text(f"#!/bin/bash\necho $$ > {self.d}/pid; exec sleep 30.7\n")
+        with body:
+            self.session("0")
+        pid = int((self.d / "pid").read_text())
+        for _ in range(40):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        self.fail("the session outlived it")
+
+    def test_an_interrupt_stops_the_session(self):
+        def interrupt():
+            while not (self.d / "pid").exists():
+                time.sleep(0.02)
+            os.kill(os.getpid(), signal.SIGINT)
+
+        # ignored when the tests run in a shell's background
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
+        threading.Thread(target=interrupt).start()
+        self.slow(self.assertRaises(KeyboardInterrupt))
+
+    def test_a_timeout_is_no_answer(self):
+        bounded = script.gitops.run_bounded
+        with mock.patch.object(script.gitops, "run_bounded", lambda a, c, t, *r, **k: bounded(a, c, 1, *r, **k)):
+            self.slow(self.assertRaisesRegex(TimeoutError, "timed out after 1s"))
+
+    def test_a_session_that_never_started_is_no_answer(self):
+        (self.d / "bin" / "sudo").write_text("#!/bin/bash\necho 'sudo: a password is required' >&2; exit 1\n")
+        with self.assertRaisesRegex(RuntimeError, "exited 1: sudo: a password is required"):
+            self.session("all")
+
+    def test_a_session_that_ended_in_an_error_is_no_answer(self):
+        (self.d / "bin" / "claude").write_text(
+            '#!/bin/bash\necho \'{"is_error": true, "result": "Invalid API key"}\'; exit 1\n'
+        )
+        with self.assertRaisesRegex(RuntimeError, "exited 1: Invalid API key"):
+            self.session("0")
+
+    def test_a_case_that_fails_does_not_hold_up_the_rest(self):
+        ids = [f"c{i}" for i in range(6)]
+        out = self.d / "out"
+        (out / "cases").mkdir(parents=True)
+        (out / "key.json").write_text(json.dumps({"cases": {i: {} for i in ids}}))
+        for i in ids:
+            (out / "cases" / f"{i}.json").write_text('{"repo": "o/r", "asked_before": "2026-12-01T00:00:00Z"}')
+
+        def go(bad):
+            asked = []
+
+            def session(m, _effort, _system, case, _tree):
+                asked.append(case)
+                if case in bad:
+                    raise RuntimeError("prompt is too long")
+                return {"result": "", "total_cost_usd": 0.0}
+
+            args = script.argparse.Namespace(limit=0, models="m")
+            with (
+                mock.patch.dict(os.environ, {"AGENT_USERS": "0"}),
+                mock.patch.multiple(script, OUT=out, _session=session, _tree=lambda *a: None),
+                mock.patch.object(script.dr, "render_case", lambda c: ids[len(asked)] if len(asked) < 6 else ""),
+                redirect_stdout(io.StringIO()),
+                redirect_stderr(io.StringIO()),
+            ):
+                return script.run(args), asked, sorted(f.stem for f in (out / "runs").glob("m/*.json"))
+
+        self.assertEqual((1, ids, ["c0", "c2", "c3", "c4", "c5"]), go({"c1"}))
+        for f in (out / "runs" / "m").iterdir():
+            f.unlink()
+        self.assertEqual((1, ids[:4], ["c0"]), go({"c1", "c2", "c3", "c4"}))
+
+    def test_a_closed_terminal_ends_it_as_a_stop_does(self):
+        for sig in script.gitops.STOP_SIGNALS:
+            self.addCleanup(signal.signal, sig, signal.getsignal(sig))
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)  # nohup ignores it
+
+        def hang_up(_args):
+            os.kill(os.getpid(), signal.SIGHUP)
+            time.sleep(5)
+
+        with mock.patch.dict(os.environ, {"AGENT_USERS": "0"}), mock.patch.object(script, "score", hang_up):
+            with self.assertRaises(SystemExit) as e:
+                script.main(["score"])
+        self.assertEqual(128 + signal.SIGHUP, e.exception.code)
+
+    def test_a_mode_that_is_none_is_refused(self):
+        with mock.patch.dict(os.environ, {"AGENT_USERS": "nonsense"}), redirect_stderr(io.StringIO()):
+            self.assertEqual(2, script.main(["score"]))
 
 
 if __name__ == "__main__":

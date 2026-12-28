@@ -26,8 +26,10 @@
         .score) and writes the tables and every disagreement, side by side,
         to FILE (default logs/delegate-replay/score.md).
 
-SOURCE_DIR (the README's) names the dw clone whose origin/develop gives each
-case's dw commit.
+The dw clone whose origin/develop gives each case's dw commit is SOURCE_DIR,
+else your mirror under AGENT_ROOT, else ~/src/dkackman/dw-agent. At
+AGENT_USERS=all (taken from the loop when started in its checkout) the
+sessions run as harnest-agent, in trees it can read and not write.
 """
 
 from __future__ import annotations
@@ -36,23 +38,40 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from harness import (
     REPO,  # noqa: E402
+    agent_user,  # noqa: E402
+    gitops,  # noqa: E402
+    profile,  # noqa: E402
     session,  # noqa: E402
 )
 from harness import delegate_replay as dr  # noqa: E402
 
 OUT = REPO / "logs" / "delegate-replay"
+ROLE = "delegate"
+
+
+def dw_source() -> str:
+    """The dw clone to read, whose origin/develop gives each case's commit: Don's mirror where
+    there is one (profile.history_dir), never the agent's clone."""
+    return profile.history_dir("~/src/dkackman/dw-agent")
+
+
+def refresh_source() -> None:
+    """Fetched first: only a loop at AGENT_USERS=all keeps the mirror current."""
+    r = gitops.git("-C", dw_source(), "fetch", "-q", "origin", timeout=300)
+    if r.returncode != 0:
+        print(f"could not fetch {dw_source()}, going on with what it has: {r.stderr.strip()[-200:]}", file=sys.stderr)
 
 
 def cases(args) -> int:
-    source = os.path.expanduser(os.environ.get("SOURCE_DIR") or "~/src/dkackman/dw-agent")
+    source = dw_source()
     (OUT / "cases").mkdir(parents=True, exist_ok=True)
     (OUT / "answers").mkdir(parents=True, exist_ok=True)
     index = []
@@ -89,7 +108,7 @@ MODELS = ("claude-fable-5-2", "claude-opus-5-5")
 def _tree(repo: str, when: str, commit: str | None, work: Path) -> Path:
     """A detached checkout of the case's repo as of the ask."""
     if repo.endswith("diffusers-workflow"):
-        src = os.path.expanduser(os.environ.get("SOURCE_DIR") or "~/src/dkackman/dw-agent")
+        src = dw_source()
         ref = commit or dr.develop_at(src, when)
     else:
         src = str(REPO)
@@ -103,13 +122,13 @@ def _tree(repo: str, when: str, commit: str | None, work: Path) -> Path:
 
 
 def _drop_tree(path: Path) -> None:
-    for src in (os.path.expanduser(os.environ.get("SOURCE_DIR") or "~/src/dkackman/dw-agent"), str(REPO)):
+    for src in (dw_source(), str(REPO)):
         subprocess.run(["git", "-C", src, "worktree", "remove", "--force", str(path)], capture_output=True)
     shutil.rmtree(path, ignore_errors=True)
 
 
 def _session(model: str, effort: str, system: Path, message: str, cwd: Path) -> dict:
-    p = subprocess.run(
+    argv, env, cwd, user, handed = session.as_agent(
         [
             "claude",
             "-p",
@@ -147,19 +166,33 @@ def _session(model: str, effort: str, system: Path, message: str, cwd: Path) -> 
             "WebSearch",
             "--strict-mcp-config",
         ],
-        cwd=str(cwd),
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=3600,
+        dict(os.environ),
+        str(cwd),
+        ROLE,
     )
+    try:
+        p = gitops.run_bounded(
+            argv, cwd, 3600, env, on_timeout=lambda pgid: agent_user.kill_group(pgid, signal.SIGKILL, user)
+        )
+    finally:
+        for h in handed:
+            Path(h).unlink(missing_ok=True)
+    if p.returncode == 124:  # no answer: a recorded one would keep the case from ever being replayed
+        raise TimeoutError(p.stderr.strip()[-300:])
     try:
         out = json.loads(p.stdout)
     except ValueError:
+        if p.returncode:  # sudo refused it, or claude never started: no answer either
+            raise RuntimeError(f"the session exited {p.returncode}: {(p.stderr or p.stdout).strip()[-300:]}") from None
         out = {"result": p.stdout, "is_error": True}
+    if p.returncode and out.get("is_error"):  # an auth failure, say: asked again on the next run
+        raise RuntimeError(f"the session exited {p.returncode}: {str(out.get('result') or p.stderr).strip()[-300:]}")
     out["returncode"] = p.returncode
     out["stderr"] = p.stderr[-2000:]
     return out
+
+
+MAX_IN_A_ROW = 3  # one case can fail for good (too long a prompt); this many is the account or the network
 
 
 def run(args) -> int:
@@ -169,14 +202,14 @@ def run(args) -> int:
     budget = float(os.environ.get("DELEGATE_REPLAY_BUDGET_USD") or 100)
     effort = os.environ.get("DELEGATE_EFFORT") or "high"
     spent, costs = 0.0, []
+    failed, in_a_row = 0, 0
     for m in models:
         for f in (OUT / "runs" / m).glob("*.json"):
             c = json.loads(f.read_text()).get("total_cost_usd") or 0.0
             spent += c
             costs.append(c)
     core = (REPO / "agents" / "delegate" / "core.md").read_text()
-    with tempfile.TemporaryDirectory() as tmp:
-        work = Path(tmp)
+    with agent_user.reading_room("delegate-replay", agent_user.user_for(ROLE)) as work:
         system = work / "system.md"
         system.write_text(core + "\n" + dr.REPLAY_INSTRUCTIONS)
         for cid in ids:
@@ -190,7 +223,16 @@ def run(args) -> int:
                     print(f"stopping: ${spent:.2f} spent, the next session would pass ${budget:.0f}")
                     return 0
                 tree = tree or _tree(case["repo"], case["asked_before"], case.get("dw_commit"), work)
-                out = _session(m, effort, system, dr.render_case(case), tree)
+                try:
+                    out = _session(m, effort, system, dr.render_case(case), tree)
+                except (RuntimeError, TimeoutError) as e:  # nothing saved: asked again on the next run
+                    failed, in_a_row = failed + 1, in_a_row + 1
+                    print(f"{cid} {m}: no answer: {e}", file=sys.stderr)
+                    if in_a_row == MAX_IN_A_ROW:
+                        print(f"stopping: {in_a_row} sessions in a row gave no answer", file=sys.stderr)
+                        return 1
+                    continue
+                in_a_row = 0
                 out["answer"] = dr.parse_answer(out.get("result") or "")
                 out["model"], out["case"], out["effort"] = m, cid, effort
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -202,8 +244,8 @@ def run(args) -> int:
                 print(f"{cid} {m}: {a.get('outcome', '?')}/{a.get('verdict', '?')} ${c:.2f} (total ${spent:.2f})")
             if tree:
                 _drop_tree(tree)
-    print(f"done: ${spent:.2f}")
-    return 0
+    print(f"done: ${spent:.2f}" + (f", {failed} without an answer: run it again for those" if failed else ""))
+    return 1 if failed else 0
 
 
 def score(args) -> int:
@@ -259,13 +301,15 @@ def main(argv=None) -> int:
     sc = sub.add_parser("score")
     sc.add_argument("--out", default="")
     args = ap.parse_args(argv)
-    if os.environ.get("AGENT_USERS", "0") == "all":
-        print(
-            "AGENT_USERS=all is not supported by delegate-replay.py: it runs git as you in trees the agent user "
-            "can write; run it at AGENT_USERS=0 or consumer",
-            file=sys.stderr,
-        )
+    try:
+        agent_user.adopt_recorded(REPO, lambda m: print(m, file=sys.stderr))
+        agent_user.mode()
+    except ValueError as e:
+        print(f"delegate-replay.py: {e}", file=sys.stderr)
         return 2
+    session.stop_once()  # TERM, a closed terminal or Ctrl-C: a session under way, in its own group, is stopped with it
+    if args.cmd != "score":
+        refresh_source()
     return {"cases": cases, "run": run, "score": score}[args.cmd](args)
 
 

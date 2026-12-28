@@ -20,6 +20,7 @@ import pwd
 import re
 import stat
 import subprocess
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -274,6 +275,22 @@ def hand_over(path, user, environ=None, gid_of=None):
     finally:
         os.close(fd)
     return dest
+
+
+@contextlib.contextmanager
+def reading_room(name, user, environ=None, gid_of=None):
+    """A temporary directory for what Don lays out for <user> to read and never write (a checkout
+    of a past commit): under AGENT_ROOT, <user>'s checked group, 0750, removed afterwards. For
+    don (user None) an ordinary temporary directory. Yields its real path."""
+    if user is None:
+        with tempfile.TemporaryDirectory(prefix=name + ".") as d:
+            yield Path(os.path.realpath(d))
+        return
+    gid = (gid_of or checked_gid)(user)
+    with tempfile.TemporaryDirectory(prefix=f".{name}.", dir=root(environ)) as d:
+        os.chown(d, -1, gid, follow_symlinks=False)
+        os.chmod(d, 0o2750)  # setgid: what is laid out in it is that group's too
+        yield Path(os.path.realpath(d))
 
 
 def open_drafts(path=CONTRACT_DRAFTS):

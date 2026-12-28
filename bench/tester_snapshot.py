@@ -35,9 +35,10 @@ import bench_deny  # noqa: E402
 
 from harness import tester_cases as tc  # noqa: E402
 from harness import tester_intake as ti  # noqa: E402
+from harness.profile import history_dir  # noqa: E402
 from harness.tester_intake import Candidate  # noqa: E402
 
-SRC = os.environ.get("SOURCE_DIR", os.path.expanduser("~/src/dkackman/dw-agent-mini-ai"))
+SRC = history_dir("~/src/dkackman/dw-agent-mini-ai")
 REPO = os.environ.get("TICKET_REPO", "dkackman/diffusers-workflow")
 SKIP_LABELS = {"feature", "stage", "idea"}
 BACKENDS = {"backend:shared", "backend:mps"}
