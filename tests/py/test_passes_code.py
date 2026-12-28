@@ -64,7 +64,7 @@ def stage(n, parent, events=()):
 
 
 FAKE_CLAUDE = """#!/usr/bin/env bash
-[ -z "${CAPTURE:-}" ] || { printf '%s\\0' "$@" > "$CAPTURE"; pwd -P > "$CAPTURE.cwd"; env | grep '^HARNEST_' | sort > "$CAPTURE.env"; }
+[ -z "${CAPTURE:-}" ] || { printf '%s\\0' "$@" > "$CAPTURE"; pwd -P > "$CAPTURE.cwd"; env | grep '^HARNEST_' | LC_ALL=C sort > "$CAPTURE.env"; }
 echo '{"type":"system","subtype":"init","model":"claude-fake"}'
 echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":10,"total_cost_usd":0.01,"usage":{"input_tokens":1,"cache_read_input_tokens":1,"cache_creation_input_tokens":1,"output_tokens":1}}'
 """
