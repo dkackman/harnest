@@ -184,9 +184,8 @@ for i, age in sorted(due, key=lambda d: d[0].get("number", 0)):
         how = " ".join((m.group(1) if m else "").split())[:400]
         out.append("  - no `measure:` line; what it said would move: " + (how or "(nothing stated: say so in the comment)"))
 
-# run-bench.sh refuses AGENT_USERS=all; its summary only reads the results file
 bench = subprocess.run([os.path.join(os.path.dirname(logs), "run-bench.sh"), "--summary"],
-                       capture_output=True, text=True, env={**os.environ, "AGENT_USERS": "0"}).stdout.strip()
+                       capture_output=True, text=True).stdout.strip()
 out.append("\n## Replay benchmark (all labels, bench/results/results.jsonl)\n" + (bench or "(no results)"))
 # Whether each bench still measures what runs now (harnest#434): the number a
 # proposal to re-bench, or its measure: line, starts from.

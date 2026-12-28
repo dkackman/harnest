@@ -75,8 +75,8 @@ class RealParser(unittest.TestCase):
         # the report's argv is appended: agent_clone.main takes it with or without `--`
         ran = []
         for extra in ([], ["--"]):
-            with mock.patch.object(agent_clone, "run") as r:
-                r.return_value = subprocess.CompletedProcess([], 0, "", "")
+            with mock.patch.object(agent_clone, "run_bytes") as r:
+                r.return_value = subprocess.CompletedProcess([], 0, b"", b"")
                 agent_clone.main(["run", "/t", *extra, "py", "scripts/x.py", "HEAD=HEAD"])
                 ran.append(r.call_args)
         for c in ran:

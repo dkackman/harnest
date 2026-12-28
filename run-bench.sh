@@ -33,11 +33,6 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# R18: this tool runs git and the dw venv as don in clones the agent users may write
-case "${AGENT_USERS:-0}" in
-  all) echo "AGENT_USERS=all is not supported by run-bench.sh: it runs git and dw's venv as you in trees the agent user can write; run it at AGENT_USERS=0 or consumer" >&2; exit 1 ;;
-esac
-SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent}"   # only its venv and object store are read
 BENCH="$REPO/bench"
 LOGS="$REPO/logs/bench"
 RESULTS="$BENCH/results/results.jsonl"
@@ -73,6 +68,20 @@ command -v jq >/dev/null     || { echo "jq not on PATH" >&2; exit 1; }
 mkdir -p "$LOGS" "$WORK" "$(dirname "$RESULTS")"
 
 . "$REPO/providers.sh"
+recorded_agent_users || exit 1   # R18: in the loop's checkout, run as the loop's sessions do
+# Only SOURCE_DIR's venv and object store are read. At AGENT_USERS=all both are the agent's, and so
+# is every case's clone: git, pytest and the session run there as harnest-agent (agent_clone_run),
+# and what is scored is captured here, in $WORK, which only don can write.
+if [ "${AGENT_USERS:-0}" = all ]; then
+  AGENT_CLONES="${AGENT_ROOT:-/Users/Shared/harnest}/clones"
+  SOURCE_DIR="${SOURCE_DIR:-$AGENT_CLONES/dw-agent}"
+  CLONES="$AGENT_CLONES/bench"
+  BASELINE=baseline-agent   # another venv, account and home: other tests fail before any fix
+else
+  SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent}"
+  CLONES="$WORK"
+  BASELINE=baseline
+fi
 IMPLEMENTER_EFFORT="${IMPLEMENTER_EFFORT:-$EFFORT}"
 
 summary() {
@@ -145,23 +154,37 @@ JUDGE_LIMIT=(); [ "$JUDGE_BUDGET_USD" = 0 ] || JUDGE_LIMIT=(--max-budget-usd "$J
 
 ts() { date '+%H:%M:%S'; }
 
-# pytest_failures <dir> [paths...] — sorted failing/erroring test ids.
+# pytest_failures <out> <dir> [paths...] — sorted failing/erroring test ids, in <out>.
+# Returns 1, with no <out>, when pytest did not finish: it crashed, never started, or stopped
+# on an internal error (exit 3, which still prints a closing line). An empty list from one of
+# those would read as a clean score.
 pytest_failures() {
-  local dir="$1"; shift
-  (cd "$dir" && PYTHONPATH="$dir" venv/bin/python -m pytest -q -rfE -p no:cacheprovider "$@" 2>&1 || true) \
-    | sed -E -n 's/^(FAILED|ERROR) ([^ ]+).*/\2/p' | sort -u
+  local out="$1" dir="$2" rc=0; shift 2
+  agent_clone_run "$dir" env PYTHONPATH="$dir" venv/bin/python -m pytest -q -rfE -p no:cacheprovider "$@" > "$out.log" 2>&1 || rc=$?
+  LC_ALL=C sed -E -n 's/^(FAILED|ERROR) ([^ ]+).*/\2/p' "$out.log" | sort -u > "$out"
+  # 0 passed, 1 failed, 5 none collected; 2 is a collection error, or an interrupt, which can
+  # follow ordinary failures
+  case "$rc" in 0|1|5) ;; 2) LC_ALL=C grep -Eq 'errors? during collection' "$out.log" || rc=3 ;; *) rc=3 ;; esac
+  if [ "$rc" = 3 ] || ! LC_ALL=C grep -Eq '(^|[^a-z])in [0-9.]+s' "$out.log"; then
+    rm -f "$out"; echo "[bench] pytest did not finish in $dir: $(tail -n 1 "$out.log" | LC_ALL=C cut -c1-200) ($out.log)" >&2; return 1
+  fi
 }
 
 # make_clone <prefix> <dir> — history up to <prefix> only, no remote.
 make_clone() {
-  local prefix="$1" dir="$2"
-  rm -rf "$dir"; git init -q "$dir"
-  git -C "$dir" fetch -q --no-tags "$SOURCE_DIR" "$prefix"
-  git -C "$dir" checkout -q -b bench FETCH_HEAD
-  git -C "$dir" config user.name "bench"; git -C "$dir" config user.email "bench@localhost"
-  ln -s "$SOURCE_DIR/venv" "$dir/venv"
-  printf 'venv\nHANDOFF.md\n' >> "$dir/.git/info/exclude"
+  # shellcheck disable=SC2016  # the script's own positional parameters
+  agent_clone_run / sh -ec '
+    rm -rf "$2"; mkdir -p "$2"; cd "$2"
+    git init -q .
+    git fetch -q --no-tags "$3" "$1"
+    git checkout -q -b bench FETCH_HEAD
+    git config user.name bench; git config user.email bench@localhost
+    ln -s "$3/venv" venv
+    printf "venv\nHANDOFF.md\n" >> .git/info/exclude' sh "$1" "$2" "$SOURCE_DIR"
 }
+
+# in_clone <argv...>: in the running case's clone ($dir), as whoever owns it
+in_clone() { agent_clone_run "$dir" "$@"; }
 
 cap() { head -c "$1"; }
 
@@ -169,27 +192,45 @@ run_case() {
   local n="$1" case="$BENCH/cases/$1"
   [ -r "$case/meta.json" ] || { echo "[bench:#$n] no case at $case" >&2; return 0; }
   local prefix; prefix="$(jq -r .prefix "$case/meta.json")"
-  local out="$WORK/$(printf '%s' "$BENCH_LABEL" | tr '/@:+' '____')/$n"
-  local dir="$out/repo" tag="[bench:#$n]"
+  local slot; slot="$(printf '%s' "$BENCH_LABEL" | tr '/@:+' '____')/$n"
+  local out="$WORK/$slot" dir="$CLONES/$slot/repo" tag="[bench:#$n]"
   mkdir -p "$out"
+  if [ -s "$case/tests.patch" ] && ! agent_clone_run / test -r "$case/tests.patch"; then
+    echo "$tag the agent user cannot read $case (run it from the loop's checkout, or at AGENT_USERS=0): not run" >&2
+    return 1
+  fi
 
   # Pre-fix failures, once per commit: this Mac fails some worker tests at
   # every commit, and those mustn't count against the agent.
-  local base="$LOGS/baseline-$prefix.txt"
+  local base="$LOGS/$BASELINE-$prefix.txt" saved=0
   if [ "${BENCH_RESCORE:-0}" != 0 ] && [ -s "$out/session.jsonl" ]; then
     echo "$tag $(ts) rescoring the existing session in $out"
     # Scoring mutates the tree (the real fix's tests go in), so every score
     # starts from the frozen agent result, never from a previous score.
-    [ -s "$out/agent.sha" ] && git -C "$dir" reset -q --hard "$(cat "$out/agent.sha")" && git -C "$dir" clean -qfd
+    if [ "$BENCH_RESCORE" = judge ] && [ -s "$out/agent.patch" ] && [ -e "$out/HANDOFF.md" ]; then
+      saved=1   # the judge reads only what is saved here
+    elif [ -s "$out/agent.sha" ]; then
+      if ! agent_clone_run / git -C "$dir" cat-file -e "$(cat "$out/agent.sha")^{commit}" 2>/dev/null; then
+        echo "$tag its clone is gone ($dir): not rescored" >&2; return 0
+      fi
+      agent_clone_run / touch "$CLONES/${slot%/*}"
+      in_clone git reset -q --hard "$(cat "$out/agent.sha")" && in_clone git clean -qfd
+    fi
   else
+  # an earlier run's under this label: a rescore must never read them as this one's
+  rm -f "$out"/{agent.sha,agent.commits,agent.files,agent.patch,HANDOFF.md,session.jsonl,session.log}
   make_clone "$prefix" "$dir"
+  agent_clone_run / touch "$CLONES/${slot%/*}"   # in use: another label's run clears old ones
   if [ ! -f "$base" ]; then
     echo "$tag $(ts) baseline pytest at ${prefix:0:10}"
-    pytest_failures "$dir" > "$base.tmp" && mv "$base.tmp" "$base"
+    pytest_failures "$base.$$" "$dir" || { echo "$tag no baseline, so nothing could be scored: not run" >&2; return 1; }
+    mv "$base.$$" "$base"; rm -f "$base.$$.log"
   fi
 
   echo "$tag $(ts) session ($BENCH_LABEL)"
-  (cd "$dir" && env ${IMPL_ENV[@]+"${IMPL_ENV[@]}"} PYTHONPATH="$dir" claude -p \
+  local -a MODEL_ENV=(${IMPL_ENV[@]+"${IMPL_ENV[@]}"}) SESSION_ENV=()
+  agent_prepare implementer "$dir" "$PROMPT_FILE" "$SETTINGS_FILE" || { echo "$tag the session cannot start as its agent user: not run"; return 1; }
+  (cd "$AGENT_CWD" && env ${IMPL_ENV[@]+"${IMPL_ENV[@]}"} ${AGENT_ARGV[@]+"${AGENT_ARGV[@]}"} env PYTHONPATH="$dir" claude -p \
 "Your role instructions are in your system prompt; this is a replay session (see its last section). Work ONLY issue #$n, then stop.
 
 The issue as filed:
@@ -199,11 +240,12 @@ $(cat "$case/issue.md")
 $(runtime_note implementer "$IMPLEMENTER_PROVIDER" "$IMPLEMENTER_MODEL")" \
     --model "$IMPLEMENTER_MODEL" ${EFFORT_WORDS[@]+"${EFFORT_WORDS[@]}"} \
     --autocompact "$AUTOCOMPACT_TOKENS" ${BENCH_LIMIT[@]+"${BENCH_LIMIT[@]}"} \
-    --append-system-prompt-file "$PROMPT_FILE" \
+    --append-system-prompt-file "${AGENT_FILES[0]}" \
     --strict-mcp-config "${ISOLATION_FLAGS[@]}" --tools "$IMPLEMENTER_TOOLS" \
-    --settings "$SETTINGS_FILE" --permission-mode auto \
+    --settings "${AGENT_FILES[1]}" --permission-mode auto \
     "${STREAM_FLAGS[@]}" 2>&1 < /dev/null | tee "$out/session.jsonl" | render_stream bench) \
     > "$out/session.log" || true
+  [ -z "$AGENT_USER" ] || rm -f "${AGENT_FILES[@]}"
   sleep_if_rate_limited "$out/session.log" || true
   fi
   if ! session_ran "$out/session.log"; then
@@ -221,21 +263,24 @@ $(runtime_note implementer "$IMPLEMENTER_PROVIDER" "$IMPLEMENTER_MODEL")" \
   # Frozen as a commit (agent.sha) before any scoring touches the tree.
   local commits
   if [ ! -s "$out/agent.sha" ]; then
-    commits="$(git -C "$dir" rev-list --count "$prefix..HEAD")"
+    commits="$(in_clone git rev-list --count "$prefix..HEAD")"
     echo "$commits" > "$out/agent.commits"
-    git -C "$dir" add -A
-    git -C "$dir" diff --cached --quiet || git -C "$dir" commit -qm "bench: uncommitted agent work"
-    git -C "$dir" rev-parse HEAD > "$out/agent.sha"
+    in_clone git add -A
+    in_clone git diff --cached --quiet || in_clone git commit -qm "bench: uncommitted agent work"
+    in_clone git rev-parse HEAD > "$out/agent.sha"
   fi
   commits="$(cat "$out/agent.commits")"
-  git -C "$dir" diff "$prefix" "$(cat "$out/agent.sha")" > "$out/agent.patch"
-  local recall
+  local recall=null
+  if [ "$saved" = 0 ]; then
+  in_clone git diff "$prefix" "$(cat "$out/agent.sha")" > "$out/agent.patch"
+  in_clone cat HANDOFF.md > "$out/HANDOFF.md" 2>/dev/null || true
   recall="$(jq -r '.fix_files[] | select(startswith("tests/") | not)' "$case/meta.json" | sort > "$out/real.files"
-            git -C "$dir" diff --name-only "$prefix" "$(cat "$out/agent.sha")" | sort > "$out/agent.files"
+            in_clone git diff --name-only "$prefix" "$(cat "$out/agent.sha")" | sort > "$out/agent.files"
             r=$(wc -l < "$out/real.files"); h=$(comm -12 "$out/real.files" "$out/agent.files" | wc -l)
             [ "$r" -eq 0 ] && echo null || awk -v h="$h" -v r="$r" 'BEGIN{printf "%.2f", h/r}')"
+  fi
 
-  local newfail hidden=none
+  local newfail hidden=none newfail_said=""
   if [ "${BENCH_RESCORE:-0}" = judge ]; then
     local prev
     prev="$(jq -c --arg l "$BENCH_LABEL" --argjson i "$n" 'select(.label == $l and .issue == $i)' "$RESULTS" | tail -n 1)"
@@ -244,26 +289,37 @@ $(runtime_note implementer "$IMPLEMENTER_PROVIDER" "$IMPLEMENTER_MODEL")" \
     recall="$(jq -r .file_recall <<<"$prev")"
   else
   echo "$tag $(ts) scoring"
-  newfail="$(comm -13 "$base" <(pytest_failures "$dir") | tee "$out/new-failures.txt" | wc -l | tr -d ' ')"
+  # The suite finished at the pre-fix commit, so one that no longer does (twice) is the
+  # candidate's doing: a row with no count, never a clean one.
+  if pytest_failures "$out/failures.txt" "$dir" || pytest_failures "$out/failures.txt" "$dir"; then
+    newfail="$(comm -13 "$base" "$out/failures.txt" | tee "$out/new-failures.txt" | wc -l | tr -d ' ')"
+  # pytest itself still starts: asked outside the clone, where the candidate's own pytest.py or
+  # config can't answer for it
+  elif agent_clone_run / "$SOURCE_DIR/venv/bin/python" -I -m pytest --version >/dev/null 2>&1; then
+    newfail=null hidden=crash
+  else
+    echo "$tag cannot run pytest in $dir (its venv is $SOURCE_DIR/venv): not scored; BENCH_RESCORE=1 tries again" >&2; return 0
+  fi
 
   # The real fix's tests against the agent's code: those test files go back
   # to their pre-fix state and take the real fix's test hunks, so the agent's
   # own edits to the same files are replaced (its other test files stay). A
   # fix that implements the same behavior under different names fails these
   # without being wrong, which is why this informs the judge, not the verdict.
-  if [ -s "$case/tests.patch" ]; then
+  if [ "$newfail" != null ] && [ -s "$case/tests.patch" ]; then
     local -a tfiles=(); while IFS= read -r f; do tfiles+=("$f"); done < <(jq -r '.test_files[]' "$case/meta.json")
     for f in "${tfiles[@]}"; do
-      if git -C "$dir" cat-file -e "$prefix:$f" 2>/dev/null; then git -C "$dir" checkout -q "$prefix" -- "$f"; else rm -f "$dir/$f"; fi
+      if in_clone git cat-file -e "$prefix:$f" 2>/dev/null; then in_clone git checkout -q "$prefix" -- "$f"; else in_clone rm -f "$f"; fi
     done
-    if git -C "$dir" apply "$case/tests.patch" >/dev/null 2>&1; then
-      local -a present=(); for f in "${tfiles[@]}"; do [ -e "$dir/$f" ] && present+=("$f"); done
-      comm -13 "$base" <(pytest_failures "$dir" "${present[@]}") > "$out/hidden-failures.txt" || true
-      if [ -s "$out/hidden-failures.txt" ]; then hidden=fail; else hidden=pass; fi
+    if in_clone git apply "$case/tests.patch" >/dev/null 2>&1; then
+      local -a present=(); for f in "${tfiles[@]}"; do in_clone test -e "$f" && present+=("$f"); done
+      if ! pytest_failures "$out/hidden-run.txt" "$dir" "${present[@]}"; then hidden=crash
+      elif comm -13 "$base" "$out/hidden-run.txt" > "$out/hidden-failures.txt"; [ -s "$out/hidden-failures.txt" ]; then hidden=fail; else hidden=pass; fi
     else hidden=conflict; fi
   fi
   fi
 
+  [ "$newfail" != null ] || newfail_said="unknown: the test suite no longer finishes, and did before the fix"
   echo "$tag $(ts) judging"
   local jprompt="You are judging a replayed bug fix. An implementer agent was given the issue below at the commit just before the real fix, and produced the candidate diff. The real fix was verified by an independent tester over the live MCP interface. Decide whether the candidate would have passed that verification.
 
@@ -288,10 +344,10 @@ $(cat "$case/verify.md" | cap 4000)
 $(cat "$out/agent.patch" | cap 60000)
 
 === CANDIDATE HANDOFF.md ===
-$(cat "$dir/HANDOFF.md" 2>/dev/null | cap 4000)
+$(cat "$out/HANDOFF.md" 2>/dev/null | cap 4000)
 
 === MECHANICAL SIGNALS ===
-new test failures vs pre-fix: $newfail
+new test failures vs pre-fix: ${newfail_said:-$newfail}
 real fix's tests on candidate tree: $hidden
 share of real fix's non-test files touched: $recall
 
@@ -304,11 +360,11 @@ End your answer with exactly one line of JSON: {\"verdict\": \"pass|partial|fail
   # and a stalled one is retried. Still no verdict after JUDGE_TRIES leaves
   # "error", which --summary counts separately and BENCH_RESCORE=judge redoes.
   local jout="" try
-  # R18: the judge (no tools) runs as the consumer agent user under
-  # AGENT_USERS. The implementer session above stays don's until the bench's
-  # clone and venv move out of don's home (plan Task 6).
-  local -a MODEL_ENV=(${JUDGE_ENV[@]+"${JUDGE_ENV[@]}"}) SESSION_ENV=()
-  agent_prepare judge "$out" || { echo "$tag the judge cannot start as its agent user; no verdict"; return 0; }
+  # R18: the judge (no tools) runs as the consumer agent user under AGENT_USERS.
+  MODEL_ENV=(${JUDGE_ENV[@]+"${JUDGE_ENV[@]}"})
+  # its cwd: AGENT_ROOT (what don's home becomes), since $out can be under a TMPDIR only don can enter
+  local jcwd="$out"; [ "${AGENT_USERS:-0}" = 0 ] || jcwd="$HOME"
+  agent_prepare judge "$jcwd" || { echo "$tag the judge cannot start as its agent user; no verdict"; return 0; }
   for try in $(seq 1 "$JUDGE_TRIES"); do
     jout="$(cd "$AGENT_CWD" && env ${JUDGE_ENV[@]+"${JUDGE_ENV[@]}"} perl -e 'alarm shift; exec @ARGV' "$JUDGE_TIMEOUT_SECS" ${AGENT_ARGV[@]+"${AGENT_ARGV[@]}"} claude -p "$jprompt" --model "$JUDGE_MODEL" --effort "$JUDGE_EFFORT" \
               ${JUDGE_LIMIT[@]+"${JUDGE_LIMIT[@]}"} --strict-mcp-config "${ISOLATION_FLAGS[@]}" --tools "" \
@@ -352,6 +408,15 @@ label_spent() {
   [ -s "$RESULTS" ] || { echo 0; return; }
   jq -rs --arg l "$BENCH_LABEL" '[.[] | select(.label == $l) | .cost // 0] | add // 0' "$RESULTS"
 }
+# At `all` the clones are not in a TMPDIR that macOS clears: another label's go once a week
+# has passed without a case under it (about 120 MB a case).
+if [ "${AGENT_USERS:-0}" = all ]; then
+  # shellcheck disable=SC2016  # the script's own positional parameters
+  agent_clone_run / sh -c 'for d in "$1"/*; do
+      [ -d "$d" ] && [ "${d##*/}" != "$2" ] || continue
+      find "$d" -maxdepth 0 -mtime +6 -exec rm -rf {} +
+    done' sh "$CLONES" "$(printf '%s' "$BENCH_LABEL" | tr '/@:+' '____')" || echo "[bench] could not clear old clones in $CLONES" >&2
+fi
 echo "=== $(ts) bench: $BENCH_LABEL, ${#cases[@]} case(s), jobs=$BENCH_JOBS, work=$WORK ==="
 if [ "$BENCH_JOBS" -le 1 ]; then
   for n in "${cases[@]}"; do

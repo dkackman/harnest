@@ -45,7 +45,9 @@ Twenty files:
   stub checkout: skips a current bench, runs a stale, absent or unknown one pinned to `HEAD` and
   the verdict's model under a `weekly/` label with its run cap, one run at a time (a dead run's
   pid file doesn't block), and runs nothing without a verdict. And `run-bench.sh`'s
-  `BENCH_RUN_MAX_USD`, with a stub `claude` and no cases, so no session starts.
+  `BENCH_RUN_MAX_USD`, with a stub `claude` and no cases, so no session starts. Where the
+  `harnest-agent` account exists, one whole made-up case as you and at `AGENT_USERS=all` through a
+  stand-in sudo: the same score, and no git of yours in the agent's clone.
 - `test-classify.sh`: `lib/classify.jq` over fixture boards in `tests/classify-cases.json`,
   one per protocol state. Add a board when you add or change a state; a board's
   `expect_reason` checks reasons too, for a state a driver reads by reason.

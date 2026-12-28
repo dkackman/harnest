@@ -18,7 +18,9 @@ BENCH_PROMPT_REV=<commit> ./run-bench.sh    # the implementer prompt as of a com
 ./run-bench.sh --summary                    # pass rate, cost and turns per configuration
 ```
 
-It never touches `lem`, so it takes no driver lock. See [`bench/README.md`](../../bench/README.md).
+It never touches `lem`, so it takes no driver lock. In the loop's checkout it runs as the loop's
+sessions do: at `AGENT_USERS=all` the clones, tests and session are `harnest-agent`'s
+([agent-users.md](agent-users.md)). See [`bench/README.md`](../../bench/README.md).
 
 ## The tester replay bench
 

@@ -39,8 +39,8 @@ has uncommitted edits). Set it yourself to name an experiment.
 | field | meaning |
 |---|---|
 | `verdict` | `pass`/`partial`/`fail` from a fresh `JUDGE_MODEL` session (default `claude-opus-5-6`, no tools) that sees the issue, the real fix, the tester's last comment, the candidate diff, `HANDOFF.md` and the signals below |
-| `new_failures` | full-suite pytest failures not already failing at the pre-fix commit (this Mac fails ~18 worker tests at every commit; baselines are cached per commit in `logs/bench/`) |
-| `hidden` | the real fix's test changes applied to the candidate tree: `pass`, `fail`, `conflict` or `none`. A candidate that implements the same behavior under other names fails this without being wrong, so it informs the judge rather than deciding the verdict |
+| `new_failures` | full-suite pytest failures not already failing at the pre-fix commit (this Mac fails ~18 worker tests at every commit; baselines are cached per commit in `logs/bench/`). `null` when the suite finished before the fix and no longer does (tried twice): never a clean score |
+| `hidden` | the real fix's test changes applied to the candidate tree: `pass`, `fail`, `conflict`, `crash` (pytest did not finish) or `none`. A candidate that implements the same behavior under other names fails this without being wrong, so it informs the judge rather than deciding the verdict |
 | `file_recall` | share of the real fix's non-test files the candidate touched |
 | `cost`, `turns`, `ctx_peak_k`, `budget_hit` | from the session's `usage:` line |
 
