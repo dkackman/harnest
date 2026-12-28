@@ -55,6 +55,21 @@ eval(ui + "\n" + page.match(/<script>([\s\S]*)<\/script>/)[1].replace(/^poll\(\)
     ["hsummary", "fleet 20261018-120000"]];
   let bad = 0;
   for (const [id, s] of want) if (!out(id).includes(s)) { bad++; console.log("MISSING in #" + id + ": " + s); }
+  if (out("fleet-start")) { bad++; console.log("a start shown with none recorded"); }
   const pctText = els.fleet.innerHTML.match(/<div class="kpi hero"><b>(\d+)%/);
-  if (bad || !pctText || pctText[1] !== "67") { console.log("FAIL", bad, pctText && pctText[1]); process.exit(1); } console.log("ok");
+  if (bad || !pctText || pctText[1] !== "67") { console.log("FAIL", bad, pctText && pctText[1]); process.exit(1); }
+  // a start that never came up: said above the run before it, reason and all, also when idle and on the first run ever
+  const failed = { status: "failed", at: now - 60, summary: "run preflight on lem", reason: "could not refresh <tree>" };
+  for (const fleet of [{ ...st.fleet, status: "done", finished: now - 100 }, null]) {
+    Object.assign(st, { start: failed, fleet, single: { lem: [] }, requirements: { lem: [] } });
+    await poll();
+    const s = out("fleet-start");
+    if (!s.includes("never got past setup") || !s.includes("could not refresh &lt;tree&gt;")
+      || s.includes("the run before it") !== !!fleet || !out("hsummary").includes("the last start failed")) {
+      console.log("FAIL failed start", s, out("hsummary")); process.exit(1); }
+  }
+  st.start = { status: "starting", at: now - 3, summary: "run preflight on lem" };
+  await poll();
+  if (!out("fleet-start").includes("Setting up") || !out("hsummary").includes("setting up")) { console.log("FAIL starting"); process.exit(1); }
+  console.log("ok");
 })();

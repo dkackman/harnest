@@ -53,6 +53,7 @@ td.barcell { width: 40%; min-width: 120px; }
 .issue .st.closed { border-color: var(--pend); color: var(--pend-ink); }
 .issue:hover span.t { text-decoration: underline; }
 .unplaced { margin: 10px 0 0; }
+#fleet-start pre { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px var(--mono); }
 .gen { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; }
 td.wrap { white-space: normal; }
 @media (max-width: 760px) { td.barcell { min-width: 64px; } }
@@ -76,6 +77,7 @@ td.wrap { white-space: normal; }
   <section class="card" id="fleet-card">
     <h2><span class="dot" id="fdot"></span>Fleet run <span class="meta mono" id="fid"></span>
       <span class="meta end" id="fmeta"></span></h2>
+    <div id="fleet-start"></div>
     <div id="fleet"><p class="empty">no fleet run yet: start one from Controls in the header, or
       <span class="mono">python3 -m harness.drivers.fleet smoke</span></p></div>
     <div id="lanes-wrap" hidden>
@@ -168,6 +170,17 @@ function unplacedLine(unplaced, held) {
   if (!us.length) return "";
   return `<p class="banner ${held ? "quiet" : "bad"} unplaced"${held ? ' title="regression_skip_cases in the profile"' : ""}>${
     held ? "held back on purpose" : "unplaced"}: ${us.map((u) => esc(u.cases.join(" "))).join("; ")}</p>`;
+}
+
+// a run started from Controls that has not written its state: what is below it is the run before
+function renderStart(st) {
+  const s = st.start;
+  const before = st.fleet ? " Below is the run before it." : "";
+  $("fleet-start").innerHTML = !s ? "" : s.status === "starting"
+    ? `<p class="banner quiet">Setting up since ${clock(s.at)}: ${esc(s.summary)}.${before}</p>`
+    : `<div class="banner bad"><b>The run started at ${clock(s.at)} never got past setup</b> (${esc(s.summary)}): no case ran.${before}
+      <pre>${esc(s.reason || "It left no output.")}</pre><span class="muted">Full output: logs/fleet.stdout</span></div>`;
+  return s ? s.status : null;
 }
 
 function renderFleet(st) {
@@ -322,18 +335,20 @@ async function poll() {
     return UI.status("bad", "dashboard server unreachable");
   }
   try {
-    let fl, single, gen;
+    let fl, single, gen, start;
     keepFocus(() => {
       UI.drivers(st);
+      start = renderStart(st);
       fl = renderFleet(st);
       renderFailures(st);
       single = renderSingle(st);
       gen = renderCoverage(st);
       renderRuns(st);
     });
-    const busy = (fl && fl.live) || single || gen;
-    UI.status(busy ? "ok" : "", fl && fl.live ? `fleet ${fl.f.id}: ${fl.t.done}/${fl.t.total} cases, ${fl.t.fail} failed`
-      : single ? "a one-server run is going" : gen ? "generating requirements" : "idle");
+    const busy = (fl && fl.live) || single || gen || start === "starting";
+    UI.status(busy ? "ok" : start ? "bad" : "", fl && fl.live ? `fleet ${fl.f.id}: ${fl.t.done}/${fl.t.total} cases, ${fl.t.fail} failed`
+      : single ? "a one-server run is going" : gen ? "generating requirements"
+      : start === "starting" ? "a fleet run is setting up" : start ? "the last start failed" : "idle");
     $("hcost").textContent = fl && fl.live ? `$${fl.cost.toFixed(2)} this run` : "";
     UI.stamp(st.now);
   } catch (e) {

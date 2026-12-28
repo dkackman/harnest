@@ -86,7 +86,10 @@ raw events.
   level names, the case-ID pattern) before a fixed argv runs, with no shell. Stop signals
   only drivers in this checkout that the dashboard's own scan found. The page refuses to
   be framed. Every action, refusals included, is a line in `logs/dashboard-control.log`;
-  a fleet run's output goes to `logs/fleet.stdout`. A dashboard started before this
+  a fleet run's output goes to `logs/fleet.stdout`. The regression page shows a run started
+  here from its first second: "Setting up", then the run itself, or, when it exits before
+  its first case, that it never got past setup and its last lines of output
+  (`logs/fleet/start.json` holds the start). A run started in a terminal shows there. A dashboard started before this
   change has no controls until it is restarted.
 
   <img width="965" height="832" alt="The dashboard during the 0.5.0 release gates: the release and regression drivers running, lem's current regression session, the Mac loop idle, and the gate log" src="https://github.com/user-attachments/assets/f5ad647f-b65c-48b3-8e7b-cd1de3d57441" />

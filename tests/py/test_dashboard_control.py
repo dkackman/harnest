@@ -8,6 +8,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -201,6 +202,68 @@ class Plan(unittest.TestCase):
             [proc(9, "fleet"), proc(10, "regression"), proc(11, "regression", parent=3), proc(12, "loop")],
         )
         self.assertEqual(c.argv, ["9", "10"])
+
+
+class FailedStart(unittest.TestCase):
+    """A fleet run that exits before it writes its state is shown as that, with its reason."""
+
+    def setUp(self):
+        d = Path(tempfile.mkdtemp())
+        self.out = d / "fleet.stdout"
+        for name, v in (("FLEET_START", d / "fleet" / "start.json"), ("FLEET_OUT", self.out)):
+            p = mock.patch.object(control, name, v)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def start(self, sh):
+        cmd = control.Command(
+            "regression.start", ["/bin/sh", "-c", sh], detach=True, out=self.out, summary="run smoke on lem"
+        )
+        return control.execute(cmd)
+
+    def wait_failed(self, fleet, procs=()):
+        end = time.time() + 20
+        while time.time() < end:
+            s = control.failed_start(fleet, procs)
+            if s is None or s["status"] != "starting":
+                return s
+            time.sleep(0.1)
+        self.fail("still starting")
+
+    def test_a_run_that_dies_in_setup_after_the_start_was_reported(self):
+        self.out.write_text("an older run's last line\n")
+        old = {"started": time.time() - 9000}
+        r = self.start("echo gathering; sleep 3; echo 'could not refresh the tree' >&2; exit 1")
+        self.assertTrue(r["ok"])  # it outlived the 1.5 s look
+        s = control.failed_start(old, [])
+        self.assertEqual((s["status"], s["summary"]), ("starting", "run smoke on lem"))
+        s = self.wait_failed(old)
+        self.assertEqual(s["status"], "failed")
+        self.assertEqual(s["reason"], "gathering\ncould not refresh the tree")
+        with open(self.out, "a") as f:
+            f.write("\n--- 21:09:00 dashboard: run smoke on lem ---\nanother start\n")
+        self.assertNotIn("another start", control.failed_start(old, [])["reason"])
+        # the first run ever: no state file at all
+        self.assertEqual(control.failed_start(None, [])["status"], "failed")
+
+    def test_a_run_that_came_up_or_a_later_one_clears_it(self):
+        self.start("exit 1")
+        self.assertIsNone(control.failed_start({"started": time.time()}, []))
+
+    def test_a_pid_taken_by_another_program_is_not_the_run(self):
+        control.note_start(os.getpid(), "run smoke on lem", 0)
+        self.assertEqual(control.failed_start(None, [])["status"], "starting")
+        rec = json.loads(control.FLEET_START.read_text())
+        control.FLEET_START.write_text(json.dumps({**rec, "at": rec["at"] - 60}))
+        self.assertEqual(control.failed_start(None, [proc(os.getpid(), "fleet")])["status"], "starting")
+        self.assertEqual(control.failed_start(None, [])["status"], "failed")
+
+    def test_no_record_or_a_broken_one_shows_nothing(self):
+        self.assertIsNone(control.failed_start(None, []))
+        control.FLEET_START.parent.mkdir(parents=True)
+        for bad in ("", "[]", '{"at": 1}'):
+            control.FLEET_START.write_text(bad)
+            self.assertIsNone(control.failed_start(None, []))
 
 
 class Http(unittest.TestCase):
