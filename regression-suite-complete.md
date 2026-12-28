@@ -36881,4 +36881,45 @@ cleanup: `delete_output(job_id=...)` for the step 4 run. `delete_workflow` both 
 `qa-c-f1835-whole` in `regression-complete`.
 metrics: none.
 
+### C-F1836 — a float WAV saved above full scale is not called clipped, and the same sum saved as an integer WAV still is
+source: tester, verified in #2301 (claude-fable-5-2 via anthropic)
+CPU utility work only, four runs of a second or two each. Workspace `regression-complete`. A `FLOAT` or `DOUBLE`
+WAV keeps samples above full scale, so the write clips nothing; an int16 or `PCM_24` write does clip. Before
+#2301 the job told the reader of a float save that "the file just written is already clipped". This is the
+float counterpart to C-F046, which pins the two warnings of an integer save.
+
+Setup:
+1. Validate and run this inline workflow four times (`wait_seconds=55`), changing only `result.subtype` and the
+   `id`: `"FLOAT"`, `"DOUBLE"`, `"PCM_24"`, and no `subtype` key at all (int16).
+
+       {"id": "qa-c-f1836-float", "steps": [{"name": "mix", "task": {"command": "mix_audio", "arguments":
+        {"audios": ["asset:uploads/cast/cap-voice.wav", "asset:uploads/cast/loki-voice.wav",
+                    "asset:uploads/cast/joker-voice.wav"],
+         "gains": [2, 2, 2]}},
+        "result": {"content_type": "audio/wav", "subtype": "FLOAT", "subfolder": "final"}}]}
+
+   Any three audio assets the workspace can reach will do when these are missing. The case is void unless the
+   `FLOAT` file reads back above 0 dBFS in step 2: raise the three gains until it does, the same on all four runs.
+2. `get_gallery_metadata(name=<file>, workspace="regression-complete", include_workflow=false)` on the `FLOAT`
+   file and on the int16 file.
+
+expected:
+1. **`FLOAT`.** The job succeeds with exactly one entry in `job.warnings` naming the file. It gives the peak
+   (about +7.5 dBFS with the fixtures above), says the float file keeps samples above full scale so writing it
+   clipped nothing, and says such a file clips on playback, on a later integer write or in a lossy encode. No
+   entry says the file "is already clipped" or that "the write itself clipped it".
+2. **`FLOAT`, read back.** `media.sample_format` is `float32` and `media.peak_dbfs` is above 0, within 0.1 dB of
+   the peak the warning names.
+3. **`DOUBLE`.** The same single warning as arm 1, with no entry saying the file was clipped.
+4. **Int16 (no `subtype`).** Two entries name the file: one says the write itself clips samples above full
+   scale and the file just written is already clipped, the other that it decodes at +0.00 dBFS and the write
+   itself clipped it. `media.sample_format` is `int16` and `media.peak_dbfs` is within 0.01 dB of 0.
+5. **`PCM_24`.** The same two entries as arm 4.
+
+It is a **finding** if a `FLOAT` or `DOUBLE` save carries a warning that says the file was clipped, if it carries
+no warning at all for a file above full scale, or if an int16 or `PCM_24` save of the same sum loses either
+warning.
+cleanup: `delete_output(job_id=...)` for the four jobs.
+metrics: none.
+
 ## Performance
