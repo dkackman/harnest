@@ -42,6 +42,7 @@ command -v gh >/dev/null     || { echo "gh CLI not on PATH" >&2; exit 1; }
 command -v jq >/dev/null     || { echo "jq not on PATH" >&2; exit 1; }
 mkdir -p "$LOGS"
 . "$REPO/providers.sh"
+recorded_agent_users || exit 1   # R18: from launchd, run as the loop's sessions do
 resolve_model_env "$DIGEST_PROVIDER" "$DIGEST_MODEL" || exit 1
 
 # parked_since <n> — when owner:don was last added, as epoch seconds.

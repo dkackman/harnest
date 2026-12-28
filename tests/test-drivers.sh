@@ -977,6 +977,41 @@ if id harnest-agent >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-c
 else
   echo "  (skipped: R18 delegate item check, no harnest-agent account here)"
 fi
+# the scheduled drivers, started as launchd does (no AGENT_USERS) in AGENT_ROOT's checkout,
+# run as the loop's recorded mode says: retro and curate as the code agent, digest as the consumer
+mkdir -p "$T/agent-root3"; ln -s "$T/h" "$T/agent-root3/harnest"
+printf 'AGENT_USERS=all\n' > "$T/h/logs/loop.settings"
+sched() {
+  : > "$FAKE_CLAUDE_LOG"; rm -f "$T/sudo2.log" "$FAKE_CLAUDE_LOG.argv"
+  (cd "$T/h" && env -u AGENT_USERS FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r CURATE_FORCE=1 \
+     SESSION_RETRY_PAUSE_SECS=0 AGENT_ROOT="$T/agent-root3" PATH="$T/sbin2:$PATH" "$@") > "$T/sched.out" 2>&1
+}
+board '[{"number": 5, "state": "OPEN", "labels": [{"name": "owner:don"}, {"name": "status:needs-approval"}]}]'
+if id harnest-agent >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-code; then
+  sched ./run-retro.sh
+  eq  "schedules: the retro exits cleanly at the recorded all" 0 $?
+  eq  "  with one session" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
+  has "  as harnest-agent" "-n -u harnest-agent -H" "$(cat "$T/sudo2.log" 2>/dev/null)"
+  has "  its evidence still carries the bench summary, which refuses all" "## Replay benchmark" "$(cat "$FAKE_CLAUDE_LOG.argv")"
+  fails "  not an empty one" grep -q '(no results)' "$FAKE_CLAUDE_LOG.argv"
+  sched ./run-curate.sh smoke
+  eq  "schedules: the audit runs one session" 1 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
+  has "  as harnest-agent" "-n -u harnest-agent -H" "$(cat "$T/sudo2.log" 2>/dev/null)"
+else
+  echo "  (skipped: R18 scheduled retro and audit checks, no harnest-agent account here)"
+fi
+if id harnest-tester >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-consumer; then
+  sched ./run-digest.sh
+  eq  "schedules: the digest exits cleanly at the recorded all" 0 $?
+  has "  its summary as harnest-tester" "-n -u harnest-tester -H" "$(cat "$T/sudo2.log" 2>/dev/null)"
+else
+  echo "  (skipped: R18 scheduled digest check, no harnest-tester account here)"
+fi
+printf 'AGENT_USERS=nonsense\n' > "$T/h/logs/loop.settings"
+sched ./run-retro.sh
+eq  "schedules: a recorded value that is no mode stops the job" 1 $?
+eq  "  before any session" 0 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
+rm -f "$T/h/logs/loop.settings"
 # the hand-run tools refuse all
 (cd "$T/h" && AGENT_USERS=all SOURCE_DIR="$T/src" ./run-release.sh 0.9.0 status) > "$T/rel-all.out" 2>&1; rc=$?
 eq  "agent users: run-release.sh refuses all" 1 "$rc"

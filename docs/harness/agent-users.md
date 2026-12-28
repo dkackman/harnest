@@ -551,7 +551,9 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    `consumer` is remembered in place of `all` from then on.
 
 What stays as you, at any setting: the nightly regression (it runs on the `~/src` clones at
-`AGENT_USERS=0`), and the launchd jobs (retro, curate, digest). Release, `run-bench.sh` and the
+`AGENT_USERS=0`) and the weekly launchd bench. The other launchd jobs follow the loop's recorded
+mode: retro and curate run as `harnest-agent` at `all`, digest as `harnest-tester` from `consumer`
+up ([operating.md](operating.md), "Schedules"). Release, `run-bench.sh` and the
 replays use your clones and refuse `AGENT_USERS=all` in their own environment; start them with it
 unset or `0`. The regression and fleet drivers (`python3 -m harness.drivers.regression`, `...fleet`)
 refuse it too.

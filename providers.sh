@@ -1533,6 +1533,24 @@ day_budget_reached() {
   awk -v s="$(spend_today)" -v b="$DAY_BUDGET_USD" 'BEGIN { exit !(b + 0 > 0 && s + 0 >= b + 0) }'
 }
 
+# recorded_agent_users
+# R18: the scheduled drivers (run-retro.sh, run-curate.sh, run-digest.sh) start from launchd,
+# whose environment has no AGENT_USERS, so they ran as don whatever the loop ran at. In
+# AGENT_ROOT's checkout (the live loop's) an unset or empty one takes what scripts/loop.zsh
+# recorded at the loop's last start (logs/loop.settings), or consumer when nothing is recorded,
+# loop.zsh's own default there. A set value wins; any other checkout stays at 0. A recorded
+# value that is not a mode is an error, never don.
+recorded_agent_users() {
+  local v
+  [ -z "${AGENT_USERS:-}" ] || return 0
+  [ "$(cd "${AGENT_ROOT:-/Users/Shared/harnest}/harnest" 2>/dev/null && pwd -P)" = "$(cd "$HARNEST_ROOT" && pwd -P)" ] || return 0
+  v="$(sed -n 's/^AGENT_USERS=//p' "$HARNEST_ROOT/logs/loop.settings" 2>/dev/null | tail -n 1)" || v=""
+  case "${v:-consumer}" in
+    0|consumer|all) export AGENT_USERS="${v:-consumer}" ;;
+    *) echo "logs/loop.settings records AGENT_USERS=$v, which is not 0, consumer or all" >&2; return 1 ;;
+  esac
+}
+
 # agent_prepare <role> <cwd> [file...]
 # R18: how a session of <role> starts under AGENT_USERS (harness/agent_user.py
 # holds the map; this only asks it). Sets AGENT_CWD (the cwd, moved out of
