@@ -405,9 +405,12 @@ s_trees() {
   skill="git -C '$T/seed' pull -q origin develop; echo s >> '$T/seed/plugins/dw/README'"
   skill="$skill; git -C '$T/seed' -c user.name=t -c user.email=t@t commit -qam 'skill wording (#111)'; git -C '$T/seed' push -q origin HEAD:develop"
   skill="$skill"'; gh issue edit 111 --repo o/r --remove-label owner:don --remove-label status:needs-approval --add-label owner:tester --add-label status:fixed-pending-verify'
+  # the spec ends only once the verify has started, or after 60 s: a fixed sleep lost the race on a busy machine
+  skill="$skill"'; i=0; while [ $i -lt 600 ] && ! grep -q "^start .* verify" "$FAKE_CLAUDE_LOG"; do sleep 0.1; i=$((i + 1)); done'
   where='d="$(printf "%s" "$*" | grep -oE -- "--plugin-dir [^ ]+" | head -1 | cut -d" " -f2)"; echo "$kind $d $(git -C "$d" rev-parse --short HEAD)" >> '"'$T/trees'"
-  run LOOP_POLL_SECS=1 FAKE_CLAUDE_SLEEP=0.5 FAKE_CLAUDE_SLEEP_spec=5 \
+  drv_start LOOP_POLL_SECS=1 FAKE_CLAUDE_SLEEP=0.5 \
     FAKE_CLAUDE_FIRST="$where; case \"\$*\" in *\"SPEC session\"*) $skill ;; esac" -- --once
+  drv_wait 90
   eq  "trees: exits cleanly" 0 $?
   dev="$(git -C "$T/src" rev-parse --short origin/develop)"
   eq  "trees: the verify loads the gpu tree at develop, refreshed beside the spec" "verify $T/plugin/plugins/dw $dev" "$(grep '^verify' "$T/trees")"
