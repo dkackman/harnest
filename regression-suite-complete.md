@@ -37187,7 +37187,6 @@ cleanup: none possible over MCP (no delete tool); R stays cached, and the next p
 metrics: none.
 
 ### C-F1845 — starting a download that is already running is refused and names the first; after a cancel the repo is still a required download with a size
-pending: #2309
 source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
 No GPU. C-F472 covers the cancel itself (pending, then `cancelled`, nothing more written); this covers the
 second start, and what the cache says about the repo before and after. Setup: `list_models()`; if
