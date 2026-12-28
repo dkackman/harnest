@@ -1,6 +1,6 @@
 # Watching
 
-Everything streams to the terminal and to `logs/loop.log` (`logs/loop.mini-ai.log` for mini-ai,
+Everything goes to `logs/loop.log`, which `scripts/loop.zsh log` follows (`logs/loop.mini-ai.log` for mini-ai,
 `logs/delegate.log` for the delegate), prefixed by session:
 `[implementer:triage]`, `[implementer:#145]`, `[tester:#145]`, `[tester:task]`,
 `[tester:closures]`, `[regression:smoke.2]`, `[regression:smoke.sweep]`,

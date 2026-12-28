@@ -25,7 +25,8 @@ Which driver to run depends on `AGENT_USERS`:
   that is on `main`, and in the loop's checkout an unset `AGENT_USERS` takes the loop's. Sessions run
   as `harnest-tester`, each lane in a suite tree of its own that the driver lands on `main`.
   The dashboard's Controls start the fleet.
-- **`0`**: any of these, or `./run-regression.sh`, which refuses any other `AGENT_USERS`.
+- **`0`**: any of these, or `./run-regression.sh`, which refuses any other `AGENT_USERS`. Unset counts as
+  `0` for it even in the loop's checkout: it doesn't take the loop's value, and runs as you.
 
 All three take the same levels, sets and `REGRESSION_CASES`; the fleet takes no suite-file override.
 
@@ -36,7 +37,7 @@ python3 -m harness.drivers.regression complete           # smoke, then complete
 python3 -m harness.drivers.regression security           # one opt-in level
 python3 -m harness.drivers.regression all                # all four, once each
 python3 -m harness.drivers.regression preflight          # a set: smoke, then security (the release gate)
-python3 -m harness.drivers.regression smoke my-suite.md  # override one level's file; workspace comes from the filename
+python3 -m harness.drivers.regression smoke my-suite.md  # override one level's file (with agent users on, one committed on main); workspace comes from the filename
 REGRESSION_CASES=M-F176 python3 -m harness.drivers.regression model-specific  # one case, and the cases it depends on
 # the release set, across every server's lanes (add --plan first to see where each case would run)
 python3 -m harness.drivers.fleet preflight
@@ -66,7 +67,7 @@ python3 -m harness.drivers.fleet preflight
   on this repo, labeled `suite` + `status:needs-approval`.
 - **Commits:** the single-server drivers commit suite, `regression-perf/` and
   `regression-results/` changes before the first level and after each one; the fleet commits
-  at the end of the run. They flag any commit that removed lines.
+  at the end of the run (with agent users on, edits left over from before it are committed first). They flag any commit that removed lines.
 
 Run it by hand, from cron, or with the `loop` skill. The loop and the regression drivers
 share a lock per server (`logs/.driver.lock` for lem) and wait for each other, because a deploy

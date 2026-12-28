@@ -66,7 +66,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   nothing there. Which role may run a weak model is a design decision (see "Running"), so
   the defaults are per role. Under a non-anthropic `PROVIDER`
   every role that runs must be named explicitly, since a Claude alias can't be served there
-  and `resolve_model_env` rejects it at startup.
+  and `resolve_model_env` rejects it: at startup in the bash drivers, at each item in the live loop.
 - Role prompts for the loop's three MCP roles are built per session kind (roadmap R10):
   `agents/<role>/core.md` holds the role's identity, fences, label scheme, trust rule and
   guardrails, and one fragment per session kind holds only that kind's steps.
@@ -121,7 +121,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   carry the `security` label. Its header defines "refused too late" as a failure, and lists
   what a consumer-only agent can't cover, which belongs in the dw repo's pytest suite).
   `run-regression.sh` is the bash driver and runs only at `AGENT_USERS=0`; `python3 -m
-  harness.drivers.regression` takes the same arguments and runs at any setting (and the fleet, below, on every
+  harness.drivers.regression` takes the same arguments and runs at any setting, with agent users on only from a checkout
+  under `AGENT_ROOT` that is on `main` (and the fleet, below, on every
   server). `./run-regression.sh [level] [suite-file]` picks the level (default `smoke`; `complete`
   also runs `smoke` first; `all` runs all four, once each; a set from the profile's `[suite.sets]`,
   such as `preflight` = smoke then security, runs its member levels from their own files) and
@@ -205,7 +206,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
     against a detached worktree at `origin/develop` (the
     item's lead slot tree `<LEAD_TREE>-s<N>`, below), behind
     `lead_design()` in `harness/passes/flags.py`: read-only source, `gh issue`, `WebFetch`, plus `Write`
-    to /tmp, a `gh api` PATCH to edit the plan comment in place, the `Agent` tool for the
+    (its prompt keeps it to /tmp), a `gh api` PATCH to edit the plan comment in place, the `Agent` tool for the
     one read-only code sweep, and read-only `dw` calls for measuring demand.
   - **Builds and close-outs** run in `harness/passes/code.py`, from the code pool. They use the implementer's flags, R3 gate included.
   - **The tester's `spec` kind** (`status:needs-spec`) writes `pending: #<stage>` cases
@@ -417,7 +418,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   are standalone drivers that only propose changes. None of
   them edits a suite, prompt or driver, and none takes the driver lock (no MCP).
   Started in the loop's checkout without an `AGENT_USERS`, as launchd does, each takes the loop's
-  (`recorded_agent_users` in `providers.sh`), as do `run-bench.sh`, `run-release.sh` and the regression drivers:
+  (`recorded_agent_users` in `providers.sh`), as do `run-bench.sh`, `run-release.sh` and the Python regression drivers
+  (`run-regression.sh` does not: unset is `0`):
   at `all` the audit and the retro run as `harnest-agent`, the digest as `harnest-tester`.
   - **Curator:** files one issue per level on **this** repo, labeled `suite` +
     `status:needs-approval`, and searches the ticket repo for case history. Its evidence is

@@ -8,9 +8,8 @@ reads every server's board (lib/board.sh, lib/classify.jq), turns the ready
 rows into work items (harness/board.py) and starts what harness/scheduler.py
 says may run now: GPU sessions (verify, answer, closures, the standing task)
 on the server's gpu slot, code and review sessions on minid's `free` slots,
-side by side. Each item is one pass of run-loop.sh for one issue
-(lib/run-item.sh, phase 1a), started by Runner, the seam phase 1b replaces
-pass by pass. The driver:
+side by side. Each item is one pass for one issue (harness/passes/), started
+by Runner. The driver:
 
 - holds each server's .driver.lock<sfx> (owner "run-loop", which the bash
   passes and the other drivers read) and releases it when that server stops;
@@ -383,12 +382,11 @@ class Running:
 
 
 class Runner:
-    """Starts one work item as `lib/run-item.sh <pass> <queue> <issue>` (an
-    issue-less one as `<pass>`), or a ported pass as `python3 -m <module>
-    <queue> <issue>` (PY_PASS), in its own process group, stdout and stderr
+    """Starts one work item as `python3 -m <module> <queue> <issue>` (PY_PASS,
+    which names every queue; one that it does not would run as
+    `lib/run-item.sh <pass> <queue> <issue>`), in its own process group, stdout and stderr
     on a pipe. The queue is part of the item: the pass runs that queue's
-    branch alone, for exactly that issue. The seam phase 1b replaces pass by
-    pass with Python sessions."""
+    branch alone, for exactly that issue."""
 
     def argv(self, item):
         if item.queue in PY_PASS:

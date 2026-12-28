@@ -27,8 +27,8 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   with the version), `lib/classify.jq` holds every agent queue at `wait` except issues
   labeled `release-blocker`, and the loop holds the tester's standing task
   (`release_freeze`). Closing the release issue lifts it.
-  `touch logs/stop-after-cycle` is the other freeze: the loop exits once its running
-  sessions end. **dw's stabilization freeze** (`docs/stabilization/FREEZE` on its `develop`, read by
+  `scripts/loop.zsh stop` is the other freeze: the loop exits once its running sessions end
+  (`logs/stop-after-cycle` stops lem alone, `logs/stop-after-cycle.mini-ai` mini-ai). **dw's stabilization freeze** (`docs/stabilization/FREEZE` on its `develop`, read by
   `lib/freeze.py`) stops features and lead builds and has `guard.py` refuse new surface and
   metric rises (the ratchet is on only during it, Don 2026-12-05); the hot zone outlives it, and the housekeeping hands back what it parked (roadmap "stage C").
 - **Security holes are private** (R14 item 3). A finding where a boundary didn't hold
@@ -82,7 +82,7 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   (README, non-guide `docs/`): the implementer labels it `docs-review` at hand-off (or the
   tester does on meeting one it can't observe), `lib/classify.jq` routes it to
   `reviewer:docs`, and `harness/passes/reviewer.py` (`agents/reviewer/`, on the tester's
-  model, read-only against the plugin tree at `origin/develop`) closes it as `completed` with
+  model, read-only against a dw tree of its own at `origin/develop`) closes it as `completed` with
   `status:reviewed` — never `status:verified`, which `guard.py` refuses it — or bounces it.
   The tester stays source-blind: that is why this is a separate role, not a wider fence.
   A UI refactor with nothing to see from outside has the same exception (R20). Its ticket carries

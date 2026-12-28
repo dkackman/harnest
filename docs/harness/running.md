@@ -187,8 +187,8 @@ alongside a loop on lem.
   `verified-on:<server>` counts) without claiming the parent, whose loop still runs the
   close-out. Use it only for a stage that loop's server can run (no H3 on the Mac).
   Unclaimed spec/build/close-out is claimable by any
-  loop whose server the backend allows. The Python driver builds at most 3 features at once (1 at
-  2 code slots; `harness/scheduler.py`). In the bash loop `LEAD_STAGES_PER_CYCLE` is per loop, so each loop
+  loop whose server the backend allows. The Python driver builds one feature fewer at once than
+  it has code slots, from 1 to 3 (`harness/scheduler.py`). In the bash loop `LEAD_STAGES_PER_CYCLE` is per loop, so each loop
   can have one feature in build.
 - **What stays on lem.** The tester's standing task. The Python driver runs design, decompose and the
   reviews in any slot (it sets `SHARED_PASSES=1` for them), and the curator and the delegate on its first
@@ -220,8 +220,8 @@ alongside a loop on lem.
   (`regression-perf/local/` is the earlier local server's history, other hardware).
 - **Preflight.** `target_preflight` refuses a server whose `/api/health` hostname isn't
   the target's host, so a tunnel to lem can't pass as the test bed.
-- **Setup and fixtures.** [second-server.md](second-server.md) sets up a box; `scripts/setup-mac-loop.sh`
-  makes the clones here. `scripts/sync-fixtures.sh` copies lem's `qa-cast` media, via a stage here.
+- **Setup and fixtures.** [second-server.md](second-server.md) sets up a box. Its clone here is made by
+  `scripts/agent-root-setup.sh --code-agent` at `AGENT_USERS=all`, and by `scripts/setup-mac-loop.sh` at `0` or `consumer`. `scripts/sync-fixtures.sh` copies lem's `qa-cast` media, via a stage here.
 
 `run-release.sh` refuses any target but lem, and its regression gate counts every
 regression filed during it, `backend:mps` included. `run-features.sh` (the loop driver

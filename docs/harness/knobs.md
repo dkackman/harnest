@@ -165,10 +165,12 @@ process needs:
 | `gateway` | Anything else speaking the Messages API (LiteLLM, claude-code-router, …). Requires `GW_BASE_URL`, and never falls back to an ambient one. |
 
 Under a provider other than `anthropic`, name every role that runs, because a Claude alias
-can't be served there:
+can't be served there. The delegate has a Claude default of its own, so keep it on `anthropic` or name
+its model too. The loop's checkout remembers the provider and the models but not
+`OLLAMA_CONTEXT_TOKENS`: give that on every start, and run `scripts/loop.zsh forget` when you go back:
 
 ```sh
-PROVIDER=ollama OLLAMA_CONTEXT_TOKENS=65536 \
+PROVIDER=ollama OLLAMA_CONTEXT_TOKENS=65536 DELEGATE_PROVIDER=anthropic \
   IMPLEMENTER_MODEL=gemma4:31b-it-q4_K_M TESTER_MODEL=gemma4:31b-it-q4_K_M scripts/loop.zsh start
 ```
 

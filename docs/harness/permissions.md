@@ -102,8 +102,9 @@ reply that arrives inline, and a size case (S-F015) needs the measured figure, n
 It only measures: it never blocks, and it stays silent on input it can't read.
 
 What it does not cover: a command the hook never sees whole. That means a script the agent
-writes and then runs, and a `bash -c` string (its obfuscation detectors don't read inside it; for
-the implementer and lead, one holding `gh` or `git push` is refused). The consumer roles are held there by their tool allowlists instead:
+writes and then runs, a `bash -c` string (its obfuscation detectors don't read inside it; for
+the implementer and lead, one holding `gh` or `git push` is refused), and a line hidden from its
+lexers by a `#` comment or quoting it misreads (harnest#141, the hidden-script class). The consumer roles are held there by their tool allowlists instead:
 `Write`/`Edit` are allow-only on the suite files, `contract/cases/*.json`, `regression-perf/**`,
 `qa-bible.md` and `/tmp/**`, so a consumer can write a file under `/tmp`, but its `Bash`
 allowlist runs no file it wrote, and `dontAsk` denies the rest. The files it writes that

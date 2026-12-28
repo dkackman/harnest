@@ -15,7 +15,8 @@ differs by role is what gets approved automatically.
     the source;
   - `Write` and `Edit` on the suite files, `contract/cases/*.json`, `regression-perf/`,
     `qa-bible.md` and `/tmp` only;
-  - a few read-only shell helpers, and three fixed runners (web UI, contract cases, dw setup).
+  - a few read-only shell helpers, and three fixed runners: the web UI's, and, for the tester only,
+    the contract cases' and the dw setup's.
 
   There's no `ssh`, `curl`, other `python` or `node`, or `git` write; the drivers commit suite edits
   themselves. The one gap is that `Read` isn't limited to those paths, so the
@@ -52,7 +53,7 @@ The hook is wired through `agent-settings/implementer.json` and
 determined workaround; the audit is still the backstop. The hard boundary is separate OS users for the sessions
 (`AGENT_USERS`, [agent-users.md](agent-users.md)).
 
-**What sessions don't get.** Every session runs with `--setting-sources project,local` (the reviewer with `local` alone) and
+**What sessions don't get.** Every session runs with `--setting-sources project,local` (the reviewer and release sessions with `local` alone) and
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, so no user-level plugins, hooks, memory or MCP servers
 reach an unattended agent. `--tools` limits each role to the built-in tools it uses.
 `--mcp-config` together with `--strict-mcp-config` gives each role at most the `dw` server,

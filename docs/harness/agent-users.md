@@ -262,6 +262,9 @@ directory is for. It runs as you, not with `sudo`, and it is safe to run again.
    AGENT_USERS=0 scripts/loop.zsh start
    ```
 
+   At `0` the loop needs a dw clone of yours per server, or it stops with "SOURCE_DIR not found": make
+   them before the last command (the last block of section 16).
+
    This first setup run is the one without `--code-agent`: stage 2 is not on yet. Once step 14
    is done, every setup run passes `--code-agent`.
 
@@ -397,7 +400,7 @@ in `state.json`). The dashboard's Controls panel starts the loop with the dashbo
 environment, so it gets the same default.
 
 Since 2026-12-17 the live checkout also remembers what a start ran with: `AGENT_USERS`, the
-role models (`TESTER_MODEL`, `LEAD_MODEL` and the rest) and, since 2026-12-18, the slot counts and `DAY_BUDGET_USD` go to `logs/loop.settings`, and a later
+role models, providers and efforts (`TESTER_MODEL`, `LEAD_MODEL` and the rest) and, since 2026-12-18, the slot counts and `DAY_BUDGET_USD` go to `logs/loop.settings`, and a later
 start or restart, a Controls one included, reuses each one its environment leaves unset. The
 started line says which it reused, and `status` shows what is remembered. Set a value to change
 it, set it empty (`TESTER_MODEL= scripts/loop.zsh restart`) to drop it, and
@@ -405,7 +408,7 @@ it, set it empty (`TESTER_MODEL= scripts/loop.zsh restart`) to drop it, and
 
 At `consumer`, the loop's tester sessions run as `harnest-tester`, and so do regression sessions
 (section 15): the nightly, a Controls run, and a driver started by hand in the loop's checkout all
-take the loop's setting. `run-regression.sh` runs only at `0`.
+take the loop's setting. `run-regression.sh` runs only at `0`, and takes unset as `0`.
 
 1. Stop the loop and the dashboard. Then pull the merged `main` into the loop's checkout and
    start the loop with the consumer roles on (that also starts the dashboard):
@@ -443,6 +446,7 @@ take the loop's setting. `run-regression.sh` runs only at `0`.
    fail with `EACCES ... rename`.
 5. After a `scripts/loop.zsh stop`, `pgrep -U harnest-tester claude` prints nothing.
 6. Roll back: `scripts/loop.zsh stop`, `pkill -f dashboard/serve.py`, `AGENT_USERS=0 scripts/loop.zsh start`.
+   It needs your own dw clones (the last block of section 16).
 
 After three days, compare bounce and session-failure rates with the three days before
 (`logs/spend.tsv` and the dw board). `AGENT_USERS=all` is step 14: it needs the split clones.
@@ -556,7 +560,8 @@ Do it with the loop between runs. Never while the tester bench holds mini-ai.
    Then comment the result on harnest#453.
 6. Roll back: `pkill -f dashboard/serve.py`, then
    `cd /Users/Shared/harnest/harnest && AGENT_USERS=consumer scripts/loop.zsh restart`.
-   The dashboard started at `all` would keep `all` for its Controls, so it has to go too. The
+   The dashboard started at `all` would keep `all` for its Controls, so it has to go too. At `consumer`
+   the code roles need your own dw clones (the last block of section 16). The
    agent's clones and your mirrors stay where they are, so going forward again is step 4 alone.
    `consumer` is remembered in place of `all` from then on, and the scheduled retro and audit go
    back to running as you with it.
@@ -572,9 +577,10 @@ The launchd jobs and hand tools follow the loop's recorded mode in its checkout:
 - The tools that only read the dw repo's history (`scripts/delegate-replay.py`,
   `bench/snapshot.py`, `bench/tester_snapshot.py`, the tester bench) read your mirror. The replay's
   sessions run as `harnest-agent` at `all`, in trees it can read and not write.
-- Two do not follow it. The tester bench's replay sessions always run as you
+- Three do not follow it. The tester bench's replay sessions always run as you
   (`harness/tester_bench_session.py`). `run-features.sh` takes only an `AGENT_USERS` you give it: with
   none it runs the lead as you, from `~/src/dkackman/dw-agent`, so run `AGENT_USERS=all ./run-features.sh`.
+  `run-regression.sh` takes unset as `0` too, and runs as you: use `python3 -m harness.drivers.regression`.
 - A release at `all` runs its review and notes sessions as `harnest-agent` and its regression gate
   as `harnest-tester`. The rest stays yours, because it runs dw's code as you: git, preflight and
   `release.sh` work from `AGENT_ROOT/tools/dw-agent`, a clone and venv only you can write, which the
