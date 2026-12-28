@@ -480,7 +480,7 @@ class Sessions(unittest.TestCase):
         sudo.write_text(FAKE_SUDO.format(log=self.sudo_log, fail=fail))
         sudo.chmod(0o755)
 
-    def run_session(self, label="tester:verify", role=None, cwd=None, model_set=None, mcp=None):
+    def run_session(self, label="tester:verify", role=None, cwd=None, model_set=None, mcp=None, session_env=None):
         me = self.providers.ModelEnv(label="m", set=model_set or {"ANTHROPIC_MODEL": "x"})
         self.last = self.d / "last"
         kw = {"role": role} if role else {}
@@ -492,7 +492,7 @@ class Sessions(unittest.TestCase):
             "x",
             ["--mcp-config", mcp or str(self.mcp)],
             model_env=me,
-            session_env={"HARNEST_ROLE": "tester"},
+            session_env={"HARNEST_ROLE": "tester", **(session_env or {})},
             logs=str(self.d),
             last=str(self.last),
             log=self.log,
@@ -533,6 +533,22 @@ class Sessions(unittest.TestCase):
         self.assertEqual((self.d / "claude-mcp").read_text(), '{"token":"t"}')
         self.assertEqual(list(handed.iterdir()), [])  # copies gone once the session ends
         self.assertTrue(self.mcp.exists())  # the shared original stays
+
+    def test_the_env_names_the_handed_over_mcp_config(self):
+        # ui-check and contract/run.py read the token from the file HARNEST_MCP_CONFIG names, and
+        # don's own is 0600 (run_claude_session does the same)
+        self.run_session(session_env={"HARNEST_MCP_CONFIG": str(self.mcp)})
+        args = (self.d / "claude-args").read_text().splitlines()
+        self.assertEqual(self.claude_env().get("HARNEST_MCP_CONFIG"), args[args.index("--mcp-config") + 1])
+
+    def test_the_env_keeps_an_mcp_config_that_was_not_handed_over(self):
+        self.run_session(session_env={"HARNEST_MCP_CONFIG": "/some/other.json"})
+        self.assertEqual(self.claude_env().get("HARNEST_MCP_CONFIG"), "/some/other.json")
+
+    def test_off_the_env_names_the_original_mcp_config(self):
+        os.environ["AGENT_USERS"] = "0"
+        self.run_session(session_env={"HARNEST_MCP_CONFIG": str(self.mcp)})
+        self.assertEqual(self.claude_env().get("HARNEST_MCP_CONFIG"), str(self.mcp))
 
     def test_an_inline_mcp_config_is_passed_as_it_is(self):
         # claude takes JSON there as well as a path; the delegate has no server at all
