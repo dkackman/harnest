@@ -85,6 +85,24 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
   model, read-only against the plugin tree at `origin/develop`) closes it as `completed` with
   `status:reviewed` — never `status:verified`, which `guard.py` refuses it — or bounces it.
   The tester stays source-blind: that is why this is a separate role, not a wider fence.
+  A UI refactor with nothing to see from outside has the same exception (R20). Its ticket carries
+  `ui-review` from the start and three lines in its body, each once:
+
+  ```
+  UI invariant: uploads and save-as-asset share one keep-both loop
+  Check: no-match `KEEP_BOTH_TRIES *=` in `ui/src/lib/assets/uploads.ts` `ui/src/lib/gallery/**`
+  After review: close
+  ```
+
+  `Check:` is one of: `` no-match `<perl regex>` in `<glob>`... `` (`!glob` leaves files out),
+  `` types `<tsconfig>` ``, `` eslint `<rule>` in `<path>`... `` or `` metric `<name>` at most <n> ``. After the
+  hand-off `reviewer:ui` closes it with `status:reviewed`, passes it on to the tester, or bounces it.
+  It closes only when the ticket says `After review: close`, the check failed before the change and
+  holds after it, and none of the ticket's commits touched `dw/`, `dw_mcp/` or `plugins/`; a pass
+  short of that goes to the tester. An `arch-review` on the same ticket comes first. A block it can't
+  use goes to Don, past the delegate (`delegate:passed`): the ticket's body is his to correct. A pass
+  to the tester takes `ui-review` off, so if the tester then bounces the ticket, its next fix is not
+  reviewed against the claim again.
   A verify, review or spec (`fixed-pending-verify`, `needs-spec`) with an open blocker waits
   for it, as a stage does (harnest#180). A verify where nothing failed but some cases can only
   run after another fix is incomplete, not a bounce: the tester links those issues as

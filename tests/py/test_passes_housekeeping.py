@@ -156,7 +156,7 @@ class Housekeeping(Parity):
             self.assertEqual(self.one([*argv, "labels"], [], {}, {"FAKE_GH_LOG": str(log)})["exit"], 0, self.out)
             made.append([ln for ln in log.read_text().splitlines() if "label create" in ln])
         self.assertEqual(*made)
-        self.assertEqual(len(made[0]), 10)
+        self.assertEqual(len(made[0]), 11)
 
     def test_a_bad_call(self):
         for args in ([], ["park", "2"], ["park", "x", "why"], ["run", "2"], ["unpark"]):

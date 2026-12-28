@@ -65,6 +65,11 @@ call time what `audit_issue` otherwise only finds afterwards:
   subcommand that is not a plain word (empty, `-`, or a variable): the shell and gh skip these, and the
   rules would read them as the subcommand or as a flag's value. gh's aliases (`new`, `ls`) are read as what they name;
 - stacking `owner:*` labels;
+- `ui-review` added by anyone but the lead's design and decompose, or removed by anyone but the UI
+  review; the body of a ticket that carries it rewritten by any other role (it names the check the
+  change is judged by); a UI review editing or closing any ticket but its own (`HARNEST_ISSUE`); and
+  one closing its ticket when the driver found that the tester has to see it (`HARNEST_UI_CLOSE`, set
+  by the reviewer pass; [ticket-protocol.md](ticket-protocol.md) says when);
 - a consumer verifying in a session with no `mcp__dw__*` call. A tester handoff session may
   close as `completed` without one, since it applies a harness-side edit with nothing to verify
   (`HARNEST_SESSION_KIND`, set by `run_agent`). It still can't add `status:verified`;

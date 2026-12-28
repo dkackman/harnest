@@ -95,6 +95,7 @@ PASS = {
     "tester:spec": "tester",
     "tester:handoff": "tester",
     "reviewer:arch": "reviewer-arch",
+    "reviewer:ui": "reviewer-ui",  # no bash pass: PY_PASS runs it
     "reviewer:docs": "reviewer-docs",
     "delegate:rule": "delegate",
     "delegate:suite": "delegate-suite",
@@ -109,6 +110,7 @@ PY_PASS = {
     "lead:build": "harness.passes.code",
     "lead:closeout": "harness.passes.code",
     "reviewer:arch": "harness.passes.reviewer",
+    "reviewer:ui": "harness.passes.reviewer",
     "reviewer:docs": "harness.passes.reviewer",
     "delegate:rule": "harness.passes.delegate",
     "delegate:suite": "harness.passes.delegate",
@@ -148,7 +150,7 @@ VERIFY_ENV = frozenset({"implementer:fix", "lead:build", "lead:closeout", "teste
 # passes that run them (reviewer_pass, features_pass, features-pass.sh shared_here)
 # skip an unclaimed issue off lem while lem's loop holds its lock (shared_passes_here):
 # the driver placed it, so it runs them with SHARED_PASSES=1 in any slot.
-SHARED_ENV = frozenset({"lead:design", "lead:decompose", "reviewer:arch", "reviewer:docs"})
+SHARED_ENV = frozenset({"lead:design", "lead:decompose", "reviewer:arch", "reviewer:ui", "reviewer:docs"})
 # The tester loads the plugin tree (--plugin-dir); a reviewer reads a merged
 # tree as its cwd. Each family has its own tree per server (<PLUGIN_TREE> plus
 # the suffix). A GPU tester's tree is refreshed to origin/develop before every
@@ -902,6 +904,18 @@ class Loop:
         """decision_dir for the code checkout: its mirror at `all`, else the checkout."""
         return self.code_mirror if agent_trees() else self.code_src
 
+    def ensure_tools(self, srv, **ui):
+        """The ratchets' tools in the code checkout, by whoever owns it. Under git_mx."""
+        ensure_arch_tools(
+            self.code_src,
+            srv.log,
+            track=self,
+            ratchet_timeout=self.ratchet_timeout,
+            install_timeout=self.install_timeout,
+            **({"run": agent_clone.run} if agent_trees() else {}),
+            **ui,
+        )
+
     def refresh_tree(self, srv, tree, fam):
         """Refresh a family's plugin tree to origin/<branch>: a tester's is an
         export when agent users are on (R18), from Don's mirror at `all`; every
@@ -1651,6 +1665,20 @@ class Loop:
                     srv.log.say(
                         f"[loop] WARNING: could not refresh the {fam} tree {tree_dir}; the session reads the previous one"
                     )
+        if item.queue == "reviewer:ui":
+            # its check runs with the UI tools (ui/node_modules) of the code checkout, brought up
+            # to develop's lockfile here as for a code item
+            env["SOURCE_DIR"] = self.code_src
+            try:
+                with self.git_mx:
+                    self.ensure_tools(srv, ui=True)
+            except Exception as e:  # noqa: BLE001 - the pass says what is missing
+                srv.log.say(f"[loop] WARNING: could not ready the UI tools for {label_of(item)} ({e})")
+            if self.stop_signal:
+                self.sched.finished(item, server, False)
+                if own_tree:
+                    self.drop_own_tree(srv, own_tree)
+                return False
         ltree = None
         if item.queue in LEAD_QUEUES:
             # its lead slot's own detached tree of the code checkout, at origin/develop: reset
@@ -1691,14 +1719,7 @@ class Loop:
                             self.code_src, slot, self.branch(), timeout=self.git_timeout, say=srv.log.say, **at_all
                         )
                         self.follow_develop(srv, ctree.base)
-                        ensure_arch_tools(
-                            self.code_src,
-                            srv.log,
-                            track=self,
-                            ratchet_timeout=self.ratchet_timeout,
-                            install_timeout=self.install_timeout,
-                            **({"run": agent_clone.run} if agent_trees() else {}),
-                        )
+                        self.ensure_tools(srv)
                 except Exception as e:  # noqa: BLE001 - a git failure must not take the loop down
                     srv.log.say(f"[loop] WARNING: no code tree for {label_of(item)} ({e}); not started")
                     self.sched.finished(item, server, False)

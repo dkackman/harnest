@@ -608,6 +608,34 @@ row 0 reviewer arch $none 'gh issue edit 5 --remove-label arch-review --remove-l
 row 2 reviewer arch $none 'gh issue close 5 --reason completed'
 row 2 reviewer arch $none 'gh issue close 5 --reason "not planned"'
 row 0 reviewer docs $none 'gh issue close 5 --reason completed'
+# ui-review comes with the ticket (R20): the builder picks neither its verifier nor its check
+for r in implementer consumer reviewer curator delegate; do
+  row 2 $r "" $none 'gh issue edit 5 --add-label ui-review'
+  row 2 $r "" $none 'gh issue edit 5 --remove-label ui-review'
+done
+row 2 lead build $none 'gh issue edit 5 --add-label ui-review'
+row 2 lead build $none 'gh issue create --title x --label feature,UI-Review'
+row 0 lead decompose $none 'gh issue create --title x --label feature --label ui-review'
+row 0 lead design $none 'gh issue edit 5 --add-label ui-review'
+row 2 lead decompose $none 'gh issue edit 5 --remove-label ui-review'
+row 2 reviewer arch $none 'gh issue edit 5 --remove-label ui-review'
+HARNEST_ISSUE=5 row 0 reviewer ui $none 'gh issue edit 5 --remove-label ui-review'
+HARNEST_ISSUE=6 row 2 reviewer ui $none 'gh issue edit 5 --remove-label ui-review'
+HARNEST_ISSUE=5 row 2 reviewer ui $none 'gh issue edit 5 6 --remove-label ui-review'
+# a body edit: #7 carries the label, #8 does not, and #5 is an issue gh cannot read
+for r in implementer reviewer; do
+  row 2 $r "" $none 'gh issue edit 7 --body "Check: none"'
+  row 2 $r "" $none 'gh issue edit 5 -b x'
+  row 0 $r "" $none 'gh issue edit 8 --body x'
+done
+row 2 lead build $none 'gh issue edit 7 --body=x'
+row 0 lead design $none 'gh issue edit 7 --body x'
+row 2 reviewer ui $none 'gh issue close 5 --reason completed'
+HARNEST_ISSUE=5 HARNEST_UI_CLOSE=0 row 2 reviewer ui $none 'gh issue close 5 --reason completed'
+HARNEST_ISSUE=5 HARNEST_UI_CLOSE=1 row 0 reviewer ui $none 'gh issue close 5 --reason completed'
+HARNEST_ISSUE=7 HARNEST_UI_CLOSE=1 row 2 reviewer ui $none 'gh issue close 5 --reason completed'
+HARNEST_ISSUE=7 HARNEST_UI_CLOSE=1 row 2 reviewer ui $none 'gh issue close 7 99 --reason completed'
+HARNEST_UI_CLOSE=1 row 2 reviewer arch $none 'gh issue close 5 --reason completed'
 row 0 implementer "" $none 'gh issue edit 5 --add-label stabilization'
 g() { git -C "$1" -c user.name=t -c user.email=t@t "${@:2}" >/dev/null 2>&1; }
 git init -q --bare "$T/origin.git"; git init -q -b develop "$T/seed"

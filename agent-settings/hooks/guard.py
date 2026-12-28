@@ -132,6 +132,12 @@ reviewer (docs review sessions, via `guard_settings reviewer`):
   - never adds `status:verified`: that label claims an MCP check, and a
     reviewed close carries `status:reviewed` instead
   - no lifting a park, and the one-owner rule, as for the implementer
+  - no adding `ui-review` but by the lead's design and decompose, no removing
+    it but by the UI review, and no rewriting the body of a ticket that
+    carries it: the body names the check the change is judged by (R20). The UI
+    review edits and closes its own ticket alone (HARNEST_ISSUE), and closes
+    it only when the driver found nothing for a tester to see
+    (HARNEST_UI_CLOSE=1);
   - in an architecture review (HARNEST_SESSION_KIND=arch), no close at all:
     a review passes the fix on to the tester or bounces it
 consumer (tester, regression):
@@ -1126,6 +1132,12 @@ def one_issue(words):
     if len(refs) != 1 or not re.fullmatch(r"#?\d+", refs[0]):
         return []
     return refs
+
+
+def own_issue(words):
+    """True when a gh issue command names the session's own issue (HARNEST_ISSUE) and no other."""
+    mine = os.environ.get("HARNEST_ISSUE", "")
+    return bool(mine) and [n.lstrip("#") for n in one_issue(words)] == [mine]
 
 
 def owner_count(words):
@@ -4529,9 +4541,34 @@ def main():
                 "only the reviewer removes arch-review, with its verdict: the architecture review comes "
                 "before the tester's."
             )
+        kind = os.environ.get("HARNEST_SESSION_KIND")
+        plans = role == "lead" and kind in ("design", "decompose")
+        if "ui-review" in added and not plans:
+            deny(
+                "ui-review comes with the ticket, from whoever files it or the lead's design: a session that "
+                "builds the change doesn't pick its verifier."
+            )
+        if is_gh_issue(words, "edit"):
+            if "ui-review" in flag_values(words, "--remove-label") and (role, kind) != ("reviewer", "ui"):
+                deny("only the UI review removes ui-review, with its verdict.")
+            if kind == "ui" and role == "reviewer" and not own_issue(words):
+                deny("a UI review edits its own ticket alone: name it once, by its number.")
+            rewrites = flag_values(words, "--body", "-b", "--body-file", "-F")
+            if rewrites and not plans and label_lookup(words, "ui-review") is not False:
+                deny(
+                    "this ticket carries ui-review: its body names the invariant and the check it is reviewed "
+                    "by, so only its author changes it. Put what you have to say in a comment."
+                )
         if role == "reviewer":
-            if os.environ.get("HARNEST_SESSION_KIND") == "arch" and is_gh_issue(words, "close"):
+            if kind == "arch" and is_gh_issue(words, "close"):
                 deny("an architecture review closes nothing: pass the fix on (remove arch-review) or bounce it.")
+            if kind == "ui" and is_gh_issue(words, "close") and os.environ.get("HARNEST_UI_CLOSE") != "1":
+                deny(
+                    "this ticket isn't yours to close: your prompt says what follows a pass, and why. Bounce it, "
+                    "or pass it on to the tester (remove ui-review)."
+                )
+            if kind == "ui" and is_gh_issue(words, "close") and not own_issue(words):
+                deny("a UI review closes its own ticket alone: name it once, by its number.")
             if adds_verified(words):
                 deny("status:verified claims an MCP check; a docs review adds status:reviewed instead.")
         if role == "delegate":

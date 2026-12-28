@@ -63,6 +63,9 @@ One `gh issue create` per stage, in plan order:
   repro works **and every `pending: #<this issue>` case the tester
   writes**. A stage blocked by another feature names the plan's fallback
   if that issue is declined.
+- **A stage the UI review verifies** gets `--label ui-review`, and its body
+  carries the plan's `UI invariant:`, `Check:` and `After review:` lines as
+  written, each once and on a line of its own. The driver reads them there.
 - **Check the links** once all stages are filed: `gh issue view <n> --json
   parent,blockedBy --jq '[.parent.number, [.blockedBy.nodes[].number]]'`
   for each. A stage filed without its blocker would build out of order.

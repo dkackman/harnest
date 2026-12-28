@@ -45,6 +45,7 @@ SERVER_FREE = frozenset(
         "lead:decompose",
         "reviewer:docs",
         "reviewer:arch",
+        "reviewer:ui",
     }
 )
 

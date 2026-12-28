@@ -20,6 +20,9 @@
 #   reviewer:docs  a fix that changed only files neither the server nor the
 #              plugin serves (README, docs/ outside the guides), so the
 #              tester can't observe it: read-only source review instead
+#   reviewer:ui  a UI refactor whose ticket names an invariant and a check
+#              (`ui-review`, R20): reviewed after the architecture
+#              review and before any verify
 #   reviewer:arch  a hand-off that changed dw/ or dw_mcp/ (the driver adds
 #              `arch-review`): the architecture review comes before the
 #              tester's verify, against dw's docs/ARCHITECTURE.md
@@ -94,7 +97,7 @@ def serves($t; $b): ($b == "" or $b == "shared") or ($b == "cuda" and $t == "lem
 # of docs/superpowers/specs/2026-12-04-r17-1b-parallel-code-design.md): any
 # loop's, whatever the claim or backend. harness/board.py's SERVER_FREE is
 # the same set.
-def server_free: IN("implementer:fix", "lead:build", "lead:closeout", "tester:spec", "lead:design", "lead:decompose", "reviewer:docs", "reviewer:arch");
+def server_free: IN("implementer:fix", "lead:build", "lead:closeout", "tester:spec", "lead:design", "lead:decompose", "reviewer:docs", "reviewer:arch", "reviewer:ui");
 
 def marker_versions($kind):
   [ (.markers // [])[] | select(test("draft:") | not)
@@ -207,6 +210,7 @@ def parent_phase($kids):
     | if ($blockers | length) > 0 and (has("status:fixed-pending-verify") or has("status:needs-spec")) then
       {queue: "wait", reason: "blocked by \($blockers | map("#\(.)") | join(","))"}
     elif has("status:fixed-pending-verify") and has("arch-review") then {queue: "reviewer:arch", reason: "changed dw/ or dw_mcp/: architecture review first"}
+    elif has("status:fixed-pending-verify") and has("ui-review") then {queue: "reviewer:ui", reason: "a UI refactor: its invariant is checked first"}
     elif has("status:fixed-pending-verify") and has("docs-review") then {queue: "reviewer:docs", reason: "docs-only fix, not observable over MCP"}
     elif has("status:fixed-pending-verify") then {queue: "tester:verify", reason: "handed off"}
     elif has("status:needs-spec") then {queue: "tester:spec", reason: "plan approved and decomposed"}
@@ -296,7 +300,7 @@ def parent_phase($kids):
 | (($i | backend) as $b | if $b != "" or $pp == null then $b else ($pp | backend) end) as $eb
 | (if ($ec | length) > 0 then holder_of($ec) else "lem" end) as $h
 | if .queue == "wait" or (.queue | test("^(implementer|tester|lead|reviewer):") | not) then .
-  elif (.queue | IN("lead:design", "lead:decompose", "reviewer:docs", "reviewer:arch")) then
+  elif (.queue | IN("lead:design", "lead:decompose", "reviewer:docs", "reviewer:arch", "reviewer:ui")) then
     if $sf or ($ec | length) == 0 or holder_of($ec) == $target then .
     else .reason = "target:\(holder_of($ec)) holds it" | .queue = "wait" end
   elif ($ec | length) > 0 and (serves(holder_of($ec); $eb) | not) then

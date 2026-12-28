@@ -22,6 +22,7 @@ PRIORITY = (
     "tester:spec",
     "lead:decompose",
     "lead:design",
+    "reviewer:ui",
     "reviewer:docs",
     "tester:handoff",
     "curator",
@@ -35,7 +36,7 @@ PRIORITY = (
 GPU_FEEDERS = frozenset({"reviewer:arch", "implementer:fix", "lead:build"})
 
 _GPU = frozenset({"tester:verify", "tester:answer", "tester:task", "tester:closures", "regression"})
-_FREE = frozenset({"tester:spec", "tester:handoff", "reviewer:arch", "reviewer:docs", "curator"})
+_FREE = frozenset({"tester:spec", "tester:handoff", "reviewer:arch", "reviewer:ui", "reviewer:docs", "curator"})
 # R19's escalation delegate reads only GitHub and a merged tree: it has a pool
 # of its own (DELEGATE_SLOTS), so it neither waits for nor holds up the loops'
 # free slots.

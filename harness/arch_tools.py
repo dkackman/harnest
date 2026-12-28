@@ -83,12 +83,15 @@ def _stamp(path):
         return ""
 
 
-def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, install_timeout=INSTALL_TIMEOUT, run=None):
+def ensure_arch_tools(
+    co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, install_timeout=INSTALL_TIMEOUT, run=None, ui=False
+):
     """ensure_arch_tools: the architecture ratchet's tools in <co>'s venv
     (dw's dev extras, again whenever origin/develop's pyproject.toml moves)
     and the UI ratchet's (ui/node_modules). Warns, never blocks: a failed or
     timed-out install leaves the ratchet to refuse hand-offs (it fails closed
-    on a missing tool). <track> and the timeouts: run_bounded.
+    on a missing tool). <track> and the timeouts: run_bounded. <ui>: the UI's tools whether or
+    not the UI ratchet is on (it is only during a stabilization freeze): the UI review runs them.
 
     <run> (agent_clone.run at AGENT_USERS=all, R18 stage 2) runs every command in <co>
     instead, the ratchet's probes and the stamp writes too, each by path, never by cwd;
@@ -150,7 +153,7 @@ def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, inst
                 f"[loop] WARNING: the architecture ratchet's tools are still not ready in {co} "
                 "(checkout behind origin/develop, or install failed)"
             )
-    if not ratchet("active-ui"):
+    if not ui and not ratchet("active-ui"):
         return
     want = git_out("-C", co, "rev-parse", "-q", "--verify", "origin/develop:ui/package-lock.json")
     if not gitdir:
@@ -160,10 +163,10 @@ def ensure_arch_tools(co, log, track=None, ratchet_timeout=RATCHET_TIMEOUT, inst
         and _stamp(os.path.join(gitdir, "harnest-ui-deps")) == want
     ):
         return
-    log.say(f"[loop] installing the UI's tools for the UI architecture ratchet ({co})")
+    log.say(f"[loop] installing the UI's tools ({co})")
     if logged(["npm", "ci", "--prefix", "ui"], ["npm", "ci", "--prefix", os.path.join(co, "ui")]):
         stamp(os.path.join(gitdir, "harnest-ui-deps"), want)
     else:
         log.say(
-            f"[loop] WARNING: npm ci --prefix ui failed in {co}; the UI ratchet will refuse hand-offs until it works"
+            f"[loop] WARNING: npm ci --prefix ui failed in {co}; the UI ratchet and the UI review can't run until it works"
         )

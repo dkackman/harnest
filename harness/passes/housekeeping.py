@@ -22,7 +22,7 @@ from . import common
 
 USAGE = "usage: python3 -m harness.passes.housekeeping run | park <issue> <reason> | labels"
 LABELS = (
-    "backend:shared backend:cuda backend:mps verified-on:mps claim-moved arch-review consolidation delegate:passed"
+    "backend:shared backend:cuda backend:mps verified-on:mps claim-moved arch-review ui-review consolidation delegate:passed"
 ).split()
 
 
@@ -223,7 +223,7 @@ def run(c):
     return ok
 
 
-def park(c, n, reason):
+def park(c, n, reason, *labels_too):
     """#n goes to Don for an environment problem the driver hit, keeping its other labels, with how
     to hand it back."""
     labels = common._labels(c, n)
@@ -232,7 +232,8 @@ def park(c, n, reason):
     owner = next((x for x in labels if x.startswith("owner:")), "")
     off = ["--remove-label", owner] if owner not in ("", "owner:don") else []
     c.log.say(f"[loop:#{n}] parking with owner:don: {reason}")
-    ok = _edit(c, n, *off, "--add-label", "owner:don", "--add-label", "status:needs-approval") and _comment(
+    add = [w for x in ("owner:don", "status:needs-approval", *labels_too) for w in ("--add-label", x)]
+    ok = _edit(c, n, *off, *add) and _comment(
         c,
         n,
         f"Parked by the loop driver: {reason}.\n\n**Decision for Don:** fix what the driver hit, then hand this back "

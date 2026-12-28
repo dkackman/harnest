@@ -185,8 +185,20 @@ After the verdict:
     what a user sees in a browser: pages, clicks, typed text, the text
     that appears, and API answers faked through `ui-check`. vitest is the
     builder's own check before hand-off, like pytest, never the tester's.
-    Any other stage with no MCP surface names who verifies it instead,
-    and that line is one more thing Don approves. That is never the
+    A stage that only refactors `ui/` code, where a claim about the code
+    is the whole point, is verified by the UI review. Its entry carries
+    three lines, which Don approves with the plan and decompose copies:
+    `UI invariant:` (the claim), `Check:` (one of `` no-match `<regex>` in
+    `<glob>`... ``, `` types `<tsconfig>` ``, `` eslint `<rule>` in
+    `<path>`... ``, `` metric `<name>` at most <n> ``, paths from `ui/`) and
+    `After review:` (`close`, or `tester` when a user would also see a
+    change). The check must fail on today's code. Search for what the
+    regex finds before you write it. For types, `tsconfig.app.json` and
+    `tsconfig.e2e.json` can pass; `tsconfig.json` and `tsconfig.node.json`
+    report unresolved modules today. A claim no check fits is not this
+    review's, nor is a stage that also changes `dw/`, `dw_mcp/` or
+    `plugins/`: the tester verifies that one after the review. Any other stage with no MCP surface names who verifies it
+    instead, and that line is one more thing Don approves. That is never the
     tester: it has no checkout and no shell beyond its runners. In a
     probe stage whose kit is a script or workflows in the checkout, the
     builder runs the scripts and GPU arms, saves the workflows into the

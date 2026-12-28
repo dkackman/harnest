@@ -62,6 +62,7 @@ def norm(text):
 class Parity(tc.World):
     maxDiff = None
     NOT_LOGGED = re.compile(r"$^")  # the bash pass's lines the port drops on purpose
+    NEW_ENV = ()  # what the port tells its session and bash never did, by prefix
 
     def setUp(self):
         super().setUp()
@@ -101,7 +102,7 @@ class Parity(tc.World):
         for a in sorted(self.t.glob("cap.*.argv")):
             base = str(a)[: -len(".argv")]
             read = lambda ext, base=base: norm(Path(base + ext).read_text()) if os.path.exists(base + ext) else None  # noqa: E731
-            env = [ln for ln in read(".env").splitlines() if not ln.startswith(NOT_THE_SESSIONS)]
+            env = [ln for ln in read(".env").splitlines() if not ln.startswith((*NOT_THE_SESSIONS, *self.NEW_ENV))]
             got["sessions"].append(
                 {
                     "argv": [norm(w) for w in a.read_bytes().decode().split("\0")[:-1]],

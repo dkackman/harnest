@@ -126,7 +126,8 @@ def run_item(queue, n, c):
         r = c.role("lead")
         common.run_agent(
             c, "lead", f"#{n}", c.decompose_budget if kind == "decompose" else r.budget, r.provider, r.model, r.effort,
-            kind, prompt, cwd=tree, label=label, plain=True, env={"DW_URL": c.url},
+            kind, prompt, cwd=tree, label=label, plain=True,
+            env={"DW_URL": c.url, "HARNEST_SESSION_KIND": kind},  # the guard: only these two add ui-review
             flags=[*c.mcp_flags(), *session.ISOLATION_FLAGS, *flags.lead_design(c.mcp_name)],
         )  # fmt: skip
 

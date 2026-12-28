@@ -2294,6 +2294,7 @@ role_prompt() {
     curator:review)     set -- core review ;;
     reviewer:docs)      set -- core docs ;;
     reviewer:arch)      set -- core arch ;;
+    reviewer:ui)        set -- core ui ;;
     delegate:rule)      set -- core rule ;;
     release:review)     set -- core review ;;
     release:notes)      set -- core notes ;;

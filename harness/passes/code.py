@@ -32,6 +32,7 @@ Exit 0 when a session ran or nothing was ready, 1 when it could not start
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -85,7 +86,8 @@ def run_agent(c, role, tag, budget, provider, model, effort, kind, prompt):
         c, role, tag, budget, provider, model, effort, kind, prompt, cwd=c.cwd, flags=c.implementer_flags()
     )
     if ok is not None and tag.startswith("#") and f"{role}:{kind}" in PASS_KINDS:
-        arch_review_after(int(tag[1:]), c.base_commit or "", c.cwd, repo=c.ticket_repo, say=c.log.say)
+        for after in (arch_review_after, ui_review_after):
+            after(int(tag[1:]), c.base_commit or "", c.cwd, repo=c.ticket_repo, say=c.log.say)
     return ok
 
 
@@ -116,23 +118,9 @@ def set_base_commit(c):
     ensure_arch_tools(c.source_dir, c.log)
 
 
-def arch_review_after(n, base, source_dir, repo=None, say=print):
-    """After a session that may hand off code: when #n is now handed off and
-    develop moved under dw/ or dw_mcp/ since <base>, queue the architecture
-    review ahead of the verify (the arch-review label and a marker comment
-    naming the range, which the reviewer reads back). <source_dir> is the
-    checkout the session worked in: its code tree when the driver made one. At
-    AGENT_USERS=all that tree is the agent's, so the fetch and the reads are made in
-    Don's mirror, HARNEST_DW_MIRROR (R18 stage 2); below `all` the tree, as before."""
-    repo = repo or os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow"
-    if not base:
-        return
-    out = _gh("issue", "view", str(n), "--repo", repo, "--json", "labels", "--jq", '[.labels[].name] | join(",")')
-    if out is None:
-        return
-    labels = "," + out.strip() + ","
-    if ",status:fixed-pending-verify," not in labels or ",arch-review," in labels:
-        return
+def develop_head(n, source_dir, say, what):
+    """origin/develop's commit as it is now, or None (said why, naming <what> goes without).
+    <source_dir> is the session's checkout; at AGENT_USERS=all Don's mirror is read instead."""
     # develop's head into this checkout's own FETCH_HEAD (per worktree), never into the
     # refs/remotes the code trees share with SOURCE_DIR: the driver serializes every fetch
     # that writes those, and this runs beside other code items (R17 1b)
@@ -152,17 +140,43 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
     if f.returncode != 0:  # FETCH_HEAD would be an earlier fetch's: no guess
         say(
             f"[reviewer:#{n}] WARNING: could not fetch origin/develop in {source_dir} "
-            f"({f.stderr.strip()[-200:]}); no architecture review check for this hand-off"
+            f"({f.stderr.strip()[-200:]}); no {what} for this hand-off"
         )
-        return
+        return None
     head = _git_out("-C", source_dir, "rev-parse", "-q", "--verify", f"{ref or 'FETCH_HEAD'}^{{commit}}")
     if ref:
         git("-C", source_dir, "update-ref", "-d", ref, timeout=60)
     if not head:
         say(
-            f"[reviewer:#{n}] WARNING: origin/develop read empty after a good fetch in {source_dir}; no architecture review check for this hand-off"
+            f"[reviewer:#{n}] WARNING: origin/develop read empty after a good fetch in {source_dir}; "
+            f"no {what} for this hand-off"
         )
+        return None
+    return head
+
+
+def arch_review_after(n, base, source_dir, repo=None, say=print):
+    """After a session that may hand off code: when #n is now handed off and
+    develop moved under dw/ or dw_mcp/ since <base>, queue the architecture
+    review ahead of the verify (the arch-review label and a marker comment
+    naming the range, which the reviewer reads back). <source_dir> is the
+    checkout the session worked in: its code tree when the driver made one. At
+    AGENT_USERS=all that tree is the agent's, so the fetch and the reads are made in
+    Don's mirror, HARNEST_DW_MIRROR (R18 stage 2); below `all` the tree, as before."""
+    repo = repo or os.environ.get("TICKET_REPO") or "dkackman/diffusers-workflow"
+    if not base:
         return
+    out = _gh("issue", "view", str(n), "--repo", repo, "--json", "labels", "--jq", '[.labels[].name] | join(",")')
+    if out is None:
+        return
+    labels = "," + out.strip() + ","
+    if ",status:fixed-pending-verify," not in labels or ",arch-review," in labels:
+        return
+    head = develop_head(n, source_dir, say, "architecture review check")
+    if not head:
+        return
+    if agent_user.mode() == "all":
+        source_dir = os.environ["HARNEST_DW_MIRROR"]
     if head == base:
         return
     files = _git_out("-C", source_dir, "diff", "--name-only", base, head, "--", "dw", "dw_mcp")
@@ -189,6 +203,33 @@ def arch_review_after(n, base, source_dir, repo=None, say=print):
         os.unlink(board.REPO / "logs" / f".snapshot{'' if target == 'lem' else '.' + target}.json")
     except OSError:
         pass
+
+
+def ui_review_after(n, base, source_dir, repo, say=print):
+    """After a session that may land code: when #n's ticket asks for the UI review (the ui-review
+    label, never added here) and #n is now handed off, or a commit naming it landed ahead of that, a
+    marker comment names the range on develop it was built over, for the reviewer's diff and the
+    check's before side (R20)."""
+    out = _gh("issue", "view", str(n), "--repo", repo, "--json", "labels", "--jq", "[.labels[].name]") if base else None
+    labels = set(json.loads(out)) if out else set()
+    if "ui-review" not in labels:
+        return
+    head = develop_head(n, source_dir, say, "UI review range")
+    if not head or head == base:
+        return
+    if agent_user.mode() == "all":
+        source_dir = os.environ["HARNEST_DW_MIRROR"]
+    landed = ("log", "-1", "--format=%h", "-E", f"--grep=#{n}([^0-9]|$)", f"{base}..{head}", "--", "ui")
+    if "status:fixed-pending-verify" not in labels and not _git_out("-C", source_dir, *landed):
+        return
+    body = (
+        f"<!-- harnest:ui-review {base} {head} -->\n"
+        f"The UI review's range, from the loop driver: `{base[:10]}..{head[:10]}` on `develop`. The driver runs the "
+        "ticket's `Check:` on the code before and after it, and the reviewer reads the change against the "
+        "ticket's `UI invariant:`."
+    )
+    if _gh("issue", "comment", str(n), "--repo", repo, "--body", body) is None:
+        say(f"[reviewer:#{n}] could not comment the UI review's range (gh failed); the reviewer works without it")
 
 
 # --- the implementer ----------------------------------------------------------
