@@ -37102,9 +37102,10 @@ source: tester, spec for #2310 from #2308's plan v3 (claude-fable-5-2 via anthro
 GPU, three short SD 1.5 runs. `workspace="regression-complete"`. L is C-F1837's workflow.
 
 Setup:
-1. **One step:** `templates/text-to-image` with `arguments={"prompt": "a red apple on a table", "width": 768,
-   "height": 768, "num_inference_steps": 300, "seed": 1842}`. Validate, run, and sample as in C-F1837 step 3
-   until it succeeds, then `get_job` once more.
+1. **One step:** take L, set `id` to `qa-c-f1842` and `seed` to 1842, and make `shot` a single step: remove its
+   `for_each` and the `shots` variable, and set `"prompt": "a red apple on a table"` and
+   `"num_inference_steps": 300`. Validate, run, and sample as in C-F1837 step 3 until it succeeds, then
+   `get_job` once more.
 2. **Cancelled:** run L with `seed` 18421. Sample until a reply shows `progress.time_left` as an object, then
    `cancel_job`, wait for the job to reach `cancelled`, and `get_job`.
 3. **Failed:** run L with `seed` 18422 and its fourth entry's `prompt` replaced by one that makes that member
