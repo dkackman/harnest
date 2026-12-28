@@ -132,10 +132,11 @@ if id harnest-agent >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-c
   echo fixed > "$D/dw/m.py"; echo "expects: fixed" > "$D/tests/test_m.py"; dg commit -qam fix
   cat > "$D/venv/bin/python" <<'EOF'
 #!/usr/bin/env bash
+case "$*" in *--version*) echo "pytest 8"; exit 0 ;; esac
 grep -q "expects: $(cat dw/m.py)" tests/test_m.py || echo "FAILED tests/test_m.py::test_m - no"
 echo "ERROR tests/test_mac.py - always"
 printf 'a byte that is no UTF-8: \351\n'
-[ ! -e "$PYTEST_DIES" ] || grep -q broken dw/m.py || { [ "$(cat "$PYTEST_DIES")" = internal ] && echo "no tests ran in 0.00s"; exit 3; }
+[ ! -e "$PYTEST_DIES" ] || grep -q broken dw/m.py || { case "$(cat "$PYTEST_DIES")" in internal) echo "no tests ran in 0.00s" ;; interrupt) echo "1 error in 0.01s"; exit 2 ;; esac; exit 3; }
 echo "1 error in 0.01s"
 exit 1
 EOF
@@ -196,16 +197,26 @@ EOF
   touch "$T/wrong"; replay wrong all; rm "$T/wrong"
   eq  "replay at all: a test the fix breaks is counted" '["pass",1,"fail"]' "$(row wrong | jq -c '.[0:3]')"
   # a suite the fix stops from finishing is no clean score, closing line or not
-  for how in silent internal; do
+  for how in silent internal interrupt; do
     echo "$how" > "$T/dies"; replay "$how" all; rm "$T/dies"
     eq  "replay at all: a suite that no longer finishes ($how) is not clean" '["pass",null,"crash"]' "$(row "$how" | jq -c '.[0:3]')"
   done
   has "  and the judge is told" "the test suite no longer finishes" "$(cat "$T/judge")"
+  # a venv that is gone is not the candidate's crash
+  mv "$D/venv" "$D/venv.off"; BENCH_RESCORE=1 replay wrong all; mv "$D/venv.off" "$D/venv"
+  has "  a venv that cannot start pytest is not scored" "cannot run pytest" "$(cat "$T/replay.wrong")"
+  eq  "  and adds no row" 1 "$(row wrong | grep -c .)"
+  # a run that stops before its session leaves nothing of the last one to rescore
+  mv "$H/logs/bench" "$H/logs/bench.off"; mkdir "$H/logs/bench"
+  mv "$D/venv" "$D/venv.off"; replay wrong all; mv "$D/venv.off" "$D/venv"
+  rm -rf "$H/logs/bench"; mv "$H/logs/bench.off" "$H/logs/bench"
+  has "  a run with no baseline says so" "no baseline" "$(cat "$T/replay.wrong")"
+  eq  "  and leaves nothing of the session before it" "" "$(cd "$T/work/wrong/7" && ls agent.* HANDOFF.md session.* 2>/dev/null)"
   # clones: another label's go after a week unused, this label's own never, glob characters or not
   replay 'm[1m]' all
   touch -t 202601010000 "$T/root/clones/bench/all" "$T/root/clones/bench/m[1m]"
   replay 'm[1m]' all
-  eq  "  another label's old clones are cleared, recent ones and its own stay" "internal m[1m] silent wrong" "$(ls "$T/root/clones/bench" | xargs)"
+  eq  "  another label's old clones are cleared, recent ones and its own stay" "internal interrupt m[1m] silent wrong" "$(ls "$T/root/clones/bench" | xargs)"
   patch="$(cksum < "$T/work/all/7/agent.patch")"; rows="$(row all | grep -c .)"
   BENCH_RESCORE=1 replay all all
   has "  a rescore without its clone says so" "its clone is gone" "$(cat "$T/replay.all")"

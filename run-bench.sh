@@ -162,8 +162,9 @@ pytest_failures() {
   local out="$1" dir="$2" rc=0; shift 2
   agent_clone_run "$dir" env PYTHONPATH="$dir" venv/bin/python -m pytest -q -rfE -p no:cacheprovider "$@" > "$out.log" 2>&1 || rc=$?
   LC_ALL=C sed -E -n 's/^(FAILED|ERROR) ([^ ]+).*/\2/p' "$out.log" | sort -u > "$out"
-  # 0 passed, 1 failed, 5 none collected; 2 is a collection error, which names its files, or an interrupt
-  case "$rc" in 0|1|5) ;; 2) [ -s "$out" ] || rc=3 ;; *) rc=3 ;; esac
+  # 0 passed, 1 failed, 5 none collected; 2 is a collection error, or an interrupt, which can
+  # follow ordinary failures
+  case "$rc" in 0|1|5) ;; 2) LC_ALL=C grep -Eq 'errors? during collection' "$out.log" || rc=3 ;; *) rc=3 ;; esac
   if [ "$rc" = 3 ] || ! LC_ALL=C grep -Eq '(^|[^a-z])in [0-9.]+s' "$out.log"; then
     rm -f "$out"; echo "[bench] pytest did not finish in $dir: $(tail -n 1 "$out.log" | LC_ALL=C cut -c1-200) ($out.log)" >&2; return 1
   fi
@@ -216,7 +217,8 @@ run_case() {
       in_clone git reset -q --hard "$(cat "$out/agent.sha")" && in_clone git clean -qfd
     fi
   else
-  rm -f "$out/agent.sha" "$out/agent.commits"   # an earlier run's under this label
+  # an earlier run's under this label: a rescore must never read them as this one's
+  rm -f "$out"/{agent.sha,agent.commits,agent.files,agent.patch,HANDOFF.md,session.jsonl,session.log}
   make_clone "$prefix" "$dir"
   agent_clone_run / touch "$CLONES/${slot%/*}"   # in use: another label's run clears old ones
   if [ ! -f "$base" ]; then
@@ -291,10 +293,10 @@ $(runtime_note implementer "$IMPLEMENTER_PROVIDER" "$IMPLEMENTER_MODEL")" \
   # candidate's doing: a row with no count, never a clean one.
   if pytest_failures "$out/failures.txt" "$dir" || pytest_failures "$out/failures.txt" "$dir"; then
     newfail="$(comm -13 "$base" "$out/failures.txt" | tee "$out/new-failures.txt" | wc -l | tr -d ' ')"
-  elif in_clone true; then
+  elif in_clone venv/bin/python -m pytest --version >/dev/null 2>&1; then   # pytest itself still starts
     newfail=null hidden=crash
   else
-    echo "$tag cannot run anything in $dir: not scored; BENCH_RESCORE=1 tries again" >&2; return 0
+    echo "$tag cannot run pytest in $dir (its venv is $SOURCE_DIR/venv): not scored; BENCH_RESCORE=1 tries again" >&2; return 0
   fi
 
   # The real fix's tests against the agent's code: those test files go back
