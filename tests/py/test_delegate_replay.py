@@ -244,6 +244,25 @@ echo '{{"result": "{{}}", "total_cost_usd": 0.5}}'
         with mock.patch.object(script.gitops, "run_bounded", lambda a, c, t, *r, **k: bounded(a, c, 1, *r, **k)):
             self.slow(self.assertRaisesRegex(TimeoutError, "timed out after 1s"))
 
+    def test_a_session_that_never_started_is_no_answer(self):
+        (self.d / "bin" / "sudo").write_text("#!/bin/bash\necho 'sudo: a password is required' >&2; exit 1\n")
+        with self.assertRaisesRegex(RuntimeError, "exited 1: sudo: a password is required"):
+            self.session("all")
+
+    def test_a_closed_terminal_ends_it_as_a_stop_does(self):
+        for sig in script.gitops.STOP_SIGNALS:
+            self.addCleanup(signal.signal, sig, signal.getsignal(sig))
+        signal.signal(signal.SIGHUP, signal.SIG_DFL)  # nohup ignores it
+
+        def hang_up(_args):
+            os.kill(os.getpid(), signal.SIGHUP)
+            time.sleep(5)
+
+        with mock.patch.dict(os.environ, {"AGENT_USERS": "0"}), mock.patch.object(script, "score", hang_up):
+            with self.assertRaises(SystemExit) as e:
+                script.main(["score"])
+        self.assertEqual(128 + signal.SIGHUP, e.exception.code)
+
     def test_a_mode_that_is_none_is_refused(self):
         with mock.patch.dict(os.environ, {"AGENT_USERS": "nonsense"}), redirect_stderr(io.StringIO()):
             self.assertEqual(2, script.main(["score"]))

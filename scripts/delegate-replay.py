@@ -182,6 +182,8 @@ def _session(model: str, effort: str, system: Path, message: str, cwd: Path) -> 
     try:
         out = json.loads(p.stdout)
     except ValueError:
+        if p.returncode:  # sudo refused it, or claude never started: no answer either
+            raise RuntimeError(f"the session exited {p.returncode}: {(p.stderr or p.stdout).strip()[-300:]}") from None
         out = {"result": p.stdout, "is_error": True}
     out["returncode"] = p.returncode
     out["stderr"] = p.stderr[-2000:]
@@ -290,7 +292,7 @@ def main(argv=None) -> int:
     except ValueError as e:
         print(f"delegate-replay.py: {e}", file=sys.stderr)
         return 2
-    session.stop_on_sigterm()  # a session under way is stopped with it
+    session.stop_once()  # TERM, a closed terminal or Ctrl-C: a session under way, in its own group, is stopped with it
     if args.cmd != "score":
         refresh_source()
     return {"cases": cases, "run": run, "score": score}[args.cmd](args)
