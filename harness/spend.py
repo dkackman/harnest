@@ -1,5 +1,7 @@
 """The dated spend record, logs/spend.tsv: one line per session attempt that
-reported a cost, as date, epoch, dollars and label, tab-separated.
+reported a cost, as date, epoch, dollars, label and model, tab-separated.
+The model is the id the session's init event resolved to, `-` when the log
+names none; lines written before 2026-12-27 have no model field.
 
 DAY_BUDGET_USD is checked against it, because loop.log carries HH:MM:SS
 only. providers.sh (spend_record, spend_today, day_budget_reached) writes
@@ -32,6 +34,19 @@ def cost_in(last):
     return cost
 
 
+def model_in(last):
+    """The model id on the first model: line of one rendered session (the
+    init event's, before anything the session itself wrote), or "-"."""
+    try:
+        with open(last, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if line.startswith("model: "):
+                    return (line.split()[1:] or ["-"])[0]
+    except OSError:
+        pass
+    return "-"
+
+
 def _day(day=None):
     return day or time.strftime("%Y-%m-%d")
 
@@ -43,7 +58,7 @@ def record(logs, label, last, day=None, clock=time.time):
     cost = cost_in(last)
     if cost is None:
         return None
-    line = f"{_day(day)}\t{int(clock())}\t{cost:.2f}\t{label}\n"
+    line = f"{_day(day)}\t{int(clock())}\t{cost:.2f}\t{label}\t{model_in(last)}\n"
     try:
         with open(os.path.join(logs, NAME), "a", encoding="utf-8") as fh:
             fh.write(line)

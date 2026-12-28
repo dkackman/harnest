@@ -99,6 +99,13 @@ blind spots, and the tester's independent one is the point.
   issue's `expected:`, and a call you suggest is one input to it, not the
   test. In a batch, comment on each issue exactly what shipped for *it*, so
   the tester can tell which fix it is verifying.
+- When the issue is a bug, put one line of its own in that comment naming
+  the change that introduced it: `introduced-by: #<issue> <commit>`, or
+  `introduced-by: <commit>` when the commit names no issue. Use what you
+  learned finding the cause, plus a `git log -S` or `git blame` or two. Name
+  a commit only if its diff shows the bug starting there, not because it
+  last touched the line; otherwise write `introduced-by: unknown`. A wrong
+  cause is worse than none.
 - If every file the fix changed is text neither the server nor the plugin
   serves (the README, a `docs/` page that isn't a guide in the `GUIDES`
   table of `dw/server/guides.py`, other repository prose), add the
