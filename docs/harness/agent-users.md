@@ -611,22 +611,35 @@ What is left is `AGENT_ROOT/clones.don-<date>`, your clones that section 14 move
 `master`, with nothing unpushed or stashed. Your own working clones (`diffusers-workflow`,
 `harnest`) are not part of this.
 
+On 2026-12-27 a plain clone went back to `~/src/dkackman/dw-agent`, with the worktrees
+`dw-agent-plugin` and `dw-agent-plugin-mini-ai` beside it, so that regression could run from Controls
+at `0` until section 15 is live. They are clones and exports of `develop`, with no work in them. They
+go too, once a Controls run and a nightly have passed as `harnest-tester`, and never while a
+regression run is up.
+
 1. Check again that nothing would be lost. Each command should print nothing:
 
    ```sh
    cd /Users/Shared/harnest/clones.don-20261217
-   for c in dw-agent dw-agent-mini-ai; do
+   for c in dw-agent dw-agent-mini-ai ~/src/dkackman/dw-agent*; do
      git -C $c status --porcelain --ignored
      git -C $c log --oneline --branches --not --remotes
      git -C $c stash list
-     git -C $c worktree list | tail -n +2
    done
+   git -C dw-agent worktree list | tail -n +2; git -C dw-agent-mini-ai worktree list | tail -n +2
    ```
 
-2. Move it out of the way for a week: `mv /Users/Shared/harnest/clones.don-20261217 ~/.Trash/`.
+2. Move them out of the way for a week, all of them, the restored clone with its two worktrees:
+
+   ```sh
+   pgrep -fl 'drivers.(fleet|regression)|run-regression' # prints nothing, or wait
+   mkdir ~/.Trash/dw-clones-old
+   mv /Users/Shared/harnest/clones.don-20261217 ~/src/dkackman/dw-agent* ~/.Trash/dw-clones-old/
+   ```
+
 3. Empty the Trash once a nightly regression, a weekly bench and a day of the loop have run.
 
-To go back before that, move the folder back. After it, clone again:
+To go back before that, move the folders back to where they were. After it, clone again:
 `git clone -b develop https://github.com/dkackman/diffusers-workflow.git ~/src/dkackman/dw-agent`,
 then run `bash ./install.sh` in it ([operating.md](operating.md), "Preconditions"). A run at `AGENT_USERS=0` or `consumer`
 needs that clone, so make it first if you roll back to either.
