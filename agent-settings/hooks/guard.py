@@ -4306,6 +4306,8 @@ def main():
     if data.get("tool_name") != "Bash":
         return
     cmd = fold_case(data.get("tool_input", {}).get("command", ""))
+    if re.search(r"\$(?:\\\n)+['\"({]", cmd):  # bash joins them first; the readers below would not
+        deny("no line break between a $ and the quote or bracket after it: write them together.")
     stripped, written = heredoc_cut(inline_cat_subs(cmd))  # a quoted-delimiter heredoc body is data, not commands
     subsegs, inner, residual = substitutions(stripped)
     segs = segments(stripped) + subsegs

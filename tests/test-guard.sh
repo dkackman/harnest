@@ -186,6 +186,11 @@ rowr 2 "$HARNEST/scripts/perf-check.sh x && date"
 rowr 2 "x=\$($HARNEST/scripts/perf-check.sh x)"
 rowr 0 "$HARNEST/scripts/file-advisory.sh --summary 'a; b & cd d' --description-file /tmp/y --severity low" /tmp
 rowr 0 'wc -l scripts/perf-check.sh'
+# a $ parted from its quote or bracket by a line continuation, whatever the role
+for r in implementer lead curator reviewer consumer; do
+  for q in "'" '"' '(' '{'; do row 2 $r "" $none "$(printf 'echo $\\\n%sx' "$q")"; done
+done
+row 0 lead "" $none "$(printf 'echo $HOME \\\n"x"')"
 # text in single quotes runs nothing, so a finding may quote code; everywhere else it runs
 fa="$HARNEST/scripts/file-advisory.sh" tail="--description-file /tmp/a.md --severity high"
 rowr 0 "$fa --summary 'SE-F023: \`eval\` ran' $tail" /tmp
