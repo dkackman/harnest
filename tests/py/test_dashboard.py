@@ -16,6 +16,9 @@ HERE = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("dash_serve", HERE / "dashboard" / "serve.py")
 serve = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(serve)
+# state() starts a background GitHub read when no live loop has one: never from here. It would be a
+# real one, and its thread can outlive its test and call the `_gh` a later one put in its place.
+serve.ATTENTION.poke = lambda key, force=False: None
 
 LOG = """\
 === 09:00:00 regression run (anthropic/claude-sonnet-5-5, level=smoke, suite=/h/s.md, workspace=regression-smoke, target=lem, head=develop @ abc1234, 3 cases in sessions of 2) ===
