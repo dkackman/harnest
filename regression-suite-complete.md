@@ -37155,7 +37155,6 @@ rendered has finished (a figure built from the near-zero time of reused members,
 work ahead).
 cleanup: `delete_output(job_id=…)` for the three jobs.
 ### C-F1844 — a small repo that isn't cached downloads whole: listed with a total while it runs, ends `completed`, and is then a row in `list_models`
-pending: #2309
 source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
 No GPU; a few MB of download. C-F1577 covers the repo that is already cached; this is the one that isn't.
 Candidates, all tiny public test repos, in this order: `hf-internal-testing/tiny-stable-diffusion-pipe`,
@@ -37219,7 +37218,6 @@ cleanup: none (the partial files stay, as after C-F472).
 metrics: none.
 
 ### C-F1846 — `download_model` of a repo the Hub doesn't have is refused or fails with a message that names the repo and says it wasn't found, and leaves nothing cached
-pending: #2309
 source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
 No GPU, no download. SE-F019 covers the malformed id, refused before any request; this id is well formed and
 names no repo.
