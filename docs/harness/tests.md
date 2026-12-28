@@ -3,7 +3,7 @@
 Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling files: Running → `running.md`, Tests → `tests.md`, Permissions → `permissions.md`, Ticket protocol → `ticket-protocol.md`, the component list → `components.md`.
 
 `tests/run.sh [name]` runs every `tests/test-*.sh` (plain bash on `tests/lib.sh`, no bats).
-Twenty files:
+One line for each:
 - `test-dw-setup.sh`: `tools/dw-setup` (harnest#458) offline: `remote.py` on a fake checkout with a
   stub `dw`, reached through `dw-setup.py` and a stub `ssh`. It covers seed, remove and stat
   steps, trees with hashes before and after each run, the throwaway `HOME` (deleted, and with no
@@ -86,8 +86,8 @@ Twenty files:
   in the README or a `docs/harness/` page (the knobs live in `knobs.md`).
 - `test-providers.sh`: the shared helpers. Session outcomes on canned logs, the stream
   renderer against `tests/fixtures/stream.expected`, model/effort validation, the
-  no-progress ledger, `handoff_count`, `park_external_issues`, the driver lock, suite commits,
-  the board snapshot cache, the spend record with `day_budget_reached`, and `status_board_from`
+  driver lock, suite commits,
+  the board snapshot cache, the spend record, and `status_board_from`
   byte for byte against what the board printed (`tests/fixtures/status-board.json` and
   `.expected`).
 - `test-python.sh`: the `harness/` unit tests in `tests/py/` (stdlib `unittest`). R18's suite-tree hardening:
@@ -198,6 +198,9 @@ Twenty files:
   label gate still refuses its failure; the message names the gate's base under the fallback), `develop_tip` ignoring a global `url.*.insteadOf`, the tip read with `ls-remote` even when the local
   `origin/develop` was moved onto the failure, and the fallback to `HARNEST_BASE_COMMIT` when
   `HARNEST_DEVELOP_REMOTE` is unset or unreachable.
+- `test-tickets.sh`: `harness/tickets.py` by the `gh` calls it makes and the ledger it leaves: the
+  no-progress ledger with concurrent writers and a stale lock, the hand-off count, and claims with
+  their ties. The rest is in `tests/py/test_tickets.py`, held to what the bash helpers answered.
 - `test-ui-check.sh`: `tools/ui-check/ui-check.mjs` against a fixture page on 127.0.0.1:
   steps, mocks built from the real answer (and a status), stubs (POST on write routes only, GET
   anywhere on the origin), abort, the rerun route allowed and restart-batch blocked, inspect's

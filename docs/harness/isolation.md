@@ -23,7 +23,7 @@ differs by role is what gets approved automatically.
   denies destructive or exfiltrating actions. The classifier's description of the
   environment is [`agent-settings/implementer.json`](../../agent-settings/implementer.json),
   passed with `--settings`.
-- **Feature lead, design and decompose:** `dontAsk` plus `LEAD_DESIGN_PERMISSION_FLAGS`:
+- **Feature lead, design and decompose:** `dontAsk` plus `lead_design()` in `harness/passes/flags.py`:
   read-only source, read-only git, read-only `dw`, `gh issue`, `WebFetch`, and writes only
   to /tmp and to its own plan comment. Its builds and close-outs use the implementer's
   flags.

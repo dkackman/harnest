@@ -101,7 +101,14 @@ def issue_context(repo: str, n: int, brief: bool = False, owner: str | None = No
 def issue_fingerprint(repo: str, n: int) -> str:
     """State, sorted labels, harnest marker lines and SHAs cited in `progress:`
     comments, then `|passed=<sha>:<case> ...` when a tester's partial checks
-    recorded any (harnest#585), all from the owner's comments; "" on failure."""
+    recorded any (harnest#585), all from the owner's comments; "" on failure.
+
+    What "made progress" means to the ledger below. Markers count because some
+    lead sessions move a feature on with a marker alone. Cited SHAs count because
+    a fix working down a long list keeps `owner:implementer` and pushes a commit
+    per session (#1235 was parked after two, harnest#184). Only the owner's
+    comments do: the repo is public, and a stranger's could keep an issue from
+    ever parking."""
     raw = _gh("issue", "view", str(n), "--repo", repo, "--json", "state,labels,comments")
     if not raw:
         return ""
@@ -122,7 +129,10 @@ def issue_fingerprint(repo: str, n: int) -> str:
 
 def handoff_count(repo: str, n: int) -> int:
     """`labeled status:fixed-pending-verify` events since the last reopen or
-    hand-back (owner:don removed); 0 on any failure."""
+    hand-back (owner:don removed), so on an issue its owner has again, the
+    number of bounces. Don's hand-back starts the count again: one that ignored
+    his answer re-parked #499 before any session ran, twice (2026-09-27). 0 on
+    any failure, so a gh hiccup never escalates or parks by accident."""
     out = _gh(
         "api",
         "--paginate",
@@ -140,7 +150,10 @@ def handoff_count(repo: str, n: int) -> int:
 
 
 def triaged_issue(repo: str, n: int, owner: str) -> bool:
-    """A `triage:` comment by <owner> stands, with nothing since superseding it."""
+    """A `triage:` comment by <owner> stands, with nothing since superseding it:
+    no later comment of theirs that opens otherwise than `triage:` or `progress:` (a
+    bounce, a hand-back) and no reopen. A failed read is "not triaged": a second
+    triage costs a comment, a skipped one an unchecked fix."""
     raw = _gh("issue", "view", str(n), "--repo", repo, "--json", "comments")
     if not raw:
         return False
@@ -245,7 +258,9 @@ def _claim_winner(repo: str, n: int, labels: list[str]) -> str | None:
 
 def claim_issue(repo: str, n: int, target: str) -> bool:
     """Take `target:<target>` on <n>. False when another target holds it, gh
-    failed, or a tie lost: yielding beats a fix built twice."""
+    failed, or a tie lost: yielding beats a fix built twice. A tie is settled by
+    the issue's label events (_claim_winner), so both sides reach one answer:
+    yielding on every tie livelocked two loops started together (2026-10-08)."""
     mine = "target:" + target
     out = _gh("issue", "view", str(n), "--repo", repo, "--json", "labels", "--jq", ".labels[].name")
     if out is None:
@@ -360,7 +375,7 @@ def audit_issue(repo: str, n: int, role: str, say, target: str | None = None) ->
 
 
 def _ledger_lock(ledger: Path) -> bool:
-    """providers.sh's ledger_lock: mkdir <ledger>.lock, a dead or old holder's
+    """Concurrent items note progress at once: mkdir <ledger>.lock, a dead or old holder's
     lock taken over; gives up after about 30s."""
     lock = Path(str(ledger) + ".lock")
     tries = 0

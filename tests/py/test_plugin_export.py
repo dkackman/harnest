@@ -6,9 +6,11 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from harness import plugin_export
+from harness.passes import tester
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -123,19 +125,17 @@ class Export(unittest.TestCase):
 
     def test_plugin_loaded_reads_the_stamp(self):
         at = plugin_export.export(self.clone, "plugins/dw", self.dest)
-        line = subprocess.run(
-            [
-                "/bin/bash",
-                "-c",
-                '. ./providers.sh >/dev/null 2>&1; plugin_loaded "$1"',
-                "-",
-                str(self.dest / "plugins" / "dw"),
-            ],
-            cwd=REPO,
-            capture_output=True,
-            text=True,
-        ).stdout
+        d = str(self.dest / "plugins" / "dw")
+        line = tester.plugin_loaded(SimpleNamespace(plugin_dir=d))
         self.assertIn("version 1.2.3 at commit " + at, line)
+        # a git checkout with no stamp: git's own commit, asked as the clone's owner; and nothing at all
+        d = self.clone / "plugins" / "dw"
+        with mock.patch.object(tester.common, "tree_git", return_value="abc1234") as git:
+            line = tester.plugin_loaded(SimpleNamespace(plugin_dir=str(d)))
+            self.assertIn("version 1.2.3 at commit abc1234", line)
+            git.assert_called_once_with(str(d), "rev-parse", "--short", "HEAD")
+        line = tester.plugin_loaded(SimpleNamespace(plugin_dir=str(self.dest / "nope")))
+        self.assertIn("version unknown at commit unknown", line)
 
 
 if __name__ == "__main__":
