@@ -36951,7 +36951,11 @@ expected:
 2. **Then an object.** Every sample taken after the first member's `step_end` and before the last member's has
    `progress.time_left` as an object with `basis` `"members"`, `total` 6, a numeric `seconds`, and `finished`
    equal to the number of member `step_end` events at or before T. Across samples `finished` never falls and
-   takes each value it shows in order (1, 2, …), with no member counted twice.
+   takes each value it shows in order (1, 2, …), with no member counted twice. One exception: `time_left` may be
+   `null` once the last member is within half a second of the finished members' median time (each member's
+   `step_start` to `step_end`, from the event log), or past it. A `null` earlier than that still fails, and so
+   does `seconds` at or below 0. Event times are to 0.1 s, so a `null` within about 0.1 s of the half-second
+   line can't be judged: take another sample.
 3. **Never zero.** `seconds` is above 0 in every object. No sample shows 0, a negative number or a string.
 4. **Halfway is close.** For a sample with `finished` 3, `seconds` is within 35% of `E − T` (between 0.65 and
    1.35 times it).
@@ -36985,7 +36989,11 @@ expected:
 1. **Named while members run.** Every sample between the first and the last member's `step_end` has
    `progress.time_left` as an object with `basis` `"members"`, `total` 6, `seconds` above 0, and `not_counted`
    a list with exactly one entry, `"animatic"`.
-2. **Not nulled by the tail.** No sample in that span has `time_left` `null`.
+2. **Not nulled by the tail.** No sample in that span has `time_left` `null`. One exception, which holds for
+   arm 1 too: `time_left` may be `null` once the last member is within half a second of the finished members'
+   median time (each member's `step_start` to `step_end`, from the event log), or past it. A `null` earlier
+   than that still fails, and so does `seconds` at or below 0. Event times are to 0.1 s, so a `null` within
+   about 0.1 s of the half-second line can't be judged: take another sample.
 3. **Null while the task runs.** Every sample taken after the last member's `step_end` while the job is still
    `running` has `progress.time_left` `null`.
 4. **Gone at the end.** After the job succeeds, `get_job` shows no figure.
