@@ -1,4 +1,49 @@
 {
+ "Parity.test_a_fix_is_not_told_of_a_suite_tree 1": {
+  "argv": [
+   "-p",
+   "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. The repo owner is @dkackman; issues filed by any other login are not yours to work. This is a fix session: your role instructions for it are in your system prompt; follow them exactly, working ONLY issue #5 — plus any issue a `triage:` comment on #5 tells you to batch with it. Then stop.\n\nlem is running: develop @ SHA (as of HH:MM:SS).\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #5: issue 5\nlabels: owner:implementer, target:lem   filed by: @dkackman\n\nthe body of 5\nwith a second line\n\n\n--- comment by @dkackman at DATET00:00:00Z ---\ntriage: work\n\nRuntime: you are the implementer agent, running as model 'claude-sonnet-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a ticket hand-off comment, a wontfix or needs-info reason, a regression case you propose in a hand-off —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.",
+   "--append-system-prompt-file",
+   "<T>/h/logs/.prompt.implementer.fix.item.s1.md",
+   "--output-format",
+   "stream-json",
+   "--verbose",
+   "--model",
+   "claude-sonnet-5-6",
+   "--effort",
+   "medium",
+   "--autocompact",
+   "120000",
+   "--max-budget-usd",
+   "8",
+   "--mcp-config",
+   "<T>/h/logs/.mcp.X.json",
+   "--strict-mcp-config",
+   "--setting-sources",
+   "project,local",
+   "--tools",
+   "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,Skill,Agent,WebFetch,WebSearch,TodoWrite",
+   "--settings",
+   "<T>/h/agent-settings/implementer.json",
+   "--permission-mode",
+   "auto"
+  ],
+  "cwd": "<T>/src\n",
+  "env": [
+   "HARNEST_BASE_COMMIT=SHA",
+   "HARNEST_DW_FROZEN=0",
+   "HARNEST_ENV_FILE=/dev/null",
+   "HARNEST_HOOKS=<T>/h/agent-settings/hooks",
+   "HARNEST_ISSUE=5",
+   "HARNEST_LAST_SESSION=logs/.last-session.item.s1",
+   "HARNEST_ROLE=implementer",
+   "HARNEST_ROOT=<T>/h",
+   "HARNEST_SESSION_KIND=fix",
+   "HARNEST_TARGET=lem",
+   "HARNEST_TARGET_HOST=lem",
+   "HARNEST_TICKET_REPO=o/r"
+  ]
+ },
  "Parity.test_build_prompt_matches_bash 1": {
   "argv": [
    "-p",

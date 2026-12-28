@@ -608,6 +608,18 @@ class Parity(World):
         self.assertIn("You are running on a stronger model", words[1])  # the escalation branch
         self.assertIn("lem is running: develop @ abc1234 (as of HH:MM:SS)", words[1])
 
+    def test_a_fix_is_not_told_of_a_suite_tree(self):
+        tree = self.t / "tree"
+        tree.mkdir()
+        env = self.same(
+            "implementer:fix",
+            5,
+            [issue(5, ["owner:implementer"], [c(OWNER, "triage: work")])],
+            HARNEST_SESSION_TREE=str(tree),
+            HARNEST_SESSION_BASE="a" * 40,
+        )[3]
+        self.assertFalse([ln for ln in env if "HARNEST_SESSION_TREE" in ln or "HARNEST_SESSION_BASE" in ln], env)
+
     def test_fix_prompt_matches_bash_on_mini_ai(self):
         curl = self.t / "bin" / "curl"
         curl.write_text('#!/usr/bin/env bash\necho \'{"status":"ok","device":"mps","hostname":"mini-ai.lan"}\'\n')

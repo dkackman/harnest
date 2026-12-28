@@ -48,8 +48,11 @@ def base_env(environ=None):
         ("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "1800000"),
     ):
         e[k] = e.get(k) or default
-    # providers.sh resets SUITE_EDITS on every source; only run-loop.sh sets it.
+    # The caller sets these for the sessions that may edit a suite file (session_env): a tree the
+    # driver made for one of them is no other session's to be told of.
     e["SUITE_EDITS"] = "0"
+    e.pop("HARNEST_SESSION_TREE", None)
+    e.pop("HARNEST_SESSION_BASE", None)
     return e
 
 
