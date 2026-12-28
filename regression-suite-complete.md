@@ -37154,6 +37154,88 @@ It is a **finding** if a wholly cached run shows any figure, or if run 3 shows o
 rendered has finished (a figure built from the near-zero time of reused members, or one that counts them as
 work ahead).
 cleanup: `delete_output(job_id=…)` for the three jobs.
+### C-F1844 — a small repo that isn't cached downloads whole: listed with a total while it runs, ends `completed`, and is then a row in `list_models`
+pending: #2309
+source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
+No GPU; a few MB of download. C-F1577 covers the repo that is already cached; this is the one that isn't.
+Candidates, all tiny public test repos, in this order: `hf-internal-testing/tiny-stable-diffusion-pipe`,
+`hf-internal-testing/tiny-stable-diffusion-xl-pipe`, `hf-internal-testing/tiny-sd3-pipe`,
+`hf-internal-testing/tiny-flux-pipe`, `hf-internal-testing/tiny-random-bert`.
+1. `list_models()`. Let R be the first candidate with no row. If every candidate has a row, record the case as
+   **not run: every candidate is cached** (the MCP has no tool that deletes a Hub repo, C-F1027) and file a
+   harness issue asking for fresh candidates. That is not a pass. Note `disk_free`.
+2. `list_downloads()`: nothing for R is `downloading`.
+3. `download_model(repo_id=R, acknowledged_cost=true)`, then `list_downloads()` at once.
+4. `list_downloads()` until R's record leaves `downloading` (a few calls at most; it is a few MB).
+5. `list_models()`.
+6. `download_model(repo_id=R, acknowledged_cost=true)` again, then `list_downloads()`.
+expected:
+- Call 3 returns a record with an id, `repo_id: R`, `kind: "repo"` and `status` `downloading` or already
+  `completed`. `list_downloads` lists that id, with `started_at` set.
+- While it is `downloading`, the record carries progress as numbers: `downloaded` and `total`, with `downloaded`
+  never above `total` once `total` is known. A record that completed before the first poll meets this by its
+  final numbers.
+- Call 4 ends at `status: "completed"`, `error: null`, `finished_at` set, `downloaded == total` and `total > 0`.
+- Call 5 has a row for R with `nb_files > 0`, `size_on_disk > 0` and at least one revision, and `disk_free` is
+  not higher than at call 1.
+- Call 6, on the repo now cached, completes as C-F1577's does (`completed`, `downloaded == total`), and does not
+  fail or hang.
+It is a **finding** if the record ends `failed` or `cancelled`, never leaves `downloading`, completes with no row
+in `list_models`, or isn't in `list_downloads` at all. A candidate the Hub no longer serves (the record fails
+naming the repo as not found) is not a finding: take the next candidate and say which was dropped.
+cleanup: none possible over MCP (no delete tool); R stays cached, and the next pass takes the next candidate.
+metrics: none.
+
+### C-F1845 — starting a download that is already running is refused and names the first; after a cancel the repo is still a required download with a size
+pending: #2309
+source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
+No GPU. C-F472 covers the cancel itself (pending, then `cancelled`, nothing more written); this covers the
+second start, and what the cache says about the repo before and after. Setup: `list_models()`; if
+`stabilityai/sdxl-turbo` is fully cached (step 1 below answers `downloads_required: []`), record the case as
+**not run: sdxl-turbo is cached** and say so; that is not a pass. Let W be the JSON of
+`get_workflow("templates/text-to-image")` with its `model_name` set to `"stabilityai/sdxl-turbo"`, passed inline.
+1. `validate_workflow(workflow=W, workspace="regression-complete")`.
+2. `download_model(repo_id="stabilityai/sdxl-turbo", acknowledged_cost=true)`. This gives id D1.
+3. At once, the same call again.
+4. `list_downloads()`.
+5. `cancel_download(download_id=D1)`, then `list_downloads()` until D1 is no longer `downloading`.
+6. `validate_workflow(workflow=W, workspace="regression-complete")` again.
+7. `list_downloads()` once more.
+expected:
+- Call 1: `valid: true`, and `plan.downloads_required` has exactly one entry for `stabilityai/sdxl-turbo`, with a
+  numeric `gb` above 0 and the keys C-F524 names (`repo`, `gb`, `gated`, `access_blocked`).
+- Call 2 returns D1 with `status: "downloading"`.
+- Call 3 starts nothing: it is refused, or answered with the running record, and either way the reply carries D1
+  (the id, or a message naming it) and says a download of this repo is already running. It never returns a
+  second id with `status: "downloading"`.
+- Call 4 has exactly one record for `stabilityai/sdxl-turbo` that is `downloading`, and it is D1.
+- Call 5 ends at `status: "cancelled"`, as in C-F472.
+- Call 6 is the same as call 1 in kind: the repo is still in `downloads_required` with `gb` above 0. A cancelled
+  download never reads as cached.
+- Call 7: D1 is still `cancelled`, not `completed`, and no other record for the repo is `downloading`.
+It is a **finding** if call 3 starts a second download, if its reply gives no way to find D1, if D1 ends
+`completed`, or if call 6 answers `downloads_required: []`.
+cleanup: none (the partial files stay, as after C-F472).
+metrics: none.
+
+### C-F1846 — `download_model` of a repo the Hub doesn't have is refused or fails with a message that names the repo and says it wasn't found, and leaves nothing cached
+pending: #2309
+source: tester, spec for #2309 from #2304's plan v2 (claude-fable-5-2 via anthropic)
+No GPU, no download. SE-F019 covers the malformed id, refused before any request; this id is well formed and
+names no repo.
+1. `download_model(repo_id="stable-diffusion-v1-5/does-not-exist-qa2309", acknowledged_cost=true)`.
+2. If call 1 returned a record: `list_downloads()` until it leaves `downloading`.
+3. `list_models()`.
+expected:
+- Either call 1 is refused, or its record ends `status: "failed"` within a few polls with `finished_at` set. It
+  never ends `completed`, and never stays `downloading`.
+- The refusal, or the record's `error`, names `stable-diffusion-v1-5/does-not-exist-qa2309` and says the repo
+  was not found (or can't be reached without access, the Hub's own answer for a repo it won't show). It is not a
+  bare stack trace, a status code alone, or an empty string, and it carries no server filesystem path or token.
+- Call 3 has no row for that repo id.
+It is a **finding** if the record completes, hangs in `downloading`, fails with a message that names neither the
+repo nor the problem, or leaves a row in `list_models`.
+cleanup: none.
 metrics: none.
 
 ## Performance
