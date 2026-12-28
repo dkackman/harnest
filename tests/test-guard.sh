@@ -206,6 +206,8 @@ for r in implementer lead; do
   # the first issue vetted, the edit landing on a second: refused
   row 2 $r "" $none 'gh issue edit 9 5 --add-label owner:tester'
   row 2 $r "" $none 'gh issue edit 9 https://github.com/o/r/issues/5 --add-label owner:tester'
+  row 2 $r "" $none 'gh issue edit 9 +7 --add-label owner:tester'
+  row 2 $r "" $none 'gh issue edit 9 https://github.com/o/r/pull/7 --add-label owner:tester'
   row 2 $r "" $none 'gh issue edit --title 9 5 --add-label owner:tester'
   row 2 $r "" $none 'gh issue edit 8 7 --remove-label status:needs-approval'
   row 2 $r "" $none 'gh issue edit 5 --remove-label owner:x --add-label owner:tester,owner:don'
@@ -926,6 +928,75 @@ for c in 'watch "{ gh issue close 5; }"' 'ssh host "( gh issue close 5 )"' 'watc
 done
 row 0 implementer "" $none 'echo "gh is fine"'
 row 2 implementer "" $none 'gh -R o/r issue edit 5 --add-label status:verified'
+# gh takes flags between the group and the subcommand too
+for f in '-R o/r' '--repo o/r' '--repo=o/r' '-Ro/r'; do
+  row 2 implementer "" $none "gh issue $f edit 5 --add-label status:plan-approved"
+  row 2 lead build $none "gh issue $f edit 5 --add-label arch-approved"
+  row 2 reviewer arch $none "gh issue $f close 5 --reason completed"
+  row 2 implementer "" $none "gh pr $f merge 5"
+  row 0 implementer "" $none "gh issue $f view 5"
+done
+row 2 implementer "" $none 'gh -R o/r issue -R o/r edit 5 --add-label status:plan-approved'
+row 2 implementer "" $none 'gh issue --add-label status:plan-approved edit 5'
+row 2 implementer "" $none 'gh issue --add-label=status:plan-approved -R o/r edit 5'
+row 2 implementer "" $none 'gh issue --title view edit 5 --add-label status:plan-approved'
+row 2 implementer "" $none 'gh --add-label issue issue edit 5 --add-label status:plan-approved'
+row 2 implementer "" $none 'gh -l issue issue edit 5 --add-label status:plan-approved'
+row 0 implementer "" $none 'gh issue --help'
+row 0 implementer "" $none 'gh --version'
+row 0 implementer "" $none 'gh --hostname github.com issue view 5'
+row 0 implementer "" $none 'gh api -X GET repos/o/r/issues/5'
+# a redirection may stand anywhere for the shell, so the rules want it last: before the
+# subcommand, or between a flag and its value, it would be read as that word
+for r in '>/dev/null' '2>/dev/null' '2>&1' '>&2' '&>/dev/null' '&>>/tmp/x' '>|/tmp/x' '</dev/null' '<<<x' '< <(true)' '> >(cat)' '{fd}>/dev/null'; do
+  row 2 implementer "" $none "gh pr $r merge 5"
+  row 2 implementer "" $none "gh issue -R o/r $r edit 5 --add-label status:plan-approved"
+  row 2 lead build $none "gh issue edit 5 --add-label $r status:plan-approved"
+done
+row 2 implementer "" $none 'gh issue -R 2>/dev/null o/r edit 5 --add-label status:plan-approved'
+row 2 implementer "" $none '(gh pr >/dev/null merge 5)'
+row 2 implementer "" $none $'gh pr <<E merge 5\nE'
+row 2 implementer "" $none 'git >/dev/null push --force origin HEAD:develop'
+row 2 implementer "" $none 'git push >/dev/null --force origin HEAD:develop'
+row 0 implementer "" $none 'gh issue view 5 --json title 2>/dev/null | jq .title'
+row 0 implementer "" $none 'gh issue view 5 >/tmp/x 2>&1 </dev/null && cat /tmp/x'
+row 0 implementer "" $none 'gh issue view 5 &>/dev/null'
+row 0 implementer "" $none 'gh issue list -R o/r --search "a > b" --json number > /tmp/out.json'
+row 0 implementer "" $none 'gh issue comment 5 --body "a -> b" -R o/r'
+row 0 implementer "" $none 'git log --oneline -5 2>/dev/null | head'
+# gh skips an empty word or a lone - before the subcommand, and a variable may hold any name
+for c in 'gh pr "" merge --squash' 'gh pr -R o/r "" merge' 'gh pr - merge 5' 'gh issue "" edit 5 --add-label status:plan-approved' \
+         'X=edit; gh issue --repo=o/r $X 5 --add-label status:plan-approved' 'X=edit; gh issue -Ro/r $X 5 --add-label status:plan-approved' \
+         'X=merge; gh pr --repo=o/r "$X" 5'; do
+  row 2 implementer "" $none "$c"
+done
+# gh's own aliases, and the forms of a number it reads
+row 2 implementer "" $none 'gh issue new -t x -b y --label status:plan-approved'
+row 0 implementer "" $none 'gh issue ls -R o/r'
+row 2 implementer "" $none 'gh extensions --pin list install o/gh-x'
+row 2 implementer "" $none 'gh skills "$X" o/r'
+for w in +7 https://github.com/o/r/pull/7 some-branch '7 8'; do row 2 implementer "" $none "gh pr merge $w --squash"; done
+# a flag after gh does not take it out of a wrapper's reach
+row 2 implementer "" $none 'caffeinate gh -R o/r issue edit 7 --add-label status:plan-approved'
+row 2 implementer "" $none 'sudo gh --repo=o/r pr merge 7'
+for w in 'gh >/dev/null issue edit 7 --add-label status:plan-approved' 'gh 2>/dev/null pr merge 7' 'gh "$X" edit 7' 'gh "" pr merge 7' \
+         'gh - pr merge 7' 'gh label create owner:don' 'gh >/dev/null "$X" merge 7'; do row 2 implementer "" $none "caffeinate $w"; done
+row 0 implementer "" $none 'which gh >/dev/null 2>&1 && echo yes'
+row 0 implementer "" $none 'which gh 2>/dev/null'
+row 2 implementer "" $none 'gh pr merge --body -t +7 --squash'
+row 2 implementer "" $none 'gh issue --help edit 5 --add-label status:plan-approved --help=false'
+row 2 implementer "" $none 'F==false; gh issue --help edit 5 --add-label status:plan-approved --help$F'
+row 2 implementer "" $none 'gh issue --help $X edit 5'
+row 2 implementer "" $none 'gh issue --help edit 5 --add-label status:plan-approved ?-*'
+row 2 implementer "" $none 'gh pr --help merge 5 [-]*'
+for w in 'gh i$X edit 7' 'gh {issue,edit} 7' 'gh iss*e edit 7' 'gh i`true`ssue edit 7'; do row 2 implementer "" $none "caffeinate $w"; done
+row 2 implementer "" $none 'gh pr merge -sb 7 --delete-branch'
+row 2 implementer "" $none 'gh --help issue edit 5 --add-label status:plan-approved --help=false'
+row 0 implementer "" $none 'gh issue --help 2>&1 | head'
+row 0 implementer "" $none 'gh pr --help > /tmp/f'
+# gh takes the last of two repos: a rule must not look the issue up in the other
+row 2 implementer "" $none 'gh issue -R o/r edit 7 -R o/q --add-label owner:tester'
+row 2 implementer "" $none 'gh -R o/r issue view 5 --repo=o/q'
 row 2 implementer "" $none 'gh --repo o/r issue close 5 --reason completed'
 row 2 implementer "" $none 'gh --repo=o/r issue comment 5 --body "<!-- harnest:release-gate x -->"'
 row 2 lead "" $none 'gh --hostname github.com api -X PATCH repos/o/r/issues/5 -f state=closed'
