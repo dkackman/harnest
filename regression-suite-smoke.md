@@ -865,14 +865,16 @@ expected:
 - **Bare call reports the unresolvable default.** `validate_workflow(workflow=W)`, no
   arguments → `valid: false`, one error whose
   path is **`variables.reference_sheet`** (not `arguments.`, not a step path), its
-  text naming the missing asset `s-f035-never-uploaded.png` and the asset roots searched.
+  text saying `'reference_sheet' is required and was not given` (#2271) and also
+  naming the missing asset `s-f035-never-uploaded.png` and the asset roots searched.
   `checked_arguments: []`. A `valid: true` here is the regression.
 - **The default really is unresolvable.** `list_assets()` reports no
   `s-f035-never-uploaded.png` in any root. If one ever appears, the premise is gone —
   file an issue rather than editing the case.
 - **The two paths agree.** The same call with `arguments={"reference_sheet":
-  "asset:s-f035-never-uploaded.png"}` → `valid: false` too, same message, but at
-  **`arguments.reference_sheet`**. Identical verdict, different path: the path is
+  "asset:s-f035-never-uploaded.png"}` → `valid: false` too, with the plain
+  `Asset 's-f035-never-uploaded.png' not found` message (no "required and was not
+  given" text, #2271), at **`arguments.reference_sheet`**. Identical verdict, different path: the path is
   what tells a caller "you wrote a bad reference" from "you did not override a bad
   default", so a fix that reports both as `arguments.` is a partial fix.
 - **No over-reporting — the override is what gets judged.** The same call with
