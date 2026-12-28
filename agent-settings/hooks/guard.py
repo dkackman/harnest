@@ -2116,6 +2116,8 @@ def pr_merge_base(words):
                 k += 1
             elif words[k][:1] != "-":
                 named.append(words[k])
+            elif re.match(r"-[^-R].", words[k]):  # -sb 7: which word is a value depends on the letters
+                return ""
             k += 1
         if len(named) > 1 or not all(re.fullmatch(r"#?\d+", w) for w in named):
             return ""  # a branch, a URL or +7 names a PR too
@@ -3323,6 +3325,12 @@ GH_ONE_REPO_MSG = (
 GH_FLAG_FIRST_MSG = "write gh's flags after the subcommand: `gh issue edit 7 --add-label x`."
 
 
+def help_alone(rest):
+    """`--help` with no flag after it (--help=false takes it back) and nothing the shell fills in: gh
+    prints help, and the words left are a redirection's."""
+    return rest[0] == "--help" and not any(w[:1] == "-" or EXPANDS.search(w) for w in rest[1:])
+
+
 def gh_flags_behind(words):
     """gh reads a flag before the subcommand too (`gh issue -R o/r edit 7`): the repo moves behind
     it, so that every rule finds the subcommand in its place. Any other flag there is refused: which
@@ -3335,7 +3343,7 @@ def gh_flags_behind(words):
             n = 2
         elif re.match(r"--repo=|-R.", words[j]):
             n = 1
-        elif words[j] != "--help" and any(not w.startswith("-") for w in words[j + 1 :]):
+        elif not help_alone(words[j:]) and any(not w.startswith("-") for w in words[j + 1 :]):
             deny(GH_FLAG_FIRST_MSG)
         else:
             break  # `gh issue --help`: there is no subcommand
@@ -3374,8 +3382,8 @@ def command_words(words):
         j, moved = 1, []
         while j < len(words) and words[j].startswith("-") and len(words[j]) > 1:
             n = 2 if words[j] in ("-R", "--repo", "--hostname") and j + 1 < len(words) else 1
-            if words[j] == "--help":
-                break  # gh prints help, whatever follows (but for --help=false, refused below)
+            if help_alone(words[j:]):
+                break
             if not re.match(r"-R|--(repo|hostname)(=|$)", words[j]) and any(w[:1] != "-" for w in words[j + 1 :]):
                 deny(GH_FLAG_FIRST_MSG)
             moved += words[j : j + n]
@@ -3385,8 +3393,6 @@ def command_words(words):
             deny(GH_SUBCOMMAND_MSG)  # gh skips an empty word or a lone -, and a variable may hold any name
         if len(words) > 2 and words[1] in GH_GROUPS:
             words[2] = GH_SUB_ALIASES.get(words[2], words[2])
-        if any(w.startswith("--help=") for w in words):
-            deny(GH_FLAG_FIRST_MSG)
         if words[1:2] != ["api"] and sum(bool(re.match(r"--repo(=|$)|-R", w)) for w in words) > 1:
             deny(GH_ONE_REPO_MSG)
     return words
@@ -3396,8 +3402,10 @@ def wrapped_gh_acts(rest):
     """Whether <rest>, the words after a gh that is another command's argument, may be a gh command, not
     a word of its text: its first is a gh group or api, or is one the guard can't read as a plain word."""
     if any(re.match(r"(\d*|&)[<>]", w) for w in rest[:2]):  # sudo gh 2>x issue edit 7; `which gh 2>x` is a read
-        return any(w in GH_GROUPS or w == "api" or EXPANDS.search(w) for w in rest)
-    return bool(rest) and (rest[0] in GH_GROUPS or rest[0] == "api" or not re.match(r"[\w./]", rest[0]))
+        return any(w in GH_GROUPS or w == "api" or EXPANDS.search(w) or re.search(r"[{*?\[]", w) for w in rest)
+    return bool(rest) and (
+        rest[0] in GH_GROUPS or rest[0] == "api" or not re.fullmatch(r"[\w./:@%+,][\w./:@%+,-]*", rest[0])
+    )
 
 
 ARG_GH_MSG = "gh/git may not be an argument of another command: run it directly."
