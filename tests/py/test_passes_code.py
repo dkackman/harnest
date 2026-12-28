@@ -238,6 +238,27 @@ class InProcess(World):
         return f[f.index(name) + 1] if name in f else None
 
 
+class LastLook(InProcess):
+    def test_still_ready_never_reads_a_cached_board(self):
+        logs = self.t / "last" / "logs"
+        logs.mkdir(parents=True)
+        c = self.ctx()
+        cached = logs / f".snapshot{c.sfx}.json"
+        cached.write_text("{}")
+        rows = []
+
+        def snapshot(target):
+            self.assertFalse(cached.exists(), "the cached board was still there")
+            return rows
+
+        board = code.common.board
+        with mock.patch.object(board, "REPO", logs.parent), mock.patch.object(board, "snapshot", snapshot):
+            self.assertFalse(code.common.still_ready(c, 5, "implementer:fix"))
+            cached.write_text("{}")
+            rows.append(board.Row(5, "implementer:fix", None, "ready"))
+            self.assertTrue(code.common.still_ready(c, 5, "implementer:fix"))
+
+
 class Fix(InProcess):
     def test_fix_parks_after_park_after_bounces(self):
         self.write_board([issue(5, ["owner:implementer"], events=[fpv(), fpv()])])

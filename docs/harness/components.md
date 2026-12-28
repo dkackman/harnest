@@ -39,8 +39,8 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   text per session, and the `remember` plugin was capturing agent sessions into Don's own
   memory and re-injecting them), `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` exported alongside it
   (auto-memory isn't a settings source; the implementer had been reading *and writing* Don's
-  project memory under the source checkout), the per-role `--tools` lists (`CONSUMER_TOOLS`/
-  `LEAD_DESIGN_TOOLS`/`IMPLEMENTER_TOOLS` — only the built-in tools a role has ever used; the
+  project memory under the source checkout), the per-role `--tools` lists (`CONSUMER_TOOLS` and
+  the others in `providers.sh` and `harness/passes/flags.py` — only the built-in tools a role has ever used; the
   ~20k tokens of Artifact/Workflow/Agent/... schemas a role is denied anyway no longer ride
   on every turn), and `effort_flags` with the `EFFORT` default (`medium`, what sessions ran
   at while it was inherited from user settings; per-role `*_EFFORT` knobs in each driver).

@@ -409,8 +409,8 @@ CONSUMER_PERMISSION_FLAGS=(
 # `release-blocker` from every agent). Write is unscoped by path, as it is
 # for the lead; the prompt names the file. Agent is for the per-area sweep
 # subagents, which inherit this allowlist. No dw MCP: a review reads code.
-# Setting sources are local only, for the reason REVIEWER_PERMISSION_FLAGS
-# gives: the dw repo's checked-in project settings would widen this.
+# Setting sources are local only, for the reason reviewer() in
+# harness/passes/flags.py gives: the dw repo's checked-in project settings would widen this.
 RELEASE_PERMISSION_FLAGS=(
   --settings "$(guard_settings lead)"
   --permission-mode dontAsk
@@ -911,8 +911,6 @@ live_session_group() {
 # driver_exit. Without it a TERM left `claude -p` running against the server
 # with the lock gone (bash defers a trap until a foreground child returns,
 # so run_claude_session runs the session in the background and waits).
-# A nested driver (run_child_driver) is TERMed and waited on first: it has
-# its own driver_traps, so it stops its own session.
 driver_traps() {
   trap driver_exit EXIT
   trap 'kill_session_tree; exit 143' TERM INT HUP
@@ -1307,7 +1305,7 @@ agent_kill() {
 
 # mcp_config_is_file <i> <word...>: word <i> is --mcp-config and the next word
 # names a file, which an agent user needs handed over. The flag also takes the
-# JSON itself (DELEGATE_PERMISSION_FLAGS: no server at all), passed as it is.
+# JSON itself (RELEASE_PERMISSION_FLAGS: no server at all), passed as it is.
 mcp_config_is_file() {
   local i="$1"
   shift
