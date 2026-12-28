@@ -340,11 +340,11 @@ EOS
 
   # at `all`: the plugin comes from Don's bare mirror, and the agent's clone is never read
   git clone -q --bare "$T/origin.git" "$T/mirror.git"; git -C "$T/mirror.git" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
-  mkdir -p "$T/agent-root/mirror" && mv "$T/mirror.git" "$T/agent-root/mirror/dw-agent.git"; rm -rf "$T/agent-root/plugins"
+  mkdir -p "$T/mirror" && mv "$T/mirror.git" "$T/mirror/dw-agent.git"; rm -rf "$T/plugins"
   as_tester all.out AGENT_USERS=all SOURCE_DIR= -- smoke regression-suite-tiny.md
   eq  "tree at all: exits cleanly" 0 $?
   eq  "  what its sessions wrote is on main too" 6 "$(git -C "$T/h" show main:regression-suite-tiny.md | grep -c 'a line by a session')"
-  ok  "  the plugin was exported from the mirror" test -f "$T/agent-root/plugins/lem/plugins/dw/README"
+  ok  "  the plugin was exported from the mirror" test -f "$T/plugins/lem/plugins/dw/README"
   as_tester allsrc.out AGENT_USERS=all -- smoke regression-suite-tiny.md
   eq  "  a SOURCE_DIR is refused there" 1 $?
   has "  saying why" "SOURCE_DIR is set, which AGENT_USERS=all does not support" "$(cat "$T/py/allsrc.out")"
