@@ -3328,7 +3328,7 @@ GH_FLAG_FIRST_MSG = "write gh's flags after the subcommand: `gh issue edit 7 --a
 def help_alone(rest):
     """`--help` with no flag after it (--help=false takes it back) and nothing the shell fills in: gh
     prints help, and the words left are a redirection's."""
-    return rest[0] == "--help" and not any(w[:1] == "-" or EXPANDS.search(w) for w in rest[1:])
+    return rest[0] == "--help" and all(re.fullmatch(r"[\w./&<>][\w./&<>-]*", w) for w in rest[1:])
 
 
 def gh_flags_behind(words):
