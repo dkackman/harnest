@@ -84,6 +84,8 @@ else
   RELEASE_TREE="${RELEASE_TREE:-$HOME/src/dkackman/dw-agent-release}"
 fi
 driver_traps   # review and notes take no lock: TERM still stops their claude session (providers.sh)
+RELEASE_DROP=""   # the running session's folder (run_release_session); a stopped one's goes too
+trap 'driver_exit; [ -z "$RELEASE_DROP" ] || rm -rf "$RELEASE_DROP"' EXIT
 # A release reads the board fresh every time (no snapshot cache): its gates
 # count what it just filed, and a stale board is the costly mistake here.
 # shellcheck disable=SC2034  # read by issue_snapshot (providers.sh)
@@ -111,6 +113,13 @@ release_clone() {
     [ -d "$SOURCE_DIR" ] || die "SOURCE_DIR not found: $SOURCE_DIR"
     return 0
   fi
+  # it is checked out at each candidate and pip-installed into, and the sessions read its git
+  # from $AGENT_ROOT: never one don works in
+  case "$SOURCE_DIR/" in
+    */../*|*/./*) die "SOURCE_DIR must be a plain path: $SOURCE_DIR" ;;
+    "$AGENT_ROOT/tools/"?*) ;;
+    *) die "at AGENT_USERS=all a release works in a clone of its own under $AGENT_ROOT/tools: unset SOURCE_DIR ($SOURCE_DIR)" ;;
+  esac
   if [ ! -e "$SOURCE_DIR" ]; then
     mirror="$AGENT_ROOT/mirror/dw-agent.git"
     url="$(git -C "$mirror" remote get-url origin 2>/dev/null)" || die "no SOURCE_DIR at $SOURCE_DIR, and no mirror at $mirror to clone it from"
@@ -393,12 +402,15 @@ run_release_session() {
   local kind="$1" tag="$2" budget="$3" out="$4" instructions="$5" prompt_file drop="" name
   name="$(basename "$out")"
   if [ "${AGENT_USERS:-0}" = all ]; then
-    drop="$(mktemp -d "$AGENT_ROOT/.release.XXXXXX")" && chgrp harnest-code "$drop" && chmod 2770 "$drop" || return 1
+    drop="$(mktemp -d "$AGENT_ROOT/.release.XXXXXX")" || return 1
+    RELEASE_DROP="$drop"
+    chgrp harnest-code "$drop" && chmod 2770 "$drop" || { rm -rf "$drop"; return 1; }
     instructions="${instructions//"$out"/$drop/$name}"
   fi
-  prompt_file="$(role_prompt release "$kind" "$LOGS/.prompt.release.$kind.md")" || return 1
-  resolve_model_env "$RELEASE_PROVIDER" "$RELEASE_MODEL" || return 1
-  session_flags "$RELEASE_PROVIDER" "$RELEASE_MODEL" "$RELEASE_EFFORT" "$budget" || return 1
+  { prompt_file="$(role_prompt release "$kind" "$LOGS/.prompt.release.$kind.md")" \
+      && resolve_model_env "$RELEASE_PROVIDER" "$RELEASE_MODEL" \
+      && session_flags "$RELEASE_PROVIDER" "$RELEASE_MODEL" "$RELEASE_EFFORT" "$budget"; } \
+    || { [ -z "$drop" ] || rm -rf "$drop"; return 1; }
   SESSION_HEADER="release $version: $tag" run_claude_session "release:$tag" release "$RELEASE_TREE" "$prompt_file" \
     "Tickets are GitHub Issues on $TICKET_REPO. $instructions Your working directory is a detached worktree of the diffusers-workflow source at the release candidate, origin/develop $(git -C "$RELEASE_TREE" rev-parse --short HEAD); read it, never edit it. Then stop.
 

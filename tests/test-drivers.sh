@@ -1039,9 +1039,9 @@ EOF
   # writes the file its prompt names: findings, or (security) a link to a file of Don's
   cat > "$T/sbin5/claude" <<EOF
 #!/usr/bin/env bash
-out="\$(printf '%s' "\$*" | sed -n 's/.*to exactly this file: \\([^ ]*json\\).*/\\1/p')"
+out="\$(printf '%s' "\$*" | sed -n 's/.*to exactly this file: \\([^ ]*[.][a-z]*\\).*/\\1/p')"
 echo "\$PWD \$out" >> "$T/rel5.sessions"
-case "\$out" in *review-security-*) [ -n "\${REL5_OK:-}" ] || [ -e "$T/rel5.ok" ] && echo '[]' > "\$out" || ln -s "$T/dons.json" "\$out" ;; *) echo '[]' > "\$out" ;; esac
+case "\$out" in *notes.md) echo "- drafted by \${SUDOED:-don}" > "\$out" ;; *review-security-*) [ -n "\${REL5_OK:-}" ] || [ -e "$T/rel5.ok" ] && echo '[]' > "\$out" || ln -s "$T/dons.json" "\$out" ;; *) echo '[]' > "\$out" ;; esac
 echo '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total_cost_usd":0.1,"result":"done","usage":{}}'
 EOF
   cat > "$T/sbin5/py" <<EOF
@@ -1074,6 +1074,40 @@ EOF
   n5="$(grep -c . "$T/py5")"
   RELEASE_FORCE=1 rel5 gates preflight
   eq  "  once, until what it installs changes" "$n5" "$(grep -c . "$T/py5")"
+  (cd "$T/h" && env FAKE_GH_BOARD="$T/board.json" AGENT_USERS=all AGENT_ROOT="$R5" SOURCE_DIR="$T/src" ./run-release.sh 0.9.2 status) > "$T/rel5.out" 2>&1; rc=$?
+  eq  "release at all: a SOURCE_DIR of Don's own is refused" 1 "$rc"
+  has "  saying where it works instead" "a clone of its own under $R5/tools" "$(cat "$T/rel5.out")"
+  # the regression gate starts the driver that gives each session its user, under this lock
+  printf '#!/usr/bin/env bash\necho "develop @ %s"\n' "${s5:0:9}" > "$T/bin/ssh"
+  cat > "$T/sbin5/python3" <<EOF
+#!/usr/bin/env bash
+case "\$*" in "-m harness.drivers.regression "*)
+  echo "\$* users=\$AGENT_USERS src=\${SOURCE_DIR:-unset} pwd=\$PWD lock=\$(cut -d' ' -f2 logs/.driver.lock/owner)" >> "$T/gate5"; exit 0 ;; esac
+exec "$(command -v python3)" "\$@"
+EOF
+  chmod +x "$T/sbin5/python3"
+  RELEASE_REGRESSION_LEVELS="smoke complete" rel5 gates regression; rc=$?
+  eq  "release at all: the regression gate passes" 0 "$rc"
+  eq  "  one run a level, by the Python driver, under the release's lock" \
+    "$(for l in smoke complete; do echo "-m harness.drivers.regression $l users=all src=unset pwd=$(cd "$T/h" && pwd) lock=run-release"; done)" "$(cat "$T/gate5")"
+  # notes: drafted by the agent, committed and pushed by Don from his own clone
+  git -C "$T/seed" push -q origin "$s0:refs/heads/master" && git -C "$T/seed" -c user.name=t -c user.email=t@t -c tag.gpgSign=false tag -f -m 0.9.1 v0.9.1 "$s0" >/dev/null && git -C "$T/seed" push -q origin v0.9.1
+  git -C "$R5/tools/dw-agent" fetch -q --tags origin
+  commit_dev docs/RELEASING.md "## Unreleased" >/dev/null
+  rel5 notes; rc=$?
+  eq  "release at all: notes completes" 0 "$rc"
+  git -C "$T/seed" fetch -q origin release/0.9.2-notes
+  has "  the agent's draft is on the notes branch" "- drafted by agent" "$(git -C "$T/seed" show FETCH_HEAD:docs/RELEASING.md)"
+  eq  "  and no session folder is left" "" "$(ls -A "$R5" | grep '^\.release' || true)"
+  # stopped mid-session, its folder goes too: it can hold findings that are not public
+  cp "$T/sbin5/claude" "$T/claude5"; printf '#!/usr/bin/env bash\nexec sleep 30.9\n' > "$T/sbin5/claude"
+  (cd "$T/h" && exec env -u SOURCE_DIR -u RELEASE_TREE PATH="$T/sbin5:$PATH" FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
+     AGENT_USERS=all AGENT_ROOT="$R5" ./run-release.sh 0.9.2 notes) > "$T/rel5.out" 2>&1 & drv=$!
+  for _ in $(seq 1 200); do pgrep -f 'sleep 30.9' >/dev/null && break; sleep 0.1; done
+  eq  "release at all, stopped: the session had a folder" 1 "$(ls -A "$R5" | grep -c '^\.release')"
+  kill -TERM "$drv"; wait "$drv"
+  eq  "  which is gone" "" "$(ls -A "$R5" | grep '^\.release' || true)"
+  cp "$T/claude5" "$T/sbin5/claude"
 else
   echo "  (skipped: a release at all, no harnest-agent account here)"
 fi
