@@ -186,6 +186,22 @@ rowr 2 "$HARNEST/scripts/perf-check.sh x && date"
 rowr 2 "x=\$($HARNEST/scripts/perf-check.sh x)"
 rowr 0 "$HARNEST/scripts/file-advisory.sh --summary 'a; b & cd d' --description-file /tmp/y --severity low" /tmp
 rowr 0 'wc -l scripts/perf-check.sh'
+# text in single quotes runs nothing, so a finding may quote code; everywhere else it runs
+fa="$HARNEST/scripts/file-advisory.sh" tail="--description-file /tmp/a.md --severity high"
+rowr 0 "$fa --summary 'SE-F023: \`eval\` ran' $tail" /tmp
+rowr 0 "$fa --summary 'SE-F023: \$(id) expanded' $tail" /tmp
+rowr 0 "$fa --summary \"SE-F023: it's \\\`eval\\\`\" $tail" /tmp
+rowr 0 "gh issue comment 5 --body 'Ran \$(./scripts/perf-check.sh a)'" /tmp
+rowr 2 "$fa --summary \"SE-F023: \`date\` ran\" $tail" /tmp
+rowr 2 "$fa --summary \"it's \$(date) it's\" $tail" /tmp
+rowr 2 "$fa --summary \"\$(date \$(date))\" $tail" /tmp
+rowr 2 "$fa --summary 'a' \$(date $tail" /tmp
+rowr 2 "$fa --summary 'a'; date '\$(b)'" /tmp
+rowr 2 "$fa --summary <(date) $tail" /tmp
+rowr 2 "date \"\$(./scripts/perf-check.sh a)\"" /tmp
+rowr 2 "$(printf "date # '\n./scripts/perf-check.sh x\n#'")" /tmp   # an apostrophe in a comment hides nothing
+rowr 2 "date \"'\$(./scripts/perf-check.sh a)'\"" /tmp
+rowr 2 "$(printf "date <<E\n'\$(./scripts/perf-check.sh a)'\nE")" /tmp
 for c in diff log show; do rowr 2 "git $c --output=scripts/perf-check.sh regression-suite-smoke.md"; rowr 2 "git $c --output /tmp/x"; done
 rowr 0 'git diff --output-indicator-new=+ regression-suite-smoke.md'
 row 2 consumer "" $none '/tmp/other/perf-check.sh x'

@@ -3639,11 +3639,20 @@ def harness_roots():
     return {root, os.path.realpath(root)}
 
 
-def consumer_script_call_rule(segs):
+def consumer_script_call_rule(line, segs):
     """A consumer runs perf-check.sh and file-advisory.sh only as `<harness root>/scripts/<name> args`,
     alone on the line. Not `./scripts/...`: a session's cwd is a worktree it may write, whose copy
     of the script is its own. Nothing before or beside the call either (a keyword, an assignment,
-    export, a prefix, a runner, cd): each could steer what the script finds or runs."""
+    export, a prefix, a runner, cd): each could steer what the script finds or runs. <line> is the
+    command, <segs> its commands with those inside $(...) and `...`. In single quotes those are
+    text (a finding's summary quotes code), unless the line has a heredoc, whose body ignores quotes."""
+    if "<<" not in line:
+        segs = segments(line)
+        mask = single_quoted_mask(line)
+        if any(not mask[m.start()] for m in re.finditer(r"(?<!\\)(?:\$\(|`)", line)):
+            for text, _ in live_substitutions(line):
+                segs = segs + segments(text) + substitutions(text)[0]
+            segs = segs + [["$("]]  # never alone on the line, even when one was not read whole
     if not any(
         re.search(HARNESS_SCRIPT_IN_WORD, w)
         for seg in segs
@@ -3658,7 +3667,8 @@ def consumer_script_call_rule(segs):
             "run a harness script by its full path, as your Runtime note spells it, alone on the line: "
             "%s/scripts/perf-check.sh <case> <metric> <condition> <value> [--perf-dir DIR] [--baseline X], or "
             "%s/scripts/file-advisory.sh --summary ... --description-file ... --severity ... (no ./scripts/, "
-            "no other command, assignment or prefix)." % ((sorted(harness_roots())[0],) * 2)
+            "no other command, assignment or prefix; put a summary holding a backtick or $( in single quotes)."
+            % ((sorted(harness_roots())[0],) * 2)
         )
 
 
@@ -4337,7 +4347,7 @@ def main():
     if UNBALANCED and re.search(r"(?<![\w.-])gh(?![\w.-])", UNQUOTE.sub("", stripped)):
         deny("unbalanced quote in a gh command: write it on one line with matched quotes.")
     if role == "consumer":
-        consumer_script_call_rule(segs)
+        consumer_script_call_rule(stripped, segs)
         consumer_node_rule(data.get("tool_input", {}).get("command", ""), segs)
         consumer_python_rule(data.get("tool_input", {}).get("command", ""), segs)
     if role in ("implementer", "lead"):
