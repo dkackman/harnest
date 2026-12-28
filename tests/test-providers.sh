@@ -82,7 +82,10 @@ for p in 'regression-suite-*.md' 'contract/cases/*.json' 'regression-perf/**' qa
   has "consumer flags allow Write/Edit on $p" "\"Write($p)\" \"Edit($p)\"" "$cflags"
 done
 has "consumer flags allow wc, for a byte-cap case (#182)" '"Bash(wc *)"' "$cflags"
-has "consumer flags allow the perf-check wrapper" '"Bash(./scripts/perf-check.sh *)"' "$cflags"
+for s in perf-check file-advisory; do
+  has "consumer flags allow $s.sh by its full path" "\"Bash($HARNEST/scripts/$s.sh *)\"" "$cflags"
+done
+fails "consumer flags: no harness script by a relative path" grep -qF 'Bash(./scripts/' <<< "$cflags"
 fails "consumer flags: no perf-check.py spelling" grep -qF 'perf-check.py' <<< "$cflags"
 fails "consumer flags: no bare Write" grep -qF '"Write" ' <<< "$cflags"
 fails "consumer flags: no bare Edit" grep -qF '"Edit" ' <<< "$cflags"
@@ -356,6 +359,10 @@ uicmd="node $HARNEST/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json"
 has "the tester's runtime note gives the UI runner's exact command line" "$uicmd" "$(tgt lem 'runtime_note tester anthropic claude-opus-5-5')"
 has "so does the regression agent's" "$uicmd" "$(tgt mini-ai 'runtime_note regression anthropic sonnet')"
 eq  "no other role's does" "" "$(tgt lem 'runtime_note lead anthropic claude-opus-5-5' | grep 'ui-check' || true)"
+for s in perf-check file-advisory; do
+  has "the tester's runtime note gives $s.sh's full path" "$HARNEST/scripts/$s.sh " "$(tgt lem 'runtime_note tester anthropic claude-opus-5-5')"
+  has "so does the regression agent's ($s.sh)" "$HARNEST/scripts/$s.sh " "$(tgt mini-ai 'runtime_note regression anthropic sonnet')"
+done
 crcmd="python3 $HARNEST/contract/run.py --cases-dir /tmp/dw-contract <ID>"
 has "the tester's runtime note gives the contract runner's exact command line (R6)" "$crcmd" "$(tgt lem 'runtime_note tester anthropic claude-opus-5-5')"
 eq  "no other role's does" "" "$(tgt lem 'runtime_note regression anthropic sonnet' | grep 'contract/run.py' || true)"

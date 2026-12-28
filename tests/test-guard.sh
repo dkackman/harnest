@@ -148,9 +148,9 @@ row 2 lead "" $none '(gh issue edit 5 --add-label status:plan-approved) # it'"'"
 row 2 lead "" $none 'echo a & gh issue edit 5 --add-label status:plan-approved # it'"'"'s'
 row 2 lead "" $none '/usr/bin/gh issue edit 5 --add-label "bug, status:plan-approved" # it'"'"'s'
 row 0 consumer "" $none 'gh issue create --title "S-F001 fails" --label owner:implementer,regression'
-rowr 0 './scripts/file-advisory.sh --summary x --description-file y --severity high'
-rowr 0 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
-rowr 0 './scripts/perf-check.sh S-P001 latency cold 9.1 --baseline 12'
+rowr 2 './scripts/file-advisory.sh --summary x --description-file y --severity high'
+rowr 2 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
+rowr 2 './scripts/perf-check.sh S-P001 latency cold 9.1 --baseline 12'
 row 2 consumer "" $none 'python3 -I "$HARNEST_ROOT"/scripts/perf-check.py S-P001 latency cold 9.1'
 row 2 consumer "" $none 'bash scripts/perf-check.sh x'
 rowr 2 'PATH=/tmp ./scripts/perf-check.sh x y z 1'
@@ -163,7 +163,112 @@ rowr 2 'env ./scripts/file-advisory.sh --summary x'
 rowr 2 'builtin cd /tmp && ./scripts/perf-check.sh x y z 1'
 rowr 2 'command cd /tmp && ./scripts/perf-check.sh x y z 1'
 rowr 2 './scripts/perf-check.sh x y z 1' /tmp
-rowr 0 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
+rowr 2 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
+# by full path under the harness root, from any cwd: a session in a worktree of its own
+for d in "$HARNEST" /tmp; do
+  rowr 0 "$HARNEST/scripts/perf-check.sh S-P001 render_secs cuda 12.3 --perf-dir regression-perf/mini-ai" "$d"
+  rowr 0 "$HARNEST/scripts/file-advisory.sh --summary x --description-file /tmp/y --severity high" "$d"
+  for s in perf-check file-advisory; do
+    rowr 2 "PATH=/tmp $HARNEST/scripts/$s.sh x" "$d"
+    rowr 2 "env PATH=/tmp $HARNEST/scripts/$s.sh x" "$d"
+    rowr 2 "cd /tmp && $HARNEST/scripts/$s.sh x" "$d"
+    rowr 2 "bash $HARNEST/scripts/$s.sh x" "$d"
+  done
+  rowr 2 "/tmp/other$HARNEST/scripts/perf-check.sh x" "$d"
+done
+rowr 2 './scripts/file-advisory.sh --summary x' /tmp
+for pre in "! " "if " "! PATH=/tmp/e " "export PATH=/tmp/e; " "PATH=/tmp/e; " "hash -p /tmp/e gh; " "{ " "date; " "while BASH_ENV=/tmp/e "; do
+  for c in ./scripts/perf-check.sh "$HARNEST/scripts/perf-check.sh" ./scripts/file-advisory.sh "$HARNEST/scripts/file-advisory.sh"; do
+    rowr 2 "$pre$c x" /tmp
+  done
+done
+rowr 2 "$HARNEST/scripts/perf-check.sh x && date"
+rowr 2 "x=\$($HARNEST/scripts/perf-check.sh x)"
+rowr 0 "$HARNEST/scripts/file-advisory.sh --summary 'a; b & cd d' --description-file /tmp/y --severity low" /tmp
+rowr 0 'wc -l scripts/perf-check.sh'
+# a $ parted from what follows it by a line continuation, whatever the role
+for r in implementer lead curator reviewer consumer; do
+  for q in "'" '"' '(' '{' L; do row 2 $r "" $none "$(printf 'echo $\\\n%sx' "$q")"; done
+done
+for r in implementer lead curator; do
+  row 2 $r "" $none "$(printf 'gh issue edit 5 --add-label $\\\nL')"
+  row 2 $r "" $none "$(printf 'gh issue edit 5 --add-label "$\\\nL"')"
+done
+# and one inside a variable's name or ${...}
+for r in implementer lead curator reviewer consumer; do
+  for x in 'x$IF\\\nS--add-label' 'x$I\\\nF\\\nS--y' 'x$IF\\\n\\\nS--y' 'x${\\\nIFS}--y' 'x${IF\\\nS}--y' '${\\\n=L}' '$=\\\nL'; do
+    row 2 $r "" $none "$(printf "gh issue view 5 --repo $x")"
+  done
+done
+row 2 lead "" $none "$(printf 'gh issue edit 5 --repo x${\\\nIFS}--add-label${\\\nIFS}status:plan-approved')"
+row 0 lead "" $none "$(printf 'echo $HOME \\\n"x"')"
+row 0 lead "" $none "$(printf 'echo $HOME\\\n  x')"
+row 0 lead "" $none "$(printf 'echo ${HOME}\\\n  x')"
+# an operator run into a < or > still ends the command before it (;<t, a comment ending in #<)
+for r in implementer lead curator reviewer consumer; do
+  for pre in 'date #<\n' 'date #>\n' 'date;<t ' 'date|<t ' 'date&<t ' 'date&&<t ' 'date\n<t ' 'date;>t ' '(date)<t;' 'date <(true)>t;'; do
+    row 2 $r "" $none "$(printf "${pre}gh issue edit 5 --add-label status:plan-approved")"
+  done
+done
+for pre in 'date #<\n' 'date #>\n' 'date;<t ' 'date|<t ' 'date\n<t '; do
+  rowr 2 "$(printf "$pre./scripts/perf-check.sh x")" /tmp
+  rowr 2 "$(printf "%s a${pre#date}./scripts/perf-check.sh x" "$HARNEST/scripts/perf-check.sh")" /tmp
+done
+rowr 2 "$(printf 'date #<\ngit diff --no-index a b')"
+rowr 2 "$(printf '\r%s/scripts/perf-check.sh x' "$HARNEST")"
+rowr 2 "printf -v 'a[\$(./scripts/perf-check.sh x)]' x"
+for r in implementer lead curator reviewer consumer; do
+  row 2 $r "" $none 'wc -l <(gh issue edit 5 --add-label status:plan-approved)'
+  row 2 $r "" $none 'date;wc -l <(date) <(gh issue edit 5 --add-label status:plan-approved)'
+done
+row 2 lead "" $none 'grep -n usage: <(gh issue view 5 --json comments)'
+for c in 'date 2>&1' 'date >/tmp/x 2>&1' 'date &>/tmp/x' 'date >|/tmp/x' 'wc -l </tmp/x' 'date 2>&1 | wc -l' 'date >&2'; do row 0 lead "" $none "$c"; done
+# text in single quotes runs nothing, so a finding may quote code; everywhere else it runs
+fa="$HARNEST/scripts/file-advisory.sh" tail="--description-file /tmp/a.md --severity high"
+rowr 0 "$fa --summary 'SE-F023: \`eval\` ran' $tail" /tmp
+rowr 0 "$fa --summary 'SE-F023: \$(id) expanded' $tail" /tmp
+rowr 0 "$fa --summary \"SE-F023: it's \\\`eval\\\`\" $tail" /tmp
+rowr 0 "gh issue comment 5 --body 'Ran \$(./scripts/perf-check.sh a)'" /tmp
+rowr 2 "$fa --summary \"SE-F023: \`date\` ran\" $tail" /tmp
+rowr 2 "$fa --summary \"it's \$(date) it's\" $tail" /tmp
+rowr 2 "$fa --summary \"\$(date \$(date))\" $tail" /tmp
+rowr 2 "$fa --summary 'a' \$(date $tail" /tmp
+rowr 2 "$fa --summary 'a'; date '\$(b)'" /tmp
+rowr 2 "$fa --summary <(date) $tail" /tmp
+rowr 2 "date \"\$(./scripts/perf-check.sh a)\"" /tmp
+for x in '"$( (date) )"' "\"\$(date '(')\"" '$((`date`))' '"$(date)"' '<(date)'; do rowr 2 "$HARNEST/scripts/perf-check.sh a b $x 1" /tmp; done
+rowr 0 "$HARNEST/scripts/perf-check.sh a b c 1 2>&1" /tmp
+rowr 0 "gh issue comment 5 --body 'perf-check.sh said ok' && date" /tmp
+while IFS= read -r l; do rowr 2 "$(printf '%b' "$l")" /tmp; done <<'ROWS'
+echo "$(./scripts/perf-check.sh $(date))"
+echo "$(./scripts/perf-check.sh $((1)))"
+echo $$'$(./scripts/perf-check.sh x)'
+echo $$'`./scripts/perf-check.sh x`'
+echo "$(echo "'$(./scripts/perf-check.sh x)'")"
+echo "a $(echo ')' '"' '$(./scripts/perf-check.sh x)')"
+date # it's\necho $(./scripts/perf-check.sh x) # it's
+echo "\\\\\\\\$(./scripts/perf-check.sh x)"
+echo \\\\\\\\`./scripts/perf-check.sh x`
+echo a'b'$(./scripts/perf-check.sh x)'c'
+echo "$( (./scripts/perf-check.sh x) )"
+echo "$(date '(')$(./scripts/perf-check.sh x)"
+echo $((`./scripts/perf-check.sh x`))
+echo "$( (./scripts/perf-check''.sh x) )"
+echo "$( (./scripts/perf-check\\.sh x) )"
+echo "$( (./scripts/perf-ch\\\neck.sh x) )"
+echo "$( (echo "it's"; ./scripts/perf-ch\\\neck.sh x) )"
+echo "$( (echo a\\\\\n./scripts/perf-check''.sh x) )"
+echo "$( (date # b\\\n./scripts/perf-check''.sh x\n) )"
+file t $'\\''\n./scripts/perf-check.sh x\n$'\\''
+file t $\\\n'\\''\n./scripts/perf-check.sh x\n$'\\''
+echo ./scripts/perf-check.sh x | sh
+cat ./scripts/perf-check.sh | bash
+ROWS
+rowr 2 "$(printf "date # '\n./scripts/perf-check.sh x\n#'")" /tmp   # an apostrophe in a comment hides nothing
+rowr 2 "date \"'\$(./scripts/perf-check.sh a)'\"" /tmp
+rowr 2 "$(printf "date <<E\n'\$(./scripts/perf-check.sh a)'\nE")" /tmp
+for c in diff log show; do rowr 2 "git $c --output=scripts/perf-check.sh regression-suite-smoke.md"; rowr 2 "git $c --output /tmp/x"; done
+rowr 0 'git diff --output-indicator-new=+ regression-suite-smoke.md'
 row 2 consumer "" $none '/tmp/other/perf-check.sh x'
 row 2 consumer "" $none 'scripts/perf-check.sh x'
 row 0 implementer "" $none 'python3 scripts/perf-check.py x'
