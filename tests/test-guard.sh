@@ -622,6 +622,10 @@ row 2 reviewer arch $none 'gh issue edit 5 --remove-label ui-review'
 HARNEST_ISSUE=5 row 0 reviewer ui $none 'gh issue edit 5 --remove-label ui-review'
 HARNEST_ISSUE=6 row 2 reviewer ui $none 'gh issue edit 5 --remove-label ui-review'
 HARNEST_ISSUE=5 row 2 reviewer ui $none 'gh issue edit 5 6 --remove-label ui-review'
+printf '%s' '{"body": "<!-- harnest\u003aui\u002dreview abc1234 def5678 -->"}' > "$T/ui-marker.json"
+row 2 lead design $none "gh api -X PATCH repos/o/r/issues/comments/9 --input $T/ui-marker.json"
+row 2 implementer "" $none $'cat > /tmp/m.md <<\'EOF\'\n<!-- harnest:ui-review abc1234 def5678 -->\nEOF\ngh issue comment 5 --body-file /tmp/m.md'
+row 0 implementer "" $none 'grep -rn "harnest:ui-review " docs'
 row 2 lead design $none 'gh api -X PATCH repos/o/r/issues/comments/9 -f body="<!-- harnest:ui-review abc1234 def5678 -->"'
 HARNEST_ISSUE=5 HARNEST_TICKET_REPO=o/r row 0 reviewer ui $none 'gh issue edit 5 -R o/r --remove-label ui-review'
 HARNEST_ISSUE=5 HARNEST_TICKET_REPO=o/r row 2 reviewer ui $none 'gh issue edit 5 -R o/q --remove-label ui-review'

@@ -242,6 +242,7 @@ could spell a call so this misses it, which audit_issue still catches.
 
 import calendar
 import codecs
+import contextlib
 import copy
 import fcntl
 import functools
@@ -2176,6 +2177,9 @@ RELEASE_KEY_WORDS = r"release_mac|\.config/harnest|release\.key|release-ledger|r
 
 
 UI_MARKER = "harnest:ui-review "
+UI_MARKER_MSG = (
+    "the harnest:ui-review marker is the loop driver's record of what a UI review reads; no agent writes one."
+)
 
 
 def carries_marker(words, marker):
@@ -3566,6 +3570,8 @@ def api_text_has_marker(fields, inputs):
     for path in inputs:
         try:
             text = open(resolve(path)).read()
+            with contextlib.suppress(ValueError):  # --input: a \\u002d in it is a - to GitHub
+                text += json.dumps(json.loads(text), ensure_ascii=False)
             if RELEASE_MARKER in text or UI_MARKER in text:
                 return True
         except OSError:
@@ -4350,6 +4356,8 @@ def main():
             "no agent reads, signs or changes them (harnest#140)."
         )
     gh_config_line_rule([" ".join(deploy_text_words(seg)) for seg in segs])
+    if re.search(r"(?<![\w.-])gh(?![\w.-])", bare) and UI_MARKER in cmd + bare:  # a heredoc here may fill a --body-file
+        deny(UI_MARKER_MSG)
     if marker_through_punctuation(cmd):
         deny(
             "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; no agent writes one."
@@ -4454,9 +4462,7 @@ def main():
                 "and run-release.sh share, which may be a release marker or Don's reply: post a new comment instead."
             )
         if carries_marker(words, UI_MARKER):
-            deny(
-                "the harnest:ui-review marker is the loop driver's record of what a UI review reads; no agent writes one."
-            )
+            deny(UI_MARKER_MSG)
         if carries_marker(words, RELEASE_MARKER):
             deny(
                 "a release marker is run-release.sh's record of a gate Don ran or a problem he waived; no agent writes one."
