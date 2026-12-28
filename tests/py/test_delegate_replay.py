@@ -249,6 +249,13 @@ echo '{{"result": "{{}}", "total_cost_usd": 0.5}}'
         with self.assertRaisesRegex(RuntimeError, "exited 1: sudo: a password is required"):
             self.session("all")
 
+    def test_a_session_that_ended_in_an_error_is_no_answer(self):
+        (self.d / "bin" / "claude").write_text(
+            '#!/bin/bash\necho \'{"is_error": true, "result": "Invalid API key"}\'; exit 1\n'
+        )
+        with self.assertRaisesRegex(RuntimeError, "exited 1: Invalid API key"):
+            self.session("0")
+
     def test_a_closed_terminal_ends_it_as_a_stop_does(self):
         for sig in script.gitops.STOP_SIGNALS:
             self.addCleanup(signal.signal, sig, signal.getsignal(sig))

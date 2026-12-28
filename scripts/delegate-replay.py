@@ -185,6 +185,8 @@ def _session(model: str, effort: str, system: Path, message: str, cwd: Path) -> 
         if p.returncode:  # sudo refused it, or claude never started: no answer either
             raise RuntimeError(f"the session exited {p.returncode}: {(p.stderr or p.stdout).strip()[-300:]}") from None
         out = {"result": p.stdout, "is_error": True}
+    if p.returncode and out.get("is_error"):  # an auth failure, say: asked again on the next run
+        raise RuntimeError(f"the session exited {p.returncode}: {str(out.get('result') or p.stderr).strip()[-300:]}")
     out["returncode"] = p.returncode
     out["stderr"] = p.stderr[-2000:]
     return out
