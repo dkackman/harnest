@@ -559,6 +559,7 @@ s_curator() {
   eq  "curator: one curator session (and the docs review)" "docs other" "$(awk '$1 == "start" { print $3 }' "$FAKE_CLAUDE_LOG" | sort | tr '\n' ' ' | sed 's/ $//')"
   has "curator: ran in its own tree" "/.harnest-worktrees/h/item-" "$(awk '$1 == "start" && $3 == "other" { print $4 }' "$FAKE_CLAUDE_LOG")"
   rtree="$(awk '$1 == "start" && $3 == "docs" { print $4 }' "$FAKE_CLAUDE_LOG")"
+  rtree="${rtree#/private}"  # macOS: how a Python child sees $T
   case "$rtree" in "$T/plugin-review-s"[0-9]*) rtree_ok=1 ;; *) rtree_ok="$rtree" ;; esac
   eq  "reviewer: reads a merged tree of its own, not the tester's plugin tree" 1 "$rtree_ok"
   has "  at develop" "reviewer tree: origin/develop @ $(git -C "$T/src" rev-parse --short origin/develop) ($rtree)" "$(cat "$T/h/logs/loop.log")"

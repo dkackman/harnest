@@ -62,7 +62,9 @@ class Parity(tc.World):
     def setUp(self):
         super().setUp()
         self.cap = self.t / "cap"
-        for name, text in (("claude", CLAUDE), ("sudo", SUDO)):
+        # no server is asked anything: mini-ai answers this, lem nothing
+        curl = '#!/usr/bin/env bash\ncat >/dev/null\ncase "$*" in *mini-ai*) echo \'{"status":"ok","device":"mps","hostname":"mini-ai"}\' ;; *) exit 7 ;; esac\n'
+        for name, text in (("claude", CLAUDE), ("sudo", SUDO), ("curl", curl)):
             (self.t / "bin" / name).write_text(text % {"cap": self.cap, "t": self.t})
             (self.t / "bin" / name).chmod(0o755)
         (self.t / "root").mkdir()
