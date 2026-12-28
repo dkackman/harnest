@@ -65,6 +65,11 @@ class Housekeeping(Parity):
         )
         self.assertEqual(sum("parked #" in ln for ln in got["log"]), 3)
 
+    def test_a_comment_by_a_deleted_account(self):
+        gone = {"author": None, "body": "hi", "createdAt": "2026-09-01T10:00:00Z"}
+        got = self.keep([self.stranger(1, comments=[gone]), self.stranger(2)])
+        self.assertEqual(sum("parked #" in ln for ln in got["log"]), 2)
+
     def test_a_lifted_freeze_hands_back_what_it_parked(self):
         got = self.keep(
             [
@@ -74,10 +79,19 @@ class Housekeeping(Parity):
                 parked(13, said=["Parked: arch: 3 -> 4"]),
                 parked(14, events=[]),
                 parked(15, said=["a plain park"]),
+                parked(16, "lead", "hot-zone"),
             ]
         )
         line = next(ln for ln in got["log"] if "[lead:unpark]" in ln)
-        for part in ("#10->owner:lead", "#15->owner:implementer", "#12:left(", "#13:left(", "#14:left(", "#11:left("):
+        for part in (
+            "#10->owner:lead",
+            "#15->owner:implementer",
+            "#12:left(",
+            "#13:left(",
+            "#14:left(",
+            "#11:left(",
+            "#16:left(",
+        ):
             self.assertIn(part, line)
         self.assertTrue(got["stamped"])
 

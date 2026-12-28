@@ -46,6 +46,10 @@ def _json(*args):
 # --- issues someone else filed ------------------------------------------------
 
 
+def _login(x):
+    return (x.get("author") or {}).get("login") or "ghost"  # GitHub's name for a deleted account
+
+
 def park_external(c):
     """Each open issue not filed by Don's login goes to him, once: after his hand-back (the parking
     comment is there) it stays where he put it."""
@@ -57,9 +61,9 @@ def park_external(c):
         c.log.say("[loop] could not list issues to check for external filings; skipping this cycle")
         return
     for i in issues:
-        n, author, labels = i["number"], i["author"]["login"], [x["name"] for x in i["labels"]]
+        n, author, labels = i["number"], _login(i), [x["name"] for x in i["labels"]]
         parked = any(
-            x["author"]["login"] == c.owner and x["body"].startswith("Parked for human review: filed by @")
+            _login(x) == c.owner and (x["body"] or "").startswith("Parked for human review: filed by @")
             for x in i["comments"]
         )
         if author == c.owner or "status:needs-approval" in labels or parked:
@@ -110,7 +114,8 @@ def _stays(c, n):
     if was is None or issue is None:
         return None
     since, owner = was
-    said = "\n".join(x["body"] for x in issue["comments"] if x["createdAt"] >= since)
+    said = [x["name"] for x in issue["labels"]] + [x["body"] for x in issue["comments"] if x["createdAt"] >= since]
+    said = "\n".join(said)
     if not owner:
         why = "its label history has no owner from before the park to restore"
     elif any(x["name"] == "status:needs-approval" for x in issue["labels"]):
