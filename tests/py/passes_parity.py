@@ -26,7 +26,7 @@ CLAUDE = """#!/usr/bin/env bash
 c=%(cap)s; k=$(ls -d $c.*.argv 2>/dev/null | wc -l | tr -d ' ')
 printf '%%s\\0' "$@" > $c.$k.argv
 pwd -P > $c.$k.cwd
-env | grep -E '^(HARNEST_|DW_|SUITE_|AGENT_|TICKET_|HARNESS_REPO)' | sort > $c.$k.env
+env | grep -E '^(HARNEST_|DW_|SUITE_|AGENT_|TICKET_|HARNESS_REPO)' | LC_ALL=C sort > $c.$k.env
 while [ $# -gt 0 ]; do case "$1" in --append-system-prompt-file) cp "$2" $c.$k.prompt ;; --mcp-config) [ ! -f "$2" ] || cp "$2" $c.$k.mcp ;; esac; shift; done
 [ ! -f %(t)s/do ] || . %(t)s/do
 echo '{"type":"system","subtype":"init","model":"claude-fake"}'
