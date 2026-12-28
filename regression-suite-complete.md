@@ -36975,9 +36975,9 @@ settings that case ended on.
 
 Setup:
 1. Take L, set `id` to `qa-c-f1838` and `seed` to 1838, and add a second step `animatic` after `shot`: the task
-   `stills_to_video` with `"images": "gather:shot"`, `"durations": 20`, `"fps": 60` and a video `result`
-   (`get_task("stills_to_video")` has the arguments). Six stills held 20 s each at 60 fps is a 7200-frame encode
-   that runs long enough to be read.
+   `stills_to_video` with `"images": "gather:shot"`, `"durations": 20`, `"fps": 20` and a video `result`
+   (`get_task("stills_to_video")` has the arguments). Six stills held 20 s each at 20 fps is a 2400-frame encode,
+   just under the 2427 frames the task's 4 GiB frame budget holds at 768×768.
 2. Validate, run, and sample as in C-F1837 steps 2, 3 and 5, until the job ends. Keep sampling at the same pace
    after the last member's `step_end`.
 
@@ -36993,7 +36993,7 @@ expected:
 It is a **finding** if the utility step makes the figure null while members are still ahead, if it is missing
 from `not_counted` or named by anything but its step name, if `total` counts it (7), or if a figure (0 included)
 shows while only the task is left. Arm 3 is **not run** if no sample landed while `animatic` was running: say
-so, and raise `durations` on the next pass rather than pass the arm.
+so rather than pass the arm (a longer hold or a higher `fps` would go over the frame budget).
 cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
