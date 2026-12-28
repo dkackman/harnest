@@ -36687,4 +36687,196 @@ contradicts its description.
 cleanup: none.
 metrics: none.
 
+### C-F1832 — the `long-form` skill has a section on saving a cut's sounds as separate files for an editor, with its steps and warnings, and the tasks guide's `export_timeline` text points to it
+pending: #2297
+source: tester, spec for #2297 from #2291's plan v4 (claude-fable-5-2 via anthropic)
+Free: plugin and guide reading. Invoke `dw:long-form` with the `Skill` tool and read
+`references/run-and-repair.md` from its base directory, as any skill consumer would. Then read the tasks guide's
+`export_timeline` text: `list_guides` names the guide, `get_guide(<tasks guide>, section="export_timeline")`.
+Then `get_workflow("templates/assemble-and-score")`.
+expected:
+- `run-and-repair.md` has a section on saving a cut's sounds as separate files, placed right after *Export the
+  cut for an editor*. It gives these steps, in this order:
+  1. save a copy of `templates/assemble-and-score` under a new name, used only to make the parts; the cut itself
+     still runs from the original template;
+  2. add one `mix_audio` step per sound, each with the same inputs as the template's `mixed` step and every gain
+     but its own set to 0, each saving a WAV. The section gives the JSON for the score, the world sound and the
+     bed, and says what narration needs in addition;
+  3. run the copy with the same arguments as the cut, and say it loads no model;
+  4. read `gain_db` from the job's `normalize_audio` event, say the parts do not include that level change, and
+     say it goes on the master fader in the editor;
+  5. download the WAVs, import the picture, mute its original soundtrack, and put each WAV on its own audio
+     track starting at the film's first frame.
+- Against the `get_workflow` answer: each part step's `audios` list is the `mixed` step's `audios` list, same
+  entries in the same order; each part's `gains` has exactly one entry that is not 0, at the position of its own
+  sound; every step and variable the section names exists in the template.
+- The section carries each of these warnings:
+  - **file format**: the parts are 32-bit float; loading them in Resolve is stated as unconfirmed; the fallback
+    is saving with `"subtype": "PCM_24"`, safe only when the part peaks below full scale;
+  - **whole-number gains**: a gain written `1.0` can arrive as `1` over MCP, after which the copy refuses a
+    fractional gain such as 0.45; the section says what to set in the copy and what to do when the cut's gain is
+    a whole number;
+  - **`limit: true`**: one fader can't reproduce limiting, so the cut is run with `limit` off when the parts
+    must add up to the film;
+  - sounds added later with `layer-sounds` are not in the parts;
+  - a changed cut needs new parts.
+- Nowhere does the section say a Resolve import of these files was tried, passed or confirmed.
+- The tasks guide's `export_timeline` text has a sentence that sends the reader to this section for separate
+  sound files, naming the skill or the file so it can be found.
+It is a **finding** if a step or warning above is missing, if a part step's inputs differ from `mixed`'s, if a
+part has more than one non-zero gain, if the section claims a Resolve result, or if the tasks guide has no
+pointer.
+cleanup: none.
+metrics: none.
+
+### C-F1833 — the parts copy made from the guide's text alone saves, validates and runs without a model, and writes one WAV per sound, each as long as the film to within one frame
+pending: #2297
+source: tester, spec for #2297 from #2291's plan v4 (claude-fable-5-2 via anthropic)
+CPU utility work only, under a minute a run on lem. Workspace `regression-complete`. Fixtures:
+`asset:qa-cast/ep3-shot1-incident.mp4` and `asset:qa-cast/ep3-shot2-reply.mp4` (124 frames each, 24 fps) and
+`asset:qa-cast/ep15-song.mp3`. Follow only the text of the section C-F1832 reads; where the text leaves a choice
+open the case names it below, and anything else the tester has to guess is a finding against the guide.
+
+The cut's arguments, **A**:
+- `shots`: `["asset:qa-cast/ep3-shot1-incident.mp4", "asset:qa-cast/ep3-shot2-reply.mp4"]`
+- `score`: `"asset:qa-cast/ep15-song.mp3"`
+- `total_frames`: 248, `sample_rate`: 44100
+- `score_gain`: 0.45, `world_gain`: 1.8, `bed_gain`: 0.6
+- `bed_start_seconds`: 1.0, `bed_seconds`: 3.0 (a bed looped from shot 1's own sound)
+- everything else at its default (`limit` false, `target_lufs` null)
+
+Setup:
+1. **The film.** `validate_workflow(name="templates/assemble-and-score", workspace="regression-complete",
+   arguments=A)`, then `run_workflow` with its `acknowledged_cost` and `wait_seconds=55`. Keep the job id as
+   **J-film**.
+2. **The copy.** Build the copy as the section says (steps 1 and 2 of the guide), with the section's JSON for
+   the score, world and bed parts copied as it stands, and its instruction for the copy's gain defaults followed
+   with A's gains. `save_workflow(name="qa-c-f1833-parts", workspace="regression-complete", workflow=…)`.
+3. `validate_workflow(name="qa-c-f1833-parts", workspace="regression-complete", arguments=A)`.
+4. `run_workflow(workflow_path="qa-c-f1833-parts", workspace="regression-complete", arguments=A,
+   acknowledged_cost=<from step 3, `minutes: null` when its basis is `unknown`>, wait_seconds=55)`. Keep the job
+   id as **J-parts**. Then `get_job` and `get_job_events` on it.
+5. `get_gallery_metadata` on J-film's film and on each WAV J-parts saved.
+6. **A sound the cut doesn't have.** Validate and run the copy again with A but `bed_gain: 0.0`, and read
+   `get_gallery_metadata` on its bed output, if it wrote one.
+7. **The 24-bit fallback.** Make a second copy, `qa-c-f1833-parts24`, that differs only by the section's
+   `"subtype": "PCM_24"` fallback, placed where the section says. Save, validate and run it with A, and read
+   `get_gallery_metadata` on its WAVs.
+
+expected:
+- **Step 2.** The save succeeds with the guide's JSON unedited apart from the name and gain defaults.
+- **Step 3.** `valid: true`, no errors. `plan.downloads_required` is empty and the plan names no pipeline or
+  model. A warning is acceptable only when the section says to expect it.
+- **Step 4.** The job succeeds. Its events show no model load or download, and every step is a task. It saves
+  exactly one `.wav` per sound (score, world, bed: three), each named so the sound it holds can be told from
+  the name. If the copy also writes the film, that is fine; the three WAVs are what is counted.
+- **Step 5.** Each WAV's `duration_seconds` is within 1/24 s (one frame, 0.0417 s) of the film's
+  `duration_seconds` (about 10.33 s for 248 frames). Each is 44100 Hz. Each reports a 32-bit float
+  `sample_format`. None is digitally silent.
+- **Step 6.** The run succeeds. What the bed part is (a silent file of the film's length, or no file) is what
+  the section says to expect for a sound the cut doesn't have. The score and world parts are still written at
+  the film's length.
+- **Step 7.** The second copy validates and runs. Its WAVs report a 24-bit PCM `sample_format`, the same
+  `duration_seconds` as step 5's, and levels (`peak_dbfs`, mean) within 0.1 dB of step 5's parts.
+
+It is a **finding** if the copy can't be built from the section's text alone, if validate errors, if the job
+loads a model, if a part is missing or more than one frame off the film's length, if the section says nothing
+about a sound the cut doesn't have or step 6 contradicts it, or if the `PCM_24` fallback doesn't validate.
+cleanup: `delete_output(job_id=...)` for every run unless C-F1834 runs next in the same session (it reuses
+J-film, J-parts and the copy). `delete_workflow(name="qa-c-f1833-parts24", workspace="regression-complete")`;
+`delete_workflow` the first copy too when C-F1834 and C-F1835 are not run.
+metrics: none.
+
+### C-F1834 — each part carries only its own sound, and the three parts added together plus the reported `gain_db` match the film's soundtrack to within 1 dB with `limit` off
+pending: #2297
+source: tester, spec for #2297 from #2291's plan v4 (claude-fable-5-2 via anthropic)
+CPU utility work only. Workspace `regression-complete`. Uses **A**, **J-film**, **J-parts** and the saved copy
+`qa-c-f1833-parts` from C-F1833 (make them as C-F1833's steps 1 to 4 say if they are gone). `limit` is false
+throughout.
+
+Setup:
+1. **`gain_db`.** Read `gain_db` from the `normalize_audio` event of the job the section names (J-parts or
+   J-film), with `get_job_events`. Call it **G**. If both jobs carry the event, note both.
+2. **Own sound only, by gain.** Validate and run the copy with A but `score_gain`: 0.225, `world_gain`: 0.45,
+   `bed_gain`: 0.075 (A's gains times 0.5, 0.25 and 0.125). Keep it as **J-scaled**. Read
+   `get_gallery_metadata` on each part of J-parts and J-scaled, and compare each part's mean level
+   (`mean_dbfs`, or the RMS level the answer carries) between the two jobs.
+3. **Own sound only, by shape.** `get_gallery_metadata(name=<part>, envelope=true, interval_seconds=1.0)` on
+   J-parts' world part and bed part. For each, take the mean of `rms_dbfs` over the bins wholly inside shot 1
+   (0 to 5 s) and over the bins wholly inside shot 2 (6 to 10 s).
+4. **The sum.** Validate and run this inline workflow in `regression-complete` (`wait_seconds=55`), with the
+   three `output:` references naming J-parts' score, world and bed WAVs:
+
+       {"id": "qa-c-f1834-sum", "steps": [{"name": "sum", "task": {"command": "mix_audio", "arguments":
+        {"audios": ["output:<score part>", "output:<world part>", "output:<bed part>"],
+         "gains": [1.0, 1.0, 1.0]}},
+        "result": {"content_type": "audio/wav", "subfolder": "final"}}]}
+
+   If validate refuses this shape, fix only what its message names (the server evolves) and keep the three
+   gains at 1.
+5. `get_gallery_metadata(envelope=true, interval_seconds=1.0)` on the sum and on J-film's film.
+
+expected:
+- **Step 1.** The event is where the section says it is and carries a numeric `gain_db`. When both jobs carry
+  it, the two values agree within 0.1 dB.
+- **Step 2.** J-scaled succeeds. Against J-parts, the score part is 6.0 dB lower, the world part 12.0 dB lower
+  and the bed part 18.1 dB lower, each within 0.3 dB. Each part's `duration_seconds` is unchanged.
+- **Step 3.** The world part's shot 1 mean is 6 to 16 dB above its shot 2 mean (the fixtures' own sound sits
+  about 11 dB apart, and A leaves `match_levels` off). The bed part's two means are within 3 dB of each other
+  (it is one loop of shot 1's sound under the whole cut).
+- **Step 4.** The sum runs with no rate or length warning: the three parts share one rate and one length.
+- **Step 5.**
+  - The sum's `duration_seconds` is within 1/24 s of the film's.
+  - The sum's mean level plus G is within 1.0 dB of the film's mean level.
+  - The sum's `peak_dbfs` plus G is within 1.0 dB of the film's `peak_dbfs` (the film is normalized to −3 dBFS
+    before the AAC mux).
+  - Bin by bin, for every one-second bin where the film's `rms_dbfs` is above −50, the sum's `rms_dbfs` plus G
+    is within 1.0 dB of the film's.
+
+It is a **finding** if a part's level follows another sound's gain (a drop other than its own factor), if the
+world part lacks the shot step or the bed part has it, if the sum plus G is more than 1 dB from the film in
+level, peak or any counted bin, or if no `normalize_audio` event carries `gain_db` where the section says to
+read it.
+cleanup: `delete_output(job_id=...)` for J-film, J-parts, J-scaled and the sum job.
+`delete_workflow(name="qa-c-f1833-parts", workspace="regression-complete")` unless C-F1835 runs next.
+metrics: none.
+
+### C-F1835 — the parts copy accepts fractional gains such as 0.45 for every sound, and the guide's instruction for a whole-number gain gives a copy that still does
+pending: #2297
+source: tester, spec for #2297 from #2291's plan v4 (claude-fable-5-2 via anthropic)
+Free apart from one short CPU run. Workspace `regression-complete`. Uses **A** and the saved copy
+`qa-c-f1833-parts` from C-F1833 (make it as C-F1833's step 2 says if it is gone). The template's own gain
+defaults are `score_gain` 1.0, `world_gain` 1.8 and `bed_gain` 0.0: two of the three are whole numbers, which is
+the case the section's whole-number warning is about.
+
+Setup:
+1. `get_workflow(name="qa-c-f1833-parts", workspace="regression-complete", variables_only=true)`.
+2. `validate_workflow(name="qa-c-f1833-parts", workspace="regression-complete", arguments=A)` (A has
+   `score_gain` 0.45).
+3. The same with A but `score_gain`: 0.45, `world_gain`: 0.45, `bed_gain`: 0.45.
+4. **A cut with whole-number gains.** Let **W** be A with `score_gain`: 1.0, `world_gain`: 2.0, `bed_gain`:
+   1.0. Build a second copy for a cut run with W, doing what the section says to do when a gain is a whole
+   number, and `save_workflow(name="qa-c-f1835-whole", workspace="regression-complete", workflow=…)`. Then:
+   - `validate_workflow(name="qa-c-f1835-whole", workspace="regression-complete", arguments=W)`;
+   - the same with W but `score_gain`: 0.45;
+   - `run_workflow` with W (`wait_seconds=55`), and `get_gallery_metadata` on its three parts.
+5. **A fractional gain passed as a string or a negative number** is not this case: the template's own refusals
+   stand and are covered elsewhere.
+
+expected:
+- **Step 1.** The copy's three gain defaults are the values the section's instruction gives for A, and
+  following that instruction left none of them stored as a whole number unless the section says that is safe.
+- **Steps 2 and 3.** `valid: true`, no error at `arguments.score_gain`, `arguments.world_gain` or
+  `arguments.bed_gain`, and no warning that a gain was rounded or coerced.
+- **Step 4.** The save succeeds. Both validations are `valid: true`: the whole-number gains are accepted, and
+  0.45 is accepted on the copy built for whole-number gains. The run succeeds and writes three parts of the
+  film's length, none digitally silent.
+
+It is a **finding** if any validation refuses a fractional gain (the copy typed a gain as an integer), if the
+section gives no instruction for a whole-number gain or the instruction as written doesn't produce a copy that
+passes step 4, or if a whole-number gain is refused.
+cleanup: `delete_output(job_id=...)` for the step 4 run. `delete_workflow` both `qa-c-f1833-parts` and
+`qa-c-f1835-whole` in `regression-complete`.
+metrics: none.
+
 ## Performance
