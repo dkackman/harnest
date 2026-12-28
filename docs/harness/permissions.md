@@ -130,7 +130,7 @@ something reads are data for a fixed runner, which executes no code from them:
 It also gates the implementer's hand-off. The tree must be clean, `ruff` must pass on the
 changed files, the UI's `npm run check`/`lint`/`test` must pass when `ui/` changed (about
 15 s; absolute, since CI now holds `develop` to them), and no test may fail that passed on `HARNEST_BASE_COMMIT` (origin/develop
-when the session began, exported by `implementer_pass`). The gate is relative because
+when the session began, set by the driver). The gate is relative because
 `develop` isn't always green. When `ui/` changed it also builds the UI and runs its
 Playwright e2e (harnest#298), relative too: a test failing on HEAD and not on the base is
 refused. HEAD runs first, and the base (in a worktree) only when HEAD fails something, its

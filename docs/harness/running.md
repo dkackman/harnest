@@ -157,10 +157,11 @@ against the MPS test bed on host `mini-ai` under `.driver.lock.mini-ai`, while t
   `verified-on:<server>` counts) without claiming the parent, whose loop still runs the
   close-out. Use it only for a stage that loop's server can run (no H3 on the Mac).
   Unclaimed spec/build/close-out is claimable by any
-  loop whose server the backend allows. `LEAD_STAGES_PER_CYCLE` is per loop, so each loop
-  can have one feature in build.
-- **What stays on lem.** The tester's standing task. The server-free passes (features, reviewer,
-  curator, delegate) run in any slot: the driver places each and tells it so (`SHARED_PASSES=1`).
+  loop whose server the backend allows. At most
+  3 features build at once (1 at 2 code slots; `LOOP_CODE_SLOTS` in [knobs.md](knobs.md)).
+- **What stays on lem.** The tester's standing task. Feature design, decompose and the reviews
+  run in any slot: the driver places each and tells it so (`SHARED_PASSES=1`). The curator and the
+  delegate run once, on the first driven server's board.
   A lead session re-checks its issue just before it starts, and skips one whose
   `logs/.lead-session.<n>` lock a live run holds, so a hand run (`run-features.sh`) and the loop
   never design one feature twice.

@@ -377,7 +377,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   them edits a suite, prompt or driver, and none takes the driver lock (no MCP).
   - **Curator:** files one issue per level on **this** repo, labeled `suite` +
     `status:needs-approval`, and searches the ticket repo for case history. Its evidence is
-    a per-chunk cost table parsed from `loop.log`. Weekly, `curator_pass` files coupling that moved
+    a per-chunk cost table parsed from `loop.log`. Weekly, the loop's housekeeping files coupling that moved
     in dw's `arch_report.py` as `consolidation` + `owner:don` issues (`lib/consolidation.py`).
   - **Retro:** files up to three `harness` + `status:needs-approval` issues on **this**
     repo (`dkackman/harnest`), from an evidence digest the driver computes. The window

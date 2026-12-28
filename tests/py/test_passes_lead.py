@@ -121,6 +121,16 @@ class Lead(Parity):
         self.assertEqual(self.held("")[1], 0)  # just made: its owner is about to be written
         self.assertEqual(self.held("999999 lem")[1::2], (1, False))  # its driver is gone
 
+    def test_an_issue_that_moved_on_before_its_session(self):
+        moved = (
+            "import sys; from harness.passes import common, lead; "
+            "common.still_ready = lambda *a: False; sys.exit(lead.main(sys.argv[1:]))"
+        )
+        got = self.one(["python3", "-c", moved, "lead:design", "30"], self.idea(), {}, {})
+        self.assertEqual((got["exit"], got["sessions"]), (0, []))
+        self.assertIn("no longer ready, skipping", " ".join(got["log"]))
+        self.assertFalse(list((self.h / "logs").glob(".lead-session.*")))
+
     def test_no_lead_tree(self):
         got = self.one(
             ["python3", "-m", "harness.passes.lead", "lead:design", "30"], self.idea(), {}, {"HARNEST_LEAD_TREE": ""}

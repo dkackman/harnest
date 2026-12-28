@@ -73,9 +73,25 @@ RECORDINGS = REPO / "tests" / "fixtures" / "passes"
 STEADY = (  # what differs between two runs of the same thing
     (re.compile(r"\b\d\d:\d\d:\d\d\b"), "HH:MM:SS"),
     (re.compile(r"\d{4}-\d\d-\d\d"), "DATE"),
-    (re.compile(r"\b(?=[a-f]*\d)[0-9a-f]{7,40}\b"), "SHA"),
     (re.compile(r"/logs/\.mcp\.[0-9.A-Za-z_]+\.json"), "/logs/.mcp.X.json"),
 )
+COMMIT = re.compile(r"\b(?=[a-f]*\d)[0-9a-f]{7,40}\b")
+
+
+def prompt_parts(text):
+    """What a role prompt is made of, in order: "tester/core", "tester/target", and whatever else."""
+    at = []
+    for f in sorted((REPO / "agents").glob("*/*.md")):
+        body, name = f.read_text(), f"{f.parent.name}/{f.stem}"
+        if f.stem == "target":  # its {{NAMES}} are filled in: known by the longest line without one
+            line = max((ln for ln in body.splitlines() if "{{" not in ln), key=len)
+            if line in text:
+                at.append((text.index(line), name))
+                text = text[: text.index(line)].rsplit("\n## ", 1)[0]  # it comes last
+        elif body.strip() and body in text:
+            at.append((text.index(body), name))
+            text = text.replace(body, " " * len(body))
+    return [name for _, name in sorted(at)] + ([text.strip()] if text.strip() else [])
 
 
 class World(unittest.TestCase):
@@ -133,20 +149,35 @@ class World(unittest.TestCase):
         }
         for k in ("DW_TOKEN_LEM", "DW_TOKEN_MINI_AI", "DW_URL", "HARNEST_BASE_COMMIT", "HARNEST_CODE_TREE", "LOGS"):
             self.env[k] = None
+        for k in os.environ:  # tests/lib.sh exports some for the bash tests, and a shell may too
+            if k.startswith(("HARNEST_", "AGENT_")):
+                self.env.setdefault(k, None)
 
     def steady(self, x):
-        """<x> with the run's own paths, clocks and commits taken out, and no role prompt: that is
-        agents/<role>/*.md, which may change without a pass changing."""
-        if isinstance(x, dict):
-            return {k: self.steady(v) for k, v in x.items() if k != "prompt file"}
-        if isinstance(x, (list, tuple)):
-            return [self.steady(v) for v in x]
-        if isinstance(x, str):
-            for path, name in ((self.t, "<T>"), (REPO, "<REPO>"), (Path.home(), "~")):
-                x = x.replace(str(path), name).replace(str(path).removeprefix("/private"), name)
-            for rx, to in STEADY:
-                x = rx.sub(to, x)
-        return x
+        """<x> with the run's own paths, clocks and commits taken out. Each commit gets a number, so
+        two that change places still show. Of the role prompt, which agents/<role>/*.md it is made of:
+        their text may change without a pass changing."""
+        seen = {}
+
+        def commit(m):
+            if re.fullmatch(r"\d{10}|\d{13,39}", m[0]):  # a clock
+                return "N"
+            return f"SHA{seen.setdefault(m[0][:7], len(seen) + 1)}"
+
+        def go(x):
+            if isinstance(x, dict):
+                return {k: prompt_parts(v) if k == "prompt file" and v else go(v) for k, v in x.items()}
+            if isinstance(x, (list, tuple)):
+                return [go(v) for v in x]
+            if isinstance(x, str):
+                for path, name in ((self.t, "<T>"), (REPO, "<REPO>"), (Path.home(), "~")):
+                    x = x.replace(str(path), name).replace(str(path).removeprefix("/private"), name)
+                for rx, to in STEADY:
+                    x = rx.sub(to, x)
+                return COMMIT.sub(commit, x)
+            return x
+
+        return go(x)
 
     def recorded(self, run):
         """What the bash pass did here, recorded before the bash loop was deleted (R17 plan 2). With
@@ -563,7 +594,7 @@ MCP = re.compile(r"/logs/\.mcp\.[0-9.a-z_]+\.json$")
 class Parity(World):
     """The Python pass sends what the bash pass sent: argv (the -p prompt
     with its clock times normalized, and the mcp config file's random part),
-    the system prompt file, the cwd and the HARNEST_* session environment."""
+    what the system prompt is made of, the cwd and the HARNEST_* session environment."""
 
     def capture(self, argv, board):
         self.write_board(board)

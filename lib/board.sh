@@ -100,8 +100,9 @@ set -e
 gh auth status >/dev/null 2>&1 || { echo "gh CLI not authenticated" >&2; exit 1; }
 # The agents' clone: dw_frozen reads its origin/develop when the driver names
 # neither the answer (HARNEST_DW_FROZEN) nor its mirror (HARNEST_DW_MIRROR).
-SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent$TARGET_SUFFIX}"
-# The passes that run once, not once per server (delegate, curator). 1 or 0
+SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent$([ "$DW_TARGET" = lem ] || echo "-$DW_TARGET")}"
+# The passes that run once, not once per server (feature design, the reviews,
+# the delegate, the curator). 1 or 0
 # forces it; unset, lem's board has them, and another server's only while no
 # loop holds lem's lock.
 SHARED_PASSES="${SHARED_PASSES:-}"

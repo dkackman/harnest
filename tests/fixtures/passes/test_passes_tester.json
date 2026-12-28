@@ -29,7 +29,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a VERIFY session for issue #5 only. Do not work the standing task. Then stop.\n\nthe mini-ai server (mps on mini-ai) is running: develop @ SHA (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #5: issue 5\nlabels: owner:tester, status:fixed-pending-verify, target:mini-ai   filed by: @dkackman\n\nthe body of 5\nwith a second line\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a VERIFY session for issue #5 only. Do not work the standing task. Then stop.\n\nthe mini-ai server (mps on mini-ai) is running: develop @ SHA1 (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA2, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #5: issue 5\nlabels: owner:tester, status:fixed-pending-verify, target:mini-ai   filed by: @dkackman\n\nthe body of 5\nwith a second line\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.mini-ai.verify.item.s1.md",
      "--output-format",
@@ -129,7 +129,14 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://mini-ai:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://mini-ai:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/verify",
+     "tester/cases",
+     "tester/mcp-rules",
+     "tester/target"
+    ]
    }
   ],
   "users": []
@@ -151,7 +158,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a HANDOFF session for issue #6 only - not a verify, nothing to run over MCP. Do not work the standing task. Then stop.\n\nlem is running: develop @ SHA (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #6: issue 6\nlabels: owner:tester   filed by: @dkackman\n\nthe body of 6\nwith a second line\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a HANDOFF session for issue #6 only - not a verify, nothing to run over MCP. Do not work the standing task. Then stop.\n\nlem is running: develop @ SHA1 (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA2, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #6: issue 6\nlabels: owner:tester   filed by: @dkackman\n\nthe body of 6\nwith a second line\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.handoff.item.s1.md",
      "--output-format",
@@ -251,7 +258,12 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/handoff",
+     "tester/cases"
+    ]
    }
   ],
   "users": []
@@ -273,7 +285,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is an ANSWER session for issue #7 only - the implementer asked a question via status:needs-info. Do not work the standing task. The bible, if you need it, is `<T>/h/qa-bible.md` (an absolute path; it is not in your working directory). Then stop.\n\nlem is running: develop @ SHA (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #7: issue 7\nlabels: owner:tester, status:needs-info   filed by: @dkackman\n\nthe body of 7\nwith a second line\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is an ANSWER session for issue #7 only - the implementer asked a question via status:needs-info. Do not work the standing task. The bible, if you need it, is `<T>/h/qa-bible.md` (an absolute path; it is not in your working directory). Then stop.\n\nlem is running: develop @ SHA1 (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA2, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #7: issue 7\nlabels: owner:tester, status:needs-info   filed by: @dkackman\n\nthe body of 7\nwith a second line\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.answer.item.s1.md",
      "--output-format",
@@ -373,7 +385,11 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/answer"
+    ]
    }
   ],
   "users": []
@@ -506,7 +522,13 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/spec",
+     "tester/cases",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -541,7 +563,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a VERIFY session for issue #5 only. Do not work the standing task. Then stop.\n\nlem is running: develop @ SHA (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #5: issue 5\nlabels: owner:tester, status:fixed-pending-verify   filed by: @dkackman\n\nthe body of 5\nwith a second line\n\n\n--- comment by @dkackman at WHEN ---\nhanded off\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a VERIFY session for issue #5 only. Do not work the standing task. Then stop.\n\nlem is running: develop @ SHA1 (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA2, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #5: issue 5\nlabels: owner:tester, status:fixed-pending-verify   filed by: @dkackman\n\nthe body of 5\nwith a second line\n\n\n--- comment by @dkackman at WHEN ---\nhanded off\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.verify.item.s1.md",
      "--output-format",
@@ -641,7 +663,13 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/verify",
+     "tester/cases",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -665,7 +693,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a VERIFY session for issue #5 only. Do not work the standing task. Then stop.\n\nlem is running: develop @ SHA (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit feedbee, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #5: issue 5\nlabels: owner:tester, status:fixed-pending-verify   filed by: @dkackman\n\nthe body of 5\nwith a second line\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a VERIFY session for issue #5 only. Do not work the standing task. Then stop.\n\nlem is running: develop @ SHA1 (as of HH:MM:SS).\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit feedbee, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nThe issue as of HH:MM:SS — start from this rather than fetching it; gh is for acting on it and for anything newer:\n\n## #5: issue 5\nlabels: owner:tester, status:fixed-pending-verify   filed by: @dkackman\n\nthe body of 5\nwith a second line\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/root/handoff/harnest-tester/X",
      "--output-format",
@@ -762,7 +790,13 @@
      "SUITE_EDITS=1",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/verify",
+     "tester/cases",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": [
@@ -788,7 +822,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -888,7 +922,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -911,7 +953,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -1011,7 +1053,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -1133,7 +1183,11 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures"
+    ]
    }
   ],
   "users": []
@@ -1157,7 +1211,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (#3 #4 #6 ), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (#3 #4 #6 ), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -1257,7 +1311,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -1281,7 +1343,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (#3 #4 #6 ), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (#3 #4 #6 ), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -1381,7 +1443,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -1405,7 +1475,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (#3 #4 #6 ), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (#3 #4 #6 ), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -1505,7 +1575,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -1528,7 +1606,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -1628,7 +1706,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -1651,7 +1737,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -1751,7 +1837,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -1774,7 +1868,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -1874,7 +1968,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -1897,7 +1999,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -1997,7 +2099,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -2119,7 +2229,12 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://mini-ai:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://mini-ai:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/target"
+    ]
    }
   ],
   "users": []
@@ -2241,7 +2356,11 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures"
+    ]
    }
   ],
   "users": []
@@ -2375,7 +2494,11 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures"
+    ]
    }
   ],
   "users": []
@@ -2396,7 +2519,7 @@
    {
     "argv": [
      "-p",
-     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
+     "Tickets are GitHub Issues on o/r; use the gh CLI to read/act on them. Your role instructions for this kind of session are in your system prompt; follow them exactly: it is a TASK session — first respond to the wontfix/duplicate closures you own (none pending), then advance the standing task by one step, filing tickets for anything you hit. Do not re-verify fixed-pending-verify issues here; those get their own sessions. Then stop.\n\nThe dw plugin your session loaded (--plugin-dir): version 9.9 at commit SHA1, from <T>/plugin/plugins/dw. Read its skills with the Skill tool, and their reference files under that path.\n\nYour bible is `<T>/h/qa-bible.md`: read and save it at that absolute path, not in your working directory, which may be a temporary suite tree that a bible kept there would not outlive.\n\nRuntime: you are the tester agent, running as model 'claude-opus-5-6' via the 'anthropic'\nprovider. Whenever you record something durable that rests on your own\njudgment — a verification comment, a bounce, a new issue, a regression-suite edit —\nname that model and provider in it, so a later reader can tell which model\nproduced it. Use the exact model id your system prompt states (e.g. claude-opus-5), not the alias.\nThe web UI runner (\"Web UI cases\" in your role prompt) is, exactly:\nnode <T>/h/tools/ui-check/ui-check.mjs /tmp/dw-ui-<case>.json\nThe contract runner (\"Script cases\" in your role prompt) is, exactly:\npython3 <T>/h/contract/run.py --cases-dir /tmp/dw-contract <ID>\nThe dw setup runner (\"dw setup cases\" in your role prompt) is, exactly:\npython3 <T>/h/tools/dw-setup/dw-setup.py /tmp/dw-setup-<case>.json",
      "--append-system-prompt-file",
      "<T>/h/logs/.prompt.tester.task.item.s1.md",
      "--output-format",
@@ -2496,7 +2619,15 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": []
@@ -2619,7 +2750,15 @@
      "SUITE_EDITS=1",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures",
+     "tester/task",
+     "tester/cases",
+     "tester/standing-task",
+     "tester/mcp-rules"
+    ]
    }
   ],
   "users": [
@@ -2782,7 +2921,11 @@
      "TICKET_OWNER=dkackman",
      "TICKET_REPO=o/r"
     ],
-    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n"
+    "mcp": "{\"mcpServers\":{\"dw\":{\"type\":\"http\",\"url\":\"http://lem:8765/mcp\",\"headers\":{\"Authorization\":\"Bearer test-token\"}}}}\n",
+    "prompt file": [
+     "tester/core",
+     "tester/closures"
+    ]
    }
   ],
   "users": []

@@ -2,7 +2,7 @@
 
 `Parity.same(module, queue, n, board)` runs the pass over a fake board with a stand-in `claude`,
 and wants what the bash pass did there (World.recorded) of everything a pass does: the session's whole command line,
-its prompt file and MCP config, its cwd, its HARNEST_*, DW_* and SUITE_* environment, the OS user
+which fragments its role prompt is made of, its MCP config, its cwd, its HARNEST_*, DW_* and SUITE_* environment, the OS user
 it runs as, the board afterwards, the lines logged and the files left in logs/. ALL runs it as the
 live loop does, at AGENT_USERS=all, with a stand-in `sudo` that records the user.
 """

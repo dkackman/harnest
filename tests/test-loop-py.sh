@@ -206,6 +206,11 @@ s_board() {
   eq  "board.sh: an unreadable board is exit 1" 1 "$rc"
   eq  "board.sh drain: work left" work "$(bsh lib/board.sh drain lem 2>/dev/null)"
   eq  "board.sh frozen: no freeze" 0 "$(bsh lib/board.sh frozen lem 2>/dev/null)"
+  # run by hand it reads the server's own clone, ~/src/dkackman/dw-agent-mini-ai
+  mkdir -p "$T/fh/src/dkackman"; git init -q -b develop "$T/fdw"; mkdir -p "$T/fdw/docs/stabilization"; echo x > "$T/fdw/docs/stabilization/FREEZE"
+  git -C "$T/fdw" add -A; git -C "$T/fdw" -c user.name=t -c user.email=t@t commit -qm freeze
+  git clone -q "$T/fdw" "$T/fh/src/dkackman/dw-agent-mini-ai"
+  eq  "board.sh frozen: mini-ai's clone is the default" 1 "$(bsh env -u SOURCE_DIR -u HARNEST_DW_MIRROR HOME="$T/fh" lib/board.sh frozen mini-ai 2>/dev/null)"
   eq  "board.sh freeze: no release" "" "$(bsh lib/board.sh freeze lem 2>/dev/null)"
   has "board.sh status: status_board's rows" "#3    status:needs-approval" "$(bsh lib/board.sh status lem 2>/dev/null)"
   FAKE_GH_FAIL=1 bsh lib/board.sh status lem >/dev/null 2>&1; rc=$?
@@ -248,6 +253,14 @@ s_board() {
   out_at_lem target:mini-ai
   eq  "board.sh drain: a feature claimed here is out at another server" away "$(drain mini-ai)"
   eq  "board.sh drain: which has the work" work "$(drain lem)"
+  # by hand beside lem's live loop: the design claimed here is this server's, another is lem's
+  mkdir -p "$T/h/logs/.driver.lock"; echo "$$ run-loop" > "$T/h/logs/.driver.lock/owner"
+  board "[$(issue 92 owner:lead idea target:mini-ai)]"
+  eq  "board.sh drain: lem's loop is up, a design claimed here is ours" work "$(drain mini-ai)"
+  board "[$(issue 92 owner:lead idea)]"
+  eq  "board.sh drain: lem's loop is up, an unclaimed one is lem's" "done" "$(drain mini-ai)"
+  rm -rf "$T/h/logs/.driver.lock"
+  eq  "board.sh drain: with no loop on lem it is ours again" work "$(drain mini-ai)"
   out_at_lem target:lem
   eq  "board.sh drain: another server's feature is not waited for" "done" "$(drain mini-ai)"
   eq  "board.sh drain: a board it can't read is unknown" unknown "$(FAKE_GH_FAIL=1 drain lem)"
@@ -521,13 +534,15 @@ s_sigterm() {
   board "[$(issue 60 owner:implementer), $(issue 61 owner:tester status:fixed-pending-verify)]"
   drv_start FAKE_CLAUDE_SLEEP=30.8 SESSION_KILL_SECS=2 CHILD_DRIVER_KILL_SECS=3 -- --once
   until_ 20 started 2
+  items="$(pgrep -P "$drv" -f harness.passes)"
+  eq  "SIGTERM: two items were running" 2 "$(wc -w <<< "$items" | tr -d ' ')"
   kill -TERM "$drv"
   k0=$SECONDS
   drv_wait 10; rc=$?
   eq  "SIGTERM: the driver exits 143" 143 "$rc"
   ok  "SIGTERM: within the kill bounds" test $((SECONDS - k0)) -le 5
   eq  "SIGTERM: no claude child is left" "" "$(pgrep -f 'sleep 30.8')"
-  eq  "SIGTERM: no item is left" "" "$(pgrep -f "harness.passes.*$T\|$T.*harness.passes")"
+  eq  "SIGTERM: no item is left" "" "$(for p in $items; do kill -0 "$p" 2>/dev/null && echo "$p"; done)"
   eq  "SIGTERM: the lock is released" "" "$(ls -d "$T/h/logs/.driver.lock" 2>/dev/null)"
   eq  "SIGTERM: state.json says stopped" stopped "$(state .status)"
   pkill -f 'sleep 30.8' 2>/dev/null

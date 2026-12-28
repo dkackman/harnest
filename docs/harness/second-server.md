@@ -121,8 +121,8 @@ and tests, and its verify waits for that server.
   elsewhere, label the stage `target:<server>`: its own claim beats the feature's.
 - **Not on the Mac:** the tester's standing task (its `qa-bible.md` and series media are
   lem's).
-- **Server-free passes.** Feature design, docs and architecture review and curator review
-  run once, not once per server, in any slot.
+- **Server-free passes.** Feature design and the reviews run in any slot. The curator and
+  the delegate run once, on the first driven server's board.
 - **Budget.** `TESTER_BUDGET_USD` defaults to 8 here and 5 on lem, because MPS jobs run
   2-3x slower.
 - **Guard** (via `HARNEST_TARGET` and `HARNEST_ROLE`):

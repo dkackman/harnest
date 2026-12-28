@@ -66,7 +66,7 @@ idea ──▶ owner:lead ──▶ feature plan | owner:implementer (one fix) |
 [`lib/classify.jq`](../../lib/classify.jq) is the protocol as code: it maps every open issue to
 the session that runs next, or to where it waits. Every driver queue, the digest and the
 post-session audit read it. An issue no queue will ever pick up is "stranded": the audit
-warns on it, the digest lists it, and the next triage unstrands it (step 2 of the cycle in [operating.md](operating.md#how-a-cycle-goes-the-rollback-bash-loop)).
+warns on it, the digest lists it, and the next triage unstrands it (step 2 in [operating.md](operating.md#how-an-issue-moves)).
 
 ## Your moves
 

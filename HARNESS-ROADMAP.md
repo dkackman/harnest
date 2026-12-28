@@ -1863,7 +1863,7 @@ task files, before and after.
 
 Spec: `docs/superpowers/specs/2026-11-18-loop-scheduler-design.md`; plan `docs/superpowers/plans/2026-11-18-loop-scheduler.md`.
 
-**Phase 1a (built).** The Python driver schedules; each item still runs as a bash pass
+**Phase 1a (built).** The Python driver schedules; until plan 2 each item ran as a bash pass
 (`lib/run-item.sh`, which sources `run-loop.sh` in item mode). One GPU slot per server,
 server-free sessions beside it, per-session suite worktrees, driver-owned deploys with the
 guard refusing deploys from implementer and lead.
@@ -1879,8 +1879,8 @@ server-free (`lib/classify.jq`: a claim decides only where an issue is verified)
 `state.json` and the dashboard show the pool, waits, landings, held issues and true 24 h
 utilization against the baselines. The push guard is a mistake fence (its limits are listed in
 `docs/harness/permissions.md`); hard enforcement of "no agent pushes `develop` or deploys" belongs
-to R18 (no develop-push credential for agents). `HARNEST_SERVER_FREE=0` keeps the old routing for
-the rollback bash loop only, until plan 2.
+to R18 (no develop-push credential for agents). `HARNEST_SERVER_FREE=0` kept the old routing for
+the rollback bash loop until plan 2 removed both.
 - **Switch on (Don's call):** `LOOP_CODE_SLOTS=4 scripts/loop.zsh start`, then a week against the
   spec's measures (switched on 2026-12-13 08:42; the first hour ran the Mac at load 57 to 108 on 12
   cores, every code slot's pytest taking all cores via dw's `-n auto`, so code items now get
@@ -1950,7 +1950,7 @@ the rollback bash loop only, until plan 2.
   fetches). One session per issue already keeps two off one feature. Each still takes a `free`
   unit, so the `LOOP_FREE_SLOTS` default became code + lead + 2 at more than one code slot (8 at
   4 code slots): with the old code + 2, a full code pool left room for one lead, as the reserve
-  needs two idle units. The old `dw-agent-lead` and `dw-agent-lead-mini-ai`
+  needs two idle units. Until plan 2, the old `dw-agent-lead` and `dw-agent-lead-mini-ai`
   trees are the rollback bash loop's only.
 - **Plan 2** (next, the measure is in): port the remaining passes to Python and delete `run-loop.sh`, `lib/run-item.sh` and the `HARNEST_SERVER_FREE=0`
   switch.
@@ -1965,7 +1965,7 @@ the rollback bash loop only, until plan 2.
 - ~~`run-features.sh` becomes a thin wrapper over the driver (`--only lead:design,lead:decompose`).~~
   Done 2026-12-04: `--only` naming only those queues is lockless (no server lock, deploy,
   housekeeping or stop flag; its own state file and `<LEAD_TREE>-hand`), so it runs beside the
-  loop. The pass body is `lib/features-pass.sh`.
+  loop. The pass is `harness/passes/lead.py` since plan 2.
 - ~~Guard deploy name-matching evasions: enforce at the deploy site instead.~~ Closed by R18: at
   `AGENT_USERS=all` a code session reaches a server as `harnest-agent`, which cannot write the
   checkout, restart `dw-serve` or signal Don's processes (`docs/harness/agent-users.md`, section 10).
