@@ -6,8 +6,10 @@ import http.client
 import importlib.util
 import json
 import os
+import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -203,6 +205,77 @@ class Plan(unittest.TestCase):
             [proc(9, "fleet"), proc(10, "regression"), proc(11, "regression", parent=3), proc(12, "loop")],
         )
         self.assertEqual(c.argv, ["9", "10"])
+
+
+class FailedStart(unittest.TestCase):
+    """A fleet run that exits before it writes its state is shown as that, with its reason."""
+
+    def setUp(self):
+        d = Path(tempfile.mkdtemp())
+        self.out = d / "fleet.stdout"
+        for name, v in (("FLEET_START", d / "fleet" / "start.json"), ("FLEET_OUT", self.out)):
+            p = mock.patch.object(control, name, v)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def start(self, sh):
+        cmd = control.Command(
+            "regression.start",
+            ["/bin/sh", "-c", ": harness.drivers.fleet; " + sh],
+            detach=True,
+            out=self.out,
+            summary="run smoke on lem",
+        )
+        return control.execute(cmd)
+
+    def wait_failed(self, fleet):
+        end = time.time() + 20
+        while time.time() < end:
+            s = control.failed_start(fleet)
+            if s is None or s["status"] != "starting":
+                return s
+            time.sleep(0.1)
+        self.fail("still starting")
+
+    def test_a_run_that_dies_in_setup_after_the_start_was_reported(self):
+        self.out.write_text("an older run's last line\n")
+        old = {"started": time.time() - 9000}
+        r = self.start("echo gathering; sleep 3; echo 'could not refresh the tree' >&2; exit 1")
+        self.assertTrue(r["ok"])  # it outlived the 1.5 s look
+        s = control.failed_start(old)
+        self.assertEqual((s["status"], s["summary"]), ("starting", "run smoke on lem"))
+        s = self.wait_failed(old)
+        self.assertEqual(s["status"], "failed")
+        self.assertEqual(s["reason"], "gathering\ncould not refresh the tree")
+        with open(self.out, "a") as f:
+            f.write("\n--- 21:09:00 dashboard: run smoke on lem ---\nanother start\n")
+        self.assertNotIn("another start", control.failed_start(old)["reason"])
+        # the first run ever: no state file at all
+        self.assertEqual(control.failed_start(None)["status"], "failed")
+
+    def test_a_run_that_came_up_or_a_later_one_clears_it(self):
+        self.start("exit 1")
+        self.assertIsNone(control.failed_start({"started": time.time()}))
+
+    def test_a_pid_taken_by_another_program_is_not_the_run(self):
+        control.note_start(os.getpid(), "run smoke on lem", 0)
+        self.assertEqual(control.failed_start(None)["status"], "failed")
+
+    def test_a_live_run_is_never_called_failed(self):
+        control.note_start(os.getpid(), "run smoke on lem", 0)
+        no_ps = subprocess.TimeoutExpired("ps", 5)
+        with mock.patch.object(control.subprocess, "run", side_effect=no_ps):
+            self.assertEqual(control.failed_start(None)["status"], "starting")
+        named = subprocess.CompletedProcess([], 0, "/x/python3 -m harness.drivers.fleet smoke\n", "")
+        with mock.patch.object(control.subprocess, "run", return_value=named):
+            self.assertEqual(control.failed_start(None)["status"], "starting")
+
+    def test_no_record_or_a_broken_one_shows_nothing(self):
+        self.assertIsNone(control.failed_start(None))
+        control.FLEET_START.parent.mkdir(parents=True)
+        for bad in ("", "[]", '{"at": 1}'):
+            control.FLEET_START.write_text(bad)
+            self.assertIsNone(control.failed_start(None))
 
 
 class Http(unittest.TestCase):

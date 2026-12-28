@@ -61,6 +61,7 @@ KEY_FILE = LOGS / ".dashboard-key"
 COOKIE = "harnest_control"
 LOOP_ZSH = ROOT / "scripts" / "loop.zsh"
 FLEET_OUT = LOGS / "fleet.stdout"
+FLEET_START = LOGS / "fleet" / "start.json"  # the last fleet run started here (failed_start)
 STOP_OUT = LOGS / "loop.stdout"
 MAX_BODY = 4096
 MAX_CASES = 300
@@ -372,6 +373,63 @@ def scrub(text):
     return _KEY_IN_TEXT.sub(r"\1<redacted>", text)
 
 
+def note_start(pid, summary, offset):
+    """Record the fleet run just started, so failed_start can tell whether it came up."""
+    try:
+        FLEET_START.parent.mkdir(parents=True, exist_ok=True)
+        tmp = FLEET_START.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"at": time.time(), "pid": pid, "summary": summary, "offset": offset}))
+        os.replace(tmp, FLEET_START)
+    except OSError:
+        pass
+
+
+def _still_fleet(pid):
+    """Whether <pid> is a live fleet run. A pid taken by another program is not; one `ps`
+    could not name is, so a slow machine never calls a healthy run failed."""
+    if not hlock._alive(str(pid)):
+        return False
+    try:
+        cmd = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return not cmd.stdout.strip() or "harness.drivers.fleet" in cmd.stdout
+
+
+def failed_start(fleet, start=None, out=None):
+    """The last fleet run started here while it has no state of its own: the
+    fleet writes logs/fleet/state.json only once its setup is done, so until
+    then `fleet` (that file) is the run before. {"status": "starting"} while
+    its process lives, {"status": "failed", "reason": <its last lines of
+    output>} once it is gone, None when it came up or a later run did."""
+    try:
+        rec = json.loads((start or FLEET_START).read_text())
+        at, pid, offset = float(rec["at"]), int(rec["pid"]), int(rec["offset"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if fleet and (fleet.get("started") or 0) >= at:
+        return None
+    res = {"at": at, "summary": str(rec.get("summary") or "")}
+    if _still_fleet(pid):
+        return {**res, "status": "starting"}
+    try:
+        with open(out or FLEET_OUT, "rb") as f:
+            f.seek(offset)
+            text = f.read(1 << 20).decode(errors="replace")
+    except OSError:
+        text = ""
+    lines = []
+    for line in text.splitlines():
+        if _START_LINE.match(line):  # a later start's output
+            break
+        if line.strip():
+            lines.append(line)
+    return {**res, "status": "failed", "reason": scrub("\n".join(lines[-6:]))[-2000:]}
+
+
+_START_LINE = re.compile(r"--- \d\d:\d\d:\d\d dashboard: ")
+
+
 def execute(cmd, verify_pid=None):
     """Run a planned command; return {"ok", "message"}."""
     if cmd.action == "regression.stop":
@@ -404,6 +462,7 @@ def execute(cmd, verify_pid=None):
     with open(cmd.out, "ab") as out:
         out.write(f"\n--- {time.strftime('%H:%M:%S')} dashboard: {cmd.summary} ---\n".encode())
         out.flush()
+        offset = out.tell()
         p = subprocess.Popen(
             cmd.argv,
             cwd=ROOT,
@@ -413,6 +472,8 @@ def execute(cmd, verify_pid=None):
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
+    if cmd.action == "regression.start":
+        note_start(p.pid, cmd.summary, offset)
     threading.Thread(target=p.wait, daemon=True).start()  # reap it; never wait on it here
     time.sleep(1.5)
     if p.poll() not in (None, 0):
