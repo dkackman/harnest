@@ -37,7 +37,8 @@
 # pyproject changes (the loop's ensure_arch_tools reinstalls as the agent when the
 # ratchet needs it).
 # Every agent step runs as `sudo -n -u <agent> -H AGENT_ROOT/bin/agent-exec` and is skipped
-# when done. The venv uses the base python of don's clone's venv (its pyvenv.cfg `home`).
+# when done. The venv uses the base python of don's clone's venv (its pyvenv.cfg `home`), or
+# with no such clone (R18 stage 5) python3.14, else python3, from PATH.
 #
 # Nothing here makes git metadata don owns writable by an agent group: an
 # agent that can write a worktree's gitdir points its commondir at a repo
@@ -47,8 +48,9 @@
 #
 # Knobs: AGENT_ROOT (default /Users/Shared/harnest), AGENT_USER_CODE,
 # AGENT_USER_CONSUMER. Which dw clones: the profile's [clones] source plus
-# each loop server's clone suffix, cloned from the origin of don's clone of
-# the same name under ~/src/dkackman.
+# each loop server's clone suffix, cloned from the origin of don's mirror of
+# that name, else of don's clone under ~/src/dkackman, else the profile's
+# ticket repo on GitHub.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -123,11 +125,19 @@ sfx_list="$(cd "$here" && AGENT_USERS=0 python3 -c '
 from harness.profile import load
 p = load()
 print(p.get("clones.source"))
+print(p.get("ticket_repo"))
 for s in p.servers:
     if s.loop:
         print(s.clone_suffix)
 ')"
-source_path="$(printf '%s\n' "$sfx_list" | head -1)"
+source_path="$(printf '%s\n' "$sfx_list" | sed -n 1p)"
+ticket_repo="$(printf '%s\n' "$sfx_list" | sed -n 2p)"
+# origin_of <don's clone> <name>: where a clone of it comes from. Never read from the agent's.
+origin_of() {
+  git -C "$ROOT/mirror/$2.git" remote get-url origin 2>/dev/null \
+    || git -C "$1" remote get-url origin 2>/dev/null \
+    || echo "https://github.com/$ticket_repo.git"
+}
 # agent_do <cmd...>: as the code agent, the way the driver starts a session
 agent_do() { sudo -n -u "$CODE_USER" -H "$ROOT/bin/agent-exec" "$@"; }
 
@@ -152,11 +162,11 @@ if [ "$CODE_AGENT" = 1 ]; then
     say "moving $(printf %q "$e") to $(printf %q "$to")"
     mv -n -- "$e" "$to"
   done
-  printf '%s\n' "$sfx_list" | tail -n +2 | sort -u | while IFS= read -r sfx; do
+  printf '%s\n' "$sfx_list" | tail -n +3 | sort -u | while IFS= read -r sfx; do
     mine="${source_path/#\~/$HOME}$sfx"
     name="$(basename "$mine")"
     dest="$ROOT/clones/$name"
-    url="$(git -C "$mine" remote get-url origin 2>/dev/null)" || die "no clone at $mine to take the origin from"
+    url="$(origin_of "$mine" "$name")"
     m="$ROOT/mirror/$name.git"
     if [ ! -d "$m" ]; then
       say "mirror $name from $url"
@@ -168,19 +178,24 @@ if [ "$CODE_AGENT" = 1 ]; then
       say "cloning $name as $CODE_USER from $url"
       agent_do git clone -q "$url" "$dest"
     fi
-    # the agent's venv: the same base python as don's clone's, which must be
+    # the agent's venv: the same base python as don's clone's, or PATH's; it must be
     # somewhere the agent can reach
     if [ ! -x "$dest/venv/bin/python" ]; then
       cfg="$mine/venv/pyvenv.cfg"
-      [ -f "$cfg" ] || die "no $cfg to take the venv's base python from"
-      pyhome="$(sed -n 's/^home *= *//p' "$cfg" | head -1)"
-      case "$pyhome" in "$HOME"/*) die "the base python $pyhome is under $HOME, which $CODE_USER cannot reach: recreate $mine/venv from a python outside it" ;; esac
-      # a versioned Homebrew keg (python@3.14) has python3.14 but no python3
-      py="$pyhome/python3"
-      if [ ! -x "$py" ]; then
-        ver="$(sed -n 's/^version *= *\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' "$cfg" | head -1)"
-        [ -n "$ver" ] && py="$pyhome/python$ver"
+      if [ ! -f "$cfg" ]; then
+        cfg="PATH"
+        py="$(command -v python3.14 || command -v python3)" || die "no python3 on PATH for $name's venv"
+        pyhome="$(dirname "$py")"
+      else
+        pyhome="$(sed -n 's/^home *= *//p' "$cfg" | head -1)"
+        # a versioned Homebrew keg (python@3.14) has python3.14 but no python3
+        py="$pyhome/python3"
+        if [ ! -x "$py" ]; then
+          ver="$(sed -n 's/^version *= *\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' "$cfg" | head -1)"
+          [ -n "$ver" ] && py="$pyhome/python$ver"
+        fi
       fi
+      case "$pyhome" in "$HOME"/*) die "the base python $pyhome is under $HOME, which $CODE_USER cannot reach: recreate $mine/venv from a python outside it, or put one first on PATH" ;; esac
       [ -x "$py" ] || die "no $pyhome/python3, nor a python<version> from $cfg"
       say "venv for $name from $py"
       agent_do sh -c 'cd "$1" && "$2" -m venv venv' sh "$dest" "$py"
@@ -195,12 +210,12 @@ if [ "$CODE_AGENT" = 1 ]; then
     fi
   done
 else
-  printf '%s\n' "$sfx_list" | tail -n +2 | sort -u | while IFS= read -r sfx; do
+  printf '%s\n' "$sfx_list" | tail -n +3 | sort -u | while IFS= read -r sfx; do
     mine="${source_path/#\~/$HOME}$sfx"
     name="$(basename "$mine")"
     dest="$ROOT/clones/$name"
     if [ ! -d "$dest/.git" ]; then
-      url="$(git -C "$mine" remote get-url origin 2>/dev/null)" || die "no clone at $mine to take the origin from"
+      url="$(origin_of "$mine" "$name")"
       say "cloning $name from $url"
       git clone -q "$url" "$dest"
     fi

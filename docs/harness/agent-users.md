@@ -598,6 +598,70 @@ nightly and Controls run as you again. One run by hand as you: `AGENT_USERS=0` b
 That edits the checkout itself, as before. Either way back needs a dw clone of yours for the
 plugin: `~/src/dkackman/dw-agent`, or a loop or run started with `SOURCE_DIR` naming one.
 
+## 16. Retiring your old dw clones
+
+With sections 14 and 15 in and the hand tools moved, nothing at `all` reads a dw clone of yours
+under `~/src/dkackman`: drivers read `AGENT_ROOT/mirror`, the code roles work in
+`AGENT_ROOT/clones`, a release in `AGENT_ROOT/tools`. `scripts/agent-root-setup.sh` no longer needs
+one either: it takes the origin from the mirror (else the profile's ticket repo) and the venv's
+python from `PATH`.
+
+What is left is `AGENT_ROOT/clones.don-<date>`, your clones that section 14 moved aside. On
+2026-12-27 `clones.don-20261217` held `dw-agent` and `dw-agent-mini-ai`, 98 MB each, clean, on
+`master`, with nothing unpushed or stashed. Your own working clones (`diffusers-workflow`,
+`harnest`) are not part of this.
+
+On 2026-12-27 a plain clone went back to `~/src/dkackman/dw-agent`, with the worktrees
+`dw-agent-plugin` and `dw-agent-plugin-mini-ai` beside it, so that regression could run from Controls
+at `0` until section 15 is live. They are clones and exports of `develop`, with no work in them. They
+go too, once a Controls run and a nightly have passed as `harnest-tester`, and never while a
+regression run is up.
+
+1. Check again that nothing would be lost. Each command should print nothing:
+
+   ```sh
+   cd /Users/Shared/harnest/clones.don-20261217
+   for c in dw-agent dw-agent-mini-ai ~/src/dkackman/dw-agent ~/src/dkackman/dw-agent-plugin ~/src/dkackman/dw-agent-plugin-mini-ai; do
+     git -C $c status --porcelain --ignored
+     git -C $c log --oneline HEAD --branches --not --remotes
+     git -C $c stash list
+   done
+   git -C dw-agent worktree list | tail -n +2; git -C dw-agent-mini-ai worktree list | tail -n +2
+   ```
+
+2. Move them aside for a week, the restored clone with its two worktrees. This refuses while a
+   regression run is up:
+
+   ```sh
+   if pgrep -fl 'drivers.(fleet|regression)|run-regression'; then echo "a run is up: wait"; else
+     mkdir ~/src/dkackman/retired-dw-clones &&
+     mv /Users/Shared/harnest/clones.don-20261217 ~/src/dkackman/dw-agent ~/src/dkackman/dw-agent-plugin ~/src/dkackman/dw-agent-plugin-mini-ai ~/src/dkackman/retired-dw-clones/
+   fi
+   ```
+
+3. Once a nightly regression, a weekly bench and a day of the loop have run:
+   `rm -rf ~/src/dkackman/retired-dw-clones`.
+
+To go back before step 3:
+
+```sh
+cd ~/src/dkackman/retired-dw-clones
+mv clones.don-20261217 /Users/Shared/harnest/
+mv dw-agent dw-agent-plugin dw-agent-plugin-mini-ai ~/src/dkackman/
+```
+
+**Rolling the loop back to `consumer` or `0` needs a clone of yours per server**, which neither
+the restored clone nor `clones.don-20261217` is by itself: `~/src/dkackman/dw-agent` for lem and
+`~/src/dkackman/dw-agent-mini-ai` for mini-ai, each installed. Without the second, the loop stops at
+its start with "SOURCE_DIR not found for mini-ai". Before such a rollback, make what is missing:
+
+```sh
+for d in dw-agent dw-agent-mini-ai; do
+  [ -d ~/src/dkackman/$d ] || git clone -b develop https://github.com/dkackman/diffusers-workflow.git ~/src/dkackman/$d
+  (cd ~/src/dkackman/$d && bash ./install.sh)
+done
+```
+
 ## Undo
 
 ```sh

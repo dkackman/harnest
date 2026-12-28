@@ -57,7 +57,8 @@ fi
 
 # The versions it affects: everything up to the latest release, which is
 # what a draft can honestly claim before anyone has bisected it
-latest="$(git -C "$SOURCE_DIR" describe --tags --abbrev=0 origin/master 2>/dev/null || true)"
+latest="$(git -C "$SOURCE_DIR" describe --tags --abbrev=0 origin/master 2>/dev/null \
+  || gh api "repos/$TICKET_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)"
 jq -n --arg summary "$summary" --arg description "$(cat "$description_file")" --arg severity "$severity" \
       --arg package "$ADVISORY_PACKAGE" --arg range "${latest:+<= ${latest#v}}" '
   {summary: $summary, description: $description, severity: $severity,
