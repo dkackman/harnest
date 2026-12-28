@@ -1,0 +1,1 @@
+{"ts": "2026-12-28T14:42:16Z", "level": "security", "case": "SE-F065", "outcome": "skip", "issue": null, "secs": 15.5, "session": "regression-mini-ai:security.mini-ai-1.12", "head": "develop @ e0225164", "model": "claude-sonnet-5-6", "server": "mini-ai"}
