@@ -1020,10 +1020,63 @@ sched ./run-retro.sh
 eq  "schedules: a recorded value that is no mode stops the job" 1 $?
 eq  "  before any session" 0 "$(grep -c 'claude -p' "$FAKE_CLAUDE_LOG")"
 rm -f "$T/h/logs/loop.settings"
-# the hand-run tools refuse all
-(cd "$T/h" && AGENT_USERS=all SOURCE_DIR="$T/src" ./run-release.sh 0.9.0 status) > "$T/rel-all.out" 2>&1; rc=$?
-eq  "agent users: run-release.sh refuses all" 1 "$rc"
-has "  naming AGENT_USERS" "AGENT_USERS=all" "$(cat "$T/rel-all.out")"
+# a release at all: its git, venv and preflight are Don's, in a clone of his own that the first
+# run makes; its sessions are harnest-agent's, and leave their file where he reads it back
+if id harnest-agent >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-code; then
+  R5="$T/root5"; mkdir -p "$R5/mirror" "$T/sbin5"
+  git init -q --bare "$R5/mirror/dw-agent.git"
+  git -C "$R5/mirror/dw-agent.git" remote add origin "$(git -C "$T/seed" remote get-url origin)"
+  printf '#!/usr/bin/env bash\necho "preflight as ${SUDOED:-don} $(command -v python) $PYTHONPATH"; echo "All preflight checks passed"\n' > "$T/seed/scripts-preflight"
+  mkdir -p "$T/seed/scripts" "$T/seed/ui"; mv "$T/seed/scripts-preflight" "$T/seed/scripts/preflight.sh"; chmod +x "$T/seed/scripts/preflight.sh"
+  echo '{}' > "$T/seed/ui/package-lock.json"; echo '[project]' > "$T/seed/pyproject.toml"
+  s5="$(commit_dev dw/c.py "feat: preflight")"
+  cat > "$T/sbin5/sudo" <<EOF
+#!/usr/bin/env bash
+echo "\$3" >> "$T/sudo5.users"
+while [ \$# -gt 0 ]; do case "\$1" in */agent-exec) shift; break ;; esac; shift; done
+SUDOED=agent exec "\$@"
+EOF
+  # writes the file its prompt names: findings, or (security) a link to a file of Don's
+  cat > "$T/sbin5/claude" <<EOF
+#!/usr/bin/env bash
+out="\$(printf '%s' "\$*" | sed -n 's/.*to exactly this file: \\([^ ]*json\\).*/\\1/p')"
+echo "\$PWD \$out" >> "$T/rel5.sessions"
+case "\$out" in *review-security-*) [ -n "\${REL5_OK:-}" ] || [ -e "$T/rel5.ok" ] && echo '[]' > "\$out" || ln -s "$T/dons.json" "\$out" ;; *) echo '[]' > "\$out" ;; esac
+echo '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total_cost_usd":0.1,"result":"done","usage":{}}'
+EOF
+  cat > "$T/sbin5/py" <<EOF
+#!/usr/bin/env bash
+if [ "\$2" = venv ]; then mkdir -p "\$3/bin"; cp "\$0" "\$3/bin/python"; fi
+echo "\${SUDOED:-don} \$*" >> "$T/py5"
+EOF
+  printf '#!/usr/bin/env bash\necho "npm $*" >> "%s"\nmkdir -p "$3/node_modules"\n' "$T/py5" > "$T/sbin5/npm"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$T/sbin5/lsof"   # never look at the real e2e port
+  chmod +x "$T/sbin5/"*; echo '[]' > "$T/dons.json"
+  board '[{"number": 73, "state": "OPEN", "title": "Release 0.9.2", "labels": [{"name": "release"}, {"name": "owner:don"}]}]'
+  rel5() { (cd "$T/h" && env -u SOURCE_DIR -u RELEASE_TREE PATH="$T/sbin5:$PATH" FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r TICKET_OWNER=dkackman \
+             AGENT_USERS=all AGENT_ROOT="$R5" RELEASE_PYTHON="$T/sbin5/py" ./run-release.sh 0.9.2 "$@") > "$T/rel5.out" 2>&1; }
+  gates5() { jq -r '.["o/r"][] | select(.number == 73) | .comments[].body' "$T/board.json"; }
+  rel5 review; rc=$?
+  eq  "release at all: a findings file that is a link is not read" 1 "$rc"
+  has "  and only that area counts as missing" "No valid findings file for: security." "$(gates5)"
+  has "  its clone came from the mirror's origin" "to $R5/tools/dw-agent for releases" "$(cat "$T/rel5.out")"
+  eq  "  open to the code agent's group, to read" "harnest-code 2750" "$(stat -f '%Sg %Mp%Lp' "$R5/tools")"
+  eq  "  every session ran as harnest-agent" "harnest-agent" "$(sort -u "$T/sudo5.users")"
+  eq  "  in the release tree" "$(cd "$R5" && pwd -P)/tools/dw-agent-release" "$(cut -d' ' -f1 "$T/rel5.sessions" | sort -u)"
+  touch "$T/rel5.ok"; : > "$T/rel5.sessions"
+  rel5 review; rc=$?
+  eq  "  a rerun runs the missing area alone, and passes" "0 1" "$rc $(grep -c . "$T/rel5.sessions")"
+  eq  "  no session folder is left" "" "$(ls -A "$R5" | grep '^\.release' || true)"
+  rel5 gates preflight; rc=$?
+  eq  "release at all: preflight passes" 0 "$rc"
+  has "  as Don, with his own clone's venv and the release tree's dw" "preflight as don $R5/tools/dw-agent/venv/bin/python $R5/tools/dw-agent-release" "$(cat "$T/h/logs/release-0.9.2/preflight-${s5:0:10}.log")"
+  has "  installed as him" 'don -m pip install -q -e .[server,dev]' "$(cat "$T/py5")"
+  n5="$(grep -c . "$T/py5")"
+  RELEASE_FORCE=1 rel5 gates preflight
+  eq  "  once, until what it installs changes" "$n5" "$(grep -c . "$T/py5")"
+else
+  echo "  (skipped: a release at all, no harnest-agent account here)"
+fi
 # the bash code passes refuse all: they would run git and the venv as don in the agent's clone
 for q in "implementer implementer:fix" "triage implementer:fix" "lead lead:build" "lead lead:closeout"; do
   (cd "$T/h" && AGENT_USERS=all HARNEST_LAST_SESSION=logs/.last-session.item.s1 lib/run-item.sh $q 20) > "$T/ri-all.out" 2>&1; rc=$?

@@ -390,12 +390,22 @@ def main(argv=None):
     """`prepare [--secrets A,B] <role> <cwd> [file...]`: prints the cwd, one
     handed path per file, `--`, then one prefix word per line; exit 3 when
     the session must not start. `kill <pgid> <sig> <user>`: kill_group (an
-    empty user is don). `recorded <checkout>`: recorded_mode. Used by providers.sh."""
+    empty user is don). `recorded <checkout>`: recorded_mode. `read <dir> <file>`: the text of a
+    file an agent user wrote in <dir>, or exit 1 (suite_tree.read_in). Used by the bash drivers."""
     import sys
 
     a = list(sys.argv[1:] if argv is None else argv)
     if a[:1] == ["kill"] and len(a) == 4:
         kill_group(int(a[1]), int(a[2]), a[3] or None)
+        return 0
+    if a[:1] == ["read"] and len(a) == 3:
+        from .suite_tree import read_in
+
+        try:
+            sys.stdout.write(read_in(a[1], a[2]))
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"agent_user: {a[2]}: {e}", file=sys.stderr)
+            return 1
         return 0
     if a[:1] == ["recorded"] and len(a) == 2:
         try:
@@ -420,7 +430,7 @@ def main(argv=None):
             return 3
         print("\n".join([cwd, *handed, "--", *prefix]))
         return 0
-    print("usage: python3 -m harness.agent_user prepare|kill|recorded ...", file=sys.stderr)
+    print("usage: python3 -m harness.agent_user prepare|kill|recorded|read ...", file=sys.stderr)
     return 2
 
 
