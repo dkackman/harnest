@@ -2181,9 +2181,9 @@ UI_MARKER = "harnest:ui-review "
 def carries_marker(words, marker):
     """True when a gh issue comment/create/edit's text holds the marker,
     given inline (--body/-b) or as a file (--body-file/-F) the hook can read."""
-    if not (is_gh_issue(words, "comment") or is_gh_issue(words, "create") or is_gh_issue(words, "edit")):
+    if not any(is_gh_issue(words, sub) for sub in ("comment", "create", "edit", "close", "reopen")):
         return False
-    if any(marker in b for b in flag_values(words, "--body", "-b")):
+    if any(marker in b for b in flag_values(words, "--body", "-b", "--comment", "-c")):
         return True
     for path in flag_values(words, "--body-file", "-F"):
         try:
@@ -3559,13 +3559,14 @@ def unreadable_body_rule(paths):
 
 def api_text_has_marker(fields, inputs):
     for v in fields:
-        if RELEASE_MARKER in v:
+        if RELEASE_MARKER in v or UI_MARKER in v:
             return True
         if "=@" in v:
             inputs = inputs + [v.split("=@", 1)[1]]
     for path in inputs:
         try:
-            if RELEASE_MARKER in open(resolve(path)).read():
+            text = open(resolve(path)).read()
+            if RELEASE_MARKER in text or UI_MARKER in text:
                 return True
         except OSError:
             pass
