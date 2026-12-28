@@ -91,10 +91,15 @@ def run_item(queue, n, c):
             "[features] skipping: dw stabilization freeze (docs/stabilization/FREEZE on develop), no design or decompose"
         )
         return
-    rows = common._in_queue(common._rows(c, queue), n, queue)
     if not ours(c, n):
         c.log.say("[features] skipping: nothing claimed here, lem's loop runs the rest")
         return
+    if common.frozen_now(c):  # the driver's flag is as old as its last look at develop
+        c.log.say(
+            f"{ts()} [lead] dw stabilization freeze (docs/stabilization/FREEZE on develop): no design or decompose"
+        )
+        return
+    rows = common._in_queue(common._rows(c, queue), n, queue)
     if not rows:
         return
     tree = c.env.get("HARNEST_LEAD_TREE") or ""

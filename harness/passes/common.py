@@ -231,13 +231,9 @@ class Ctx:
 
     @property
     def frozen(self):
-        """DW_FROZEN: "1" while dw's stabilization freeze is on (dw_frozen), read in the
-        driver's HARNEST_DW_MIRROR when it names one (R18 stage 2: Don's mirror at
-        AGENT_USERS=all, SOURCE_DIR itself below)."""
+        """DW_FROZEN: "1" while dw's stabilization freeze is on, as the driver last read it."""
         if self._frozen is None:
-            at = self.env.get("HARNEST_DW_MIRROR") or self.source_dir
-            p = subprocess.run(["python3", str(FREEZE), "active", at], capture_output=True, stdin=subprocess.DEVNULL)
-            self._frozen = "1" if p.returncode == 0 else "0"
+            self._frozen = "1" if frozen_now(self) else "0"
         return self._frozen
 
     @property
@@ -372,6 +368,15 @@ def release_freeze(c):
     return next(
         (f"#{r.number} {r.reason[len(lead) :]}" for r in rows if r.queue == "don" and r.reason.startswith(lead)), ""
     )
+
+
+def frozen_now(c):
+    """dw_frozen: whether develop holds dw's stabilization freeze, fetched now, in the driver's
+    HARNEST_DW_MIRROR when it names one (R18 stage 2: Don's mirror at AGENT_USERS=all,
+    SOURCE_DIR itself below)."""
+    at = c.env.get("HARNEST_DW_MIRROR") or c.source_dir
+    p = subprocess.run(["python3", str(FREEZE), "active", at], capture_output=True, stdin=subprocess.DEVNULL)
+    return p.returncode == 0
 
 
 def freeze_hold_line(freeze, who):

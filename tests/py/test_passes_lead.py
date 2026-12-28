@@ -64,6 +64,16 @@ class Lead(Parity):
         self.assertIn("stabilization freeze", " ".join(got["log"]))
         self.lead("design", self.approved(), sessions=0)
 
+    def test_a_freeze_the_driver_has_not_seen_yet(self):
+        seed = self.t / "seed"
+        (seed / "docs" / "stabilization").mkdir(parents=True)
+        (seed / "docs" / "stabilization" / "FREEZE").write_text("on\n")
+        self.genv_run("git", "-C", str(seed), "add", "-A")
+        self.genv_run("git", "-C", str(seed), "commit", "-qm", "freeze")
+        self.genv_run("git", "-C", str(seed), "push", "-q", "origin", "HEAD:develop")
+        got = self.lead("design", self.idea(), sessions=0, HARNEST_DW_FROZEN="0")
+        self.assertIn("no design or decompose", " ".join(got["log"]))
+
     def test_another_servers_loop(self):
         off = {"DW_TARGET": "mini-ai", "SHARED_PASSES": "0"}
         got = self.lead("design", self.idea(), sessions=0, **off)
