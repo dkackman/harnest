@@ -42,6 +42,7 @@ command -v gh >/dev/null     || { echo "gh CLI not on PATH" >&2; exit 1; }
 command -v jq >/dev/null     || { echo "jq not on PATH" >&2; exit 1; }
 mkdir -p "$LOGS"
 . "$REPO/providers.sh"
+recorded_agent_users || exit 1   # R18: from launchd, run as the loop's sessions do
 resolve_model_env "$DIGEST_PROVIDER" "$DIGEST_MODEL" || exit 1
 
 # parked_since <n> — when owner:don was last added, as epoch seconds.
@@ -270,7 +271,7 @@ agent_prepare digest "$REPO" || agent_ok=0
 - For a plan review (status:plan-review), 'approve' means approve the plan as posted; 'reject' means don't build.
 
 $context" --model "$DIGEST_MODEL" ${DIGEST_LIMIT[@]+"${DIGEST_LIMIT[@]}"} \
-  --strict-mcp-config "${ISOLATION_FLAGS[@]}" --tools "" < /dev/null)"
+  --strict-mcp-config "${ISOLATION_FLAGS[@]}" --tools "" < /dev/null)" || rows=""   # the rest of the digest stands without it
 
 # The table, most-overdue first, with the driver's commands.
 table="| # | days | the ask | recommended | approve / hand back | reject |

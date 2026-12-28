@@ -481,6 +481,31 @@ stub_gh 'case "$*" in *"--json number,title"*) echo "[{\"number\": 7, \"labels\"
   *) echo "[]" ;; esac'
 eq  "snapshot: the delegate's ruling on an owner:lead issue is a marker" '["<!-- harnest:delegate-ruling -->"]' "$(SNAPSHOT_TTL_SECS=0 issue_snapshot | jq -c '.issues[] | select(.number == 7) | .markers')"
 eq  "snapshot: a ruling by another login is not" '[]' "$(SNAPSHOT_TTL_SECS=0 issue_snapshot | jq -c '.issues[] | select(.number == 8) | .markers')"
+# --- R18: a scheduled driver takes the user mode the loop's last start recorded
+mkdir -p "$T/ra/harnest/logs" "$T/elsewhere/logs"
+rec() {  # <AGENT_USERS or unset> <checkout>
+  ( if [ "$1" = unset ]; then unset AGENT_USERS; else export AGENT_USERS="$1"; fi
+    export AGENT_ROOT="$T/ra"; HARNEST_ROOT="$2"
+    recorded_agent_users 2>/dev/null || { echo refused; exit; }; echo "${AGENT_USERS:-none}" )
+}
+printf '# note AGENT_USERS=0\nAGENT_USERS=all\nLOOP_CODE_SLOTS=4\n' > "$T/ra/harnest/logs/loop.settings"
+cp "$T/ra/harnest/logs/loop.settings" "$T/elsewhere/logs/"
+eq  "recorded agent users: the loop's last start decides" all "$(rec unset "$T/ra/harnest")"
+eq  "  an empty value counts as unset" all "$(rec "" "$T/ra/harnest")"
+eq  "  a set value wins, the rollback among them" 0 "$(rec 0 "$T/ra/harnest")"
+eq  "  another checkout stays at the default" none "$(rec unset "$T/elsewhere")"
+printf 'AGENT_USERS=0\n' > "$T/ra/harnest/logs/loop.settings"
+eq  "  a loop rolled back to 0 takes the jobs with it" 0 "$(rec unset "$T/ra/harnest")"
+printf 'AGENT_USERS=al\n' > "$T/ra/harnest/logs/loop.settings"
+eq  "  a value that is no mode refuses, never don" refused "$(rec unset "$T/ra/harnest")"
+rm "$T/ra/harnest/logs/loop.settings"
+mkdir -p "$T/ra/harnest/logs/loop"; echo '{"agent_users": "all"}' > "$T/ra/harnest/logs/loop/state.json"
+eq  "  settings forgotten under a running loop: the loop's own value" all "$(rec unset "$T/ra/harnest")"
+printf 'AGENT_USERS=0\n' > "$T/ra/harnest/logs/loop.settings"
+eq  "  the loop's own value comes before what the next start will take" all "$(rec unset "$T/ra/harnest")"
+rm -r "$T/ra/harnest/logs/loop" "$T/ra/harnest/logs/loop.settings"
+eq  "  nothing recorded: consumer, loop.zsh's default there" consumer "$(rec unset "$T/ra/harnest")"
+
 # --- R18 stage 2: git in the agent clone runs as the agent at AGENT_USERS=all
 mkdir -p "$T/sbin" "$T/ac"; git init -q "$T/ac"; git -C "$T/ac" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 cat > "$T/sbin/sudo" <<EOS

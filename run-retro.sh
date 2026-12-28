@@ -43,6 +43,7 @@ command -v jq >/dev/null     || { echo "jq not on PATH" >&2; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "gh CLI not authenticated" >&2; exit 1; }
 mkdir -p "$LOGS"
 . "$REPO/providers.sh"
+recorded_agent_users || exit 1   # R18: from launchd, run as the loop's sessions do
 RETRO_EFFORT="${RETRO_EFFORT:-$EFFORT}"
 resolve_model_env "$RETRO_PROVIDER" "$RETRO_MODEL" || exit 1
 session_flags "$RETRO_PROVIDER" "$RETRO_MODEL" "$RETRO_EFFORT" "$RETRO_BUDGET_USD" || exit 1
@@ -183,8 +184,9 @@ for i, age in sorted(due, key=lambda d: d[0].get("number", 0)):
         how = " ".join((m.group(1) if m else "").split())[:400]
         out.append("  - no `measure:` line; what it said would move: " + (how or "(nothing stated: say so in the comment)"))
 
+# run-bench.sh refuses AGENT_USERS=all; its summary only reads the results file
 bench = subprocess.run([os.path.join(os.path.dirname(logs), "run-bench.sh"), "--summary"],
-                       capture_output=True, text=True).stdout.strip()
+                       capture_output=True, text=True, env={**os.environ, "AGENT_USERS": "0"}).stdout.strip()
 out.append("\n## Replay benchmark (all labels, bench/results/results.jsonl)\n" + (bench or "(no results)"))
 # Whether each bench still measures what runs now (harnest#434): the number a
 # proposal to re-bench, or its measure: line, starts from.

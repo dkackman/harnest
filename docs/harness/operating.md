@@ -151,6 +151,13 @@ Without `--load` the script only writes or removes files. The agents run with th
 installing shell had, frozen into the plist: a `gh` or `jq` installed somewhere new later
 isn't found until you re-run the script.
 
+From the loop's checkout the retro, the audit and the digest run as the loop's sessions do (R18):
+with no `AGENT_USERS` of their own they take the loop's (`logs/loop/state.json`, then
+`logs/loop.settings`; `consumer` when neither has one), and their log says which. At `all` the retro and the audit
+run as `harnest-agent`; the digest's summary runs as `harnest-tester` at `consumer` and `all`. The
+scripts themselves stay yours, and so does the weekly bench. To put one run back as you, say
+`AGENT_USERS=0 ./run-retro.sh`.
+
 ## How a cycle goes (the rollback bash loop)
 
 The live loop is the R17 Python driver (`harness/drivers/loop.py`, above), which runs these same passes as concurrent items, by resource, across both servers, rather than as one numbered cycle. The cycle below is `run-loop.sh`'s, the rollback; it is still the clearest picture of what each pass does.

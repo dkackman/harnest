@@ -54,6 +54,7 @@ gh auth status >/dev/null 2>&1 || { echo "gh CLI not authenticated" >&2; exit 1;
 mkdir -p "$LOGS"
 
 . "$REPO/providers.sh"
+recorded_agent_users || exit 1   # R18: from launchd, run as the loop's sessions do
 CURATE_EFFORT="${CURATE_EFFORT:-$EFFORT}"
 
 resolve_model_env "$CURATE_PROVIDER" "$CURATE_MODEL" || exit 1

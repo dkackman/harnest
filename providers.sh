@@ -1533,6 +1533,19 @@ day_budget_reached() {
   awk -v s="$(spend_today)" -v b="$DAY_BUDGET_USD" 'BEGIN { exit !(b + 0 > 0 && s + 0 >= b + 0) }'
 }
 
+# recorded_agent_users
+# R18: the scheduled drivers (run-retro.sh, run-curate.sh, run-digest.sh) start from launchd,
+# whose environment has no AGENT_USERS, so they ran as don whatever the loop ran at. In the live
+# loop's checkout they take the loop's own value (harness/agent_user.py recorded_mode), and say so.
+# Returns 1 when what is recorded is no mode: never don by accident.
+recorded_agent_users() {
+  local v
+  v="$(PYTHONPATH="$HARNEST_ROOT" python3 -m harness.agent_user recorded "$HARNEST_ROOT")" || return 1
+  [ -n "$v" ] || return 0
+  [ -n "${AGENT_USERS:-}" ] || echo "AGENT_USERS=$v, as the loop runs" >&2
+  export AGENT_USERS="$v"
+}
+
 # agent_prepare <role> <cwd> [file...]
 # R18: how a session of <role> starts under AGENT_USERS (harness/agent_user.py
 # holds the map; this only asks it). Sets AGENT_CWD (the cwd, moved out of
