@@ -26,8 +26,8 @@ rather than in a separate log.
 | R14 | Releases: freeze, gates, whole-diff review, a private channel for security findings | built; 0.5.0 cut end to end with `run-release.sh` (2026-09-27); its five-item plan built; gate and waiver markers are HMAC-signed since 2026-10-25 (harnest#140); nightly regression cadence is Don's call | R12 |
 | R15 | Escalation lanes: ask Don only what Don decides | done; superseded by R19 for plan approval. Ask blocks, kinds, `parked` and the curator changes stay; the batch lane was retired 2026-12-04 (never used as built; the delegate rules on those plans), and silence-as-consent is moot | R9, R11 |
 | R16 | Hardening round 2: the 2026-10-23 review (guard, drivers, fleet, regression cost, prompts) | done: tasks 1–34 of `docs/superpowers/plans/2026-10-23-harness-hardening.md` landed 2026-10-25; task 35 (measure) done 2026-12-05: smoke $0.170 → about $0.09 a case, 11.6 → 8 turns, and no case yet slow enough for a tier move | R12, R8 |
-| R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; plan 1 (parallel, server-free code sessions) merged 2026-12-05, commits `5548ff5..2fd3377`, awaiting switch-on; plan 2 (the remaining passes ported, `run-loop.sh` and `lib/run-item.sh` deleted) after a week at the raised code slots; deploy enforcement is R18's. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Plan 1 is running at `LOOP_CODE_SLOTS=4` (`logs/loop/state.json`, 2026-12-13), and `logs/spend.tsv` shows 269 sessions that day against about 60 a day before: re-measure cost per close with `scripts/gpu-busy.py --repo dkackman/diffusers-workflow` against the baseline before plan 2. **First measure (2026-12-14),** from `logs/spend.tsv` and dw closes, since `gpu-busy.py` pairs headers with usage lines and misreads concurrent sessions: 18.9 h at 4 code slots (12-13 11:40 to 12-14 06:35) cost $271 without the tester bench run in the same hours, for 44 closes (39 verified), $4.85 per close and $5.47 per verified close, against $4.87 and $5.81 for phase 1 (11-22 to 11-29) and $6.36 and $8.03 for 12-05 to 12-13 before the raise; about 56 closes a day against the baseline's 16. 38 code sessions landed; an item waited 10 min for a slot on average, 85 min at most. One night: keep 4 slots, re-measure after a week, then decide plan 2. **Found 2026-12-18:** that week did not run. The last start at 4 slots was 12-13 12:45; every start after it ran at the default 2 (`logs/loop.stdout`), because a bare restart dropped `LOOP_CODE_SLOTS`. `scripts/loop.zsh` now remembers it in `logs/loop.settings`; the week counts from the next start at 4. Phase 1b and 2 below | R8, R13, R16 |
-| R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | in progress: `consumer` live 2026-12-14 20:01, compared 12-17 (bounce rate within noise). Stage 2 (split clones) merged 2026-12-17 (`7b3cf9f`) and the loop has run at `AGENT_USERS=all` since 12-17 14:35: the first landing as `harnest-agent` (dw#1998) passed the runbook's check, with no `[audit] WARNING`. Regression, release and the benches still run as Don. Next: a week at `all` (counted while the loop runs), compare landing and bounce rates, close harnest#453; then the later stages in the section. Approved 2026-12-13 | R17 |
+| R17 | Loop scheduler: one event-loop driver for both servers, concurrent sessions by resource (`gpu:S`, `free`, `suite`, trees), driver-owned deploys, per-session suite worktrees, `logs/loop/state.json` and a dashboard loop card | phase 1 built (`harness/drivers/loop.py`; bash item runner `lib/run-item.sh`); live on lem and mini-ai since 2026-11-22. Phase 1b: live `cost_so_far`, the standing-task clock and the `run-features.sh` wrapper done 2026-12-04; plan 1 (parallel, server-free code sessions) merged 2026-12-05, commits `5548ff5..2fd3377`, awaiting switch-on; plan 2 (the remaining passes ported, `run-loop.sh` and `lib/run-item.sh` deleted) after a week at the raised code slots; deploy enforcement is R18's. Baseline, 14 days of the bash loop (`scripts/gpu-busy.py`, `docs/superpowers/specs/2026-11-18-loop-scheduler-baseline.json`): lem GPU slot 18.4% busy, $6.50 per closed dw issue ($1,443 over 222 closes), a standing task every 5,327 s on average. Target: the slot busy share up, cost per close not up. Plan 1 is running at `LOOP_CODE_SLOTS=4` (`logs/loop/state.json`, 2026-12-13), and `logs/spend.tsv` shows 269 sessions that day against about 60 a day before: re-measure cost per close with `scripts/gpu-busy.py --repo dkackman/diffusers-workflow` against the baseline before plan 2. **First measure (2026-12-14),** from `logs/spend.tsv` and dw closes, since `gpu-busy.py` pairs headers with usage lines and misreads concurrent sessions: 18.9 h at 4 code slots (12-13 11:40 to 12-14 06:35) cost $271 without the tester bench run in the same hours, for 44 closes (39 verified), $4.85 per close and $5.47 per verified close, against $4.87 and $5.81 for phase 1 (11-22 to 11-29) and $6.36 and $8.03 for 12-05 to 12-13 before the raise; about 56 closes a day against the baseline's 16. 38 code sessions landed; an item waited 10 min for a slot on average, 85 min at most. One night: keep 4 slots, re-measure after a week, then decide plan 2. **Found 2026-12-18:** that week did not run. The last start at 4 slots was 12-13 12:45; every start after it ran at the default 2 (`logs/loop.stdout`), because a bare restart dropped `LOOP_CODE_SLOTS`. `scripts/loop.zsh` now remembers it in `logs/loop.settings`; the week counts from the next start at 4. **Measured 2026-12-27** (12-18 21:45 to 12-27 19:51, every start at 4 slots): $7.71 a close and $8.58 a verified close with everything logged, against $4.87 and $5.81 in phase 1. $5.85 and $6.52 without regression, requirements, curator and retro, against $3.93 and $4.70. The tester is the largest part of the rise (+$1.62 a close, about $1 of it Fable's price); nothing shows the slots cause it. The cost target is missed, and nothing in it argues against plan 2: go on with it. Table in the section. Phase 1b and 2 below | R8, R13, R16 |
+| R18 | Agent sessions run as a separate OS user (`harnest-agent`) with a restricted ssh key and no read access to source for the tester | in progress: `consumer` live 2026-12-14 20:01, compared 12-17 (bounce rate within noise). Stage 2 (split clones) merged 2026-12-17 (`7b3cf9f`) and the loop has run at `AGENT_USERS=all` since 12-17 14:35: the first landing as `harnest-agent` (dw#1998) passed the runbook's check, with no `[audit] WARNING`. Regression, release and the benches still run as Don. The week at `all` passed and harnest#453 is closed (2026-12-24). Next: later stages 2 to 5 in the section. Approved 2026-12-13 | R17 |
 | R19 | Escalation delegate: a role that rules on Don's queue (default, amend or pass through) and hands him only taste, trust, direction, large spend and his own earlier rulings; it may add `status:plan-approved` | built 2026-11-25 on Opus 5.5 after a replay of 103 of Don's closed rulings (pass-through recall 89%, $0.16 a ruling; `docs/superpowers/specs/2026-11-25-escalation-delegate-pilot.md`); on by default (`DELEGATE_IN_LOOP=0` turns it off). Measured 2026-12-04: 0 overrides in 54 rulings (and 50 pass-throughs), all in 4 active days (11-25 to 11-29); a `trust` ask may now be ruled on only to decline it (via `wontfix`). **Done 2026-12-13:** the further week (12-05 to 12-11, 7 active days) added 11 rulings (5 at the default, 6 amended) and 20 pass-throughs on 9 issues, with no `overrule:` and none reopened; 65 rulings over 16 days, 0 overrides | R15, R17 |
 | R20 | UI code review: a `reviewer:ui` lane that checks a UI refactor's diff against the invariant its ticket names, with a driver-run mechanical check | approved, build deferred (harnest#297, 2026-11-26) | R17 |
 | R21 | Model-upgrade decay check: re-run the replay benches on every model or prompt change, and remove one component at a time to see which still carry weight | proposed (2026-12-13). The implementer bench last ran 2026-10-25 (Sonnet 5.5), before Fable 5.2, and 17 commits have touched its prompt since; the tester has no bench until harnest#432. Triggers in order: 1 built 2026-12-13 (harnest#434, the digest says when a bench is stale); 2 built 2026-12-13 (`scripts/bench-if-stale.sh`, weekly launchd, Saturday 03:00). The tester replay bench it needs for trigger 3 built 2026-12-13 (`harness/drivers/tester_bench.py`, harnest#432); its 25 cases were frozen 2026-12-13. Baseline `claude-opus-5-5@d81e2aa` finished 2026-12-14 (`bench/results/tester.jsonl`): known-bad bounced 79% (n=34) with the same defect named in 81%, known-good verified 90% (n=30), 11 replays unscored, $68.19 ($1.26 per correct verdict). The judge now counts any defect the real bounce named, not only its headline one, and keeps its reason (`JUDGE = 2`). Trigger 5 (harnest#438) built 2026-12-15: the retire rule, weekly known-bad and monthly known-good intake proposals (`scripts/bench-if-stale.sh`) and case-set ids. Fable 5.2 on the tester bench ran 2026-12-17 (`claude-fable-5-2@6c6d39f`, most cases n=1): 12 of 12 known-bad bounced with the same defect, 10 of 10 known-good verified, 22 of 22 against Opus's 43 of 50 on the 20 shared cases, at $3.21 per correct verdict against $1.26; the tester has run on Fable in a live trial since 12-17 13:58 (harnest#432). The auto-mode replay (R22, `harness/drivers/automode_replay.py`, about $47 for all 390 sessions, a few dollars for `--cases`) is a bench to rerun here too, on a model change or a change to the implementer's settings text. Next: Fable 5.2 on the implementer bench (its rows are still Sonnet 5.5 from 10-25), trigger 3 (the bench as a loop item), trigger 4, the ablations | R1, harnest#432, harnest#434, harnest#438 |
@@ -1887,7 +1887,57 @@ the rollback bash loop only, until plan 2.
   `PYTEST_XDIST_AUTO_NUM_WORKERS` = cores / code slots; the week counts from that restart): lem GPU busy above 16.6%, median code-slot wait under 10 min, refused pushes per
   landing under 0.5, no `develop` breakage. *2026-12-18:* the week has not run: starts after 12-13 12:45
   were at 2 slots (a bare restart dropped the variable; `loop.zsh` now remembers it). It counts from
-  the next start at `LOOP_CODE_SLOTS=4`.
+  the next start at `LOOP_CODE_SLOTS=4`. *2026-12-27:* it ran; the measure is below.
+- **Measured 2026-12-27: the period at 4 slots.** Window: the start of 12-18 21:45 to 12-27 19:51,
+  8.9 days with the loop up for 119 of 214 h. Every start in it logged `code slots 4`. Costs are
+  from `logs/spend.tsv` by epoch; closes are dw issues closed as completed, by the same clock;
+  verified means the label `status:verified`. `gpu-busy.py` was not used (it misreads concurrent
+  sessions). The same script gives $4.87 and $5.81 for phase 1 and $4.85 and $5.47 for the first
+  night, as recorded before. The bash baseline ($6.50) can't be split the same way.
+
+  | window | closes (verified) | all but benches: a close / a verified | also without regression, requirements, curator, retro |
+  |---|---|---|---|
+  | phase 1, 11-22 to 11-29 | 258 (216) | $4.87 / $5.81 | $3.93 / $4.70 |
+  | first night at 4 slots, 12-13 | 44 (39) | $4.85 / $5.47 | $4.72 / $5.32 |
+  | 2 slots, 12-14 17:58 to 12-18 20:18 | 42 (32) | $5.74 / $7.54 | $5.17 / $6.79 |
+  | **4 slots, 12-18 to 12-27** | **226 (203)** | **$7.71 / $8.58** | **$5.85 / $6.52** |
+  | of it, Fable tester and 5.5, to 12-21 15:17 | 73 (65) | $8.35 / $9.37 | $8.00 / $8.99 |
+  | of it, Fable tester and 5.6, after | 153 (138) | $7.41 / $8.21 | $4.83 / $5.35 |
+
+  Of the $1,743 in the window: regression $354 ($331 of it on 12-23 and 12-24), curator
+  $49, requirements $15, retro $2, no bench, and $1,323 for the rest. By role, per close, on dw work:
+
+  | role | phase 1 | 2 slots | 4 slots, 5.5 | 4 slots, 5.6 |
+  |---|---|---|---|---|
+  | tester | $1.59 | $2.45 | $4.18 | $2.74 |
+  | lead | $1.54 | $1.97 | $3.31 | $1.39 |
+  | implementer | $0.48 | $0.20 | $0.17 | $0.31 |
+  | reviewer | $0.20 | $0.34 | $0.35 | $0.22 |
+  | delegate | $0.08 | $0.17 | $0 | $0.10 |
+
+  - **Tester:** a session on an issue averaged $1.24 to $1.31 on Opus 5.5, $2.26 on Fable before
+    12-21 and $1.80 after (the tester's model did not change on 12-21, so that drop is the mix of
+    work). At the Opus average the window's 376 tester sessions would have cost about $490, not
+    $724: about $1 of the $1.62 a close the tester rose since phase 1. The 2-slot window holds one day of Fable.
+  - **The slots:** no sign that they raise cost per close. The first night at 4 slots cost less
+    than the 2-slot days after it. The windows differ in models and in work, so this is a
+    comparison, not a trial.
+  - **The switch-on measures:**
+    - *lem GPU slot busy above 16.6%:* 18.2% of the time the loop was up, 10.1% of the clock. The
+      18.4% baseline divides by the clock, so on its terms this is missed: the loop was down 44%
+      of the window.
+    - *Median wait for a code slot under 10 min:* met, 3 s (mean 5.6 min, 90th percentile 25 min,
+      longest 71 min, 390 waits).
+    - *Refused pushes per landing under 0.5:* just missed, 0.50 (125 refusals over 249 sessions
+      that landed; 90 of 260 sessions met one).
+    - *No `develop` breakage:* missed. CI on `develop` went red 7 times and was red 44% of the
+      time, though that is down from 85 to 88% in phase 1 and the two weeks before. Landings from
+      the loop caused the architecture ratchet failures (dw#2103, #2195, #2243) and the stale OpenAPI file (dw#2094);
+      new sdnq and torch releases caused dw#2093 and #2194. The ratchet step fails on totals
+      that several landings add up to, so a session's own gate can pass and `develop` still go red.
+  - **Throughput:** 25 closes a day, 46 a day of loop time, against the baseline's 16.
+  - **Ruling:** the cost target is missed. Of the $2.84 rise since phase 1, the tester is $1.62,
+    regression $0.77 and the lead $0.47. None of these is shown to come from the scheduler. Plan 2 removes the second driver and adds no spending, so it goes on.
 - **Lead pool (2026-12-05, branch `r17-lead-pool`).** Design and decompose took `leadtree:<server>`
   (one per server: one `LEAD_TREE` per server, reset before every run). They are server-free and
   read-only, so they now share one `leadtree` pool of `LOOP_LEAD_SLOTS` (default 2) for every
@@ -1898,7 +1948,7 @@ the rollback bash loop only, until plan 2.
   4 code slots): with the old code + 2, a full code pool left room for one lead, as the reserve
   needs two idle units. The old `dw-agent-lead` and `dw-agent-lead-mini-ai`
   trees are the rollback bash loop's only.
-- **Plan 2:** after that week, port the remaining passes to Python and delete `run-loop.sh`, `lib/run-item.sh` and the `HARNEST_SERVER_FREE=0`
+- **Plan 2** (next, the measure is in): port the remaining passes to Python and delete `run-loop.sh`, `lib/run-item.sh` and the `HARNEST_SERVER_FREE=0`
   switch.
 
 **Phase 1b (remaining).**
@@ -1934,7 +1984,7 @@ has a steady supply of verifies.
 
 Status: in progress. Plan Tasks 1–8 built and checked (2026-12-14). The `consumer` stage has been live since
 2026-12-14 20:01 (plan Task 9, still open), and is the live checkout's default since 2026-12-17
-(`375ff17`). Stage 2 (`all` for the loop, split clones) approved 2026-12-17, merged the same day (`7b3cf9f`) and live since 14:35 (runbook step 14); its week at `all` is open.
+(`375ff17`). Stage 2 (`all` for the loop, split clones) approved 2026-12-17, merged the same day (`7b3cf9f`) and live since 14:35 (runbook step 14); its week at `all` passed on 2026-12-24.
 Approved (Don, 2026-12-13); proposed 2026-11-19.
 
 **Progress (2026-12-14).** Spec `docs/superpowers/specs/2026-12-14-r18-agent-users.md`, plan
@@ -2010,7 +2060,10 @@ Rollback: `AGENT_USERS=consumer`.
 *Progress (2026-12-17):* built and tested offline on `r18-split-clones`: `harness/agent_clone.py`, the mirrors, the setup's `--code-agent`, the boundary probes, a real two-user cycle test. Merged (`7b3cf9f`) and rolled out by `docs/harness/agent-users.md` step 14: the loop has run at `all` since 14:35. The first landing (implementer dw#1998, as `harnest-agent`, `de434559` on develop) reached GitHub and Don's mirror, its code tree was removed, and `reviewer:arch` started off it (harnest#453).
 
 **Later stages, in order:**
-1. A week at `all`, then compare landing and bounce rates with the week before; close #453.
+1. ~~A week at `all`, then compare landing and bounce rates with the week before; close #453.~~ Done
+   2026-12-24, harnest#453 closed: 929 finished sessions in the main log, all exit 0; every
+   transcript that shows a user id shows an agent user; 239 commits landed; 23 `[audit] WARNING`,
+   none caused by the agent users. The bounce rate was not compared.
 2. The scheduled jobs: retro, curate (code) and digest (consumer) run from launchd as Don at any
    setting. Move them to their users, with the suite-tree landing for curate and retro, and a
    recorded mode (`AGENT_ROOT/agent-users`, written by `loop.zsh`) that launchd jobs read.
