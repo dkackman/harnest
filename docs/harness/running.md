@@ -151,7 +151,7 @@ alongside a loop on lem.
 - **Which loop works which issue:** two label families, read by `lib/classify.jq` with
   the snapshot's `target`.
   - `backend:shared|cuda|mps` says what the bug is about.
-  - `target:lem|mini-ai` is the claim `claim_issue` adds as a fix, build or spec starts. A loop never
+  - `target:lem|mini-ai` is the claim `claim_issue` adds as a fix, build, spec or close-out starts. A loop never
     claims over another's, and one that reads back both labels removes its own.
   - The legacy rule: an unclaimed issue past the implementer is lem's.
   - A session hands an issue to lem by swapping `target:mini-ai` for `target:lem`.
