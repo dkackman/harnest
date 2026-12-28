@@ -36776,8 +36776,10 @@ expected:
 - **Step 6.** The run succeeds. What the bed part is (a silent file of the film's length, or no file) is what
   the section says to expect for a sound the cut doesn't have. The score and world parts are still written at
   the film's length.
-- **Step 7.** The second copy validates and runs. Its WAVs report a 24-bit PCM `sample_format`, the same
-  `duration_seconds` as step 5's, and levels (`peak_dbfs`, mean) within 0.1 dB of step 5's parts.
+- **Step 7.** The second copy validates and runs. Its WAVs report `sample_format` `int32` (how a `PCM_24` file
+  decodes), the same `duration_seconds` as step 5's, and a mean level within 0.1 dB of step 5's parts. A part
+  whose step 5 `peak_dbfs` is below 0 has a `peak_dbfs` within 0.1 dB of it; a part above 0 reads 0.0 (clipped,
+  as the section warns).
 
 It is a **finding** if the copy can't be built from the section's text alone, if validate errors, if the job
 loads a model, if a part is missing or more than one frame off the film's length, if the section says nothing
@@ -36810,7 +36812,7 @@ Setup:
        {"id": "qa-c-f1834-sum", "steps": [{"name": "sum", "task": {"command": "mix_audio", "arguments":
         {"audios": ["output:<score part>", "output:<world part>", "output:<bed part>"],
          "gains": [1.0, 1.0, 1.0]}},
-        "result": {"content_type": "audio/wav", "subfolder": "final"}}]}
+        "result": {"content_type": "audio/wav", "subtype": "FLOAT", "subfolder": "final"}}]}
 
    If validate refuses this shape, fix only what its message names (the server evolves) and keep the three
    gains at 1.
