@@ -73,12 +73,12 @@ each is visible in `git diff`:
 - **The stage is landable alone.** `develop` with this stage and without
   the later ones is a working server with no half-exposed feature.
 - **The architecture map holds.** A diff under `dw/` or `dw_mcp/` gets an
-  architecture review after you hand off, against `docs/ARCHITECTURE.md`
-  and item 3 of `docs/stabilization/harness/stage-c-guardrails.md`. A
+  architecture review after you hand off, against `docs/ARCHITECTURE.md`. A
   quarter of stage bounces (2026-11) came from it, for findings the map
   already states. Read the rows your diff touches and check each changed
   file against them: logic sits with the owner a row names (call it, never
-  re-derive its rule), and no module or function is over the size ceiling
+  re-derive its rule), every row and module docstring still states the rule
+  as you left it, and no module or function is over the size ceiling
   (`venv/bin/python scripts/arch_metrics.py --root .`). Fix what doesn't
   hold before you merge. The reviewer still reviews: this check saves a
   rebuild, it doesn't replace the review.

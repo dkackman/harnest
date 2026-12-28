@@ -258,6 +258,13 @@ pass rate, one traceable win (#302), +4% cost; see R1. The measure that decides 
 live bounce rate over the next ~30 hand-offs, against 8.6%. `run-retro.sh`'s digest reports
 hand-offs and bounces for each window.
 
+**Revisited (2026-12-26, harnest#594): still no separate reviewer.** The architecture review
+(stage C) already reads the diff after hand-off, and sent back 30 of December's 63 bounces, mostly
+for a second owner or a stale map. So the implementer's checklist gained the architecture check
+that `agents/lead/build.md` already had. The reviewer's four kinds of finding moved into
+`agents/reviewer/arch.md`: dw deleted the file that held them on 2026-11-26. **Measure:**
+architecture bounces per architecture review over the next ~30 fix hand-offs.
+
 ## R3 — Invariant hooks
 
 **Why.** Invariants that are cheap to check deterministically currently live in prompt text
