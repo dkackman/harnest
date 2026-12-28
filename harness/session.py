@@ -130,9 +130,7 @@ def consumer_permission_flags(mcp_name="dw", deny=("delete_model", "update_diffu
         "Bash(git status*)",
         "Bash(git diff *)",
         "Bash(git show *)",
-        "Bash(./scripts/file-advisory.sh *)",
-        "Bash(./scripts/perf-check.sh *)",
-        # by full path, for a session whose cwd is a worktree of its own (guard.py refuses ./ there)
+        # by full path: a session cwd may be a worktree whose copy it can write (guard.py refuses ./scripts/)
         f"Bash({REPO}/scripts/file-advisory.sh *)",
         f"Bash({REPO}/scripts/perf-check.sh *)",
         f"Bash(node {REPO}/tools/ui-check/ui-check.mjs /tmp/dw-ui-*.json)",

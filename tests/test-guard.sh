@@ -148,9 +148,9 @@ row 2 lead "" $none '(gh issue edit 5 --add-label status:plan-approved) # it'"'"
 row 2 lead "" $none 'echo a & gh issue edit 5 --add-label status:plan-approved # it'"'"'s'
 row 2 lead "" $none '/usr/bin/gh issue edit 5 --add-label "bug, status:plan-approved" # it'"'"'s'
 row 0 consumer "" $none 'gh issue create --title "S-F001 fails" --label owner:implementer,regression'
-rowr 0 './scripts/file-advisory.sh --summary x --description-file y --severity high'
-rowr 0 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
-rowr 0 './scripts/perf-check.sh S-P001 latency cold 9.1 --baseline 12'
+rowr 2 './scripts/file-advisory.sh --summary x --description-file y --severity high'
+rowr 2 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
+rowr 2 './scripts/perf-check.sh S-P001 latency cold 9.1 --baseline 12'
 row 2 consumer "" $none 'python3 -I "$HARNEST_ROOT"/scripts/perf-check.py S-P001 latency cold 9.1'
 row 2 consumer "" $none 'bash scripts/perf-check.sh x'
 rowr 2 'PATH=/tmp ./scripts/perf-check.sh x y z 1'
@@ -163,7 +163,7 @@ rowr 2 'env ./scripts/file-advisory.sh --summary x'
 rowr 2 'builtin cd /tmp && ./scripts/perf-check.sh x y z 1'
 rowr 2 'command cd /tmp && ./scripts/perf-check.sh x y z 1'
 rowr 2 './scripts/perf-check.sh x y z 1' /tmp
-rowr 0 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
+rowr 2 './scripts/perf-check.sh S-P001 render_secs cuda 12.3'
 # by full path under the harness root, from any cwd: a session in a worktree of its own
 for d in "$HARNEST" /tmp; do
   rowr 0 "$HARNEST/scripts/perf-check.sh S-P001 render_secs cuda 12.3 --perf-dir regression-perf/mini-ai" "$d"
@@ -177,6 +177,17 @@ for d in "$HARNEST" /tmp; do
   rowr 2 "/tmp/other$HARNEST/scripts/perf-check.sh x" "$d"
 done
 rowr 2 './scripts/file-advisory.sh --summary x' /tmp
+for pre in "! " "if " "! PATH=/tmp/e " "export PATH=/tmp/e; " "PATH=/tmp/e; " "hash -p /tmp/e gh; " "{ " "date; " "while BASH_ENV=/tmp/e "; do
+  for c in ./scripts/perf-check.sh "$HARNEST/scripts/perf-check.sh" ./scripts/file-advisory.sh "$HARNEST/scripts/file-advisory.sh"; do
+    rowr 2 "$pre$c x" /tmp
+  done
+done
+rowr 2 "$HARNEST/scripts/perf-check.sh x && date"
+rowr 2 "x=\$($HARNEST/scripts/perf-check.sh x)"
+rowr 0 "$HARNEST/scripts/file-advisory.sh --summary 'a; b & cd d' --description-file /tmp/y --severity low" /tmp
+rowr 0 'wc -l scripts/perf-check.sh'
+for c in diff log show; do rowr 2 "git $c --output=scripts/perf-check.sh regression-suite-smoke.md"; rowr 2 "git $c --output /tmp/x"; done
+rowr 0 'git diff --output-indicator-new=+ regression-suite-smoke.md'
 row 2 consumer "" $none '/tmp/other/perf-check.sh x'
 row 2 consumer "" $none 'scripts/perf-check.sh x'
 row 0 implementer "" $none 'python3 scripts/perf-check.py x'

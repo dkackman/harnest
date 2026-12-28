@@ -389,9 +389,7 @@ CONSUMER_PERMISSION_FLAGS=(
     # no other way to measure it - Read, Grep and Glob report no sizes (#182)
     "Bash(gh issue *)" "Bash(date *)" "Bash(file *)" "Bash(wc *)"
     "Bash(git log *)" "Bash(git status*)" "Bash(git diff *)" "Bash(git show *)"
-    "Bash(./scripts/file-advisory.sh *)"
-    "Bash(./scripts/perf-check.sh *)"   # a wrapper: the python3 -I spelling was never matched by the allowlist at run time
-    # by full path, for a session whose cwd is a worktree of its own (guard.py refuses ./ there)
+    # by full path: a session cwd may be a worktree whose copy it can write (guard.py refuses ./scripts/)
     "Bash($HARNEST_ROOT/scripts/file-advisory.sh *)"
     "Bash($HARNEST_ROOT/scripts/perf-check.sh *)"
     # dw's web UI, black-box (Task 8b): the fixed, origin-locked Playwright
