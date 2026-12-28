@@ -41,6 +41,7 @@ steps
 steps
 EOM
 git -C "$T/h" init -q && git -C "$T/h" add -A && git -C "$T/h" -c user.name=t -c user.email=t@t commit -qm h
+git -C "$T/h" branch -M main  # a suite tree (R18) is one of main
 
 ln -s "$HARNEST/tests/fake-gh.py" "$T/bin/gh"
 echo '{"o/r": [], "h/r": []}' > "$T/board.json"
@@ -295,6 +296,76 @@ for f in refused.loop.log lem.out lem.loop.log lem.calls lem.prompt.chunk.md lem
   d="$(diff <(norm "$T/bash/$f") <(norm "$T/py/$f") | head -10)"
   eq "parity: $f" "" "$d"
 done
+
+# --- R18: as harnest-tester a level's sessions edit a suite tree, which the driver lands. The
+# fake sudo runs what follows agent-exec as this user (test-fleet.sh has the same one).
+if id harnest-tester >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-consumer; then
+  mkdir -p "$T/bin3" "$T/py"
+  cat > "$T/bin3/sudo" <<'EOS'
+#!/usr/bin/env bash
+if [ "$4" = /bin/kill ]; then shift 3; exec "$@"; fi
+echo "$3" >> "$FAKE_CLAUDE_LOG.users"
+while [ $# -gt 0 ]; do case "$1" in */agent-exec) shift; break ;; esac; shift; done
+exec "$@"
+EOS
+  # sudo keeps only harness names, so what a session does here is a file, not FAKE_CLAUDE_DO
+  cat > "$T/bin3/claude" <<EOS
+#!/usr/bin/env bash
+export FAKE_CLAUDE_LOG="$FAKE_CLAUDE_LOG" FAKE_CLAUDE_DO="\$(cat "$T/do.sh")"
+exec "$T/bin/claude" "\$@"
+EOS
+  sed -i.bak "s#\$FAKE_CLAUDE_LOG#$FAKE_CLAUDE_LOG#" "$T/bin3/sudo"
+  chmod +x "$T/bin3/sudo" "$T/bin3/claude"
+  rtree="$(cd "$T" && pwd -P)/.harnest-worktrees/h/regression-lem"
+  as_tester() { local out="$1"; shift; reg py "$out" PATH="$T/bin3:$PATH" AGENT_USERS=consumer AGENT_ROOT="$T" CASES_PER_SESSION=1 "$@"; }
+  git -C "$T/h" checkout -q -- . ; rm -rf "$T/h/logs"/.driver.lock*
+  cat > "$T/do.sh" <<EOS
+echo "\$PWD \$HARNEST_SESSION_TREE" >> "$T/tree.cwd"
+printf '%s\n' "\$2" | grep -o 'suite file is [^;]*' >> "$T/tree.prompt"
+echo "a line by a session" >> regression-suite-tiny.md
+git -C "$T/h" status --porcelain -- 'regression-suite-*' >> "$T/tree.dirty"
+EOS
+  : > "$FAKE_CLAUDE_LOG"; : > "$T/tree.cwd"; : > "$T/tree.dirty"; : > "$T/tree.prompt"; rm -f "$FAKE_CLAUDE_LOG.users"
+  as_tester tree.out -- smoke regression-suite-tiny.md
+  eq  "tree: exits cleanly" 0 $?
+  eq  "  every session ran as harnest-tester" "3 harnest-tester" "$(sort "$FAKE_CLAUDE_LOG.users" | uniq -c | sed 's/^ *//')"
+  eq  "  in the level's suite tree" "$rtree $rtree" "$(sort -u "$T/tree.cwd")"
+  eq  "  its prompt names the suite file there" "suite file is $rtree/regression-suite-tiny.md" "$(sort -u "$T/tree.prompt")"
+  eq  "  the checkout's suites are never edited" "" "$(cat "$T/tree.dirty")"
+  eq  "  what they wrote is on main" 3 "$(git -C "$T/h" show main:regression-suite-tiny.md | grep -c 'a line by a session')"
+  has "  in the run's commit" "regression: update smoke suite from " "$(git -C "$T/h" log -1 --format=%s main -- regression-suite-tiny.md)"
+  has "  the results in the driver's" "regression: record smoke results from " "$(git -C "$T/h" log -1 --format=%s main)"
+  eq  "  nothing is left uncommitted" "" "$(git -C "$T/h" status --porcelain)"
+  fails "  and the tree is gone" test -e "$rtree"
+
+  # stopped mid-session
+  echo 'echo "a line before the stop" >> regression-suite-tiny.md; echo $$ > '"$T/hang.pid"'; sleep 60.6' > "$T/do.sh"
+  (cd "$T/h" && exec env PATH="$T/bin3:$PATH" FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r TICKET_OWNER=dkackman SOURCE_DIR="$T/src" \
+     AGENT_USERS=consumer AGENT_ROOT="$T" CASES_PER_SESSION=1 DW_TOKEN=tok python3 -m harness.drivers.regression smoke regression-suite-tiny.md) > "$T/stop18.out" 2>&1 &
+  regpid=$!
+  for _ in $(seq 60); do [ -s "$T/hang.pid" ] && break; sleep 0.5; done
+  kill "$regpid"; wait "$regpid" 2>/dev/null
+  fails "tree: a stopped driver's session is gone" kill -0 "$(cat "$T/hang.pid")"
+  has "  and what it wrote is on main" "a line before the stop" "$(git -C "$T/h" show main:regression-suite-tiny.md)"
+  has "  said to be a stopped run's" ", stopped early" "$(git -C "$T/h" log -1 --format=%s main -- regression-suite-tiny.md)"
+  fails "  and the tree is gone" test -e "$rtree"
+
+  # refused before any session: a suite main does not have, and a checkout that is not on main
+  : > "$FAKE_CLAUDE_LOG"
+  cp "$T/h/regression-suite-tiny.md" "$T/elsewhere.md"
+  as_tester other.out -- smoke "$T/elsewhere.md"
+  eq  "tree: a suite file that is not on main is refused" 1 $?
+  has "  saying why" "is not a file on main" "$(cat "$T/py/other.out")"
+  git -C "$T/h" checkout -q -b other
+  as_tester branch.out -- smoke regression-suite-tiny.md
+  eq  "tree: a checkout that is not on main is refused" 1 $?
+  has "  saying why" "is on other, not main" "$(cat "$T/py/branch.out")"
+  eq  "  neither ran a session" 0 "$(calls)"
+  eq  "  nor left a tree" 1 "$(git -C "$T/h" worktree list | wc -l | tr -d ' ')"
+  git -C "$T/h" checkout -q main
+else
+  echo "  (skipped: R18 regression suite tree, no harnest-tester account here)"
+fi
 
 # --- a session the driver stops is stopped with it
 mkdir -p "$T/h/logs"

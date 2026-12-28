@@ -66,7 +66,10 @@ Twenty files:
 - `test-fleet.sh`: a whole regression fleet run (`harness/drivers/fleet.py`) against three
   `tests/fake-mcp.py` servers, `REGRESSION_CASES` narrowing its plan and a run, and the preflight
   (a server a session can't reach stops the run before any session, run record or commit;
-  `FLEET_PREFLIGHT=0` skips it). `tests/py/test_preflight.py` covers the init-event probe
+  `FLEET_PREFLIGHT=0` skips it). Where the `harnest-tester` account exists, a run as it through a
+  stand-in sudo: each lane in its suite tree, its edits landed, a stopped run's too
+  (`test-regression-py.sh` has the same for one server; `tests/py/test_lane_tree.py` the parts).
+  `tests/py/test_preflight.py` covers the init-event probe
   and the ssh error the refusal quotes.
   `tests/py/test_automode_replay.py` covers R22's classifier replay offline: reading a session's
   outcome (allowed, denied with its reason, no verdict, a rule's denial, altered, not made, a

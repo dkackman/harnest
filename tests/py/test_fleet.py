@@ -61,7 +61,7 @@ def _bare_fleet(outcomes, per=8):
 
     d = tempfile.mkdtemp()
     f = fleet.Fleet.__new__(fleet.Fleet)
-    f.mu = threading.RLock()
+    f.mu, f.trees = threading.RLock(), {}
     f.cv, f.busy, f.idle, f.per, f.min_batch, f.started_gids = threading.Condition(f.mu), 0, 0, per, 1, set()
     lane = fleet.Lane(server=srv("lem", primary=True), slot=1, facts=fx("lem"))
     f.lanes, f.est, f.ref, f.stamp = [lane], durations.Estimates(), {}, "test"

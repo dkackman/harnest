@@ -9,6 +9,39 @@ import threading
 # A fetch over ssh must fail, not wait for a password or a dead host.
 SSH_COMMAND = "ssh -o ConnectTimeout=10 -o BatchMode=yes"
 
+# What stops a driver from outside.
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+_HELD = 0  # how many uninterrupted() blocks are open
+
+
+@contextlib.contextmanager
+def uninterrupted():
+    """A stop signal that comes while this is open is acted on when it closes. For a step that must
+    finish once begun: a handler that raises would leave a landing half done, and SIGKILL the git it
+    was waiting for (subprocess.run does that on any exception). git runs in a group of its own
+    meanwhile, so a Ctrl-C at the terminal does not reach it either. Off the main thread, where no
+    handler runs, it does nothing."""
+    global _HELD
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    got, old = [], {}
+    for s in STOP_SIGNALS:
+        handler = signal.getsignal(s)
+        if handler not in (signal.SIG_IGN, None):
+            old[s] = handler
+            signal.signal(s, lambda signum, _frame: got.append(signum))
+    _HELD += 1
+    try:
+        yield
+    finally:
+        _HELD -= 1
+        for s, handler in old.items():
+            signal.signal(s, handler)
+        if got:
+            signal.raise_signal(got[0])
+
+
 # R18: trees an agent user can write, each with the git environment Don's git must use there
 # (pinned()). realpath(tree) -> env.
 _PINNED = {}
@@ -80,7 +113,14 @@ def run_bounded(argv, cwd, timeout, env, on_timeout=None, label=None, check=Fals
     three words)."""
     if timeout is None:
         return subprocess.run(
-            argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=check
+            argv,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=check,
+            start_new_session=bool(_HELD),
         )
     env = (env or os.environ).copy()
     env.setdefault("GIT_SSH_COMMAND", SSH_COMMAND)

@@ -54,6 +54,7 @@ json.dump({"version": 1, "cases": {c: {"workflows": [], "models": m, "assets": [
 EOF
 )
 git -C "$T/h" add -A && git -C "$T/h" -c user.name=t -c user.email=t@t commit -qm req
+git -C "$T/h" branch -M main  # a suite tree (R18) is one of main
 
 p1=$((20000 + RANDOM % 20000)); p2=$((p1 + 1)); p3=$((p1 + 2))
 cat > "$T/mcp.json" <<EOS
@@ -317,6 +318,9 @@ else
   cases=""
 fi
 echo "start [$cases]" >> "$FAKE_TIMELINE.short"
+[ -z "${HARNEST_FAKE_EDIT:-}" ] || [ -z "$cases" ] || echo "a line by a session" >> regression-suite-smoke.md
+echo "$PWD ${HARNEST_SESSION_TREE:-unset} ${HARNEST_SESSION_BASE:-unset} ${prompt#*suite file is }" | head -1 | cut -d';' -f1 >> "$FAKE_TIMELINE.cwd"
+if [ -n "${HARNEST_FAKE_HANG:-}" ]; then echo $$ > "$FAKE_TIMELINE.hang"; sleep 60.4; fi
 set -- $cases
 [ $# -eq 3 ] && set -- "$1"   # out of budget after the first case
 text=""
@@ -365,10 +369,10 @@ EOS
   chmod +x "$T/bin3/sudo"
   : > "$FAKE_TIMELINE.short"; rm -f "$T/sudo.log" "$T"/sudo-env.*
   # with agent users on, the [clones] live under AGENT_ROOT/clones and the plugin is an export
-  mkdir -p "$T/agent-root/clones" && ln -sfn "$T/src" "$T/agent-root/clones/src"
+  mkdir -p "$T/clones" && ln -sfn "$T/src" "$T/clones/src"
   (cd "$T/h" && env HARNEST_PROFILE="$T/profile2.toml" FAKE_GH_BOARD="$T/board.json" SESSION_RETRY_PAUSE_SECS=0 \
      PATH="$T/bin3:$T/bin2:$PATH" FLEET_SERVERS=beta REGRESSION_CASES=S-F002 DW_TOKEN_BETA=tok-beta \
-     AGENT_USERS=consumer AGENT_ROOT="$T/agent-root" GH_TOKEN=dons-gh SSH_AUTH_SOCK=/dons/agent \
+     AGENT_USERS=consumer AGENT_ROOT="$T" GH_TOKEN=dons-gh SSH_AUTH_SOCK=/dons/agent \
      python3 -m harness.drivers.fleet smoke) > "$T/fleet.out" 2>&1
   eq  "agent users: the run exits 0" 0 $?
   has "  the preflight goes through sudo as harnest-tester" "-n -u harnest-tester -H" "$(grep -m1 HARNEST-PREFLIGHT "$T/sudo.log")"
@@ -376,9 +380,46 @@ EOS
       "$(grep -v HARNEST-PREFLIGHT "$T/sudo.log" | grep -c -- '-n -u harnest-tester -H')"
   eq  "  no session sees don's GH_TOKEN or ssh agent" "" "$(cat "$T"/sudo-env.* | grep -E '^(GH_TOKEN|SSH_AUTH_SOCK)=')"
   has "  the case still passes" "pass" "$(case_of S-F002 outcome)"
-  eq  "  no handed-over file is left behind" "" "$(ls -A "$T/agent-root/handoff/harnest-tester" 2>/dev/null)"
-  has "  the session loads the export under AGENT_ROOT/plugins" "--plugin-dir $T/agent-root/plugins/beta/plugins/dw" "$(cat "$T/sudo.log")"
-  eq  "  which holds no .git" "" "$(ls -A "$T/agent-root/plugins/beta/" | grep -x .git)"
+  eq  "  no handed-over file is left behind" "" "$(ls -A "$T/handoff/harnest-tester" 2>/dev/null)"
+  has "  the session loads the export under AGENT_ROOT/plugins" "--plugin-dir $T/plugins/beta/plugins/dw" "$(cat "$T/sudo.log")"
+  eq  "  which holds no .git" "" "$(ls -A "$T/plugins/beta/" | grep -x .git)"
+
+  # --- a suite tree per lane (R18 stage 3), on the primary, whose sessions may edit the suites
+  as_tester() { # as_tester <VAR=value...>: becomes the fleet run (exec, so a test can stop it)
+    cd "$T/h" && exec env HARNEST_PROFILE="$T/profile2.toml" FAKE_GH_BOARD="$T/board.json" SESSION_RETRY_PAUSE_SECS=0 \
+      PATH="$T/bin3:$T/bin2:$PATH" FLEET_SERVERS=alpha REGRESSION_CASES=S-F001 DW_TOKEN_ALPHA=tok-alpha HARNEST_FAKE_EDIT=1 \
+      AGENT_USERS=consumer AGENT_ROOT="$T" "$@" python3 -m harness.drivers.fleet smoke
+  }
+  eq  "suite trees: a clean checkout to start from" "" "$(git -C "$T/h" status --porcelain)"
+  runs18="$(git -C "$T/h" rev-parse HEAD)"; : > "$FAKE_TIMELINE.cwd"
+  echo "an edit made by hand" >> "$T/h/regression-suite-smoke.md"
+  (as_tester) > "$T/fleet.out" 2>&1
+  eq  "  the run exits 0" 0 $?
+  lane="$(case_of S-F001 lane)"; ltree="$(cd "$T" && pwd -P)/.harnest-worktrees/h/fleet-$lane"
+  eq  "  every lane session works in its lane's suite tree, named to the guard and in its prompt" \
+      "$ltree $ltree $ltree/regression-suite-smoke.md" "$(awk '{print $1, $2, $4}' "$FAKE_TIMELINE.cwd" | sort -u)"
+  has "  with the main commit it was made from" "$(cut -d' ' -f3 "$FAKE_TIMELINE.cwd" | sort -u)" "$(git -C "$T/h" rev-list main)"
+  has "  what a session added is on main" "a line by a session" "$(git -C "$T/h" show main:regression-suite-smoke.md)"
+  has "  in the lane's own commit" "fleet run, lane $lane (anthropic/claude-sonnet-5-6)" "$(git -C "$T/h" log --format=%s "$runs18..main" -- regression-suite-smoke.md)"
+  has "  under the model that ran" "Co-Authored-By: Claude (claude-fake)" "$(git -C "$T/h" log -1 --format=%b main -- regression-suite-smoke.md)"
+  has "  a hand edit before it is committed under a neutral name" "capture suite edits of unknown origin" "$(git -C "$T/h" log --format=%s "$runs18..main")"
+  has "  the results are the driver's commit" "regression: record smoke results from" "$(git -C "$T/h" log -1 --format=%s main)"
+  eq  "  nothing is left uncommitted" "" "$(git -C "$T/h" status --porcelain)"
+  eq  "  and every tree is gone" 1 "$(git -C "$T/h" worktree list | wc -l | tr -d ' ')"
+
+  # --- stopped mid-session: the session goes, none starts after it, and what it wrote lands
+  : > "$FAKE_TIMELINE.cwd"; rm -f "$FAKE_TIMELINE.hang"
+  (as_tester HARNEST_FAKE_HANG=1) > "$T/fleet.out" 2>&1 &
+  fleetpid=$!
+  for _ in $(seq 60); do [ -s "$FAKE_TIMELINE.hang" ] && break; sleep 0.5; done
+  n18="$(git -C "$T/h" show main:regression-suite-smoke.md | grep -c 'a line by a session')"
+  kill "$fleetpid"; wait "$fleetpid" 2>/dev/null
+  fails "stopped: the session is gone" kill -0 "$(cat "$FAKE_TIMELINE.hang")"
+  eq  "  only one had started" 1 "$(wc -l < "$FAKE_TIMELINE.cwd" | tr -d ' ')"
+  eq  "  its edit is on main" $((n18 + 1)) "$(git -C "$T/h" show main:regression-suite-smoke.md | grep -c 'a line by a session')"
+  has "  said to be a stopped run's" ", stopped early" "$(git -C "$T/h" log -1 --format=%s main -- regression-suite-smoke.md)"
+  eq  "  the state says so" stopped "$(jq -r .status "$st")"
+  eq  "  and every tree is gone" 1 "$(git -C "$T/h" worktree list | wc -l | tr -d ' ')"
 else
   echo "  (skipped: R18 agent-user fleet check, no harnest-tester account here)"
 fi
