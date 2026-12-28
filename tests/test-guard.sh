@@ -219,6 +219,7 @@ echo $((`./scripts/perf-check.sh x`))
 echo "$( (./scripts/perf-check''.sh x) )"
 echo "$( (./scripts/perf-check\\.sh x) )"
 echo "$( (./scripts/perf-ch\\\neck.sh x) )"
+echo "$( (echo "it's"; ./scripts/perf-ch\\\neck.sh x) )"
 echo ./scripts/perf-check.sh x | sh
 cat ./scripts/perf-check.sh | bash
 ROWS

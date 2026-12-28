@@ -3665,7 +3665,7 @@ def consumer_script_call_rule(line, segs):
     words = [[os.path.basename(w) for w in command_words(seg)] or [""] for seg in segs]
     named = [any(re.search(HARNESS_SCRIPT_IN_WORD, w) for w in seg) for seg in segs]
     # the name as written, and with quotes, backslashes and line continuations dropped
-    texts = (line, UNQUOTE.sub("", join_continuations(line)))
+    texts = (line, UNQUOTE.sub("", line.replace("\\\n", "")))
     if not any(named) and not (unsure and any(re.search(HARNESS_SCRIPT_IN_WORD, t) for t in texts)):
         return
     if (
