@@ -621,36 +621,46 @@ regression run is up.
 
    ```sh
    cd /Users/Shared/harnest/clones.don-20261217
-   for c in dw-agent dw-agent-mini-ai ~/src/dkackman/dw-agent*; do
+   for c in dw-agent dw-agent-mini-ai ~/src/dkackman/dw-agent ~/src/dkackman/dw-agent-plugin ~/src/dkackman/dw-agent-plugin-mini-ai; do
      git -C $c status --porcelain --ignored
-     git -C $c log --oneline --branches --not --remotes
+     git -C $c log --oneline HEAD --branches --not --remotes
      git -C $c stash list
    done
    git -C dw-agent worktree list | tail -n +2; git -C dw-agent-mini-ai worktree list | tail -n +2
    ```
 
-2. Check that no regression run is up: `pgrep -fl 'drivers.(fleet|regression)|run-regression'`
-   prints nothing. Then move them out of the way for a week, the restored clone with its two worktrees:
+2. Move them aside for a week, the restored clone with its two worktrees. This refuses while a
+   regression run is up:
 
    ```sh
-   mkdir ~/.Trash/dw-clones-old
-   mv /Users/Shared/harnest/clones.don-20261217 ~/.Trash/dw-clones-old/
-   mv ~/src/dkackman/dw-agent ~/src/dkackman/dw-agent-plugin ~/src/dkackman/dw-agent-plugin-mini-ai ~/.Trash/dw-clones-old/
+   if pgrep -fl 'drivers.(fleet|regression)|run-regression'; then echo "a run is up: wait"; else
+     mkdir ~/src/dkackman/retired-dw-clones &&
+     mv /Users/Shared/harnest/clones.don-20261217 ~/src/dkackman/dw-agent ~/src/dkackman/dw-agent-plugin ~/src/dkackman/dw-agent-plugin-mini-ai ~/src/dkackman/retired-dw-clones/
+   fi
    ```
 
-3. Empty the Trash once a nightly regression, a weekly bench and a day of the loop have run.
+3. Once a nightly regression, a weekly bench and a day of the loop have run:
+   `rm -rf ~/src/dkackman/retired-dw-clones`.
 
-To go back before that:
+To go back before step 3:
 
 ```sh
-mv ~/.Trash/dw-clones-old/clones.don-20261217 /Users/Shared/harnest/
-mv ~/.Trash/dw-clones-old/dw-agent* ~/src/dkackman/
+cd ~/src/dkackman/retired-dw-clones
+mv clones.don-20261217 /Users/Shared/harnest/
+mv dw-agent dw-agent-plugin dw-agent-plugin-mini-ai ~/src/dkackman/
 ```
 
-After it, clone again:
-`git clone -b develop https://github.com/dkackman/diffusers-workflow.git ~/src/dkackman/dw-agent`,
-then run `bash ./install.sh` in it ([operating.md](operating.md), "Preconditions"). A run at `AGENT_USERS=0` or `consumer`
-needs that clone, so make it first if you roll back to either.
+**Rolling the loop back to `consumer` or `0` needs a clone of yours per server**, which neither
+the restored clone nor `clones.don-20261217` is by itself: `~/src/dkackman/dw-agent` for lem and
+`~/src/dkackman/dw-agent-mini-ai` for mini-ai, each installed. Without the second, the loop stops at
+its start with "SOURCE_DIR not found for mini-ai". Before such a rollback, make what is missing:
+
+```sh
+for d in dw-agent dw-agent-mini-ai; do
+  [ -d ~/src/dkackman/$d ] || git clone -b develop https://github.com/dkackman/diffusers-workflow.git ~/src/dkackman/$d
+  (cd ~/src/dkackman/$d && bash ./install.sh)
+done
+```
 
 ## Undo
 
