@@ -18260,7 +18260,7 @@ suggests, then -27.2. Validate each first and bind its acknowledgement. Run `ass
 expected:
 - T=-24: `job.warnings` has a `match_levels_held` line for each shot, plus one line saying match_levels left the
   shots about 4.6 dB apart (it gives the range, about -30.1 to -25.6), that the level step at the cut remains, and
-  that you can pass a lower `match_levels_dbfs` (about -30) or `match_levels: "lufs"` with a limiter. `assess_output`
+  that you can pass a lower `match_levels_dbfs` (about -30), with no other remedy offered. `assess_output`
   flags `seam_level_step` at seam 1 with a value within 0.2 dB of the spread the warning gives.
 - At the suggested target: no spread line, at most a held line under 0.5 dB short, and `assess_output` has no
   `seam_level_step`.
