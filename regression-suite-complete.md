@@ -37269,4 +37269,33 @@ to the trimmed track (the first shot not starting at 0), or if the spans don't s
 cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
+### C-F1848 — an odd-sized video saves, with sound and without, one pixel larger on the odd side: a `fit_to_model` letterbox with `align` whose kept box is 925 wide, restored and paired with the source's audio
+source: tester, verified in #2328 (claude-fable-5-2 via anthropic)
+CPU only, seconds. C-F237 to C-F244 cover the fit and restore round trip at even sizes; this is the save of the odd
+size `align` can leave, which once failed in the encoder when the file carried sound.
+`asset:qa-cast/ep6-cold-open.mp4` is 960×544, 124 frames, 24 fps, with a 32 kHz stereo soundtrack (Fixtures).
+One workflow of three steps, variable `clip` set to that asset, validated, then
+`run_workflow(..., workspace="regression-complete", wait_seconds=55)`:
+1. `fit`: `fit_to_model(video: "variable:clip", width: 544, height: 960, num_frames: 121, mode: "letterbox",
+   align: 32)`, result `video/mp4`.
+2. `restore`: `restore_to_source(video: "previous_result:fit.video", fit: "previous_result:fit.fit",
+   fps: "source")`, result `video/mp4` (saved without sound).
+3. `sound`: `pair_audio(video: "previous_result:restore", audio: "variable:clip", fit: "video")`, result
+   `video/mp4` (saved with sound).
+Read the fit record with `get_output_text`, and `get_gallery_metadata` on the `restore` and `sound` files.
+expected:
+- `validate_workflow` is `valid: true`, and the job succeeds with all three steps' files in the manifest.
+- The fit record's `source_box` is `{"x": 17, "y": 0, "w": 925, "h": 544}`: the odd width is what the case
+  rests on. If the record says otherwise the fit's arithmetic changed; say so, and judge the rest against the
+  box it does report.
+- The `restore` file is 926×544, 121 frames, 24 fps, with no audio.
+- The `sound` file is 926×544, 121 frames, 24 fps, with `sample_rate` 32000 and 2 channels. The two saves
+  agree on the size.
+- The job's one warning is `pair_audio`'s, that `fit` trimmed about 0.12 s off the track to reach the video's
+  length. That is the fixture being 124 frames against the 121 kept, not a finding.
+It is a **finding** if the job fails at `sound` (or at any save) with an encoder error such as
+`avcodec_open2("libx264", {})`, if either saved file has an odd side, or if the two files differ in size.
+cleanup: `delete_output(job_id=…)`.
+metrics: none.
+
 ## Performance
