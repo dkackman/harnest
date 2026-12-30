@@ -12163,7 +12163,6 @@ cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
 ### M-F691 — the catalog lists `templates/flux3/outpaint` beside `templates/outpaint`, each saying when to pick it; the Klein one exposes `image`, `aspect` 16:9, four sides, `instruction` and `seed`, and states its limits; the skill names it
-pending: #2348
 source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein with the
 `ausboss/FLUX-3-Image-Klein-Outpaint-LoRA` LoRA) and `templates/outpaint` (FLUX.1 Fill). Free: discovery calls
@@ -12202,7 +12201,6 @@ cleanup: none.
 metrics: none.
 
 ### M-F692 — `templates/flux3/outpaint` validates clean at its defaults with the FLUX Kommunity License and an estimate; a bad `aspect` and an undeclared argument are refused
-pending: #2348
 source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein). lem (cuda). **Free**: `validate_workflow`
 only, with no job. Every call is `validate_workflow(name="templates/flux3/outpaint",
@@ -12231,7 +12229,6 @@ cleanup: none. Validation only.
 metrics: none.
 
 ### M-F693 — `templates/flux3/outpaint` on a 1000×1000 picture, at defaults and with one side only: the canvas is 1792×1008 and 1504×1008, the original is pixel-identical past 8 px, and the new area is scene with no grey and no line at the thin edges
-pending: #2348
 source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein, the outpaint LoRA at 1.5, 16 steps). lem
 (cuda). GPU: two Klein runs, about a minute each, plus one CPU job. Workspace `regression-model-specific`.
@@ -12284,7 +12281,6 @@ delete the shared asset.
 metrics: seconds for run A (cold or warm, say which).
 
 ### M-F694 — `templates/flux3/outpaint` at its defaults, unchanged but for a pinned seed: a 16:9 final with the default picture pixel-identical inside it
-pending: #2348
 source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein). lem (cuda). GPU: one Klein run, about a
 minute, plus one CPU job. Workspace `regression-model-specific`. The default `image` is the template's own
@@ -12310,7 +12306,6 @@ cleanup: `delete_output(job_id=<id>)` for both jobs.
 metrics: none.
 
 ### M-F695 — `templates/flux3/outpaint` on a picture that is already 16:9 fails saying there is nothing to extend, before Klein loads
-pending: #2348
 source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein). lem (cuda). No GPU time is the point: the job
 must stop at the border step. Workspace `regression-model-specific`. Fixture
