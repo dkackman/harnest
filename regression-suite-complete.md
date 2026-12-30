@@ -37563,8 +37563,10 @@ expected:
 - Arm 2: `valid: true`, and `plan.host_memory` reports the figure the template declares for the ComfyUI build.
   It is not arm 1's figure, and the plan never quotes 69 GB. Report the figure.
 - Arm 3: the same figure as arm 2. The ComfyUI build has one size, whatever the tier.
-- Arm 4: each `valid: true` with `plan.host_memory` resting on the caller's number (40 GB, then 90 GB), not on
-  either build's declared figure.
+- Arm 4: each `valid: true`. With 90 GB, `plan.host_memory` rests on the caller's number (about 92160 MB, basis
+  `declared`). With 40 GB it rests on the caller's number unless the host has observed a higher peak for these
+  drivers, in which case basis is `observed` and the figure is that peak. In neither is it the build's declared
+  50 GB (51200 MB).
 - Arm 5: each behaves as arm 2.
 It is a **finding** if arm 2 reserves 69 GB (two such jobs then cannot share lem's host, C-F1860), or if arm 4's
 explicit `host_ram_gb` is overridden by the build's figure.
