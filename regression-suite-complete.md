@@ -37758,7 +37758,7 @@ with an error that doesn't say why, or N2 is refused.
 cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for both jobs.
 metrics: none.
 
-### C-F1865 — `composite_masked` with `match_tone`: a known exposure offset in `generated` is taken out of the pasted area, off and omitted are the old paste, the source stays identical past 8 px, and with nothing to match it warns and pastes uncorrected
+### C-F1865 — `composite_masked` with `match_tone`: a known colour offset in `generated` is taken out of the pasted area, off and omitted are the old paste, the source stays identical past 8 px, and with nothing to match it warns and pastes uncorrected
 source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Workspace `regression-complete`. CPU only, one job, no model, nothing left to chance. Fixtures
 `asset:qa-cast/priya-portrait.jpg` and `asset:bench/t26-stranger.jpg`; if either is gone, record the case as not
@@ -37771,8 +37771,8 @@ Workflow W (`"id": "c-f1865"`), `task` steps with PNG results named after the st
 - `pad`: `add_border_and_mask` `{"image": "previous_result:src", "aspect": "16:9", "fill": "grey"}`. Canvas C is
   `previous_result:pad.bordered_image`, mask M is `previous_result:pad.mask` (1792×1008, the picture at x 396,
   y 4: C-F1862).
-- `gen`: `grade` `{"media": C, "exposure": -0.3}`. The whole canvas about 19% darker, pad included, nothing
-  clipped.
+- `gen`: `grade` `{"media": C, "temperature": 0.5}`. The whole canvas warmer by a fixed amount, pad included: red
+  up and blue down by about 19 levels, green unchanged.
 - `other`: `resize_rescale` `{"image": "asset:bench/t26-stranger.jpg", "width": 1792, "height": 1008}`.
 - `allwhite`: `text_card` `{"text": "", "width": 1792, "height": 1008, "background": "white"}`.
 - `off`: `composite_masked` `{"image": C, "generated": "previous_result:gen", "mask": M, "match_tone": false}`.
@@ -37798,11 +37798,11 @@ expected:
 2. `off` and `omitted` are `identical`: the default is off and off is the paste as it was before #2325.
 3. Both crops are `identical` to C, for `on` and for `off`: tone matching never touches a source pixel more than
    8 px in from the join (`feather` is 8).
-4. In `off` the pad is the darkened grey: its mean abs diff from C is about 24 levels (128 against about 104) in
-   both crops. In `on` it is back near C's grey: a mean abs diff no more than a quarter of `off`'s in both crops,
+4. In `off` the pad is the warmed grey: its mean abs diff from C is about 12.7 levels (about 147/128/109 against
+   128) in both crops. In `on` it is back near C's grey: a mean abs diff no more than a quarter of `off`'s in both crops,
    and no more than about 6 levels. Report both figures.
 5. `on` shows no step at the join and no new edge: no bright or dark line where the pad meets the picture, and the
-   pad is one even grey. `off` shows the pad visibly darker than C's grey would be.
+   pad is one even grey. `off` shows the pad visibly warmer than C's grey.
 6. Nothing lies outside an all-white mask, so there is nothing to match against. The job still succeeds,
    `nomatch_on` is `identical` to `nomatch_off` (the plain paste, uncorrected), and `job.warnings` or the events
    carry a warning naming the step, saying that `match_tone` found nothing to match and pasted uncorrected. No
@@ -37811,8 +37811,8 @@ expected:
    `other_off` with the same warning naming `other_on` (the plan's "nothing outside the mask matches"), or it is
    a correction: then list its PSNR against `other_off`. A corrected `other_on` whose pasted area is clipped to
    black or white, or shifted so far that the stranger is no longer recognisable, is a **finding**.
-It is a **finding** if `omitted` differs from `off`, a source crop isn't `identical`, `on` leaves the pad as dark
-as `off` does (no correction) or overshoots past C's grey by more than `off` undershoots, a line appears at the
+It is a **finding** if `omitted` differs from `off`, a source crop isn't `identical`, `on` leaves the pad as far
+from C's grey as `off` does (no correction) or overshoots past C's grey by more than `off` undershoots, a line appears at the
 join, `nomatch_on` fails the job, differs from `nomatch_off`, or says nothing.
 cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`. Never delete the shared assets.
 metrics: none.
