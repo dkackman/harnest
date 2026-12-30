@@ -12162,4 +12162,175 @@ with `no_generator: true`.
 cleanup: `delete_output(job_id=<id>)`.
 metrics: none.
 
+### M-F691 — the catalog lists `templates/flux3/outpaint` beside `templates/outpaint`, each saying when to pick it; the Klein one exposes `image`, `aspect` 16:9, four sides, `instruction` and `seed`, and states its limits; the skill names it
+pending: #2348
+source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein with the
+`ausboss/FLUX-3-Image-Klein-Outpaint-LoRA` LoRA) and `templates/outpaint` (FLUX.1 Fill). Free: discovery calls
+and a skill read only, no job.
+1. `list_workflows` in its summary form, narrowed to the entries whose name holds `outpaint` (its own filter
+   arguments, or read the two rows from the listing).
+2. `get_workflow("templates/flux3/outpaint", variables_only=true)`, then the full `get_workflow` for its
+   description and steps.
+3. `get_workflow("templates/outpaint", variables_only=true)` and
+   `validate_workflow(name="templates/outpaint", workspace="regression-model-specific")`.
+4. `get_workflow("models/z-image-inpaint")`: read its description, and `get_workflow` on each workflow it names
+   for outpainting.
+5. Invoke the `dw:flux3-klein` skill and read SKILL.md as loaded.
+expected:
+- (1) Both are listed. `templates/flux3/outpaint`'s description says it extends a picture to a shape or by a
+  side with Klein and takes no prompt for the new area by default. `templates/outpaint`'s says it is the FLUX.1
+  Fill version and the one that takes a prompt for the new area. A reader with only the two descriptions can
+  tell which to pick.
+- (2) Its variables are `image`, `aspect` (default `16:9`), four per-side amounts (left, right, up, down, each
+  default 0), `instruction` (a non-empty default: the LoRA card's own text) and `seed`. Nothing else is a
+  variable: no steps, guidance, LoRA strength or LoRA name.
+- (2) Its steps pin the LoRA `ausboss/FLUX-3-Image-Klein-Outpaint-LoRA` at a revision starting `b12111c0`, at
+  strength 1.5, with 16 inference steps.
+- (2) Its description states the limits: the original should be about 45% to 93% of the canvas, and a larger
+  extension is run twice; the render is about 1 MP, so the new area is softer around a larger picture; a seed
+  that fails is worth one more; the model may add objects; steering it through `instruction` is untested.
+- (3) `templates/outpaint` still has `input_image`, `prompt` and `seed`, and validates as it did (`valid: true`,
+  or only the errors and downloads it had before #2325: list them).
+- (4) Every workflow `models/z-image-inpaint`'s description names for outpainting resolves in `get_workflow`.
+- (5) The skill names `templates/flux3/outpaint` as the template for extending a picture and carries the same
+  limits, or points at the template's description for them.
+It is a **finding** if either template is missing, the two descriptions don't tell them apart, a variable or
+default differs, the LoRA is unpinned or at another revision, strength or step count, a stated limit is absent,
+`templates/outpaint` broke, a named workflow doesn't resolve, or the skill doesn't mention the template.
+cleanup: none.
+metrics: none.
+
+### M-F692 — `templates/flux3/outpaint` validates clean at its defaults with the FLUX Kommunity License and an estimate; a bad `aspect` and an undeclared argument are refused
+pending: #2348
+source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein). lem (cuda). **Free**: `validate_workflow`
+only, with no job. Every call is `validate_workflow(name="templates/flux3/outpaint",
+workspace="regression-model-specific", arguments=<the arm's>)`. Read the per-side variable names from M-F691's
+`get_workflow` first.
+Steps (one call per arm):
+1. Defaults: no `arguments`.
+2. `aspect`, each alone: `"16x9"`; `"0:9"`.
+3. Undeclared, each alone: `num_inference_steps: 8`; `lora_scale: 1.0`; `prompt: "more clouds"`.
+4. Accepted: `aspect: "1:1"`; `aspect: "", <the right-side amount>: 0.5`; `image:
+   "asset:qa-cast/priya-portrait.jpg"`.
+expected:
+1. Arm 1: `valid: true`, `errors: []`. The reply names the FLUX Kommunity License where
+   `templates/flux3/image-edit`'s validate shows its own. `plan.estimate` has positive `minutes`, or `minutes:
+   null` with a basis that says why (no run observed yet). `plan.downloads_required` is `[]`, or lists only
+   the outpaint LoRA when the host has not fetched it (list it). No warning names a missing seed or the
+   prompt upsampler.
+2. Arm 2: each `valid: false` with an error naming `aspect` and the form it takes, and no `plan`.
+3. Arm 3: each `valid: false` with an error at `arguments.<name>` saying the workflow declares no such
+   variable. `prompt` refused points the reader at `instruction` or at `templates/outpaint`: worth a note if it
+   doesn't, not a finding.
+4. Arm 4: each `valid: true`.
+It is a **finding** if the defaults don't validate clean, the license isn't shown, there is neither an estimate
+nor a reason, a bad `aspect` or an undeclared argument validates, or an arm 4 value is refused.
+cleanup: none. Validation only.
+metrics: none.
+
+### M-F693 — `templates/flux3/outpaint` on a 1000×1000 picture, at defaults and with one side only: the canvas is 1792×1008 and 1504×1008, the original is pixel-identical past 8 px, and the new area is scene with no grey and no line at the thin edges
+pending: #2348
+source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein, the outpaint LoRA at 1.5, 16 steps). lem
+(cuda). GPU: two Klein runs, about a minute each, plus one CPU job. Workspace `regression-model-specific`.
+Fixture `asset:qa-cast/priya-portrait.jpg` (768×768, shared); if it is gone, record the case as not run.
+1000 is off the 16 grid, so the canvas gains 4 px strips top and bottom that the model must paint: the thinnest
+new area the template makes, and where a grey strip or a line would show. Both runs pin `seed`, so a pass is a
+fixed result. The plan allows a bad seed one retry: on a failed bullet 4 or 5 run that arm once more with
+`seed: 8` before filing, and say which seed passed.
+Setup job S (CPU, inline, PNG results named after the step): `src` = `resize_rescale`
+`{"image": "asset:qa-cast/priya-portrait.jpg", "width": 1000, "height": 1000}`; `ref_a` = `add_border_and_mask`
+`{"image": "previous_result:src", "aspect": "16:9", "fill": "grey"}`; `ref_b` = `add_border_and_mask`
+`{"image": "previous_result:src", "zoom_right": 0.5, "fill": "grey"}`. Validate and run it
+(`wait_seconds=55`). `ref_a` and `ref_b` are the canvases and masks the template must have built (1792×1008 and
+1504×1008: C-F1862). Read `ref_b`'s mask with `get_output_image` for the picture's rectangle.
+1. Run A: `validate_workflow(name="templates/flux3/outpaint", workspace="regression-model-specific",
+   arguments={"image": "output:<src file>", "seed": 7})`, then `run_workflow` with the bound acknowledgement and
+   `wait_seconds=55` (`wait_for_job` if `still_running`). If the template refuses an `output:` reference,
+   `keep_output` `src` as an asset in this workspace and pass that; delete the asset in cleanup.
+2. Run B: the same with `arguments={"image": <the same>, "aspect": "", <the right-side amount>: 0.5, "seed": 7}`
+   (the variable's name from `get_workflow`).
+3. `get_job` on both for the final output and its size. `get_output_image` on each final.
+4. Original, run A: `compare_outputs(names=[<ref_a image>, <A final>], crop=[406, 14, 980, 980])`. Run B: the
+   same against `ref_b`'s image, with the picture's rectangle from the mask shrunk by 10 px on every side.
+5. Thin edges, run A: `compare_outputs(names=[<ref_a image>, <A final>])` with `crop=[396, 0, 1000, 24]` and
+   with `crop=[396, 984, 1000, 24]`, at a `max_dimension` large enough to see single rows (1000). Each shows the
+   4 px strip and 20 rows of the picture beside it. Run B: the same over each strip the mask shows on the left,
+   top and bottom, 24 px deep.
+6. New area: `compare_outputs(names=[<ref_a image>, <A final>])` with `crop=[0, 0, 380, 1008]` and with
+   `crop=[1412, 0, 380, 1008]`; run B with `crop=[1020, 0, 484, 1008]` against `ref_b`'s image.
+   `assess_output` on each final.
+expected:
+1. Both validate clean and both jobs succeed, with one final image each.
+2. Run A's final is 1792×1008 (16:9). Run B's is 1504×1008: the right side grew by half the picture, the other
+   sides by rounding pixels only, and no row of the picture is lost.
+3. By eye each final is the portrait with the room continued around it: walls, furniture, floor or the like,
+   lit like the original. Objects the model added are acceptable and not a failure on their own.
+4. Both crops are `identical`: every original pixel more than 8 px in from the join is the input's own.
+5. In every strip view the strip continues the picture's rows next to it. There is no grey band (the canvas's
+   128 grey showing through), no flat strip of another colour, and no line along the join or along the
+   canvas's edge. Report each strip's mean abs diff from the reference: a strip `identical` to the grey
+   reference is unpainted.
+6. Each new-area crop differs from the grey reference (not `identical`, a mean abs diff far from 0), and by eye
+   it is scene: detail and structure, not flat grey, not a blur or smear of the picture's edge colours. No
+   visible step in brightness or colour where the new area meets the original. `assess_output` flags no seam.
+It is a **finding** if a job fails, a size differs, an original crop isn't `identical`, any strip or new area
+is grey, blurred or lined on both seeds, or the join shows a tone step. One failed seed that the second seed
+passes is a note with both job ids, not a finding.
+cleanup: `delete_output(job_id=<id>)` for S and every Klein run, and `delete_asset` for a kept `src`. Never
+delete the shared asset.
+metrics: seconds for run A (cold or warm, say which).
+
+### M-F694 — `templates/flux3/outpaint` at its defaults, unchanged but for a pinned seed: a 16:9 final with the default picture pixel-identical inside it
+pending: #2348
+source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein). lem (cuda). GPU: one Klein run, about a
+minute, plus one CPU job. Workspace `regression-model-specific`. The default `image` is the template's own
+(M-F691 reads it); this is the run a first-time user makes.
+1. `validate_workflow(name="templates/flux3/outpaint", workspace="regression-model-specific",
+   arguments={"seed": 7})`, then `run_workflow` with the bound acknowledgement, `wait_seconds=55`.
+2. Reference job (CPU, inline): one `add_border_and_mask` step `{"image": <the template's default image, as
+   `get_workflow` gives it>, "aspect": "16:9", "fill": "grey"}` with PNG results. Validate and run it.
+   `get_output_image` on its mask for the picture's rectangle.
+3. `get_job` on the Klein job for the final's size. `get_output_image` on it.
+4. `compare_outputs(names=[<reference image>, <final>])` with the picture's rectangle shrunk by 10 px on every
+   side, and once more with a crop of new area at least 16 px clear of the join.
+expected:
+- The job succeeds with one final image, at the reference canvas's size: width to height is 16:9 and both are
+  multiples of 16.
+- The picture crop is `identical` to the reference. The new-area crop is not, and by eye it continues the
+  scene: not grey, not blur, no line or tone step at the join.
+- The default picture is 45% to 93% of its canvas (from the mask): the template's own default sits inside the
+  limits its description states.
+It is a **finding** if the default run fails, the final isn't 16:9, the original isn't `identical` inside, or
+the new area is grey or blurred on `seed: 7` and again on `seed: 8` (one retry, as M-F693).
+cleanup: `delete_output(job_id=<id>)` for both jobs.
+metrics: none.
+
+### M-F695 — `templates/flux3/outpaint` on a picture that is already 16:9 fails saying there is nothing to extend, before Klein loads
+pending: #2348
+source: tester, spec for #2348 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Model/pipeline: `templates/flux3/outpaint` (FLUX 3 Image Klein). lem (cuda). No GPU time is the point: the job
+must stop at the border step. Workspace `regression-model-specific`. Fixture
+`asset:qa-cast/priya-portrait.jpg`.
+Setup job (CPU, inline): `wide` = `resize_rescale` `{"image": "asset:qa-cast/priya-portrait.jpg", "width":
+1920, "height": 1080}`, PNG result. Validate and run it.
+1. `validate_workflow(name="templates/flux3/outpaint", workspace="regression-model-specific",
+   arguments={"image": "output:<wide file>", "seed": 7})`. A refusal here that says there is nothing to extend
+   also meets the case, and step 2 is then skipped.
+2. `run_workflow` with the bound acknowledgement, `wait_seconds=55`. Then `get_job` and `get_job_events`.
+3. The same two calls with `arguments` adding `<the right-side amount>: 0.25`: validate only.
+expected:
+- The job ends `failed` within seconds, at the border step, with an error that says the picture already has
+  that shape and there is nothing to extend, and names `aspect` or the side amounts as what to change.
+- The events show no Klein load and no denoising progress: no model-load event for the pipeline, no step
+  counter, no LoRA load. The job has no image output.
+- (3) With a side added there is something to extend: `valid: true`.
+It is a **finding** if the job loads Klein before failing, succeeds and returns the picture unchanged, or fails
+with an error that doesn't say why.
+cleanup: `delete_output(job_id=<id>)` for the setup job and the failed one.
+metrics: none.
+
 ## Performance

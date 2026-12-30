@@ -37627,4 +37627,202 @@ then too high, or C-F1858 arm 2 fails), or if either job dies of host memory whi
 cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for both jobs.
 metrics: none.
 
+### C-F1861 — `get_task` lists `match_tone` (default false) on `composite_masked`, and `fill` (default `black`) and `aspect` (default none) on `add_border_and_mask`
+pending: #2347
+source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Free, read-only. #2325 adds tone matching to the paste-back task and a grey fill and a target shape to the border
+task, for the Klein outpaint template built on them.
+1. `get_task("composite_masked")`.
+2. `get_task("add_border_and_mask")`.
+expected:
+- (1) `match_tone` is listed, optional, default `false`, described as a boolean. Its description says what it does
+  (matches the tone or colour of `generated` to the source before the paste) and that with nothing to match
+  against it warns and pastes uncorrected. `image`, `generated`, `mask`, `feather` (default 8) and `dilate`
+  (default 0) are as C-F1579 lists them.
+- (2) `fill` is listed, optional, default `black`, and the reply names its two values `black` and `grey` (as
+  `choices` or in the description). The description, or the guide it points at, says grey is `#808080`.
+- (2) `aspect` is listed, optional, with a default that means none (`null` or `""`). Its description gives the
+  form by example (`16:9`) and says an empty value leaves the shape alone.
+- (2) `zoom_all`, `zoom_left`, `zoom_right`, `zoom_up`, `zoom_down` and `overlap` are still listed with their
+  defaults (1.0, 0, 0, 0, 0, 0). The summary or a description says the canvas is rounded up to a multiple of 16
+  and never crops the picture. A summary that still says only "black border" with no word of the grey fill is
+  worth a note, not a finding on its own.
+It is a **finding** if an option is missing, a default differs (`match_tone` on by default, `fill` grey by
+default, a non-empty `aspect`), or nothing says which values `fill` takes or what form `aspect` takes.
+cleanup: none.
+metrics: none.
+
+### C-F1862 — `add_border_and_mask` canvas geometry: `aspect` 16:9 with grey fill on 1000×1000 is 1792×1008 and centred; one side only is 1504×1008; sides are added before the shape; the default pad is black; sizes round up to 16
+pending: #2347
+source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Workspace `regression-complete`. CPU only, one job, no model. Fixture `asset:qa-cast/priya-portrait.jpg`
+(768×768); if it is gone, record the case as not run. Before #2325 the canvas was rounded to the nearest 32, so
+1000 became 992 and a row of the picture was lost; now it rounds up to 16 and the picture is never cut.
+Workflow W (`"id": "c-f1862"`), every step a `task` step with `"result": {"content_type": "image/png",
+"file_base_name": "<step name>"}`:
+- `src`: `resize_rescale` `{"image": "asset:qa-cast/priya-portrait.jpg", "width": 1000, "height": 1000}`.
+- `src1024`: the same at `1024`×`1024`. `src1009`: the same at `1009`×`1009`.
+- `a`: `add_border_and_mask` `{"image": "previous_result:src", "aspect": "16:9", "fill": "grey"}`.
+- `b`: `{"image": "previous_result:src", "zoom_right": 0.5, "fill": "grey"}`.
+- `c`: `{"image": "previous_result:src", "zoom_left": 0.25, "aspect": "16:9", "fill": "grey"}`.
+- `d`: `{"image": "previous_result:src", "zoom_right": 0.5}` (neither new option).
+- `d2`: `{"image": "previous_result:src", "zoom_right": 0.5, "aspect": "", "fill": "black"}`.
+- `e1`: `{"image": "previous_result:src1024", "zoom_right": 0.5}`. `e2`: `{"image": "previous_result:src1009",
+  "zoom_right": 0.5}`.
+- Six flat cards with `text_card` `{"text": "", "width": W, "height": H, "background": B}`: `grey_a`, `white_a`,
+  `black_a` at 1792×1008 and `grey_b`, `white_b`, `black_b` at 1504×1008, with `B` `"#808080"`, `"white"`,
+  `"black"`.
+Every argument not named stays at its default (`zoom_all` 1.0 adds nothing: confirm with `get_task`). Each border
+step saves two files, the bordered image and the mask; read their names from `get_job`.
+1. `validate_workflow` on W: clean. `run_workflow(workflow=W, acknowledged_cost=<validate's>, wait_seconds=55,
+   workspace="regression-complete")`, then `get_job` for the outputs and their sizes.
+2. Arm `a`, the mask: `compare_outputs` against `white_a` with `crop=[0, 0, 396, 1008]`, `[1396, 0, 396, 1008]`,
+   `[396, 0, 1000, 4]` and `[396, 1004, 1000, 4]`; against `black_a` with `crop=[396, 4, 1000, 1000]`.
+3. Arm `a`, the bordered image: the same four pad crops against `grey_a`. `get_output_image` on it.
+   `compare_outputs(names=[<src>, <a's image>])` is not possible at unequal sizes, so the picture is read from the
+   mask in 2 and by eye here.
+4. Arm `b`: mask against `white_b` with `crop=[1004, 0, 500, 1008]`, against `black_b` with
+   `crop=[4, 8, 996, 992]`. Bordered image against `grey_b` with `crop=[1004, 0, 500, 1008]`.
+5. Arm `c`: mask against `white_a` with `crop=[0, 0, 250, 1008]`. `get_output_image` on the mask: read the black
+   square's left and right margins.
+6. Arms `d` and `d2`: bordered image against `black_b` with `crop=[1004, 0, 500, 1008]`.
+   `compare_outputs(names=[<d's image>, <d2's image>])` and the same for the two masks, no crop.
+expected:
+1. The job succeeds. Sizes, image and mask alike: `a` 1792×1008, `b` 1504×1008, `c` 1792×1008, `d` and `d2`
+   1504×1008, `e1` 1536×1024 (already on the grid: nothing added beyond the half), `e2` 1520×1024 (one pixel past
+   the grid rounds up, not down to 1504×1008).
+2. Arm `a`: all five mask crops are `identical`. The mask is white on exactly the pad and black on exactly a
+   1000×1000 square at x 396, y 4: the picture is whole and centred, with 396 px each side and 4 px top and bottom.
+3. Arm `a`: all four pad crops of the bordered image are `identical` to `grey_a`: every pad pixel is exactly
+   128, 128, 128. By eye the portrait is complete, unscaled and centred, with no black anywhere.
+4. Arm `b`: all three crops are `identical`. The 500 columns on the right are pad, grey in the image and white in
+   the mask. The area every allowed placement shares is picture (black in the mask): the left side gained at most
+   the 4 rounding pixels and top and bottom at most 8 between them. No row or column of the picture is lost: by
+   eye the portrait's four edges are all present.
+5. Arm `c`: the crop is `identical` (at least the 250 px side on the left is pad). The black square is 1000×1000
+   and its left margin is about 250 px wider than its right one: the side was added first and the canvas then
+   grew to 16:9 around the result. Equal margins (the side dropped once `aspect` is set) fail.
+6. Arms `d`, `d2`: the pad crop is `identical` to `black_b` in both. `d` and `d2` are `identical` to each other,
+   image and mask: an empty `aspect` and an explicit `black` are the defaults.
+It is a **finding** if a size differs (992 anywhere means the old rounding cut the picture), a pad pixel isn't
+exactly grey or exactly black, the mask's white isn't exactly the pad, the picture is scaled, cropped or off
+centre in `a`, or the default pad is no longer black.
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`. Never delete the shared asset.
+metrics: none.
+
+### C-F1863 — validation refuses an unknown `fill`, a malformed or zero `aspect` and a non-boolean `match_tone`, each by path, and queues nothing
+pending: #2347
+source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Free: `validate_workflow` only, plus one refused `run_workflow`. Workspace `regression-complete`. Fixture
+`asset:qa-cast/priya-portrait.jpg`. Workflow B is one `add_border_and_mask` step `{"image":
+"asset:qa-cast/priya-portrait.jpg", "zoom_right": 0.5, <the arm's argument>}`. Workflow T is C-F1865's W cut down
+to `src`, `pad`, `gen` and `on`, with only `on`'s `match_tone` changed. One `validate_workflow(workflow=…, workspace="regression-complete")`
+per value.
+1. B with `fill`: `"red"`; `"white"`; `""`; `128`.
+2. B with `aspect`: `"16x9"`; `"0:9"`; `"16:0"`; `"-16:9"`; `"16:9:1"`; `"wide"`; `169`.
+3. T with `match_tone`: `"yes"`; `2`; `"true"`.
+4. Accepted, B: `fill: "grey"`; `fill: "black"`; `aspect: "16:9"`; `aspect: "1:1"`; `aspect: "9:16"`;
+   `aspect: ""`. Accepted, T: `match_tone: true`; `match_tone: false`.
+5. `run_workflow` on B with `fill: "red"` and `acknowledged_cost={"fingerprint": "sha256:0", "minutes": null,
+   "downloads": []}`, then `list_jobs(workspace="regression-complete", limit=3)`.
+expected:
+1. Each is `valid: false` with an error at the step's `arguments.fill` that names the two accepted values.
+2. Each is `valid: false` with an error at the step's `arguments.aspect` that says what form it takes (`W:H`,
+   both above zero, or an example such as `16:9`).
+3. Each is `valid: false` with an error at the step's `arguments.match_tone` saying it must be a boolean. A
+   string or number coerced to true and accepted fails.
+4. Each is `valid: true` with no error and no warning about `fill`, `aspect` or `match_tone`.
+5. The run is refused with the same `fill` error, and `list_jobs` shows no new job.
+It is a **finding** if a bad value validates (it would then fail, or be silently ignored, in a run), the error
+doesn't name the argument, a good value in arm 4 is refused, or the refused run queued a job.
+cleanup: none. Nothing ran.
+metrics: none.
+
+### C-F1864 — `add_border_and_mask` with only `aspect` on a picture already that shape fails saying there is nothing to extend; with a side as well it runs
+pending: #2347
+source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Workspace `regression-complete`. CPU only, two short jobs. Fixture `asset:qa-cast/priya-portrait.jpg`. An
+outpaint with no new area would spend a model run to return the input, so the border step stops it first.
+Workflow N (`"id": "c-f1864"`), `task` steps with PNG results:
+- `wide`: `resize_rescale` `{"image": "asset:qa-cast/priya-portrait.jpg", "width": 1920, "height": 1080}`.
+- `pad`: `add_border_and_mask` `{"image": "previous_result:wide", "aspect": "16:9", "fill": "grey"}`.
+- `after`: `resize_rescale` `{"image": "previous_result:pad.bordered_image", "width": 256, "height": 144}`.
+Workflow N2 is N with `"zoom_right": 0.5` added to `pad`.
+1. `validate_workflow` on N (the image's size is not known before the run, so it is expected clean; a refusal
+   that names the reason is also fine, and then this step's run is skipped). `run_workflow(workflow=N,
+   acknowledged_cost=<validate's>, wait_seconds=55, workspace="regression-complete")`, `get_job`,
+   `get_job_events`.
+2. The same for N2.
+expected:
+1. N's job ends `failed` at `pad`. The error says in plain words that the picture already has that shape and
+   there is nothing to extend, and names `aspect` or the per-side amounts as what to change. `after` never ran
+   and has no output. The error is not a traceback, a size mismatch from a later step, or a division error.
+2. N2's job succeeds. The side is added first (2880×1080) and the canvas then grows to 16:9 around it: `pad`'s
+   image and mask are at least 2880 wide and 1620 high, both multiples of 16, in a 16:9 shape (3072×1728 if the
+   shape is kept exact on the grid). List the size. No "nothing to extend" error.
+It is a **finding** if N succeeds and hands back the picture unchanged (or grown only by rounding pixels), fails
+with an error that doesn't say why, or N2 is refused.
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for both jobs.
+metrics: none.
+
+### C-F1865 — `composite_masked` with `match_tone`: a known exposure offset in `generated` is taken out of the pasted area, off and omitted are the old paste, the source stays identical past 8 px, and with nothing to match it warns and pastes uncorrected
+pending: #2347
+source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
+Workspace `regression-complete`. CPU only, one job, no model, nothing left to chance. Fixtures
+`asset:qa-cast/priya-portrait.jpg` and `asset:bench/t26-stranger.jpg`; if either is gone, record the case as not
+run. Klein returns the whole canvas a little off in tone, so pasting its new area beside the untouched original
+shows a step at the join. `match_tone` measures that offset where both pictures show the same thing (outside the
+mask) and removes it from `generated` before the paste. Here the offset is made on purpose with `grade`, so the
+right answer is known: the pad should come back to the canvas's own grey.
+Workflow W (`"id": "c-f1865"`), `task` steps with PNG results named after the step:
+- `src`: `resize_rescale` `{"image": "asset:qa-cast/priya-portrait.jpg", "width": 1000, "height": 1000}`.
+- `pad`: `add_border_and_mask` `{"image": "previous_result:src", "aspect": "16:9", "fill": "grey"}`. Canvas C is
+  `previous_result:pad.bordered_image`, mask M is `previous_result:pad.mask` (1792×1008, the picture at x 396,
+  y 4: C-F1862).
+- `gen`: `grade` `{"media": C, "exposure": -0.3}`. The whole canvas about 19% darker, pad included, nothing
+  clipped.
+- `other`: `resize_rescale` `{"image": "asset:bench/t26-stranger.jpg", "width": 1792, "height": 1008}`.
+- `allwhite`: `text_card` `{"text": "", "width": 1792, "height": 1008, "background": "white"}`.
+- `off`: `composite_masked` `{"image": C, "generated": "previous_result:gen", "mask": M, "match_tone": false}`.
+- `omitted`: the same with no `match_tone`.
+- `on`: the same with `"match_tone": true`.
+- `nomatch_on`: `{"image": C, "generated": "previous_result:gen", "mask": "previous_result:allwhite",
+  "match_tone": true}`. `nomatch_off`: the same with `"match_tone": false`.
+- `other_on`: `{"image": C, "generated": "previous_result:other", "mask": M, "match_tone": true}`. `other_off`:
+  the same with `"match_tone": false`.
+1. `validate_workflow` on W: clean. `run_workflow(workflow=W, acknowledged_cost=<validate's>, wait_seconds=55,
+   workspace="regression-complete")`. Then `get_job` (its `warnings`) and `get_job_events`.
+2. `compare_outputs(names=[<off>, <omitted>])`, no crop.
+3. Source: `compare_outputs` of C against `on`, and of C against `off`, with `crop=[406, 14, 980, 980]` (10 px
+   inside the join on every side).
+4. Pad: `compare_outputs(names=[<C>, <off>, <on>])` with `crop=[0, 0, 380, 1008]`, and again with
+   `crop=[1412, 0, 380, 1008]` (both 16 px clear of the join). Note each one's mean abs diff from C.
+5. `get_output_image` on `on` and on `off`. `compare_outputs(names=[<off>, <on>], crop=[340, 300, 120, 200])`
+   for an enlarged look across the left join.
+6. `compare_outputs(names=[<nomatch_off>, <nomatch_on>])`, no crop.
+7. `compare_outputs(names=[<other_off>, <other_on>])`, no crop, and `get_output_image` on `other_on`.
+expected:
+1. The job succeeds and every composite is 1792×1008.
+2. `off` and `omitted` are `identical`: the default is off and off is the paste as it was before #2325.
+3. Both crops are `identical` to C, for `on` and for `off`: tone matching never touches a source pixel more than
+   8 px in from the join (`feather` is 8).
+4. In `off` the pad is the darkened grey: its mean abs diff from C is about 24 levels (128 against about 104) in
+   both crops. In `on` it is back near C's grey: a mean abs diff no more than a quarter of `off`'s in both crops,
+   and no more than about 6 levels. Report both figures.
+5. `on` shows no step at the join and no new edge: no bright or dark line where the pad meets the picture, and the
+   pad is one even grey. `off` shows the pad visibly darker than C's grey would be.
+6. Nothing lies outside an all-white mask, so there is nothing to match against. The job still succeeds,
+   `nomatch_on` is `identical` to `nomatch_off` (the plain paste, uncorrected), and `job.warnings` or the events
+   carry a warning naming the step, saying that `match_tone` found nothing to match and pasted uncorrected. No
+   such warning names `on`.
+7. `other` shares nothing with C outside the mask. The job succeeded with it. Either `other_on` is `identical` to
+   `other_off` with the same warning naming `other_on` (the plan's "nothing outside the mask matches"), or it is
+   a correction: then list its PSNR against `other_off`. A corrected `other_on` whose pasted area is clipped to
+   black or white, or shifted so far that the stranger is no longer recognisable, is a **finding**.
+It is a **finding** if `omitted` differs from `off`, a source crop isn't `identical`, `on` leaves the pad as dark
+as `off` does (no correction) or overshoots past C's grey by more than `off` undershoots, a line appears at the
+join, `nomatch_on` fails the job, differs from `nomatch_off`, or says nothing.
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`. Never delete the shared assets.
+metrics: none.
+
 ## Performance
