@@ -37587,7 +37587,7 @@ CUDA server only (lem). One two-segment H3 chain, about 10 minutes. Required arg
    `get_output_audio` or a transcription of the final video's audio.
 expected:
 - Arm 1: `valid: true`, with C-F1858 arm 2's host-memory figure.
-- Arm 2: `succeeded`. The final `video/mp4` is 960x544 at 24 fps, its `frame_count` is what two segments with a
+- Arm 2: `succeeded`. The final `video/mp4` is 1344x768 at 24 fps (the `tier: "best"` canvas), its `frame_count` is what two segments with a
   48-frame carry give under the template's own rule (the same count the SDNQ chain gives at these arguments), and
   it has an audio stream as long as the video. The job has no warning about a segment falling back to another
   build.
