@@ -37522,7 +37522,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1857 — the six other H3 templates take `transformer_build` the same way, and their default plans are unchanged
-pending: #2341
 source: tester, spec for #2341 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 Free. One rule on each template that carries it: `templates/minimax/chain-matched-and-aligned`,
 `templates/minimax/chain-matched-to-audio`, `templates/minimax/chain-video-continuity`,
@@ -37548,7 +37547,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1858 — `tier: "best"` with `comfy_int8` reports the ComfyUI build's host memory, not SDNQ int8's 69 GB, and an explicit `host_ram_gb` still wins
-pending: #2341
 source: tester, spec for #2341 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 Free; CUDA server (on another device arms 2 to 4 are C-F1856's refusal: report that and stop).
 `templates/minimax/chain-video-continuity` declares `tier` (default `standard`, 51 GB) and `host_ram_gb`; `tier:
@@ -37602,7 +37600,6 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`.
 metrics: none.
 
 ### C-F1860 — two `tier: "best"` `comfy_int8` chains run at the same time on lem's two cards
-pending: #2341
 source: tester, spec for #2341 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 lem only (two CUDA workers); elsewhere report the case as not exercised. Two two-segment H3 chains, about 10
 minutes together. SDNQ int8 at 69 GB a job could not do this on lem's host, which is the point of the build.
