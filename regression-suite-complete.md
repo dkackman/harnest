@@ -37628,7 +37628,6 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for both 
 metrics: none.
 
 ### C-F1861 — `get_task` lists `match_tone` (default false) on `composite_masked`, and `fill` (default `black`) and `aspect` (default none) on `add_border_and_mask`
-pending: #2347
 source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Free, read-only. #2325 adds tone matching to the paste-back task and a grey fill and a target shape to the border
 task, for the Klein outpaint template built on them.
@@ -37653,7 +37652,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1862 — `add_border_and_mask` canvas geometry: `aspect` 16:9 with grey fill on 1000×1000 is 1792×1008 and centred; one side only is 1504×1008; sides are added before the shape; the default pad is black; sizes round up to 16
-pending: #2347
 source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Workspace `regression-complete`. CPU only, one job, no model. Fixture `asset:qa-cast/priya-portrait.jpg`
 (768×768); if it is gone, record the case as not run. Before #2325 the canvas was rounded to the nearest 32, so
@@ -37711,7 +37709,6 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`. Never de
 metrics: none.
 
 ### C-F1863 — validation refuses an unknown `fill`, a malformed or zero `aspect` and a non-boolean `match_tone`, each by path, and queues nothing
-pending: #2347
 source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Free: `validate_workflow` only, plus one refused `run_workflow`. Workspace `regression-complete`. Fixture
 `asset:qa-cast/priya-portrait.jpg`. Workflow B is one `add_border_and_mask` step `{"image":
@@ -37739,7 +37736,6 @@ cleanup: none. Nothing ran.
 metrics: none.
 
 ### C-F1864 — `add_border_and_mask` with only `aspect` on a picture already that shape fails saying there is nothing to extend; with a side as well it runs
-pending: #2347
 source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Workspace `regression-complete`. CPU only, two short jobs. Fixture `asset:qa-cast/priya-portrait.jpg`. An
 outpaint with no new area would spend a model run to return the input, so the border step stops it first.
@@ -37766,7 +37762,6 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for both 
 metrics: none.
 
 ### C-F1865 — `composite_masked` with `match_tone`: a known exposure offset in `generated` is taken out of the pasted area, off and omitted are the old paste, the source stays identical past 8 px, and with nothing to match it warns and pastes uncorrected
-pending: #2347
 source: tester, spec for #2347 from #2325's plan v5 (claude-fable-5-2 via anthropic)
 Workspace `regression-complete`. CPU only, one job, no model, nothing left to chance. Fixtures
 `asset:qa-cast/priya-portrait.jpg` and `asset:bench/t26-stranger.jpg`; if either is gone, record the case as not
