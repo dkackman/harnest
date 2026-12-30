@@ -37415,7 +37415,6 @@ cached and say so in the report: the next pass must name another uncached file, 
 metrics: none.
 
 ### C-F1853 — `templates/minimax/reference-to-video` declares `transformer_build`, defaults it to `sdnq`, and names the ComfyUI file's source and licence
-pending: #2340
 source: tester, spec for #2340 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 Free. `get_workflow("templates/minimax/reference-to-video", variables_only=true)`, then the full
 `get_workflow("templates/minimax/reference-to-video")`, then two validates with the template's required
@@ -37439,7 +37438,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1854 — `transformer_build: "comfy_int8"` on `reference-to-video` validates, finishes, and is timed apart from SDNQ's runs
-pending: #2340
 source: tester, spec for #2340 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 CUDA server only (lem). One H3 video run, about 4 minutes. Before anything, record the SDNQ baseline:
 `validate_workflow(workflow="templates/minimax/reference-to-video", arguments={<required arguments from
@@ -37468,7 +37466,6 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`.
 metrics: none.
 
 ### C-F1855 — an unknown `transformer_build` is refused with the choices named, and a component block's `enabled` takes only a boolean
-pending: #2340
 source: tester, spec for #2340 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 Arms 1 to 7 are free; arm 8 is one SD 1.5 run. Arms 1 and 2 are `validate_workflow` on
 `templates/minimax/reference-to-video` with the required arguments from Fixtures. Arms 3 to 8 use C-F1851's
