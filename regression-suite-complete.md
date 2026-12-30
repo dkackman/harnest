@@ -37329,4 +37329,305 @@ a `tracked` frame has no `confidence` key or a null one, or if step 3's frames c
 cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
+### C-F1850 — a single-file H3 transformer with block-level group offload loads at 960x544 with and without `preserve_device_placement`
+pending: #2339
+source: tester, spec for #2339 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+CUDA server only (lem); on any other device report the case as not exercised. Two H3 video runs, about 4 minutes
+each. `get_workflow("bench/h3-comfy-int8-ref2va", workspace="bench")` returns the workflow this case runs inline:
+one `ModularPipeline` step whose declared `transformer_ref` block loads
+`diffusion_models/minimax_h3_ref2va_int8_convrot.safetensors` with `from_single_file`, a `ComfyQuantizationConfig`
+`quantization_config`, and `configuration.components.transformer_ref.group_offload` of `offload_type:
+"block_level"`. If that workflow is gone, report the case as not exercised and say so. Pass
+`checkpoint_path="asset:h3-comfy-int8/diffusion_models/minimax_h3_ref2va_int8_convrot.safetensors"` and
+`workspace="bench"` (the 34 GB file is an asset there), with `width: 960`, `height: 544`, `seed: 7` and every
+other variable at its default. `validate_workflow` first on each arm: if `plan.downloads_required` lists the
+34 GB checkpoint, stop and report it, and never acknowledge that download.
+1. The workflow with the `preserve_device_placement` key deleted from the declared
+   `transformer_ref.configuration` (nothing else changed): `validate_workflow`, then `run_workflow(...,
+   wait_seconds=600)`.
+2. The same workflow with `"preserve_device_placement": true` in that block: validate and run the same way.
+expected:
+- Arm 1: `valid: true`, the job ends `succeeded`, and its one `video/mp4` output is 960x544 with the frame count
+  the workflow's `num_frames` asks for (`get_gallery_metadata`).
+- Arm 2: the same.
+It is a **finding** if either arm fails while loading with a CUDA out-of-memory error (the fault of job
+`157e926dcf3b`, where the whole model was placed on the card ahead of the offload hooks), or if arm 1 succeeds
+only at a smaller canvas.
+cleanup: `delete_output(job_id=<id>, workspace="bench")` for both jobs.
+metrics: none.
+
+### C-F1851 — a declared component with no offload settings still loads and runs as before
+pending: #2339
+source: tester, spec for #2339 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+The placement fix of #2339 must not move a component that asks for nothing. Inline workflow, C-F1688's shape:
+`{"id": "declared_plain", "variables": {"prompt": "a red apple on a table", "seed": 7}, "steps": [{"name": "main",
+"pipeline": {"configuration": {"component_type": "StableDiffusionPipeline"}, "from_pretrained_arguments":
+{"model_name": "stable-diffusion-v1-5/stable-diffusion-v1-5", "torch_dtype": "torch.float16"}, "vae":
+{"configuration": {"component_type": "AutoencoderTiny"}, "from_pretrained_arguments": {"model_name":
+"madebyollin/taesd", "torch_dtype": "torch.float16"}}, "arguments": {"prompt": "variable:prompt",
+"num_inference_steps": 20}}, "seed": "variable:seed", "result": {"content_type": "image/png"}}]}` (if `seed` is
+refused at that position, put it where `validate_workflow` says, and keep it pinned). The declared `vae` block
+has no `device`, no `group_offload` and no `preserve_device_placement`, and the pipeline has no `offload`.
+1. `validate_workflow(workflow=<that>, workspace="regression-complete")`, then `run_workflow(...,
+   acknowledged_cost=<bound>, wait_seconds=55)`.
+2. The same workflow with the `vae` block's `from_pretrained_arguments` replaced by C-F1688's single-file form
+   (`{"from_single_file":
+   "https://huggingface.co/stabilityai/sd-vae-ft-mse-original/blob/main/vae-ft-mse-840000-ema-pruned.safetensors",
+   "torch_dtype": "torch.float16"}`, `component_type: "AutoencoderKL"`): validate and run.
+expected:
+- Arm 1: `valid: true`, the job ends `succeeded` with one PNG, and `get_output_image` shows an apple, not noise
+  or a black frame.
+- Arm 2: the same.
+- Neither job carries a warning or event about device placement or offload.
+It is a **finding** if either job fails with a device-mismatch error (tensors on `cpu` and `cuda`), or
+succeeds with a blank or noise image.
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for both jobs.
+metrics: none.
+
+### C-F1852 — an uncached single-file checkpoint shows its download in the job's events, and cancelling during it stops the job
+pending: #2339
+source: tester, spec for #2339 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+Before #2339 a `from_single_file` URL was fetched inside the load with no progress and no way to stop it. The
+case needs a single-file checkpoint the server has **not** cached; the fixture is
+`https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/blob/main/v1-5-pruned-emaonly.safetensors`
+(4.3 GB: large enough to give arm 2 a window). Inline workflow: C-F1851's, with the `vae` block removed and a
+declared `unet` block instead: `{"configuration": {"component_type": "UNet2DConditionModel"},
+"from_pretrained_arguments": {"from_single_file": <that URL>, "torch_dtype": "torch.float16"}}`. If
+`validate_workflow` refuses that block, use the fixture as C-F1688 arm 4's `vae` file is used (any declared
+component block whose `from_single_file` is an uncached URL serves) and say which was run. Confirm it is
+uncached first: `validate_workflow(workflow=<that>, workspace="regression-complete")` must list the file in
+`plan.downloads_required`. If it doesn't, the file is cached: report the case as not exercised and name a
+small uncached single-file URL for next time. `acknowledged_cost.downloads` carries exactly what the plan lists.
+1. `run_workflow(..., acknowledged_cost=<bound>, wait_seconds=55)`. Read `get_job_events(job_id)` as soon as it
+   returns, then `cancel_job(job_id)` while the download is still in progress. `wait_for_job`, then `get_job`,
+   `get_job_events` and `list_downloads`.
+2. Run the same call again and let it finish (`wait_for_job` as needed). Read `get_job_events`.
+expected:
+- Arm 1, before the cancel: the events hold at least one download-progress event naming the checkpoint file (or
+  its repo), with a byte count or percentage. A job that sits in `loading` with no such event while the file
+  comes down is a **finding**.
+- Arm 1, after the cancel: the job ends `cancelled` within 60 s of the `cancel_job` call. `list_downloads` shows
+  no active download of the file, and a second `list_downloads` a few seconds later shows no byte count rising.
+- Arm 2: `succeeded` with one PNG. Its events show the download advancing (two or more progress events, the
+  later one further along, or one completion event) before the load.
+- A `validate_workflow` after arm 2 no longer lists the file in `plan.downloads_required`.
+It is a **finding** if the cancel is accepted and the download carries on, or the job only ends after the whole
+file has arrived.
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for arm 2's job. Leave the checkpoint
+cached and say so in the report: the next pass must name another uncached file, or have this one removed.
+metrics: none.
+
+### C-F1853 — `templates/minimax/reference-to-video` declares `transformer_build`, defaults it to `sdnq`, and names the ComfyUI file's source and licence
+pending: #2340
+source: tester, spec for #2340 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+Free. `get_workflow("templates/minimax/reference-to-video", variables_only=true)`, then the full
+`get_workflow("templates/minimax/reference-to-video")`, then two validates with the template's required
+arguments from this file's Fixtures (the same in both):
+1. `validate_workflow(workflow="templates/minimax/reference-to-video", arguments={…},
+   workspace="regression-complete")` with no `transformer_build`.
+2. The same with `"transformer_build": "sdnq"` added.
+expected:
+- The variables listing has `transformer_build` with default `sdnq`, and its description or choices name
+  exactly two values, `sdnq` and `comfy_int8`.
+- `transformer_build` is among the template's cost drivers (`cost_drivers`, or `observed.drivers` once a run
+  exists).
+- Arms 1 and 2 are both `valid: true` and return the same `plan.estimate`, the same `plan.host_memory` and the
+  same `plan.downloads_required`. Neither plan names `Comfy-Org/MiniMax-H3` or
+  `minimax_h3_ref2va_int8_convrot.safetensors` as a download or a model to load.
+- The template's text (a variable description or the workflow's description) names the file's source,
+  `Comfy-Org/MiniMax-H3`, pinned at commit `3f57e8291d2ef846f9a074b1b76d2767db434abe`, and names its licence.
+It is a **finding** if the default plan loads or downloads the ComfyUI file, or if the source repo is named
+without a pinned revision (`main` is not a pin).
+cleanup: none.
+metrics: none.
+
+### C-F1854 — `transformer_build: "comfy_int8"` on `reference-to-video` validates, finishes, and is timed apart from SDNQ's runs
+pending: #2340
+source: tester, spec for #2340 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+CUDA server only (lem). One H3 video run, about 4 minutes. Before anything, record the SDNQ baseline:
+`validate_workflow(workflow="templates/minimax/reference-to-video", arguments={<required arguments from
+Fixtures>, "seed": 7}, workspace="regression-complete")` and note `plan.estimate` (minutes, basis, sample count).
+1. The same validate with `"transformer_build": "comfy_int8"` added. If `plan.downloads_required` lists the
+   34 GB checkpoint, stop: report the case as not exercised, and never acknowledge that download.
+2. `run_workflow(<arm 1's call>, acknowledged_cost=<bound>, wait_seconds=600)`, then `get_job` and
+   `get_gallery_metadata` on the output.
+3. The baseline validate again (no `transformer_build`).
+4. Arm 1's validate with `"weights_dtype": "int8"` added, and again with `"weights_dtype": "int4"`.
+expected:
+- Arm 1: `valid: true`. The plan's model or download listing names `Comfy-Org/MiniMax-H3` at revision
+  `3f57e8291d2ef846f9a074b1b76d2767db434abe` for the transformer. `plan.host_memory` is present, and its figure
+  is the one the template declares for `comfy_int8`, not the SDNQ figure the baseline reported (report both).
+- Arm 2: `succeeded`, one `video/mp4` at the template's default 960x544 and 124 frames, with an audio stream.
+  The job's recorded host-memory peak is no more than 10% above arm 1's `plan.host_memory.projected_mb`.
+- Arm 3: the SDNQ estimate is what the baseline returned: same minutes, same basis, same sample count. The
+  `comfy_int8` run did not join SDNQ's history. A changed SDNQ figure is a **finding**.
+- After arm 2, a `comfy_int8` validate's `plan.estimate` rests on that run (basis `observed`, or the sample
+  count one higher than arm 1's), separately from SDNQ's.
+- Arm 4: both `valid: true`, and both plans load the same ComfyUI transformer file. `weights_dtype` changes
+  only the text encoder's entry. A plan that loads an SDNQ transformer under `comfy_int8` is a **finding**.
+It is a **finding** if the job fails at load with a CUDA out-of-memory error (C-F1850's fault, reached through
+the template).
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`.
+metrics: none.
+
+### C-F1855 — an unknown `transformer_build` is refused with the choices named, and a component block's `enabled` takes only a boolean
+pending: #2340
+source: tester, spec for #2340 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+Arms 1 to 7 are free; arm 8 is one SD 1.5 run. Arms 1 and 2 are `validate_workflow` on
+`templates/minimax/reference-to-video` with the required arguments from Fixtures. Arms 3 to 8 use C-F1851's
+inline workflow (SD 1.5 with a declared `vae` block of `AutoencoderTiny` from `madebyollin/taesd`), with one key
+added to the `vae` block next to `configuration`: `"enabled": <value>`. Where `madebyollin/taesd` is cached, use
+any small uncached VAE repo for the block instead and name it, so that the download listing tells the arms apart.
+All with `workspace="regression-complete"`.
+1. `"transformer_build": "comfy_int4"`.
+2. `"transformer_build": ""`, then `"transformer_build": "COMFY_INT8"`, then `"transformer_build": true`.
+3. `"enabled": "yes"`.
+4. `"enabled": 1`, then `"enabled": "false"` (the string).
+5. `"enabled": "variable:use_vae"` with the workflow variable `use_vae` set to `"sdnq"`.
+6. `"enabled": true`, then `"enabled": "variable:use_vae"` with `use_vae: true`.
+7. `"enabled": false`, then `"enabled": "variable:use_vae"` with `use_vae: false`, then the workflow with the
+   whole `vae` block deleted.
+8. `run_workflow` on arm 7's `"enabled": false` form (`acknowledged_cost` bound from its validate,
+   `wait_seconds=55`), then `list_models`.
+expected:
+- Arm 1: `valid: false`, and the error names `transformer_build` and both choices, `sdnq` and `comfy_int8`.
+- Arm 2: each is `valid: false` the same way. None silently falls back to `sdnq`.
+- Arms 3, 4 and 5: each is `valid: false`, and the error names `enabled` and says it must be a boolean. Arm 5's
+  is refused on the resolved value, not accepted because the reference is a string.
+- Arm 6: both `valid: true`, and the plan is the one the block gives without the key: the block's repo is in
+  `plan.downloads_required` when it is uncached.
+- Arm 7: all three are `valid: true` and return the same `plan.estimate`, `plan.host_memory` and
+  `plan.downloads_required`. The block's repo is in none of them.
+- Arm 8: `succeeded` with one PNG of an apple, and `list_models` shows the disabled block's repo was neither
+  downloaded nor stamped by the job (`last_job_use` unchanged, or no row).
+It is a **finding** if a disabled block still downloads or loads its model, or if a non-boolean `enabled` is
+treated as true.
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for arm 8's job.
+metrics: none.
+
+### C-F1856 — a server that is not CUDA refuses `transformer_build: "comfy_int8"` with the reason, and still validates the default
+pending: #2340
+source: tester, spec for #2340 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+Free. Run on a server whose `get_server_info` reports a `device` other than `cuda` (mini-ai, `mps`). On a CUDA
+server report the case as not exercised on this server; C-F1854 is its counterpart there. Required arguments from
+Fixtures, `workspace="regression-complete"`.
+1. `validate_workflow(workflow="templates/minimax/reference-to-video", arguments={…, "transformer_build":
+   "comfy_int8"})`.
+2. The same without `transformer_build`, then with `"transformer_build": "sdnq"`.
+3. `run_workflow` with arm 1's arguments and no `acknowledged_cost`.
+expected:
+- Arm 1: `valid: false`. The error says the ComfyUI int8 build needs CUDA, names the server's device, and tells
+  the caller to use `sdnq`.
+- Arm 2: both return what they returned before #2340 on this server (`valid: true` where the default validated
+  before), and neither mentions `comfy_int8`.
+- Arm 3: refused with arm 1's reason. No job is queued (`list_jobs` shows none new) and no download starts
+  (`list_downloads`).
+It is a **finding** if arm 1 is `valid: true`, if it is refused with only a generic device or dtype error that
+never names `sdnq`, or if the refusal arrives only after a download was requested.
+cleanup: none.
+metrics: none.
+
+### C-F1857 — the six other H3 templates take `transformer_build` the same way, and their default plans are unchanged
+pending: #2341
+source: tester, spec for #2341 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+Free. One rule on each template that carries it: `templates/minimax/chain-matched-and-aligned`,
+`templates/minimax/chain-matched-to-audio`, `templates/minimax/chain-video-continuity`,
+`templates/minimax/dialogue-short`, `templates/minimax/music-video` and
+`templates/minimax/composable-references`. For each, with its required arguments from Fixtures (the same in every
+arm) and `workspace="regression-complete"`:
+1. `get_workflow(<template>, variables_only=true)`.
+2. `validate_workflow` with no `transformer_build`, then with `"transformer_build": "sdnq"`.
+3. `validate_workflow` with `"transformer_build": "comfy_int8"`.
+4. `validate_workflow` with `"transformer_build": "comfy_int4"`.
+expected (each of the six):
+- Arm 1: `transformer_build` is a variable with default `sdnq`, and its description matches
+  `reference-to-video`'s (C-F1853), source and licence included.
+- Arm 2: both `valid: true` with the same `plan.estimate`, `plan.host_memory` and `plan.downloads_required`, and
+  neither plan names `Comfy-Org/MiniMax-H3`.
+- Arm 3: on a CUDA server `valid: true`, with the plan naming `Comfy-Org/MiniMax-H3` at revision
+  `3f57e8291d2ef846f9a074b1b76d2767db434abe` for every H3 transformer the template loads (a template that loads
+  SDNQ for one segment and ComfyUI for another is a **finding**). On any other device, C-F1856's refusal.
+- Arm 4: C-F1855 arm 1's refusal, naming both choices.
+It is a **finding** if any of the six lacks the variable, spells a choice differently, or validates `comfy_int8`
+while its plan still loads the SDNQ transformer.
+cleanup: none.
+metrics: none.
+
+### C-F1858 — `tier: "best"` with `comfy_int8` reports the ComfyUI build's host memory, not SDNQ int8's 69 GB, and an explicit `host_ram_gb` still wins
+pending: #2341
+source: tester, spec for #2341 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+Free; CUDA server (on another device arms 2 to 4 are C-F1856's refusal: report that and stop).
+`templates/minimax/chain-video-continuity` declares `tier` (default `standard`, 51 GB) and `host_ram_gb`; `tier:
+"best"` is SDNQ int8 at 69 GB. Required arguments from Fixtures, `segments: 2`, `seed: 7`,
+`workspace="regression-complete"`. All `validate_workflow`:
+1. `"tier": "best"`.
+2. `"tier": "best", "transformer_build": "comfy_int8"`.
+3. `"tier": "standard", "transformer_build": "comfy_int8"`.
+4. Arm 2 with `"host_ram_gb": 40`, then arm 2 with `"host_ram_gb": 90`.
+5. Arm 2 on each other template of C-F1857 that declares `tier`.
+expected:
+- Arm 1: `valid: true`, and `plan.host_memory` reports 69 GB (`projected_mb` near 69000, or an observed figure
+  with the declared 69 GB named), as before #2341.
+- Arm 2: `valid: true`, and `plan.host_memory` reports the figure the template declares for the ComfyUI build.
+  It is not arm 1's figure, and the plan never quotes 69 GB. Report the figure.
+- Arm 3: the same figure as arm 2. The ComfyUI build has one size, whatever the tier.
+- Arm 4: each `valid: true` with `plan.host_memory` resting on the caller's number (40 GB, then 90 GB), not on
+  either build's declared figure.
+- Arm 5: each behaves as arm 2.
+It is a **finding** if arm 2 reserves 69 GB (two such jobs then cannot share lem's host, C-F1860), or if arm 4's
+explicit `host_ram_gb` is overridden by the build's figure.
+cleanup: none.
+metrics: none.
+
+### C-F1859 — a two-segment `chain-video-continuity` at `tier: "best"` with `comfy_int8` finishes with its join and its voice intact
+pending: #2341
+source: tester, spec for #2341 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+CUDA server only (lem). One two-segment H3 chain, about 10 minutes. Required arguments (`subject`, `voice`,
+`prompt` or `prompts`) from Fixtures, plus `"segments": 2, "tier": "best", "transformer_build": "comfy_int8",
+"seed": 7`, every other variable at its default (`carry_frames: 48`), `workspace="regression-complete"`.
+1. `validate_workflow(workflow="templates/minimax/chain-video-continuity", arguments={…})`. If
+   `plan.downloads_required` lists the 34 GB checkpoint, stop and report the case as not exercised.
+2. `run_workflow(..., acknowledged_cost=<bound>, wait_seconds=600)`, `wait_for_job` as needed, then `get_job`,
+   `get_gallery_metadata` on the final video and `assess_output` on it.
+3. `get_output_frames` across the join (the last second of segment 1 and the first of segment 2), and
+   `get_output_audio` or a transcription of the final video's audio.
+expected:
+- Arm 1: `valid: true`, with C-F1858 arm 2's host-memory figure.
+- Arm 2: `succeeded`. The final `video/mp4` is 960x544 at 24 fps, its `frame_count` is what two segments with a
+  48-frame carry give under the template's own rule (the same count the SDNQ chain gives at these arguments), and
+  it has an audio stream as long as the video. The job has no warning about a segment falling back to another
+  build.
+- `assess_output` reports no seam at the join: no frozen run, no black or duplicate-frame gap, no dead air in
+  the audio there.
+- Arm 3: the subject in the frames after the join is the subject before it (same person, clothing and setting),
+  and the voice after the join is the reference voice, speaking the prompt's line. A second segment that opens
+  on a different subject, or silent, is a **finding**.
+It is a **finding** if either segment fails at load, or if the second segment was generated without the carried
+frames (a hard cut where the template promises continuity).
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`.
+metrics: none.
+
+### C-F1860 — two `tier: "best"` `comfy_int8` chains run at the same time on lem's two cards
+pending: #2341
+source: tester, spec for #2341 from #2334's plan v1 (claude-fable-5-2 via anthropic)
+lem only (two CUDA workers); elsewhere report the case as not exercised. Two two-segment H3 chains, about 10
+minutes together. SDNQ int8 at 69 GB a job could not do this on lem's host, which is the point of the build.
+Start only when `list_jobs` shows nothing queued or running and `get_health` shows both workers idle; if another
+job arrives during the case, run it again. C-F1859's arguments, with `"seed": 7` for job A and `"seed": 8` for
+job B.
+1. `validate_workflow` for each, then `run_workflow` for A with no `wait_seconds`, and at once `run_workflow`
+   for B with no `wait_seconds`.
+2. `get_health` and `list_jobs` while both exist, twice, a minute apart. Then `wait_for_job` on each to the end
+   (`wait_seconds=600`), `get_job` and `get_job_events` on both.
+expected:
+- Arm 2: both jobs are `running` at the same moment, one on each card. Neither `get_job` shows a `waiting_for`
+  of host RAM, and neither job's events hold a `queue_wait` with `reason: "host_ram"`.
+- Both end `succeeded`, each with a final video of C-F1859's shape. Neither was killed, and the server stayed up
+  (`get_server_info` answers, no worker restart in `get_health`).
+- The two jobs' recorded host peaks sum to less than the host's RAM as `get_health` or `get_memory` reports it.
+It is a **finding** if the second job waits for host RAM until the first ends (the build's declared figure is
+then too high, or C-F1858 arm 2 fails), or if either job dies of host memory while both run (it is too low).
+cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for both jobs.
+metrics: none.
+
 ## Performance
