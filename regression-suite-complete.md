@@ -37572,7 +37572,6 @@ cleanup: none.
 metrics: none.
 
 ### C-F1859 — a two-segment `chain-video-continuity` at `tier: "best"` with `comfy_int8` finishes with its join and its voice intact
-pending: #2341
 source: tester, spec for #2341 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 CUDA server only (lem). One two-segment H3 chain, about 10 minutes. Required arguments (`subject`, `voice`,
 `prompt` or `prompts`) from Fixtures, plus `"segments": 2, "tier": "best", "transformer_build": "comfy_int8",
