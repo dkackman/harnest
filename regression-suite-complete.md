@@ -37330,7 +37330,6 @@ cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
 ### C-F1850 — a single-file H3 transformer with block-level group offload loads at 960x544 with and without `preserve_device_placement`
-pending: #2339
 source: tester, spec for #2339 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 CUDA server only (lem); on any other device report the case as not exercised. Two H3 video runs, about 4 minutes
 each. `get_workflow("bench/h3-comfy-int8-ref2va", workspace="bench")` returns the workflow this case runs inline:
@@ -37357,7 +37356,6 @@ cleanup: `delete_output(job_id=<id>, workspace="bench")` for both jobs.
 metrics: none.
 
 ### C-F1851 — a declared component with no offload settings still loads and runs as before
-pending: #2339
 source: tester, spec for #2339 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 The placement fix of #2339 must not move a component that asks for nothing. Inline workflow, C-F1688's shape:
 `{"id": "declared_plain", "variables": {"prompt": "a red apple on a table", "seed": 7}, "steps": [{"name": "main",
@@ -37385,7 +37383,6 @@ cleanup: `delete_output(job_id=<id>, workspace="regression-complete")` for both 
 metrics: none.
 
 ### C-F1852 — an uncached single-file checkpoint shows its download in the job's events, and cancelling during it stops the job
-pending: #2339
 source: tester, spec for #2339 from #2334's plan v1 (claude-fable-5-2 via anthropic)
 Before #2339 a `from_single_file` URL was fetched inside the load with no progress and no way to stop it. The
 case needs a single-file checkpoint the server has **not** cached; the fixture is
