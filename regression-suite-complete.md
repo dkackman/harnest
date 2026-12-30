@@ -398,6 +398,12 @@ smoke's Fixtures lists the asset too.
   (6.48 s of digital silence, 24 kHz mono) are made by C-F1778's and C-F1779's setup when missing, in
   `regression-complete`'s own assets. Keep them across runs.
   (Both entries added by the spec session for #2208, model `claude-fable-5-2` via `anthropic`.)
+- `asset:qa-cast/ep528-shot2-scythe.mp4` is the clip C-F1849 reads: a shared asset, 960x544, 113 frames at
+  24 fps, one man standing in a living-room set framed from the knees up, his face frontal from frame 0 (head at
+  about x 410-570, y 20-130). The case rests on the detector also returning a larger, low-score box on his torso
+  on frame 0, so no other clip substitutes for it. It is shared and read-only: never sweep it. If it is gone,
+  C-F1849 can't run: say so rather than run it on another clip.
+  (Added by the verify session for #2330, model `claude-fable-5-2` via `anthropic`.)
 
 ## Functional
 
@@ -37295,6 +37301,31 @@ expected:
   length. That is the fixture being 124 frames against the 121 kept, not a finding.
 It is a **finding** if the job fails at `sound` (or at any save) with an encoder error such as
 `avcodec_open2("libx264", {})`, if either saved file has an odd side, or if the two files differ in size.
+cleanup: `delete_output(job_id=…)`.
+metrics: none.
+
+### C-F1849 — `crop_face_track` on a wide shot starts the track on the face, not on the larger low-score torso detection, and every frame carries a `confidence`
+source: tester, verified in #2330 (claude-fable-5-2 via anthropic)
+CPU task, about 20 s. The clip is the fixture `asset:qa-cast/ep528-shot2-scythe.mp4` (see Fixtures): on its
+frame 0 the pinned YuNet detector returns the face (score about 0.93) and a larger box on the torso (about
+0.60). Before #2330 `select: "largest"` and `select: "left"` both started the track on the torso.
+`validate_workflow`, then run one inline workflow (`id: "qa-c-f1849"`, `workspace: "regression-complete"`)
+with three `crop_face_track` steps on that clip, each with `crop_size: 256` and result `video/mp4`:
+1. `largest`: no other argument (the default `select`).
+2. `left`: `select: "left"`.
+3. `strict`: `min_confidence: 0.97`.
+Read the first 1500 characters of each step's `track` JSON with `get_output_text`, and
+`get_output_frames(at=["frame:0", "frame:24"])` on step 1's `crops` file.
+expected:
+- `validate_workflow` is `valid: true` and the job succeeds.
+- Steps 1 and 2: frame 0's `box` is on the head: its `y` is under 100 and its width is under 160 (measured:
+  `[435.55, 25.25, 130.25, 134.4]`). Its `state` is `tracked`, and its `confidence` is a number at or above
+  0.85 (measured 0.9254).
+- Step 1's crops at frames 0 and 24 show the man's face, not his shirt.
+- Step 3: `face_found` is false, and frame 0 has `box: null`, `confidence: null` and `state: "none"`. The job
+  carries a warning that no face was found, naming `min_confidence 0.97`.
+It is a **finding** if frame 0's `box` in step 1 or 2 starts near y 280 or is taller than 200 (the torso), if
+a `tracked` frame has no `confidence` key or a null one, or if step 3's frames carry a number for `confidence`.
 cleanup: `delete_output(job_id=…)`.
 metrics: none.
 
