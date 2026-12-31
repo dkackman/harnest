@@ -37842,4 +37842,40 @@ cleanup: `delete_output(job_id=<id1>)` and `delete_output(job_id=<id3>)` (`<id2>
 delete the shared assets.
 metrics: none.
 
+### C-F1867 — `segment` reports what it matched in a log event, and a doubtful match or a large mask warns
+source: tester, verified in #2354 (claude-fable-5-2 via anthropic)
+Workspace `regression-complete`. One job of about ten seconds on the GPU (the text detector, the segmenter and
+LaMa; no generative model). Fixture `asset:qa-cast/ep539-shot2-billhook.mp4`, whose last frame is one person,
+head to waist, in a room (if it is gone, record the case as not run). `segment` used to return a mask and
+nothing else, so a prompt that matched the wrong thing was only visible by opening the mask, and
+`remove_object` erased whatever the mask covered without a word (#2354).
+Workflow: `{"id": "c-f1867", "seed": 1867, "variables": {"shot": "asset:qa-cast/ep539-shot2-billhook.mp4"},
+"steps": [
+{"name": "frame", "task": {"command": "get_last_frame", "arguments": {"video": "variable:shot"}}, "result": {"content_type": "image/png", "subfolder": "intermediate"}},
+{"name": "m_face", "task": {"command": "segment", "arguments": {"image": "previous_result:frame", "prompt": "face"}}, "result": {"content_type": "image/png", "subfolder": "intermediate"}},
+{"name": "m_woman", "task": {"command": "segment", "arguments": {"image": "previous_result:frame", "prompt": "woman holding a billhook"}}, "result": {"content_type": "image/png", "subfolder": "intermediate"}},
+{"name": "m_union", "task": {"command": "segment", "arguments": {"image": "previous_result:frame", "prompt": "person . wall"}}, "result": {"content_type": "image/png", "subfolder": "intermediate"}},
+{"name": "c_face", "task": {"command": "remove_object", "arguments": {"image": "previous_result:frame", "mask_image": "previous_result:m_face", "dilate": 12}}, "result": {"content_type": "image/png", "subfolder": "final"}},
+{"name": "c_union", "task": {"command": "remove_object", "arguments": {"image": "previous_result:frame", "mask_image": "previous_result:m_union", "dilate": 12}}, "result": {"content_type": "image/png", "subfolder": "final"}}]}`
+1. `validate_workflow(arguments={})`, then `run_workflow` with its `acknowledged_cost`,
+   `workspace="regression-complete"`, `wait_seconds=55`. Job `<id>`.
+2. `get_job_events(<id>, kinds=["log"])` and `get_job_events(<id>, kinds=["warning"])`.
+expected:
+1. The job succeeds and every step names one PNG.
+2. The log page has one event with `command: "segment"` for each of the three `segment` steps, carrying its
+   `prompt`, `boxes`, `detections` (each with `label`, `score`, `box`, `count`), `frames: 1`, `frames_matched`
+   and `mask_share` between 0 and 1. The `face` event has `boxes` of at least 1, a detection labelled `face` and
+   a `mask_share` under 0.1 (0.025 when the case was written).
+3. `m_woman` warns with `kind: "doubtful_match"`, `command: "segment"`: no label covers the whole prompt (the
+   detector answered `woman`). The message names the prompt and the label.
+4. `c_union` warns with `kind: "large_mask"`, `command: "remove_object"` and a `mask_share` above 0.25 (0.46
+   when written), and still writes its output.
+5. Both warnings are also in `job.warnings`, each prefixed with its step name. Neither `m_face` nor `c_face`
+   warns.
+It is a **finding** if a `segment` step leaves no such log event, or if either warning is missing. A detector
+that scores these prompts differently (a `face` it no longer finds) is a reading to record, not a finding
+against the report.
+cleanup: `delete_output(job_id=<id>)`. Never delete the shared asset.
+metrics: none.
+
 ## Performance
