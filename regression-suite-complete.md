@@ -37912,4 +37912,47 @@ share is being taken before dilation again), or if `c_d0` warns.
 cleanup: `delete_output(job_id=<id>)`. Never delete the shared asset.
 metrics: none.
 
+### C-F1869 — `plan.licenses` carries a line for each task step that loads restricted weights, chosen by the step's own arguments, and none for an elided or unrestricted step
+source: tester, verified in #2356 (claude-fable-5-2 via anthropic)
+Free: validates only, `workspace="regression-complete"` on every call. `plan.licenses` was built as a relay of
+catalog `license` strings (C-F1684 to C-F1686), so a task-only workflow whose task loads non-commercial or
+research-only weights validated with no `licenses` key, and an agent quoting the plan told the user nothing
+(#2356). Fixtures `asset:qa-cast/ep540-shot2-sickle.mp4` (CLIP) and `asset:qa-cast/hal-portrait.jpg` (IMG); if
+either is gone, record its arms as not run.
+
+Definitions:
+- W(steps) = `{"id": "c-f1869", "variables": {"clip": CLIP, "img": IMG}, "steps": steps}`; every step's `result`
+  is the `content_type` given and nothing else unless the arm says so.
+- SFX = `generate_sound_effects` with `{"prompt": "a refrigerator hums"}`, `audio/wav`.
+- NORM = `normalize_audio` with `{"audio": "variable:clip", "peak_dbfs": -3}`, `audio/wav`.
+- TRACK(extra) = `track_people` with `{"video": "variable:clip"}` plus `extra`, `video/mp4`.
+- RB(extra) = `remove_background` with `{"image": "variable:img"}` plus `extra`, `image/png`.
+- MATTE = `matte_video` with `{"video": "variable:clip"}`, `video/mp4`.
+- Every validate is `validate_workflow(workflow=<W>, workspace="regression-complete")`.
+
+Steps:
+1. Validate W([NORM]).
+2. Validate W([SFX]).
+3. Validate W([SFX with `"save": false` in its `result`, NORM]).
+4. Validate W([SFX, a second SFX under another step name, MATTE]) with a top-level `"license": "QA-OWN-LICENSE-1.0"`.
+5. Validate W([TRACK({})]), W([TRACK({"backend": "sam3"})]) and W([TRACK({"backend": "sam3", "max_people": 0})]).
+6. Validate W([RB({})]) and W([RB({"model_name": "rmbg-2.0"})]).
+7. `get_task("generate_sound_effects")`; read its `summary`.
+expected:
+- Every call is `valid: true` with a `plan`, and no entry of `warnings` names a licence.
+1. Step 1: the plan has no `licenses` key (not `[]`, not `null`).
+2. Step 2: `plan.licenses` is one string naming both terms step 7's summary states: the MMAudio weights as
+   CC-BY-NC 4.0 (non-commercial) and the DFN5B CLIP encoder as research only. No `licenses` key is the **finding**
+   this case exists for.
+3. Step 3: `elided_steps` names the SFX step and the plan has no `licenses` key: a step that will not run adds no
+   terms.
+4. Step 4: `plan.licenses` has exactly three entries in this order: `QA-OWN-LICENSE-1.0`, step 2's string (once,
+   though two steps use the task), then a line naming BEN3 and the DINOv3 License.
+5. Step 5: no `licenses` key for the default backend; one entry naming SAM 3 and the SAM License for
+   `backend: "sam3"`; no key again with a literal `max_people: 0`.
+6. Step 6: the default gives one entry, equal to step 4's BEN3 line; `rmbg-2.0` gives one different entry naming
+   RMBG-2.0 and CC BY-NC 4.0.
+cleanup: none.
+metrics: none.
+
 ## Performance
