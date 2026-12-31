@@ -37878,4 +37878,38 @@ against the report.
 cleanup: `delete_output(job_id=<id>)`. Never delete the shared asset.
 metrics: none.
 
+### C-F1868 — `remove_object`'s `large_mask` share is of the area it fills: one mask warns more as `dilate` grows, and its `mask_share` is above `segment`'s
+source: tester, verified in #2355 (claude-fable-5-2 via anthropic)
+Workspace `regression-complete`. One job of about ten seconds on the GPU (the text detector, the segmenter and
+LaMa three times; no generative model). Fixture `asset:qa-cast/ep539-shot2-billhook.mp4` (if it is gone, record
+the case as not run). The warning used to count the mask before dilation, so a whole-person mask at 24.86% of
+the frame, grown 12 px and erased, raised nothing (#2355). C-F1867 does not catch that coming back: its mask is
+46% either way.
+Workflow: `{"id": "c-f1868", "seed": 1868, "variables": {"shot": "asset:qa-cast/ep539-shot2-billhook.mp4"},
+"steps": [
+{"name": "frame", "task": {"command": "get_last_frame", "arguments": {"video": "variable:shot"}}, "result": {"content_type": "image/png", "subfolder": "intermediate"}},
+{"name": "mask", "task": {"command": "segment", "arguments": {"image": "previous_result:frame", "prompt": "billhook blade"}}, "result": {"content_type": "image/png", "subfolder": "intermediate"}},
+{"name": "c_d0", "task": {"command": "remove_object", "arguments": {"image": "previous_result:frame", "mask_image": "previous_result:mask", "dilate": 0}}, "result": {"content_type": "image/png", "subfolder": "final"}},
+{"name": "c_default", "task": {"command": "remove_object", "arguments": {"image": "previous_result:frame", "mask_image": "previous_result:mask"}}, "result": {"content_type": "image/png", "subfolder": "final"}},
+{"name": "c_d12", "task": {"command": "remove_object", "arguments": {"image": "previous_result:frame", "mask_image": "previous_result:mask", "dilate": 12}}, "result": {"content_type": "image/png", "subfolder": "final"}}]}`
+1. `validate_workflow(arguments={})`, then `run_workflow` with its `acknowledged_cost`,
+   `workspace="regression-complete"`, `wait_seconds=55`. Job `<id>`.
+2. `get_job_events(<id>, kinds=["log"])` and `get_job_events(<id>, kinds=["warning"])`.
+expected:
+1. The job succeeds and every step names one PNG.
+2. The `segment` log event's `mask_share` is `<raw>` (0.2486 when written: the detector matches the whole person,
+   not the blade). **The arms below hold only while `<raw>` is between 0.22 and 0.25.** Outside that, the
+   detector has changed what it matches: record the reading and the case as not run, not as a finding.
+3. `c_d0` raises no warning: with no dilation the fill is `<raw>`, under the 25% line.
+4. `c_d12` warns with `kind: "large_mask"`, `command: "remove_object"` and a `mask_share` above 0.25 and above
+   `<raw>` (0.2847 when written). The message says the share is of the fill, the mask grown by `dilate`.
+5. `c_default` (default `dilate` 8) warns the same way, with a `mask_share` above `<raw>` and below `c_d12`'s
+   (0.2727 when written).
+6. Both warnings are in `job.warnings`, prefixed `c_d12:` and `c_default:`, and both steps still write their
+   output.
+It is a **finding** if `c_d12` or `c_default` raises no warning, if a warning's `mask_share` equals `<raw>` (the
+share is being taken before dilation again), or if `c_d0` warns.
+cleanup: `delete_output(job_id=<id>)`. Never delete the shared asset.
+metrics: none.
+
 ## Performance
