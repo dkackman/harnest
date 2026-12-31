@@ -1,9 +1,8 @@
 """harness/passes/code.py: triage, fix, build and close-out in Python (R17 1b).
 
-The parity cases run the bash pass (lib/run-item.sh, which sources run-loop.sh
-in item mode) and the Python one over the same fake board, each with a stub
-`claude` that records its argv, and want the same argv, prompt file and
-session environment. The rest run the Python pass in process with
+The parity cases run the pass over a fake board with a stub `claude` that
+records its argv, and want the argv, prompt file and session environment the
+bash pass gave there (tests/fixtures/passes/, World.recorded). The rest run the Python pass in process with
 session.run replaced by a recorder.
 
     python3 -m unittest tests.py.test_passes_code -v
@@ -64,10 +63,36 @@ def stage(n, parent, events=()):
 
 
 FAKE_CLAUDE = """#!/usr/bin/env bash
-[ -z "${CAPTURE:-}" ] || { printf '%s\\0' "$@" > "$CAPTURE"; pwd -P > "$CAPTURE.cwd"; env | grep '^HARNEST_' | sort > "$CAPTURE.env"; }
+[ -z "${CAPTURE:-}" ] || { printf '%s\\0' "$@" > "$CAPTURE"; pwd -P > "$CAPTURE.cwd"; env | grep '^HARNEST_' | LC_ALL=C sort > "$CAPTURE.env"; }
 echo '{"type":"system","subtype":"init","model":"claude-fake"}'
 echo '{"type":"result","subtype":"success","num_turns":1,"duration_ms":10,"total_cost_usd":0.01,"usage":{"input_tokens":1,"cache_read_input_tokens":1,"cache_creation_input_tokens":1,"output_tokens":1}}'
 """
+
+
+RECORDINGS = REPO / "tests" / "fixtures" / "passes"
+STEADY = (  # what differs between two runs of the same thing
+    (re.compile(r"\b\d\d:\d\d:\d\d\b"), "HH:MM:SS"),
+    (re.compile(r"\d{4}-\d\d-\d\d"), "DATE"),
+    (re.compile(r"/logs/\.mcp\.[0-9.A-Za-z_]+\.json"), "/logs/.mcp.X.json"),
+)
+# about one short hash in a thousand has no digit; the two exempt are commits the tests make up
+COMMIT = re.compile(r"\b(?!feedbee\b|(?:ab){20}\b)[0-9a-f]{7,40}\b")
+
+
+def prompt_parts(text):
+    """What a role prompt is made of, in order: "tester/core", "tester/target", and whatever else."""
+    at = []
+    for f in sorted((REPO / "agents").glob("*/*.md")):
+        body, name = f.read_text(), f"{f.parent.name}/{f.stem}"
+        if f.stem == "target":  # its {{NAMES}} are filled in: known by the longest line without one
+            line = max((ln for ln in body.splitlines() if "{{" not in ln), key=len)
+            if line in text:
+                at.append((text.index(line), name))
+                text = text[: text.index(line)].rsplit("\n## ", 1)[0]  # it comes last
+        elif body.strip() and body in text:
+            at.append((text.index(body), name))
+            text = text.replace(body, " " * len(body))
+    return [name for _, name in sorted(at)] + ([text.strip()] if text.strip() else [])
 
 
 class World(unittest.TestCase):
@@ -125,6 +150,49 @@ class World(unittest.TestCase):
         }
         for k in ("DW_TOKEN_LEM", "DW_TOKEN_MINI_AI", "DW_URL", "HARNEST_BASE_COMMIT", "HARNEST_CODE_TREE", "LOGS"):
             self.env[k] = None
+        for k in os.environ:  # tests/lib.sh exports some for the bash tests, and a shell may too
+            if k.startswith(("HARNEST_", "AGENT_")):
+                self.env.setdefault(k, None)
+
+    def steady(self, x):
+        """<x> with the run's own paths, clocks and commits taken out. Each commit gets a number, so
+        two that change places still show. Of the role prompt, which agents/<role>/*.md it is made of:
+        their text may change without a pass changing."""
+        seen = {}
+
+        def commit(m):
+            if re.fullmatch(r"\d{10}|\d{13,39}", m[0]):  # a clock
+                return "N"
+            return f"SHA{seen.setdefault(m[0][:7], len(seen) + 1)}"
+
+        def go(x):
+            if isinstance(x, dict):
+                return {k: prompt_parts(v) if k == "prompt file" and v else go(v) for k, v in x.items()}
+            if isinstance(x, (list, tuple)):
+                return [go(v) for v in x]
+            if isinstance(x, str):
+                for path, name in ((self.t, "<T>"), (REPO, "<REPO>"), (Path.home(), "~")):
+                    x = x.replace(str(path), name).replace(str(path).removeprefix("/private"), name)
+                for rx, to in STEADY:
+                    x = rx.sub(to, x)
+                return COMMIT.sub(commit, x)
+            return x
+
+        return go(x)
+
+    def recorded(self, run):
+        """What the bash pass did here, recorded before the bash loop was deleted (R17 plan 2). With
+        PASSES_RECORD=1 what <run> does now is recorded instead: for a change that is meant."""
+        self.calls_recorded = getattr(self, "calls_recorded", 0) + 1
+        module, _, test = self.id().removeprefix("tests.py.").partition(".")
+        f, key = RECORDINGS / f"{module}.json", f"{test} {self.calls_recorded}"
+        kept = json.loads(f.read_text()) if f.is_file() else {}
+        if os.environ.get("PASSES_RECORD") == "1":
+            kept[key] = self.steady(run())
+            f.parent.mkdir(exist_ok=True)
+            f.write_text(json.dumps(kept, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+        self.assertIn(key, kept, f"not in {f.name}: record it with PASSES_RECORD=1")
+        return kept[key]
 
     def write_board(self, issues):
         self.board.write_text(json.dumps({R: issues, "h/r": []}))
@@ -290,7 +358,7 @@ class Item(InProcess):
 
     def test_the_claim_cap_never_holds_back_an_items_own_issue(self):
         # IMPLEMENTER_CLAIM_MAX bounded the bash loop's batch claims; an item claims one issue,
-        # so even a cap of 1 lets it through (test-drivers.sh tested only the bash copy)
+        # so even a cap of 1 lets it through
         self.write_board([issue(5, ["owner:implementer"])])
         code.run_item("implementer:fix", 5, self.ctx(IMPLEMENTER_CLAIM_MAX="1"))
         self.assertEqual([x["label"] for x in self.calls], ["implementer:#5"])
@@ -525,9 +593,9 @@ MCP = re.compile(r"/logs/\.mcp\.[0-9.a-z_]+\.json$")
 
 
 class Parity(World):
-    """The Python pass sends what the bash pass sends: argv (the -p prompt
+    """The Python pass sends what the bash pass sent: argv (the -p prompt
     with its clock times normalized, and the mcp config file's random part),
-    the system prompt file, the cwd and the HARNEST_* session environment."""
+    what the system prompt is made of, the cwd and the HARNEST_* session environment."""
 
     def capture(self, argv, board):
         self.write_board(board)
@@ -546,16 +614,16 @@ class Parity(World):
         pf = words[words.index("--append-system-prompt-file") + 1]
         env = [ln for ln in (self.t / "capture.env").read_text().splitlines() if not ln.startswith("HARNEST_SNAPSHOT")]
         env = [ln for ln in env if not ln.startswith(("HARNEST_ITEM", "HARNEST_LIB"))]
-        return words, Path(pf).read_text(), (self.t / "capture.cwd").read_text(), env
+        return {"argv": words, "prompt file": Path(pf).read_text(), "cwd": (self.t / "capture.cwd").read_text(), "env": env}  # fmt: skip
 
     def same(self, queue, n, board, **extra):
-        pass_ = {"implementer:fix": "implementer", "lead:build": "lead", "lead:closeout": "lead"}[queue]
         self.env.update(extra)
-        want = self.capture(["bash", "lib/run-item.sh", pass_, queue, str(n)], board)
         got = self.capture(["python3", "-m", "harness.passes.code", queue, str(n)], board)
-        self.assertEqual(got[0][:2], want[0][:2])  # -p <prompt>, the first diff to read
-        self.assertEqual(got, want)
-        return got
+        want = self.recorded(lambda: got)
+        same = self.steady(got)
+        self.assertEqual(same["argv"][:2], want["argv"][:2])  # -p <prompt>, the first diff to read
+        self.assertEqual(same, want)
+        return got["argv"], got["prompt file"], got["cwd"], got["env"]
 
     def test_fix_prompt_matches_bash(self):
         board = [
@@ -569,6 +637,18 @@ class Parity(World):
         words = self.same("implementer:fix", 5, board)[0]
         self.assertIn("You are running on a stronger model", words[1])  # the escalation branch
         self.assertIn("lem is running: develop @ abc1234 (as of HH:MM:SS)", words[1])
+
+    def test_a_fix_is_not_told_of_a_suite_tree(self):
+        tree = self.t / "tree"
+        tree.mkdir()
+        env = self.same(
+            "implementer:fix",
+            5,
+            [issue(5, ["owner:implementer"], [c(OWNER, "triage: work")])],
+            HARNEST_SESSION_TREE=str(tree),
+            HARNEST_SESSION_BASE="a" * 40,
+        )[3]
+        self.assertFalse([ln for ln in env if "HARNEST_SESSION_TREE" in ln or "HARNEST_SESSION_BASE" in ln], env)
 
     def test_fix_prompt_matches_bash_on_mini_ai(self):
         curl = self.t / "bin" / "curl"

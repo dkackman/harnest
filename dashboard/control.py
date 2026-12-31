@@ -30,7 +30,7 @@ is fenced harder than the page:
   logs/dashboard-control.log.
 
 Loop start and stop go through scripts/loop.zsh, so its checks (one driver,
-no bash loop, stale stop flags) apply. A regression run is
+no other holder of a lock, stale stop flags) apply. A regression run is
 `python3 -m harness.drivers.fleet [--rotate] <level>`, refused while a fleet
 or regression run is up or another driver holds a chosen server's lock
 (the fleet would wait on it, invisibly).

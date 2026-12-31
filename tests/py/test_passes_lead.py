@@ -1,4 +1,4 @@
-"""harness/passes/lead.py and curator.py against the bash passes (R17 plan 2).
+"""harness/passes/lead.py and curator.py held to what the bash passes did (R17 plan 2).
 
 python3 -m unittest tests.py.test_passes_lead -v
 """
@@ -47,7 +47,7 @@ class Lead(Parity):
         return self.idea("status:plan-approved", comments=[c(OWNER, PLAN), c("stranger", PLAN + "!")])
 
     def lead(self, kind, board, **kw):
-        return self.same("lead", "features", f"lead:{kind}", 30, board, **kw)
+        return self.same("lead", f"lead:{kind}", 30, board, **kw)
 
     def test_design(self):
         got = self.lead("design", self.idea())
@@ -104,12 +104,15 @@ class Lead(Parity):
     def held(self, owner):
         """The pass with logs/.lead-session.30 already there."""
         argv = ["sh", "-c", 'mkdir logs/.lead-session.30; [ -z "$1" ] || echo "$1" > logs/.lead-session.30/owner; shift; exec "$@"', "-", owner]  # fmt: skip
-        out = []
-        for cmd in (["bash", "lib/run-item.sh", "features"], ["python3", "-m", "harness.passes.lead"]):
+
+        def run(*cmd):
             got = self.one([*argv, *cmd, "lead:design", "30"], self.idea(), {}, {})
-            out.append((got["exit"], len(got["sessions"]), got["log"], (self.h / "logs" / ".lead-session.30").exists()))
-        self.assertEqual(*out)
-        return out[0]
+            return got["exit"], len(got["sessions"]), got["log"], (self.h / "logs" / ".lead-session.30").exists()
+
+        got = run("python3", "-m", "harness.passes.lead")
+        want = self.recorded(lambda: got)
+        self.assertEqual(self.steady(got), want)
+        return got
 
     def test_one_lead_session_an_issue(self):
         code, sessions, log, there = self.held(f"{os.getpid()} mini-ai")
@@ -117,6 +120,16 @@ class Lead(Parity):
         self.assertIn("the mini-ai loop's lead session is on it", " ".join(log))
         self.assertEqual(self.held("")[1], 0)  # just made: its owner is about to be written
         self.assertEqual(self.held("999999 lem")[1::2], (1, False))  # its driver is gone
+
+    def test_an_issue_that_moved_on_before_its_session(self):
+        moved = (
+            "import sys; from harness.passes import common, lead; "
+            "common.still_ready = lambda *a: False; sys.exit(lead.main(sys.argv[1:]))"
+        )
+        got = self.one(["python3", "-c", moved, "lead:design", "30"], self.idea(), {}, {})
+        self.assertEqual((got["exit"], got["sessions"]), (0, []))
+        self.assertIn("no longer ready, skipping", " ".join(got["log"]))
+        self.assertFalse(list((self.h / "logs").glob(".lead-session.*")))
 
     def test_no_lead_tree(self):
         got = self.one(
@@ -135,7 +148,7 @@ class Curator(Parity):
     def curate(self, *labels, do="", **kw):
         (self.t / "do").write_text(f'export FAKE_GH_BOARD={self.board}; gh() {{ {self.t}/bin/gh "$@"; }}\n{do}\n')
         req = issue(5, ["suite", *labels], title="suite: drop S-F001", **kw.pop("issue", {}))
-        return self.same("curator", "curator", "curator", 5, {R: kw.pop("dw", []), "h/r": [req]}, **kw)
+        return self.same("curator", "curator", 5, {R: kw.pop("dw", []), "h/r": [req]}, **kw)
 
     def note(self, got):
         return json.loads(next(v for k, v in got["left"].items() if k.endswith(".land")))

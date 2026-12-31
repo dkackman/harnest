@@ -63,6 +63,6 @@ cat <<EOM
 
 Next:
   1. The test bed: scripts/testbed.sh $DW_TARGET status   (start / update if it isn't serving)
-  2. One cycle of the bash loop against it (AGENT_USERS=0 only; the live loop is scripts/loop.zsh):
-     DW_TARGET=$DW_TARGET SHARED_PASSES=1 MAX_CYCLES=1 ./run-loop.sh
+  2. One pass over its board:
+     python3 -m harness.drivers.loop --servers $DW_TARGET --once
 EOM

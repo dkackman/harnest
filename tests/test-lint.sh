@@ -40,14 +40,14 @@ fi
 # Tokens never ride in an argv: env(1) with a *TOKEN= assignment shows the
 # value in ps. A bash prefix assignment (TOKEN=x cmd) does not.
 fails "no token passed through env(1)" grep -nE '(^|[;&|(] *)env +([A-Za-z_]+=[^ ]* +)*[A-Za-z_]*TOKEN[A-Za-z_]*=' run-*.sh providers.sh scripts/*.sh
-# The same over run-loop.sh with its continuation lines joined, so an env(1)
-# split across lines (or after then/do) is caught: the token reaches nested
-# drivers through the environment, never env's argv
+# The same with continuation lines joined, so an env(1) split across lines
+# (or after then/do) is caught: the token reaches nested drivers through the
+# environment, never env's argv
 env_token_lines() {
-  awk '/\\$/ { sub(/\\$/, ""); printf "%s", $0; next } { print }' run-loop.sh \
+  awk '/\\$/ { sub(/\\$/, ""); printf "%s", $0; next } { print }' run-*.sh lib/*.sh \
     | grep -E '(^|[;&|(]|then|do)[[:space:]]*env [^#]*DW_TOKEN='
 }
-fails "run-loop.sh: no DW_TOKEN in an env command line" env_token_lines
+fails "no DW_TOKEN in an env command line" env_token_lines
 # Knobs: ${NAME:-...} reads in the drivers and scripts/*.sh, and
 # environ.get("NAME"...) reads in lib/, scripts/ and harness/ Python, less
 # the few that aren't settings.
@@ -82,15 +82,14 @@ fi
 # below-`all` paths, unreachable at `all`:
 #   refresh_plugin_tree, check_target_on_develop, set_base_commit,
 #   arch_review_after, _ensure_engine_tools, ensure_ui_tools,
-#   ratchet_deps_current: lib/run-item.sh refuses the bash implementer/
-#   triage/lead passes at `all` and run-loop.sh refuses AGENT_USERS!=0, so
-#   they run only below it; the Python set_base_commit gets the driver's
+#   ratchet_deps_current: no bash session driver runs a
+#   code pass; the Python set_base_commit gets the driver's
 #   HARNEST_BASE_COMMIT at `all` and returns before its git; the Python
 #   arch_review_after and ui_review_after swap in the mirror (HARNEST_DW_MIRROR) at `all`; and
 #   arch_tools._git_out is the run=None (below `all`) fallback.
 tree_git_offenders() {
   local py_files="harness/drivers/loop.py harness/code_tree.py harness/arch_tools.py harness/passes/common.py harness/passes/code.py harness/passes/flags.py harness/passes/reviewer.py harness/passes/delegate.py harness/passes/tester.py harness/passes/lead.py harness/passes/curator.py harness/passes/housekeeping.py lib/consolidation.py"
-  local sh_files="providers.sh run-loop.sh lib/features-pass.sh lib/run-item.sh lib/board.sh lib/release.sh"
+  local sh_files="providers.sh lib/board.sh lib/release.sh"
   local okline='run_git|tree_git|agent_clone|agent_clone_run|mirror|wrap \+'
   local okfn=" refresh_plugin_tree check_target_on_develop set_base_commit develop_head arch_review_after ui_review_after _ensure_engine_tools ensure_ui_tools ratchet_deps_current _git_out "
   # shellcheck disable=SC2086

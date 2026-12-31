@@ -4,9 +4,7 @@
 # `gh issue list --json number,title,labels,author,parent,blockedBy,subIssuesSummary,url,updatedAt`
 # gives it, plus `markers`: the first line of each harnest marker comment
 # (`<!-- harnest:<kind> vN -->`) by the owner, for feature and idea issues.
-# issue_snapshot (providers.sh) builds it. `server_free: false` keeps the
-# server-free queues on the old claim and backend rule, for the bash loop
-# (see the target post-filter); absent, it is true.
+# issue_snapshot (providers.sh) builds it.
 #
 # `driven` (the loop driver's servers, HARNEST_DRIVEN) lets a GPU session
 # whose claim holder isn't driven move to a driven server (the claim
@@ -149,7 +147,6 @@ def parent_phase($kids):
 
 .owner as $me
 | (.target // "lem") as $target
-| (.server_free != false) as $sf
 | (.driven // null) as $driven
 | (.delegate // {}) as $delegate
 | (.now // 0) as $now
@@ -288,12 +285,6 @@ def parent_phase($kids):
 # `claim-moved` never moves again, so a tester that hands a moved claim back
 # to lem (agents/tester/target.md, "Verifying here") leaves it waiting for
 # lem, not bouncing between servers.
-# The bash loop (run-loop.sh, the rollback) runs each session with its own
-# DW_TARGET, so its claim and repro can't follow the verify server: its
-# snapshot says server_free: false, and the server-free queues then keep the
-# rule from before (a claimed one waits for its holder's loop, and an
-# unclaimed fix, spec, build or close-out for a loop whose server its backend
-# allows).
 | ($i | claims) as $own
 | (if $i.parent != null then ($open[($i.parent.number | tostring)] // null) else null end) as $pp
 | (if ($own | length) > 0 then $own elif $pp != null then ($pp | claims) else [] end) as $ec
@@ -301,19 +292,16 @@ def parent_phase($kids):
 | (if ($ec | length) > 0 then holder_of($ec) else "lem" end) as $h
 | if .queue == "wait" or (.queue | test("^(implementer|tester|lead|reviewer):") | not) then .
   elif (.queue | IN("lead:design", "lead:decompose", "reviewer:docs", "reviewer:arch", "reviewer:ui")) then
-    if $sf or ($ec | length) == 0 or holder_of($ec) == $target then .
-    else .reason = "target:\(holder_of($ec)) holds it" | .queue = "wait" end
+    .
   elif ($ec | length) > 0 and (serves(holder_of($ec); $eb) | not) then
     .reason = "target:\(holder_of($ec)) on a backend:\($eb) issue" | .queue = "stranded"
-  elif $sf and (.queue | server_free) then .
-  elif $sf and $driven != null and $h != $target and ($h | IN($driven[]) | not)
+  elif (.queue | server_free) then .
+  elif $driven != null and $h != $target and ($h | IN($driven[]) | not)
        and ($eb == "" or $eb == "shared") and ($i | has("claim-moved") | not) then
     .reason = "claim moves here: target:\($h) is not driven (\(.reason))"
   elif ($ec | length) > 0 then
     if holder_of($ec) == $target then .
     else .reason = "target:\(holder_of($ec)) holds it\(if $i | has("claim-moved") then " (claim-moved: a claim moves once)" else "" end)"
        | .queue = "wait" end
-  elif (.queue | server_free) then
-    if serves($target; $eb) then . else .reason = "target: backend:\($eb) is not served here" | .queue = "wait" end
   elif $target == "lem" then .
   else .reason = "target: handed off before claims existed, so deployed to lem" | .queue = "wait" end

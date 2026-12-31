@@ -144,5 +144,5 @@ repo. Both agents act on them with the `gh` CLI (`gh issue create` / `edit` / `c
 
 When editing either role prompt, keep the asymmetry intact: any change that gives the tester
 code or box access, or lets the implementer self-verify, defeats the purpose of the setup.
-The board and the queues (`lib/classify.jq`) read the labels, so keep
+The board (`lib/board.sh`, `lib/classify.jq`) reads the labels, so keep
 the `owner:*` / `status:*` label prefixes if you change the label scheme.

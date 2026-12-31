@@ -27,7 +27,7 @@ differs by role is what gets approved automatically.
   environment is [`agent-settings/implementer.json`](../../agent-settings/implementer.json),
   passed with `--settings`.
 - **Feature lead, design and decompose:** `dontAsk` plus `lead_design()` in
-  `harness/passes/flags.py` (`LEAD_DESIGN_PERMISSION_FLAGS` is `run-loop.sh`'s copy):
+  `harness/passes/flags.py`:
   read-only source, read-only git, read-only `dw`, `gh issue`, `WebFetch`, `Write` (its prompt
   keeps it to /tmp), and edits to its own plan comment. Its builds and close-outs use the implementer's
   flags.

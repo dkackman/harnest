@@ -49,7 +49,7 @@ implementer:
     Also any `gh pr merge`, or `gh api` call to a PR's merge endpoint, into
     develop (or whose base can't be read) while any of the three is on: a
     merge there never shows up as a push. See pr_merge_base
-lead (the feature lead's design and decompose sessions, via `guard_settings lead` in providers.sh; its
+lead (the feature lead's design and decompose sessions, via `lead_design` in harness/passes/flags.py; its
 build and close-out sessions commit and push, so they run with
 implementer.json and get the implementer's rules, push checks and
 hand-off gate):
@@ -150,7 +150,7 @@ consumer (tester, regression):
   - closing as completed or adding `status:verified` needs at least one
     `mcp__dw__*` call earlier in the session ("only from a real MCP call").
     One exception: a HANDOFF session (HARNEST_SESSION_KIND=handoff, set by
-    run-loop.sh) may close as completed, since it applies a harness-side
+    the tester pass) may close as completed, since it applies a harness-side
     edit with nothing to verify; it still may not add status:verified
   - the same exactly-one-owner rule
   - perf-check and file-advisory run only as `<HARNEST_ROOT>/scripts/<name>.sh`, alone on the line,
@@ -210,11 +210,11 @@ somewhere other than lem:
   - no adding a `target:` label, except the hand-over to lem from another
     server's session: `--remove-label target:<this> --add-label target:lem`
   - no adding `verified-on:*` except by a consumer on another server
-implementer on a server other than lem (HARNEST_TARGET, set by run-loop.sh):
+implementer on a server other than lem (HARNEST_TARGET, set by the loop's passes):
   - `ssh` only to its own test bed (HARNEST_TARGET_HOST), to read its log
     and checkout; no `scp` or `rsync`; lem is off limits
 consumer on a server other than lem (HARNEST_TARGET and HARNEST_ROLE, set
-by run-loop.sh and run-regression.sh; harnest#15). Also runs on Edit and
+by the loop's passes and the regression drivers; harnest#15). Also runs on Edit and
 Write:
   - no Edit/Write to lem's perf history or results ledger (a top-level
     `regression-perf/*.jsonl` or `regression-results/*.jsonl`, or another

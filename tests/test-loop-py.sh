@@ -174,6 +174,19 @@ scenario() {
   scenarios="${scenarios:-} $1"
 }
 
+# a feature and its stages, and the hand-off event
+fpv='{"event": "labeled", "label": {"name": "status:fixed-pending-verify"}}'
+plan1='{"author": {"login": "dkackman"}, "body": "<!-- harnest:plan v1 -->\nplan"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:decomposed v1 -->"}'
+specced="\"comments\": [$plan1, {\"author\": {\"login\": \"dkackman\"}, \"body\": \"<!-- harnest:specced v1 -->\"}]"
+feat() { # feat <n> [extra label json] [total completed]: an approved, specced feature with owner:lead
+  printf '{"number": %s, "state": "OPEN", "title": "feature %s", "labels": [{"name": "feature"}, {"name": "owner:lead"}, {"name": "status:plan-approved"}%s], %s, "subIssuesSummary": {"total": %s, "completed": %s}}' \
+    "$1" "$1" "${2:+, $2}" "$specced" "${3:-1}" "${4:-0}"
+}
+stg() { # stg <n> <parent> [extra label json] [events json]
+  printf '{"number": %s, "state": "OPEN", "title": "stage %s", "labels": [{"name": "feature"}, {"name": "stage"}, {"name": "owner:lead"}%s], "parent": {"number": %s}, "events": [%s]}' \
+    "$1" "$1" "${3:+, $3}" "$2" "${4:-}"
+}
+
 # --- lib/board.sh: classify rows with the claim holder, and the queries
 s_board() {
   board "[$(issue 1 owner:implementer), $(issue 2 owner:tester status:fixed-pending-verify target:mini-ai),
@@ -193,6 +206,11 @@ s_board() {
   eq  "board.sh: an unreadable board is exit 1" 1 "$rc"
   eq  "board.sh drain: work left" work "$(bsh lib/board.sh drain lem 2>/dev/null)"
   eq  "board.sh frozen: no freeze" 0 "$(bsh lib/board.sh frozen lem 2>/dev/null)"
+  # run by hand it reads the server's own clone, ~/src/dkackman/dw-agent-mini-ai
+  mkdir -p "$T/fh/src/dkackman"; git init -q -b develop "$T/fdw"; mkdir -p "$T/fdw/docs/stabilization"; echo x > "$T/fdw/docs/stabilization/FREEZE"
+  git -C "$T/fdw" add -A; git -C "$T/fdw" -c user.name=t -c user.email=t@t commit -qm freeze
+  git clone -q "$T/fdw" "$T/fh/src/dkackman/dw-agent-mini-ai"
+  eq  "board.sh frozen: mini-ai's clone is the default" 1 "$(bsh env -u SOURCE_DIR -u HARNEST_DW_MIRROR HOME="$T/fh" lib/board.sh frozen mini-ai 2>/dev/null)"
   eq  "board.sh freeze: no release" "" "$(bsh lib/board.sh freeze lem 2>/dev/null)"
   has "board.sh status: status_board's rows" "#3    status:needs-approval" "$(bsh lib/board.sh status lem 2>/dev/null)"
   FAKE_GH_FAIL=1 bsh lib/board.sh status lem >/dev/null 2>&1; rc=$?
@@ -220,6 +238,51 @@ s_board() {
   bsh env HARNEST_GITHUB_DW="$gdw" lib/board.sh lem >/dev/null 2>&1
   eq  "board.sh rows + HARNEST_GITHUB_DW: an empty board writes an empty read" "0 0" "$(jq -r '"\(.status | length) \(.issues | length)"' "$gdw")"
   fails "board.sh: a bad query is refused" bsh lib/board.sh bogus lem
+
+  # drain: what is left, for the server asked about
+  drain() { bsh lib/board.sh drain "$1" 2>/dev/null; }
+  parked="$(issue 81 owner:don parked), $(issue 82 owner:don stabilization)"
+  board "[$parked]"
+  eq  "board.sh drain: only deferred issues left" "done" "$(drain lem)"
+  board "[$(issue 83 owner:don status:needs-approval), $parked]"
+  eq  "board.sh drain: a decision waits on Don" don "$(drain lem)"
+  # a stage of a feature mini-ai claimed is out at lem's tester: the feature's close-out
+  # comes back to mini-ai, so its drain waits (dw#1095, 2026-11-01)
+  out_at_lem() { board "[$(feat 90 "{\"name\": \"$1\"}"),
+    $(issue 91 feature stage owner:tester status:fixed-pending-verify target:lem | jq -c '. + {parent: {number: 90}}'), $parked]"; }
+  out_at_lem target:mini-ai
+  eq  "board.sh drain: a feature claimed here is out at another server" away "$(drain mini-ai)"
+  eq  "board.sh drain: which has the work" work "$(drain lem)"
+  # by hand beside lem's live loop: the design claimed here is this server's, another is lem's
+  mkdir -p "$T/h/logs/.driver.lock"; echo "$$ run-loop" > "$T/h/logs/.driver.lock/owner"
+  board "[$(issue 92 owner:lead idea target:mini-ai)]"
+  eq  "board.sh drain: lem's loop is up, a design claimed here is ours" work "$(drain mini-ai)"
+  board "[$(issue 92 owner:lead idea)]"
+  eq  "board.sh drain: lem's loop is up, an unclaimed one is lem's" "done" "$(drain mini-ai)"
+  rm -rf "$T/h/logs/.driver.lock"
+  eq  "board.sh drain: with no loop on lem it is ours again" work "$(drain mini-ai)"
+  out_at_lem target:lem
+  eq  "board.sh drain: another server's feature is not waited for" "done" "$(drain mini-ai)"
+  eq  "board.sh drain: a board it can't read is unknown" unknown "$(FAKE_GH_FAIL=1 drain lem)"
+
+  # closures: each server's own, those not answered yet
+  shut() { issue "$@" owner:tester wontfix | jq -c '.state = "CLOSED"'; }
+  board "[$(shut 60 target:mini-ai), $(shut 61), $(shut 62)]"
+  eq  "board.sh closures: an unclaimed one is lem's" "61 62" "$(bsh lib/board.sh closures lem | xargs)"
+  eq  "board.sh closures: a claimed one is its server's" 60 "$(bsh lib/board.sh closures mini-ai | xargs)"
+  eq  "board.sh closures: ONLY_ISSUES narrows them" 62 "$(bsh env ONLY_ISSUES=5,62 lib/board.sh closures lem | xargs)"
+  echo 61 > "$T/h/logs/closures-seen"
+  eq  "board.sh closures: one already handed to a session is not again" 62 "$(bsh lib/board.sh closures lem | xargs)"
+  rm -f "$T/h/logs/closures-seen"
+  # the 500 newest: past that, one is not seen
+  board "$(jq -cn '[range(1; 502) | {number: ., state: "CLOSED", stateReason: "NOT_PLANNED", labels: [{name: "owner:tester"}, {name: "wontfix"}]}]')"
+  eq  "board.sh closures: the window is the newest 500" "500 2 501" \
+      "$(bsh lib/board.sh closures lem | awk 'NR == 1 { f = $1 } { l = $1 } END { print NR, f, l }')"
+
+  # one poll's housekeeping reads the board once, not once a rule
+  board "[$parked]"; : > "$FAKE_GH_LOG"
+  bsh env FAKE_GH_LOG="$FAKE_GH_LOG" lib/board.sh hk lem lead >/dev/null 2>&1
+  eq  "board.sh hk: at most 13 list calls" 1 "$(( $(grep -c 'issue list' "$FAKE_GH_LOG") <= 13 ))"
 }
 scenario board s_board
 
@@ -471,13 +534,15 @@ s_sigterm() {
   board "[$(issue 60 owner:implementer), $(issue 61 owner:tester status:fixed-pending-verify)]"
   drv_start FAKE_CLAUDE_SLEEP=30.8 SESSION_KILL_SECS=2 CHILD_DRIVER_KILL_SECS=3 -- --once
   until_ 20 started 2
+  items="$(pgrep -P "$drv" -f harness.passes)"
+  eq  "SIGTERM: two items were running" 2 "$(wc -w <<< "$items" | tr -d ' ')"
   kill -TERM "$drv"
   k0=$SECONDS
   drv_wait 10; rc=$?
   eq  "SIGTERM: the driver exits 143" 143 "$rc"
   ok  "SIGTERM: within the kill bounds" test $((SECONDS - k0)) -le 5
   eq  "SIGTERM: no claude child is left" "" "$(pgrep -f 'sleep 30.8')"
-  eq  "SIGTERM: no item is left" "" "$(pgrep -f "$T/h/lib/run-item.sh")"
+  eq  "SIGTERM: no item is left" "" "$(for p in $items; do kill -0 "$p" 2>/dev/null && echo "$p"; done)"
   eq  "SIGTERM: the lock is released" "" "$(ls -d "$T/h/logs/.driver.lock" 2>/dev/null)"
   eq  "SIGTERM: state.json says stopped" stopped "$(state .status)"
   pkill -f 'sleep 30.8' 2>/dev/null
@@ -674,24 +739,13 @@ s_parallel_lead() {
 scenario parallel-lead s_parallel_lead
 
 # --- R17 1b: the code passes (implementer:fix, lead:build, lead:closeout) run
-# as `python3 -m harness.passes.code`, item by item. Ported from
-# tests/test-drivers.sh's run-loop.sh scenarios (the numbers are theirs).
-fpv='{"event": "labeled", "label": {"name": "status:fixed-pending-verify"}}'
-plan1='{"author": {"login": "dkackman"}, "body": "<!-- harnest:plan v1 -->\nplan"}, {"author": {"login": "dkackman"}, "body": "<!-- harnest:decomposed v1 -->"}'
-specced="\"comments\": [$plan1, {\"author\": {\"login\": \"dkackman\"}, \"body\": \"<!-- harnest:specced v1 -->\"}]"
-feat() { # feat <n> [extra label json] [total completed]: an approved, specced feature with owner:lead
-  printf '{"number": %s, "state": "OPEN", "title": "feature %s", "labels": [{"name": "feature"}, {"name": "owner:lead"}, {"name": "status:plan-approved"}%s], %s, "subIssuesSummary": {"total": %s, "completed": %s}}' \
-    "$1" "$1" "${2:+, $2}" "$specced" "${3:-1}" "${4:-0}"
-}
-stg() { # stg <n> <parent> [extra label json] [events json]
-  printf '{"number": %s, "state": "OPEN", "title": "stage %s", "labels": [{"name": "feature"}, {"name": "stage"}, {"name": "owner:lead"}%s], "parent": {"number": %s}, "events": [%s]}' \
-    "$1" "$1" "${3:+, $3}" "$2" "${4:-}"
-}
+# as `python3 -m harness.passes.code`, item by item. The
+# numbers are those of the bash loop's scenarios they were ported from.
 with_events() { jq -c --argjson e "[$2]" '. + {events: $e}' <<<"$1"; }
 fgh() { FAKE_GH_BOARD="$T/board.json" gh "$@" 2>/dev/null; }
 
 # 2. a fix session that changes nothing, twice: the ledger parks it; and the
-# item is the Python pass, not run-item.sh
+# item is harness.passes.code
 s_code_ledger() {
   board "[$(issue 1 owner:implementer)]"
   parent='ps -o command= -p $PPID >> "$FAKE_CLAUDE_LOG.parent"'
@@ -721,8 +775,8 @@ scenario code-handoff s_code_handoff
 
 # 3a. a stranded issue: its item runs triage for it alone (no fix), and the
 # unstrand lets the tester verify it in the same run; a second one it can't
-# place goes to Don. (run-loop.sh triaged both in one session; an item is
-# one issue, so each gets a triage of its own.)
+# place goes to Don. (An item is one
+# issue, so each gets a triage of its own.)
 s_code_unstrand() {
   board "[$(issue 12 owner:implementer status:fixed-pending-verify), $(issue 13)]"
   run FAKE_CLAUDE_DO='case "$*" in *"TRIAGE session"*"#12: owner"*) printf "%s" "$*" > "$FAKE_CLAUDE_LOG.t12"; gh issue edit 12 --repo o/r --remove-label owner:implementer --add-label owner:tester ;; *"TRIAGE session"*"#13: owner"*) printf "%s" "$*" > "$FAKE_CLAUDE_LOG.t13"; gh issue edit 13 --repo o/r --add-label owner:don --add-label status:needs-approval ;; *"VERIFY session"*) gh issue edit 12 --repo o/r --remove-label status:fixed-pending-verify --add-label status:verified; gh issue close 12 --repo o/r --reason completed ;; esac' -- --once

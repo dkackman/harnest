@@ -50,9 +50,6 @@ tail -f logs/loop.mini-ai.log
 scripts/sync-fixtures.sh                            # lem's qa-cast media, when lem isn't busy (below)
 ```
 
-The fallback bash loop is `DW_TARGET=mini-ai SHARED_PASSES=1 ./run-loop.sh` (`SHARED_PASSES=1` while
-lem's loop is off).
-
 **Which loop works which issue.** Two label families decide it:
 
 | label | question | set by |
@@ -75,13 +72,9 @@ backend, and the claim says only where it is deployed and verified.
 The loop driver (`harness/drivers/loop.py`) runs a fix, build, close-out or spec with its
 verify server's `DW_TARGET` and `DW_URL` whichever slot it is in, so its claim and repro
 reach that server; when that server isn't driven, the session works from the code, logs
-and tests, and its verify waits for that server. The rollback bash loop (`run-loop.sh`)
-claims for its own `DW_TARGET`, so it keeps the rule from before (`HARNEST_SERVER_FREE=0`):
-a claimed issue is its holder's loop's, and an unclaimed fix, spec, build or close-out goes
-to a loop whose server its backend allows.
+and tests, and its verify waits for that server.
 
-- **Claiming.** The loop driver claims a fix as its session starts (the bash loop claims its whole
-  queue before triage), and never over another loop's claim. When both claim the same issue in the same moment, the one that reads
+- **Claiming.** The loop driver claims a fix as its session starts, and never over another loop's claim. When both claim the same issue in the same moment, the one that reads
   back both labels removes its own. If both do, neither holds it, and it is claimed next
   cycle.
 - **Handing over to lem.** A session that finds an issue belongs on lem hands the claim
@@ -99,7 +92,7 @@ to a loop whose server its backend allows.
   keeps its claim, and `backend:cuda` / `backend:mps` never move. A claim moves once: a
   tester that can't run the case on its new server (H3 off lem, a CUDA-only template) hands
   it back to lem (`agents/tester/target.md`, "Verifying here"), and `claim-moved` keeps it
-  waiting for lem. Remove `claim-moved` to let it move again. The bash loop never moves one.
+  waiting for lem. Remove `claim-moved` to let it move again.
 - **A contradiction.** A `backend:cuda` issue claimed `target:mini-ai` is `stranded`, and
   the audit flags it.
 
@@ -109,8 +102,7 @@ to a loop whose server its backend allows.
     the two take turns; neither ever waits on lem's lock.
   - logs: `loop.mini-ai.log` and `<role>.mini-ai.log`;
   - state files: `progress.mini-ai.tsv`, `closures-seen.mini-ai`, `stop-after-cycle.mini-ai`;
-  - its implementer clone, `dw-agent-mini-ai`, and its own plugin tree (below). The bash loop
-    also has a lead clone, `dw-agent-lead-mini-ai`.
+  - its implementer clone, `dw-agent-mini-ai`, and its own plugin tree (below).
 - **Deploy.** Only the driver deploys, between sessions: `deploy_cmd` (`providers.sh`)
   runs `ssh mini-ai '~/diffusers-workflow/scripts/deploy.sh develop'`. The Mac
   implementer merges, pushes and hands off, and the guard refuses it `deploy.sh`.
@@ -131,10 +123,8 @@ to a loop whose server its backend allows.
   elsewhere, label the stage `target:<server>`: its own claim beats the feature's.
 - **Not on the Mac:** the tester's standing task (its `qa-bible.md` and series media are
   lem's).
-- **Server-free passes.** Feature design, docs and architecture review and curator review
-  run in one loop only: lem's while it's running, the Mac's otherwise. `SHARED_PASSES=1`
-  or `0` overrides that. That is the bash loop's rule; the loop driver runs them in any
-  slot.
+- **Server-free passes.** Feature design and the reviews run in any slot. The curator and
+  the delegate run once, on the first driven server's board.
 - **Budget.** `TESTER_BUDGET_USD` defaults to 8 here and 5 on lem, because MPS jobs run
   2-3x slower.
 - **Guard** (via `HARNEST_TARGET` and `HARNEST_ROLE`):

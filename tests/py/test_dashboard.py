@@ -432,7 +432,7 @@ class LoopCard(unittest.TestCase):
 
     def test_a_stopped_runs_state_is_dropped_while_a_bash_loop_holds_a_lock(self):
         """An earlier R17 run's file must not speak for the header or the cost
-        while run-loop.sh is the live driver."""
+        while a loop without a state file holds the lock."""
         old, old_lock = serve.LOOP_STATE, serve.lock
         serve.LOOP_STATE = self.path
         try:

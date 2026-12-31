@@ -1,4 +1,4 @@
-"""The read-only reviewer, one session for one issue (R17 plan 2; run-loop.sh's reviewer_pass).
+"""The read-only reviewer, one session for one issue (R17 plan 2).
 
     python3 -m harness.passes.reviewer reviewer:docs|reviewer:arch|reviewer:ui <issue>
 

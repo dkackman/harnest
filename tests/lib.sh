@@ -32,6 +32,8 @@ export HARNEST_PUSH_HOLD_SECS=0
 # predate it and expect every owner:don ask to stay Don's. The delegate's own
 # tests (classify-cases.json, test-delegate.sh, test-guard.sh) turn it on.
 export DELEGATE_IN_LOOP=0
+# the recordings of the bash passes are only read here (tests/fixtures/passes/)
+unset PASSES_RECORD
 # and a release marker is signed with a throwaway key, never Don's real one
 export RELEASE_KEY_FILE="$T/release.key"
 mkdir -p "$T/bin"; export PATH="$T/bin:$PATH"

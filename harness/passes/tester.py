@@ -1,4 +1,4 @@
-"""The tester's sessions (R17 plan 2; run-loop.sh's tester_pass and tester_rest).
+"""The tester's sessions (R17 plan 2).
 
     python3 -m harness.passes.tester tester:spec|tester:verify|tester:handoff|tester:answer <issue>
     python3 -m harness.passes.tester tester:task|tester:closures

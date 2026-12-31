@@ -65,7 +65,6 @@ class SpendTest(unittest.TestCase):
         self.assertEqual(0.0, spend.budget({}))
         self.assertEqual(40.5, spend.budget({"DAY_BUDGET_USD": "40.5"}))
         self.assertEqual(0.5, spend.budget({"DAY_BUDGET_USD": ".5"}))
-        # what run-loop.sh refuses is refused here too: an item's bash pass would exit on it
         for bad in ("x", "-1", "nan", "inf", "+5", "1e3", " 5", "1_0", ".", "1.2.3"):
             with self.assertRaises(ValueError):
                 spend.budget({"DAY_BUDGET_USD": bad})
@@ -80,7 +79,6 @@ class TaskDryTest(unittest.TestCase):
         return task_dry.factor(d, rounds, most)
 
     def test_the_factor_doubles_from_the_threshold_up_to_the_cap(self):
-        # the same table as task_dry_factor in run-loop.sh
         self.assertEqual([1, 1, 1, 2, 4, 4], [self.factor(n) for n in (None, 0, 1, 2, 3, 9)])
         self.assertEqual([1, 2, 4, 8], [self.factor(n, rounds=1, most=8) for n in (0, 1, 2, 3)])
         self.assertEqual(3, self.factor(9, most=3))

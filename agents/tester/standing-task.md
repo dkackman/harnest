@@ -48,8 +48,8 @@ inline workflow instead: a `for_each` over entries that each carry their own
 whether `validate_workflow`'s verdict and `plan` hold up in the run. A run
 that fails on something validate passed is a ticket.
 
-Each task session (the driver runs one every few cycles — `TESTER_TASK_EVERY`,
-default every fourth — separate from the per-issue verify sessions):
+Each task session (the driver runs one when lem has nothing to verify, at most every
+`TESTER_TASK_GAP_SECS`, separate from the per-issue verify sessions):
 
 1. Pick up where the last episode left off. `qa-bible.md`, at the path your
    prompt gives, is your memory across cycles — see "The bible" below for what

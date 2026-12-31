@@ -249,14 +249,6 @@ class HelpersTest(unittest.TestCase):
         self.assertNotIn("HARNEST_BASE_COMMIT", e)
         self.assertNotIn("HARNEST_CODE_TREE", e)
 
-    def test_env_for_never_passes_the_bash_loops_server_free_switch(self):
-        # HARNEST_SERVER_FREE=0 is run-loop.sh's own (the old classify rows); the driver's
-        # items are routed server-free, so its children must classify the same way
-        lp = mk()
-        with mock.patch.dict(os.environ, {"HARNEST_SERVER_FREE": "0"}):
-            self.assertNotIn("HARNEST_SERVER_FREE", lp.env_for(lp.srv["lem"]))
-            self.assertNotIn("HARNEST_SERVER_FREE", lp.board_env(lp.srv["lem"]))
-
     def test_develop_remote_comes_from_the_profile_never_a_checkout(self):
         with mock.patch.dict(os.environ):
             os.environ.pop("HARNEST_DEVELOP_REMOTE", None)
@@ -328,10 +320,10 @@ class HelpersTest(unittest.TestCase):
         self.assertIsNone(loop.cost_of("/nonexistent"))
 
     def test_the_delegate_is_a_pass_with_a_tree_of_its_own(self):
-        self.assertEqual(loop.PASS["delegate:rule"], "delegate")
+        self.assertEqual(loop.PASS["delegate:rule"], "harness.passes.delegate")
         self.assertEqual(loop.TREE_FAMILY["delegate:rule"], "reviewer")
         self.assertEqual(loop.label_of(Item("delegate:rule", 9, "lem")), "delegate:#9")
-        self.assertEqual(loop.PASS["delegate:suite"], "delegate-suite")
+        self.assertEqual(loop.PASS["delegate:suite"], "harness.passes.delegate")
         self.assertEqual(loop.label_of(Item("delegate:suite", 290, "lem")), "delegate:harnest#290")
 
     def test_knob(self):

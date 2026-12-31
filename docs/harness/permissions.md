@@ -27,20 +27,19 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
   means here) is `agent-settings/implementer.json`, passed via `--settings`; it used to be
   inherited from user settings and described a different checkout.
 - Feature lead, design and decompose: `--permission-mode dontAsk` +
-  `lead_design()` in `harness/passes/flags.py` (the live loop; `LEAD_DESIGN_PERMISSION_FLAGS` in
-  `providers.sh` is `run-loop.sh`'s copy) — read-only against the source
+  `lead_design()` in `harness/passes/flags.py` — read-only against the source
   (`Read`/`Grep`/`Glob`, read-only `git`), read-only `dw` calls, `gh issue`, `WebFetch`,
   `Write` for staging text in /tmp, and one `gh api` PATCH form for the plan comment. A
   third isolation shape: it sees source, like the implementer, but can never change it.
   Its build and close-out sessions run with the implementer's flags.
 - Reviewer (docs, architecture and UI reviews): `--permission-mode dontAsk` + `reviewer()` in
-  `harness/passes/flags.py` (the live loop; `REVIEWER_PERMISSION_FLAGS` is `run-loop.sh`'s copy) — the lead-design
+  `harness/passes/flags.py` — the lead-design
   shape minus every write: `Read`/`Grep`/`Glob`, read-only `git`, read-only `dw` discovery,
   `gh issue`. Its cwd is a dw tree of its own at `origin/develop`, and it runs with `--setting-sources local`, not
   `project,local`: the dw repo's checked-in `.claude/settings.json` allows `pip install`,
   `pytest` and `curl`, which a project source would add to its allowlist.
 - Escalation delegate (R19): `--permission-mode dontAsk` + `delegate()` in
-  `harness/passes/flags.py` (`DELEGATE_PERMISSION_FLAGS` in `providers.sh` is `run-loop.sh`'s copy) — the
+  `harness/passes/flags.py` — the
   docs reviewer's shape with no MCP, plus `Write` under /tmp to stage its ruling. Under
   `guard_settings delegate` it reads any issue but comments on and edits only the one it rules on
   (`HARNEST_ISSUE`, with `--repo` named), never creates, closes, reopens, deletes or transfers
@@ -50,8 +49,7 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
   thread it reads can hold other people's comments: `issue_context` withholds them, and the
   prompt treats any it fetches as data.
 - Curator, reviewing a suite-change request: `--permission-mode dontAsk` + `curator_review()` in
-  `harness/passes/flags.py` (`CURATOR_REVIEW_PERMISSION_FLAGS` in `providers.sh` is
-  `run-loop.sh`'s copy) — `Read`/`Grep`/`Glob`, read-only `git`, read-only `dw` discovery,
+  `harness/passes/flags.py` — `Read`/`Grep`/`Glob`, read-only `git`, read-only `dw` discovery,
   `gh issue`, and `Edit`/`Write`, which aren't path-scoped: the prompt keeps them to the suite
   files and `/tmp`. The suite audit, retro and release sessions have their own lists in `providers.sh`.
 
@@ -240,9 +238,7 @@ push past it still can, by:
   (ls-remote reads https, the push follows SSH);
 - a `cd` earlier on the line to an unrelated clone whose config redirects a push of another branch
   (the config check reads the checkout the hook sees; worktrees share `SOURCE_DIR`'s config, so
-  they are covered);
-- and under the rollback bash loop (`run-loop.sh`), which never sets `HARNEST_DEVELOP_REMOTE`, the
-  push gate falls back to `HARNEST_BASE_COMMIT`.
+  they are covered).
 Hard enforcement is R18's: sessions run as separate OS users (`AGENT_USERS`,
 [agent-users.md](agent-users.md)). The default is `0` in a working clone and
 `consumer` when the loop starts from `AGENT_ROOT`'s checkout; `all` moves the code roles too. From
@@ -268,17 +264,14 @@ systemd user unit if installed else its `screen` session, poll health — the on
 replaced ~40 hand-rolled ssh turns per issue and eleven `kill -9`s of the server), tool schemas
 refresh automatically; plugin/skill changes → merge to `develop` and push, no restart (the
 tester's plugin tree follows `origin/develop`). The driver also reads what each server is running
-(`deployed_head`, one ssh; at every housekeeping poll, or each cycle in `run-loop.sh`) and puts it, plus the issue's title/labels/body/latest comments
+(`deployed_head`, one ssh; at every housekeeping poll) and puts it, plus the issue's title/labels/body/latest comments
 (`issue_context`, capped), into every per-issue session prompt so neither role spends its first
 turns on `gh issue view`. `issue_context` withholds comments by any login other than
 `TICKET_OWNER` (a one-line stub instead): the repo is public, `park_external` only vets
 who *filed* an issue, and the implementer that reads the prompt runs in auto mode with push
 and ssh; every agent posts as `TICKET_OWNER`, so nothing the loop wrote is lost. The role
-prompts say the same of comments met via `gh`. The tester must be told what it is actually verifying against
-(`DEPLOYED_HEAD`), so the live loop holds a verify until its server runs the fix
-(`harness/deploy_policy.py`). `run-loop.sh` refreshes `DEPLOYED_HEAD` between its implementer and
-tester passes instead, and its `check_target_on_develop` logs a warning and redeploys `develop` itself (`deploy_target`; `DEPLOY_ON_MISMATCH=0`
-to only warn) if the server isn't on `origin/develop` at that point —
+prompts say the same of comments met via `gh`. `DEPLOYED_HEAD` is what the tester is told it verifies against, and
+`harness/deploy_policy.py` holds a verify until its server runs a `develop` that has the fix:
 the implementer merges every fix into `develop` and the driver deploys `develop` ("Fix" in `agents/implementer/fix.md`, "You never deploy" in the core)
 because lem can only be on one commit and several fixes land between deploys; on 2026-09-21
 three branch-only deploys (then done by sessions) were wiped by a fourth session's `develop` deploy and had to be

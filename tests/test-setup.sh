@@ -23,7 +23,7 @@ eq  "setup: exits cleanly" 0 $?
 eq  "setup: the implementer clone is on develop" "develop" "$(git -C "$T/agent-mps" branch --show-current)"
 ok  "setup: the implementer clone has a venv" test -f "$T/agent-mps/venv/bin/activate"
 has "setup: names the next step, the test bed" "scripts/testbed.sh mini-ai status" "$out"
-has "  then a cycle against it" "DW_TARGET=mini-ai SHARED_PASSES=1 MAX_CYCLES=1 ./run-loop.sh" "$out"
+has "  then a pass over its board" "python3 -m harness.drivers.loop --servers mini-ai --once" "$out"
 eq  "setup: one install, the implementer's (the test bed is set up on its host)" 1 "$(wc -l < "$T/installs" | tr -d ' ')"
 head1="$(git -C "$T/agent-mps" rev-parse HEAD)"
 out="$(run_setup)"

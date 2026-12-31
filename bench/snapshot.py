@@ -92,7 +92,7 @@ def main():
             "--jq",
             ".data.repository.issue.lastEditedAt",
         ).strip()
-        # What the real fixing session's prompt carried (run-loop.sh's
+        # What the real fixing session's prompt carried (the pass's
         # issue_context): the body plus the comments before the first
         # hand-off - triage notes, and Don's approval on an issue that was
         # parked first. Body-only replays of parked issues re-escalated

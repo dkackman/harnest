@@ -1,5 +1,4 @@
-"""The feature lead's read-only sessions (R11; R17 plan 2, from run-loop.sh's features_pass and
-lib/features-pass.sh). Its builds and close-outs, which change code, are harness/passes/code.py's.
+"""The feature lead's read-only sessions (R11; R17 plan 2). Its builds and close-outs, which change code, are harness/passes/code.py's.
 
     python3 -m harness.passes.lead lead:design|lead:decompose <issue>
 

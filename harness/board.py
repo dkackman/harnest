@@ -50,8 +50,7 @@ SERVER_FREE = frozenset(
 )
 
 # Work that runs once, not once per server, on the first server the driver
-# drives (lem's, while it drives lem), as run-loop.sh's shared_passes_here
-# has it. A stranded issue nobody claims is that server's to unstrand too
+# drives (lem's, while it drives lem). A stranded issue nobody claims is that server's to unstrand too
 # (stranded_here).
 SHARED = frozenset({"tester:handoff", "delegate:rule"})
 
@@ -78,7 +77,7 @@ def moved_from(item: Item, row: Row | None) -> str | None:
 
 
 # A stranded issue is unstranded by the implementer pass's triage
-# (run-item.sh implementer <n>), which holds what a fix holds.
+# (harness/passes/code.py), which holds what a fix holds.
 STRANDED = "stranded"
 
 

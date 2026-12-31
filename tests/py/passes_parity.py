@@ -1,8 +1,8 @@
 """Holding a Python pass to the bash pass it was ported from (R17 plan 2).
 
-`Parity.same(module, bash_pass, queue, n, board)` runs both over the same fake board, each with a
-stand-in `claude`, and wants the same of everything a pass does: the session's whole command line,
-its prompt file and MCP config, its cwd, its HARNEST_*, DW_* and SUITE_* environment, the OS user
+`Parity.same(module, queue, n, board)` runs the pass over a fake board with a stand-in `claude`,
+and wants what the bash pass did there (World.recorded) of everything a pass does: the session's whole command line,
+which fragments its role prompt is made of, its MCP config, its cwd, its HARNEST_*, DW_* and SUITE_* environment, the OS user
 it runs as, the board afterwards, the lines logged and the files left in logs/. ALL runs it as the
 live loop does, at AGENT_USERS=all, with a stand-in `sudo` that records the user.
 """
@@ -26,7 +26,7 @@ CLAUDE = """#!/usr/bin/env bash
 c=%(cap)s; k=$(ls -d $c.*.argv 2>/dev/null | wc -l | tr -d ' ')
 printf '%%s\\0' "$@" > $c.$k.argv
 pwd -P > $c.$k.cwd
-env | grep -E '^(HARNEST_|DW_|SUITE_|AGENT_|TICKET_|HARNESS_REPO)' | sort > $c.$k.env
+env | grep -E '^(HARNEST_|DW_|SUITE_|AGENT_|TICKET_|HARNESS_REPO)' | LC_ALL=C sort > $c.$k.env
 while [ $# -gt 0 ]; do case "$1" in --append-system-prompt-file) cp "$2" $c.$k.prompt ;; --mcp-config) [ ! -f "$2" ] || cp "$2" $c.$k.mcp ;; esac; shift; done
 [ ! -f %(t)s/do ] || . %(t)s/do
 echo '{"type":"system","subtype":"init","model":"claude-fake"}'
@@ -134,20 +134,22 @@ class Parity(tc.World):
         self.out = p.stdout + p.stderr
         return got
 
-    def same(self, module, bash_pass, queue, n, board, files=None, sessions=1, **extra):
+    def same(self, module, queue, n, board, files=None, sessions=1, **extra):
         files = files or {}
         item = [queue, str(n)] if n is not None else []
-        want = self.one(["bash", "lib/run-item.sh", bash_pass, *item], board, files, extra)
-        self.assertEqual(want["exit"], 0, self.out)
-        self.assertEqual(len(want["sessions"]), sessions, self.out)
         got = self.one(["python3", "-m", f"harness.passes.{module}", queue, *item[1:]], board, files, extra)
+        want = self.recorded(lambda: got)
+        self.assertEqual((want["exit"], len(want["sessions"])), (0, sessions), "the recording")
         self.assertEqual(got["exit"], 0, self.out)
         self.assertEqual(len(got["sessions"]), sessions, self.out)
-        for a, b in zip(got["sessions"], want["sessions"], strict=False):  # the first diff to read
+        same = self.steady(got)
+        for a, b in zip(same["sessions"], want["sessions"], strict=False):  # the first diff to read
             for k in b:
                 self.assertEqual(a[k], b[k], k)
         for k in want:
-            self.assertEqual(got[k], want[k], k)
+            self.assertEqual(same[k], want[k], k)
+        for s in got["sessions"]:
+            self.assertTrue(s["prompt file"], "no role prompt")
         return got
 
 

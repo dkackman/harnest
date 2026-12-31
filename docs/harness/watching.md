@@ -58,7 +58,7 @@ raw events.
   - a release's gate log, while one is running;
   - **Sessions**, one tab per log (this Mac, then each target a driver holds): recent
     sessions with their cost; a GPU target's tab adds its current or last session's turns,
-    context and last tool call, and, while `run-loop.sh` holds its lock, that run's burn-up;
+    context and last tool call;
   - folded, one line until opened (the choice is remembered): **GPU servers & pools**
     (deployed and develop SHAs, deploy history, GPU busy sparklines and 24 h figures, cards,
     pool use);

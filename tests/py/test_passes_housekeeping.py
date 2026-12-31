@@ -1,4 +1,4 @@
-"""harness/passes/housekeeping.py against the bash passes (R17 plan 2).
+"""harness/passes/housekeeping.py held to what the bash passes did (R17 plan 2).
 
 python3 -m unittest tests.py.test_passes_housekeeping -v
 """
@@ -28,25 +28,27 @@ def parked(n, owner="implementer", *labels, said=(), events=None):
 
 
 class Housekeeping(Parity):
-    """run-item.sh's names for them and this module's, over the same board."""
+    """Each chore over a fake board, held to what the bash one did there."""
 
-    def both(self, bash, py, board, files=None, code=0, **extra):
-        out = []
-        for argv in (["bash", "lib/run-item.sh", *bash], ["python3", "-m", "harness.passes.housekeeping", *py]):
+    def both(self, argv, board, files=None, code=0, **extra):
+        def one(argv):
             got = self.one(argv, board, files or {}, extra)
             self.assertEqual((got["exit"], got["sessions"]), (code, []), self.out)
             got["left"].pop(".unparked-stabilization", None)  # a date
             got["stamped"] = (self.h / "logs" / ".unparked-stabilization").exists()
             for f, text in got["left"].items():  # the second each side ran in
                 got["left"][f] = re.sub(r'(_at": )\d+', r"\1N", text) if f == "consolidation.json" else text
-            out.append(got)
-        for k in out[0]:
-            if k != "exit":
-                self.assertEqual(out[1][k], out[0][k], k)
-        return out[1]
+            return got
+
+        got = one(["python3", "-m", "harness.passes.housekeeping", *argv])
+        want = self.recorded(lambda: got)
+        same = self.steady(got)
+        for k in want:
+            self.assertEqual(same[k], want[k], k)
+        return got
 
     def keep(self, board, **kw):
-        return self.both(["housekeeping"], ["run"], board, **kw)
+        return self.both(["run"], board, **kw)
 
     def stranger(self, n, *labels, comments=()):
         return issue(n, labels, comments, author={"login": "stranger"})
@@ -140,23 +142,24 @@ class Housekeeping(Parity):
 
     def test_park(self):
         for labels in (["bug", "owner:tester", "status:x"], ["owner:don"], []):
-            got = self.both(["park", "2", "environment: x"], ["park", "2", "environment: x"], [issue(2, labels)])
+            got = self.both(["park", "2", "environment: x"], [issue(2, labels)])
             self.assertIn("status:needs-approval", got["board"])
         got = self.both(
-            ["park", "2", "x"], ["park", "2", "x"], [issue(2, ["owner:tester"])], code=1,
+            ["park", "2", "x"], [issue(2, ["owner:tester"])], code=1,
             FAKE_GH_FAIL_MATCH="^issue comment 2 ",
         )  # fmt: skip
         self.assertIn("could not park (gh failed)", " ".join(got["log"]))
 
     def test_labels(self):
-        made = []
-        for argv in (["bash", "lib/run-item.sh"], ["python3", "-m", "harness.passes.housekeeping"]):
+        def made(*argv):
             log = self.t / "gh.log"
             log.write_text("")
             self.assertEqual(self.one([*argv, "labels"], [], {}, {"FAKE_GH_LOG": str(log)})["exit"], 0, self.out)
-            made.append([ln for ln in log.read_text().splitlines() if "label create" in ln])
-        self.assertEqual(*made)
-        self.assertEqual(len(made[0]), 11)
+            return [ln for ln in log.read_text().splitlines() if "label create" in ln]
+
+        got = made("python3", "-m", "harness.passes.housekeeping")
+        self.assertEqual(self.steady(got), self.recorded(lambda: got))
+        self.assertEqual(len(got), 11)
 
     def test_a_bad_call(self):
         for args in ([], ["park", "2"], ["park", "x", "why"], ["run", "2"], ["unpark"]):

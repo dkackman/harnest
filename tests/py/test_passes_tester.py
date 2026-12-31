@@ -1,4 +1,4 @@
-"""harness/passes/tester.py against the bash passes (R17 plan 2).
+"""harness/passes/tester.py held to what the bash passes did (R17 plan 2).
 
 python3 -m unittest tests.py.test_passes_tester -v
 """
@@ -28,10 +28,10 @@ class Tester(Parity):
         (self.t / "do").write_text(sh + "\n")
 
     def per_issue(self, queue, n, board, **kw):
-        return self.same("tester", "tester", queue, n, board, **kw)
+        return self.same("tester", queue, n, board, **kw)
 
     def whole(self, kind, board, **kw):
-        return self.same("tester", f"tester-{kind}", f"tester:{kind}", None, board, **kw)
+        return self.same("tester", f"tester:{kind}", None, board, **kw)
 
     def closed(self, n, *labels):
         return dict(issue(n, ["owner:tester", *labels]), state="CLOSED")
@@ -103,9 +103,9 @@ class PerIssue(Tester):
             {"TESTER_TASK_DRY_MAX": "0"},
             {"TESTER_TASK_DRY_ROUNDS": "x"},
         ):
-            for argv in (["bash", "lib/run-item.sh", "tester"], ["python3", "-m", "harness.passes.tester"]):
-                got = self.one([*argv, "tester:verify", "5"], [issue(5, HANDED)], {}, extra)
-                self.assertEqual((got["exit"], got["sessions"]), (1, []), (argv, extra, self.out))
+            argv = ["python3", "-m", "harness.passes.tester", "tester:verify", "5"]
+            got = self.one(argv, [issue(5, HANDED)], {}, extra)
+            self.assertEqual((got["exit"], got["sessions"]), (1, []), (extra, self.out))
 
 
 class Whole(Tester):
@@ -172,6 +172,17 @@ class Whole(Tester):
         freeze = issue(50, ["release", "owner:don"], title="Release 0.9.0")
         self.whole("task", [*self.closures(), freeze], sessions=0)
         self.whole("closures", [*self.closures(), freeze])
+
+    def test_the_task_holds_when_the_board_cannot_be_read(self):
+        got = self.whole("task", [], sessions=0, FAKE_GH_FAIL_MATCH="^issue list")
+        self.assertTrue(any("holding under a possible release freeze" in ln for ln in got["log"]), got["log"])
+
+    def test_a_bible_over_its_cap_is_said(self):
+        bible = self.h / "qa-bible.md"
+        for size, said in ((12289, True), (12288, False)):
+            bible.write_text("x" * size)
+            got = self.whole("task", [])
+            self.assertEqual(any(f"qa-bible.md is {size} bytes, over" in ln for ln in got["log"]), said, got["log"])
 
     @needs_agents
     def test_the_task_at_all(self):

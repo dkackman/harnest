@@ -1,5 +1,4 @@
-"""The loop driver's passes that run no session (R17 plan 2; run-loop.sh's park_issue, unpark_pass,
-consolidation_pass and ensure_loop_labels, and providers.sh's park_external_issues).
+"""The loop driver's passes that run no session (R17 plan 2).
 
     python3 -m harness.passes.housekeeping run                    once a poll
     python3 -m harness.passes.housekeeping park <issue> <reason>  with Don, for the driver

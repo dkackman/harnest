@@ -72,8 +72,7 @@ server has one GPU slot, for the sessions that load models on it (a tester verif
 standing task). Everything else is server-free and runs in pools on the Mac beside them: code
 sessions in their own git worktrees, feature design in its own trees, reviews, specs, triage
 and the curator. Only the driver deploys, one deploy at a time per server, and no GPU session
-runs through one. The rollback is the older bash loop, `run-loop.sh`, which runs the same
-passes, bar the UI review, as one numbered cycle per server. It runs only at `AGENT_USERS=0`.
+runs through one.
 
 **The protocol is a state machine.** Every open issue carries exactly one `owner:*` label
 (`implementer`, `tester`, `lead`, `don`) naming who acts next, plus `status:*` labels as
@@ -156,7 +155,7 @@ Figures as of 2026-12-14 unless dated otherwise; the roadmap has their sources.
   security), run across both servers' lanes at once by the fleet.
 - **0.5.0 released** end to end by `run-release.sh` (2026-09-27): freeze, area reviews,
   signed gates, cut.
-- **Cost per closed issue:** $6.50 over the bash loop's 14-day baseline; $4.85 in the first
+- **Cost per closed issue:** $6.50 over the 14-day baseline of the bash loop it replaced; $4.85 in the first
   measure at four parallel code slots (2026-12-14), at about 56 closes a day against 16.
 - **First-pass verification:** 83% of verified issues passed on their first hand-off (to
   2026-11-01); 72% in the month features started building in stages.
@@ -171,7 +170,7 @@ Figures as of 2026-12-14 unless dated otherwise; the roadmap has their sources.
 
 | To | Read |
 |---|---|
-| Start, stop and watch the loop; the cycle; preconditions; schedules | [docs/harness/operating.md](docs/harness/operating.md) |
+| Start, stop and watch the loop; how an issue moves; preconditions; schedules | [docs/harness/operating.md](docs/harness/operating.md) |
 | Act on an issue that waits on you; the protocol in brief | [docs/harness/your-moves.md](docs/harness/your-moves.md) |
 | Run the regression suites | [docs/harness/regression.md](docs/harness/regression.md) |
 | The second server (`mini-ai`), and which loop works which issue | [docs/harness/second-server.md](docs/harness/second-server.md) |
@@ -202,7 +201,6 @@ tests/run.sh                                             # the harness's own tes
 
 ```
 harness/                            the Python drivers: loop, fleet, regression, tester bench; passes and state
-run-loop.sh                         the rollback bash loop (AGENT_USERS=0 only): implementer, lead builds, tester, curator review
 run-regression.sh / run-features.sh / run-release.sh / run-bench.sh / run-curate.sh / run-retro.sh / run-digest.sh
 lib/classify.jq                     the ticket protocol's state machine: issue -> queue
 providers.sh                        provider table and shared helpers (isolation, permissions, logging, audits)

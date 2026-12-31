@@ -1,4 +1,4 @@
-"""The curator's ruling on one suite-change request (R17 plan 2; run-loop.sh's curator_pass).
+"""The curator's ruling on one suite-change request (R17 plan 2).
 
     python3 -m harness.passes.curator curator <issue on HARNESS_REPO>
 

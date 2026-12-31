@@ -6,7 +6,7 @@ commits) used to stay there. push_main() puts it on GitHub, as Don:
 
   - nothing new on the loop's side: nothing happens. When GitHub is ahead (Don pushed code),
     the checkout is left behind for Don's `git pull --ff-only` at the next restart: the
-    running loop's files never change under it (bash items read their scripts as they run).
+    running loop's files never change under it (each item starts from the files as they are then).
   - ahead of GitHub: a plain push. A refused push is retried once after a fresh fetch.
   - diverged: the two are merged in a temporary worktree at GitHub's `main`, outside the
     running checkout, and the merge is pushed. The loop's `main` is then an ancestor of

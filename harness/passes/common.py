@@ -1,6 +1,6 @@
 """What every Python pass shares (R17 1b): the item's settings (Ctx), its board reads, one
 session (run_agent), and the frame of a pass's `python3 -m harness.passes.<name> <queue> <issue>`.
-Ported from run-loop.sh's item mode; harness/passes/code.py says how the ports are held to it.
+harness/passes/code.py says what holds the passes to the bash they were ported from.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ IMPLEMENTER_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,Skill,Agent,WebFe
 
 
 class StartError(Exception):
-    """The item could not start: what run-loop.sh prints on stderr before exit 1."""
+    """The item could not start: said on stderr before exit 1."""
 
 
 def _gh(*args):
@@ -48,7 +48,7 @@ class Role(NamedTuple):
 
 
 class Ctx:
-    """What run-loop.sh sets up before a pass, from <env> (default
+    """What a pass is set up with, from <env> (default
     os.environ). The server reads (deployed head, freeze, health) and the
     mcp config file are made on first use. A `${K:-default}` knob takes its
     default when empty, as in bash."""
@@ -185,7 +185,7 @@ class Ctx:
         return self.roles[name]
 
     def preflight(self, roles=()):
-        """run-loop.sh's startup checks that apply to an item: the code passes' models, or
+        """The startup checks that apply to an item: the code passes' models, or
         those of <roles>, whose sessions also need the plugin tree."""
         if not os.path.isdir(self.source_dir):
             raise StartError(
@@ -451,7 +451,7 @@ def run_agent(
         "HARNEST_ROLE": role,
         "HARNEST_TICKET_REPO": ticket_repo,
         "HARNEST_ISSUE": str(issue_n) if issue_n is not None and issue_repo == ticket_repo else "",
-        "SUITE_EDITS": "1",  # run-loop.sh exports it; providers.sh's 0 is the standalone drivers'
+        "SUITE_EDITS": "1",  # providers.sh's 0 is the standalone drivers'
     }
     if ticket_repo != c.ticket_repo:
         session_env["TICKET_REPO"] = ticket_repo
@@ -531,7 +531,7 @@ def _ticket_head(c):
 
 
 def item_main(queues, name, run_item, argv=None, roles=(), whole=()):
-    """`<module> <queue> <issue>`: the exit code, as lib/run-item.sh's. <queues> maps each queue
+    """`<module> <queue> <issue>`: the exit code. <queues> maps each queue
     the pass takes to the name its driver-error line uses; <roles> are the ones it runs (none: the
     code passes'); a queue in <whole> takes no issue."""
     argv = sys.argv[1:] if argv is None else argv

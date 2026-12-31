@@ -60,11 +60,6 @@ driver_pid() {
   done
   return 0
 }
-bash_loops() {
-  local p
-  for p in $(here $(pgrep -f 'run-loop\.sh' || true)); do ps -o pid=,command= -p "$p"; done
-  return 0
-}
 
 dash_pid() { pgrep -f 'dashboard/serve\.py' | head -n 1 || true }
 
@@ -146,8 +141,6 @@ start() {
   default_agent_users
   local pid; pid="$(driver_pid)"
   [[ -z "$pid" ]] || die "the driver is already running (pid $pid); use restart, or stop first"
-  [[ -z "$(bash_loops)" ]] || die "a bash run-loop.sh is running; stop it first:
-$(bash_loops)"
   mkdir -p "$logs"
   # Left over from a stop that was asked for and never consumed: the new
   # driver would stop that server at once.
@@ -243,7 +236,6 @@ status() {
   local pid; pid="$(driver_pid)"
   if [[ -z "$pid" ]]; then
     say "driver: not running"
-    [[ -z "$(bash_loops)" ]] || { say "but a bash run-loop.sh is:"; bash_loops }
   else
     say "driver: pid $pid, up $(ps -o etime= -p "$pid" | tr -d ' ')"
     jq -r '"state:  \(.status)   AGENT_USERS=\(.agent_users // "?")   sessions this run: \(.totals.sessions // 0)   cost: $\(.totals.cost // 0)   closed: \(.totals.closed // 0)",

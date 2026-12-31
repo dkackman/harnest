@@ -237,8 +237,7 @@ fi
 # even for a moment
 dir "$ROOT/harnest/logs" harnest-code 2750
 [ ! -e "$ROOT/harnest/.env" ] || chmod 0600 "$ROOT/harnest/.env"
-# the tester's memory: the one file in the checkout it writes (run-loop.sh,
-# "Your bible is"), edited in place; the directory stays closed
+# the tester's memory: the one file in the checkout it writes, edited in place; the directory stays closed
 if [ ! -e "$ROOT/harnest/qa-bible.md" ] && [ -f "$here/qa-bible.md" ]; then
   install -m 0660 -g harnest-consumer "$here/qa-bible.md" "$ROOT/harnest/qa-bible.md"
   say "copied qa-bible.md"

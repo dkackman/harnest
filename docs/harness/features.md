@@ -5,8 +5,8 @@ issue labeled `feature`, and you start one by swapping its `owner:don` for `owne
 An `idea` goes the same way: its first design session decides whether it is a feature, a
 single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
 
-1. **Design** (`harness/passes/lead.py`, which the loop runs when a design or
-   decompose waits; `lib/features-pass.sh` is the fallback bash loop's). The lead first checks the proposal against the code
+1. **Design** (`harness/passes/lead.py`, run by the loop when a design or
+   decompose waits). The lead first checks the proposal against the code
    with one read-only sweep, and measures demand (`field-report` issues, real use in your
    own workspaces). It then posts a plan that opens with a verdict: **build**, **build
    smaller**, **defer** or **don't build**. After the verdict come the design, the stages,
@@ -20,7 +20,7 @@ single fix (handed to `owner:implementer`), a duplicate, or not worth doing.
 4. **Spec** (tester). The tester writes each stage's acceptance cases from
    the plan, before any code, as `pending: #<stage>` suite cases. The regression agent
    skips them.
-5. **Build** (lead). One stage of a feature at a time, once it has no open blocker.
+5. **Build** (lead, in the code pool). One stage of a feature at a time, once it has no open blocker.
    The lead fans code-only work out to `claude-sonnet-5-6` subagents, then integrates, merges to
    `develop` and hands off; the driver deploys.
 6. **Verify** (tester). The tester checks the stage's repro plus its

@@ -60,7 +60,7 @@ FLEET = LOGS / "fleet"
 # the 413, so the client sees the answer, not a reset; a longer one is never read.
 DRAIN_MAX = 64 * 1024
 
-# The script must be what runs (`bash ./run-loop.sh …` or `./run-loop.sh …`),
+# The script must be what runs (`bash ./run-regression.sh …` or `./run-regression.sh …`),
 # not an argument: test-lint's shellcheck names every driver on one line
 DRIVER_RE = re.compile(
     r"^(?:(?:\S*/)?(?:ba|z)?sh\s+)?"
@@ -83,7 +83,7 @@ START_RE = re.compile(r"^\[loop\] \d\d:\d\d:\d\d start (\S+) \(([\w:-]+)\) on ")
 MAC_ROLES = {"implementer", "lead", "reviewer", "curator", "delegate"}
 USAGE_RE = re.compile(r"turns=(\d+) duration=(\d+)s cost=\$([\d.]+) ctx_peak=([\d.]+k?)")
 CTX_RE = re.compile(r"· ctx=([\d.]+k?)")
-# The board run-loop.sh prints after each cycle (status_board): the loop's progress
+# The board the bash loop printed after each cycle (gone in R17 plan 2; old logs hold it): the loop's progress
 CYCLE_HDR_RE = re.compile(r"^cycle (\d+): ")
 # ", <target>" names the loop that wrote it; its rows then carry claim marks
 BOARD_HDR_RE = re.compile(r"^--- (\d\d:\d\d:\d\d) cycle (\d+) tickets(?:, (\S+))? ---$")
@@ -152,7 +152,7 @@ class StreamIndex:
         self.regression_runs = []  # one-server regression runs, oldest first (the fleet has its own state)
         self.requirements_runs = []
         self._chunk = None
-        self.loop_run = None  # the latest run-loop.sh run: its board after each cycle
+        self.loop_run = None  # the latest bash-loop run in the log: its board after each cycle
         self._board = None  # a board being read, until its first non-row line
 
     def _session(self, when, label, tag):
@@ -283,7 +283,7 @@ class StreamIndex:
             run["current"] = None
 
     def _loop_cycle(self, when, n):
-        """A cycle number lower than the last one is a new run-loop.sh run."""
+        """A cycle number lower than the last one is a new run."""
         run = self.loop_run
         if run is None or n < run["cycle"]:
             self.loop_run = run = {
@@ -1021,7 +1021,7 @@ def state():
             "looping": looping and not r17,
             "r17": r17,
         }
-    # A state file left by an earlier R17 run says nothing while bash loops hold
+    # A state file left by an earlier R17 run says nothing while something else holds
     # the locks: its totals and its "gone" would take over the header and the cost.
     if loop and loop.get("health") in ("gone", "stopped") and any(v["looping"] for v in streams.values()):
         loop = None
