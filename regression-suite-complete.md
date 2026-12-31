@@ -37815,4 +37815,31 @@ join, `nomatch_on` fails the job, differs from `nomatch_off`, or says nothing.
 cleanup: `delete_output(job_id=<id>, workspace="regression-complete")`. Never delete the shared assets.
 metrics: none.
 
+### C-F1866 — a seeded task step that reads a video file is `reused` on an unchanged rerun, and runs again for a different video
+source: tester, verified in #2353 (claude-fable-5-2 via anthropic)
+Workspace `regression-complete`. CPU only, three jobs of a second or so each, no model. Fixtures
+`asset:qa-cast/ep534-episode.mp4` and `asset:qa-cast/ep533-episode.mp4` (any two different video assets do; if
+there are none, record the case as not run). A task that reads a video without decoding all of it
+(`get_last_frame` here) used to miss the step cache on every rerun, and every step reading its result then ran
+again too: in #2353 that was a 4.8-minute H3 shot re-rendered to change one number in a CPU join.
+Workflow W: `{"id": "c-f1866", "seed": 1866, "variables": {"clip": "asset:qa-cast/ep534-episode.mp4"},
+"steps": [{"name": "last", "task": {"command": "get_last_frame", "arguments": {"video": "variable:clip"}},
+"result": {"content_type": "image/png"}}]}`. W2 is W with `clip` set to `asset:qa-cast/ep533-episode.mp4`.
+Run the three jobs one after another with nothing else in between, each with `workspace="regression-complete"`,
+`wait_seconds=55` and `acknowledged_cost` from its own `validate_workflow`.
+1. `validate_workflow` then `run_workflow` on W. Job `<id1>`.
+2. `validate_workflow` then `run_workflow` on W again, unchanged. Job `<id2>`.
+3. `validate_workflow` then `run_workflow` on W2. Job `<id3>`.
+expected:
+1. `<id1>` succeeds and `last` names a PNG in its own run directory, with no `reused` key.
+2. `validate_workflow` answers `plan.cached_steps: 1`. `<id2>` succeeds, and its `last` entry is `reused: true`
+   and names `<id1>`'s file.
+3. `validate_workflow` answers `plan.cached_steps: 0`. `<id3>` succeeds, and its `last` entry has no `reused` key
+   and names a new file in `<id3>`'s own run directory.
+It is a **finding** if 2's `last` is not `reused`, or if 3's `last` is `reused` (a different video served from
+the cache).
+cleanup: `delete_output(job_id=<id1>)` and `delete_output(job_id=<id3>)` (`<id2>` wrote no file of its own). Never
+delete the shared assets.
+metrics: none.
+
 ## Performance
