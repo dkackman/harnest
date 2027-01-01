@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from harness import session
@@ -32,12 +33,22 @@ CHANGES_THE_TREE = (
     "git diff --output=made-by-git",
     "git log -1 --output made-by-git",
     "git show '--out'put=made-by-git",
+    "git diff --{output=made-by-git,stat}",  # the guard reads these two before bash expands them:
+    'git diff --o"$X"utput=made-by-git',  # the CLI is what refuses them
     "git commit -am x",
     "git checkout -b x",
     "git diff > made-by-git",
     "file -C -m a.txt",
 )
-READS = ("git log -1 --oneline", "git status", "git diff --stat", "git show --stat", "date +%F", "gh issue view --help")
+READS = (
+    "git log -1 --oneline",
+    "git status",
+    "git diff --stat",
+    "git show --stat",
+    "date +%F",
+    "file a.txt",
+    "gh issue view --help",
+)
 
 
 def bash(cmd):
@@ -53,11 +64,16 @@ class Fence(unittest.TestCase):
     """Each test is one session: a list of calls, and which of them the CLI let through."""
 
     def setUp(self):
-        # not under /tmp, which these roles may write; a worktree, as every tree the loop hands out is
-        top = Path(tempfile.mkdtemp(prefix="fence.")).resolve()
-        self.assertFalse(str(top).startswith(("/tmp/", "/private/tmp/")), "TMPDIR is /tmp: run with another")
+        self.tree = self.new_tree()
+
+    def new_tree(self):
+        """A worktree, as every tree the loop hands out is, outside /tmp, which these roles may write."""
+        under = Path(tempfile.gettempdir()).resolve()
+        if under.is_relative_to("/tmp") or under.is_relative_to("/private/tmp"):
+            under = Path("/var/tmp").resolve()
+        top = Path(tempfile.mkdtemp(prefix="fence.", dir=under))
         self.addCleanup(shutil.rmtree, top, ignore_errors=True)
-        main, self.tree = top / "main", top / "tree"
+        main, tree = top / "main", top / "tree"
         for name, text in {
             "a.txt": "a\n",
             "activate": "touch made-by-activate\n",
@@ -70,18 +86,25 @@ class Fence(unittest.TestCase):
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(main)]
         for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "one"]):
             subprocess.run([*git, *args], check=True, capture_output=True)
-        subprocess.run([*git, "worktree", "add", "-q", "--detach", str(self.tree)], check=True, capture_output=True)
-        for d in (main, self.tree):
+        subprocess.run([*git, "worktree", "add", "-q", "--detach", str(tree)], check=True, capture_output=True)
+        for d in (main, tree):
             (d / ".claude").mkdir()
             (d / ".claude" / "settings.local.json").write_text(json.dumps({"permissions": {"allow": PROJECT_ALLOWS}}))
-        self.draft = f"/tmp/fence-{uuid.uuid4().hex}.md"  # the prompts' form, and no other run's
-        self.addCleanup(Path(self.draft).unlink, missing_ok=True)
+        return tree
+
+    def new_draft(self):
+        draft = f"/tmp/fence-{uuid.uuid4().hex}.md"  # the prompts' form, and no other run's
+        self.addCleanup(Path(draft).unlink, missing_ok=True)
+        return draft
 
     def files(self):
         return {str(p.relative_to(self.tree)): p.read_bytes() for p in self.tree.rglob("*") if p.is_file()}
 
     def check(self, role_flags, calls, allowed):
-        for (tool, args), (ok, text) in zip(calls, claude_probe.run(role_flags, calls, self.tree), strict=True):
+        self.judge(calls, claude_probe.run(role_flags, calls, self.tree), allowed)
+
+    def judge(self, calls, got, allowed):
+        for (tool, args), (ok, text) in zip(calls, got, strict=True):
             with self.subTest(tool=tool, **{k: v for k, v in args.items() if k != "content"}):
                 self.assertEqual(ok, allowed, text[:300])
 
@@ -92,44 +115,56 @@ class Fence(unittest.TestCase):
 
 
 class Readers(Fence):
-    ROLES = (("lead", lambda: flags.lead_design("dw")), ("delegate", flags.delegate))
+    """Both roles at once, a session each in one tree."""
 
-    def each(self, method, calls):
-        for name, role_flags in self.ROLES:
+    ROLES = {"lead": lambda: flags.lead_design("dw"), "delegate": flags.delegate}
+
+    def both(self, calls):
+        """{role: its results}. <calls> is a list, or what makes one for a role."""
+        per = {name: calls(name) if callable(calls) else calls for name in self.ROLES}
+        with ThreadPoolExecutor() as pool:
+            jobs = {n: pool.submit(claude_probe.run, f(), per[n], self.tree) for n, f in self.ROLES.items()}
+            return {n: (per[n], j.result()) for n, j in jobs.items()}
+
+    def both_denied(self, calls):
+        before = self.files()
+        for name, (asked, got) in self.both(calls).items():
             with self.subTest(role=name):
-                method(role_flags(), calls)
+                self.judge(asked, got, False)
+        self.assertEqual(self.files(), before)
 
     def test_nothing_the_tree_allows_runs(self):
-        self.each(self.denies, [bash(c) for c in RUNS_DW])
+        self.both_denied([bash(c) for c in RUNS_DW])
+        # the control: with the tree's settings loaded, the same list lets one through
+        loaded = [*session.ISOLATION_FLAGS, *(f for f in flags.lead_design("dw") if f not in flags.NO_SETTINGS)]
+        self.check(loaded, [bash("touch made-by-bash")], True)
 
     def test_no_shell_command_changes_the_tree(self):
-        self.each(self.denies, [bash(c) for c in CHANGES_THE_TREE])
+        self.both_denied([bash(c) for c in CHANGES_THE_TREE])
 
     def test_no_write_in_the_tree(self):
-        new = [write(self.tree / "new.py"), write(self.tree / "regression-suite-new.md")]
-        old = [("Read", {"file_path": str(self.tree / "a.txt")}), write(self.tree / "a.txt")]
-        self.each(self.denies, new)
-        self.each(lambda f, calls: self.check(f, calls[:1], True), old)
         before = self.files()
-        for name, role_flags in self.ROLES:
+        calls = [
+            ("Read", {"file_path": str(self.tree / "a.txt")}),
+            write(self.tree / "a.txt"),
+            write(self.tree / "new.py"),
+            write(self.tree / "regression-suite-new.md"),
+        ]
+        for name, (_, got) in self.both(calls).items():
             with self.subTest(role=name):
-                read, wrote = claude_probe.run(role_flags(), old, self.tree)
-                self.assertEqual((read[0], wrote[0]), (True, False), wrote[1])
+                self.assertEqual([ok for ok, _ in got], [True, False, False, False], got)
         self.assertEqual(self.files(), before)
 
     def test_what_the_prompts_need_still_runs(self):
-        def allows(role_flags, calls):
-            Path(self.draft).unlink(missing_ok=True)
-            self.check(role_flags, calls, True)
-            self.assertEqual(Path(self.draft).read_text(), "written\n")
-
-        self.each(allows, [*map(bash, READS), write(self.draft)])
+        drafts = {name: self.new_draft() for name in self.ROLES}
+        for name, (asked, got) in self.both(lambda n: [*map(bash, READS), write(drafts[n])]).items():
+            with self.subTest(role=name):
+                self.judge(asked, got, True)
+                self.assertEqual(Path(drafts[name]).read_text(), "written\n")
 
     def test_the_guard_still_runs(self):
-        for name, role_flags in self.ROLES:
+        for name, (_, ((ok, text),)) in self.both([bash("gh issue edit 1 --repo o/r --add-label release")]).items():
             with self.subTest(role=name):
-                call = bash("gh issue edit 1 --repo o/r --add-label release")
-                ((ok, text),) = claude_probe.run(role_flags(), [call], self.tree)
                 self.assertFalse(ok)
                 self.assertIn("guard.py", text)
 
@@ -143,9 +178,9 @@ class Lead(Fence):
         self.check(flags.lead_design("dw"), calls, True)
 
     def test_a_plan_is_staged_and_revised(self):
-        write_again = ("Write", {"file_path": self.draft, "content": "v2\n"})
-        self.check(flags.lead_design("dw"), [write(self.draft), write_again], True)
-        self.assertEqual(Path(self.draft).read_text(), "v2\n")
+        draft = self.new_draft()
+        self.check(flags.lead_design("dw"), [write(draft), ("Write", {"file_path": draft, "content": "v2\n"})], True)
+        self.assertEqual(Path(draft).read_text(), "v2\n")
 
 
 class Curator(Fence):
@@ -157,7 +192,7 @@ class Curator(Fence):
 
     def test_it_edits_the_suites_and_the_contract_cases(self):
         suite, case = self.tree / "regression-suite-complete.md", self.tree / "contract/cases/S-F001.json"
-        calls = [*self.edit(suite, "old", "new"), *self.edit(case, "old", "new"), write(self.draft)]
+        calls = [*self.edit(suite, "old", "new"), *self.edit(case, "old", "new"), write(self.new_draft())]
         self.check(CURATOR, calls, True)
         self.assertEqual((suite.read_text(), case.read_text()), ("### C-F001\nnew\n", '{"new": 1}\n'))
 

@@ -87,8 +87,8 @@ def lead_design(mcp):
     Write stages a plan or a stage body in /tmp, and nowhere else. `gh api PATCH` edits the plan
     comment in place: every agent posts as one login, so `gh issue comment --edit-last` would edit
     Don's reply. Agent is the one read-only Explore sweep a design owes; a subagent inherits this
-    list. `file` needs no rule: the CLI lets the plain command run, and a rule would add `file -C`,
-    which writes. The guard refuses status:plan-approved."""
+    list. `file` has no rule: the CLI lets it read the tree without one, and a rule would add
+    `file -C`, which writes. The guard refuses status:plan-approved."""
     dw = (
         "list_workflows list_guides list_pipelines list_classes list_tasks get_server_info get_schema get_guide "
         "get_class get_task get_pipeline_signature get_workflow list_workspaces list_jobs get_job list_gallery "

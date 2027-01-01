@@ -505,8 +505,8 @@ DELEGATE_TOOLS="Bash,Read,Write,Glob,Grep,ToolSearch,TodoWrite"
 # worktree), read-only git, `gh issue view`/`list` only - it files nothing:
 # it writes findings or notes to the one file its prompt names, and the
 # driver, which Don runs, files and labels (the guard refuses
-# `release-blocker` from every agent). Write is unscoped by path, as it is
-# for the lead; the prompt names the file. Agent is for the per-area sweep
+# `release-blocker` from every agent). Write is unscoped by path;
+# the prompt names the file. Agent is for the per-area sweep
 # subagents, which inherit this allowlist. No dw MCP: a review reads code.
 # Setting sources are local only, for the reason REVIEWER_PERMISSION_FLAGS
 # gives: the dw repo's checked-in project settings would widen this.

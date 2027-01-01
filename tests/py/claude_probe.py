@@ -100,6 +100,8 @@ def run(flags, calls, cwd, **env):
         for b in msg["message"]["content"]:
             if b.get("type") == "tool_result":
                 text = b["content"] if isinstance(b["content"], str) else json.dumps(b["content"])
+                if "No such tool available" in text:
+                    raise AssertionError(text)  # neither let through nor refused: the role lacks the tool
                 refused = b.get("is_error") and ("has been denied" in text or "hook error" in text)
                 got[int(b["tool_use_id"].removeprefix("toolu_"))] = (not refused, text)
     if len(got) != len(calls):

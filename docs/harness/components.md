@@ -206,7 +206,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
     against a detached worktree at `origin/develop` (the
     item's lead slot tree `<LEAD_TREE>-s<N>`, below), behind
     `lead_design()` in `harness/passes/flags.py`: read-only source, `gh issue`, `WebFetch`, plus `Write`
-    (its prompt keeps it to /tmp), a `gh api` PATCH to edit the plan comment in place, the `Agent` tool for the
+    under /tmp only, a `gh api` PATCH to edit the plan comment in place, the `Agent` tool for the
     one read-only code sweep, and read-only `dw` calls for measuring demand.
   - **Builds and close-outs** run in `harness/passes/code.py`, from the code pool. They use the implementer's flags, R3 gate included.
   - **The tester's `spec` kind** (`status:needs-spec`) writes `pending: #<stage>` cases
