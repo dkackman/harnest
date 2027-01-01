@@ -371,7 +371,7 @@ stage_gates() {
   sha="$(develop_sha)"
   holder="$(loop_holder)"
   if [ -n "$holder" ]; then
-    die "the driver lock is held by '${holder#* }' (pid ${holder%% *}): the regression gate needs lem to itself. Stop it with 'touch logs/stop-after-cycle' and rerun."
+    die "the driver lock is held by '${holder#* }' (pid ${holder%% *}): the regression gate needs lem to itself. If that is the loop, stop it with 'scripts/loop.zsh stop'; rerun once the lock is free."
   fi
   # Held for the whole stage, not checked once: a loop started between
   # preflight and regression would otherwise redeploy lem under the gate.

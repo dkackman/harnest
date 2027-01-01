@@ -1697,6 +1697,20 @@ class NightlyDriverTest(unittest.TestCase):
         self.assertEqual("/r/clones/dw-agent", env["SOURCE_DIR"])
 
 
+class NightlyHourTest(unittest.TestCase):
+    """An hour the clock never reaches would leave the nightly silently off."""
+
+    def test_an_hour_of_the_day(self):
+        for at in ("0", "02", "23"):
+            self.assertEqual(at, mk(REGRESSION_NIGHTLY_AT=at).nightly_at)
+        self.assertEqual("", mk(REGRESSION_NIGHTLY_AT="").nightly_at)
+
+    def test_anything_else_is_refused_at_start(self):
+        for at in ("24", "99", "-1", "2am", "2.5", "\u00b2"):
+            with self.assertRaisesRegex(loop.ProfileError, "REGRESSION_NIGHTLY_AT must be an hour 0-23"):
+                mk(REGRESSION_NIGHTLY_AT=at)
+
+
 class NightlyTest(unittest.TestCase):
     def setUp(self):
         self.lp = mk(REGRESSION_NIGHTLY_AT=23)

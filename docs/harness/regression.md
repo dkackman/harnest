@@ -25,8 +25,8 @@ Which driver to run depends on `AGENT_USERS`:
   that is on `main`, and in the loop's checkout an unset `AGENT_USERS` takes the loop's. Sessions run
   as `harnest-tester`, each lane in a suite tree of its own that the driver lands on `main`.
   The dashboard's Controls start the fleet.
-- **`0`**: any of these, or `./run-regression.sh`, which refuses any other `AGENT_USERS`. Unset counts as
-  `0` for it even in the loop's checkout: it doesn't take the loop's value, and runs as you.
+- **`0`**: any of these, or `./run-regression.sh`, which refuses any other `AGENT_USERS`. Unset in
+  the loop's checkout counts as the loop's value, so there it refuses too unless the loop runs at `0`.
 
 All three take the same levels, sets and `REGRESSION_CASES`; the fleet takes no suite-file override.
 

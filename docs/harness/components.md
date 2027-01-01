@@ -419,7 +419,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
   them edits a suite, prompt or driver, and none takes the driver lock (no MCP).
   Started in the loop's checkout without an `AGENT_USERS`, as launchd does, each takes the loop's
   (`recorded_agent_users` in `providers.sh`), as do `run-bench.sh`, `run-release.sh` and the Python regression drivers
-  (`run-regression.sh` does not: unset is `0`):
+  and `run-features.sh` (`run-regression.sh` runs only at `0`, so it refuses there when the loop's is anything else):
   at `all` the audit and the retro run as `harnest-agent`, the digest as `harnest-tester`.
   - **Curator:** files one issue per level on **this** repo, labeled `suite` +
     `status:needs-approval`, and searches the ticket repo for case history. Its evidence is
@@ -442,7 +442,7 @@ Moved from `CLAUDE.md`. Sections named "below" in this text now live in sibling 
     when nothing did; a failure says so. The retro's evidence carries the same lines, and
     `python3 -m harness.bench_status --json` is the verdict R21's later triggers read.
 - `harness/` (R8) is the Python port, stdlib only. `harness.drivers.regression` is
-  `run-regression.sh` at parity (`tests/test-regression-py.sh` diffs the two). The
+  `run-regression.sh` at parity (`tests/test-regression-py.sh` diffs the two), except that it holds lem's `regression_skip_cases` back too. The
   **regression fleet** runs a level across every server's lanes at once:
   `python3 -m harness.drivers.fleet [--plan] <level|all>`. It's dispatched by each case's
   needs in `regression-requirements.json`, from `python3 -m harness.drivers.requirements`.

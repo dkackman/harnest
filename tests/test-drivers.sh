@@ -220,7 +220,7 @@ mkdir -p "$T/h/logs/.driver.lock" && echo "$$ run-loop" > "$T/h/logs/.driver.loc
 rel 0.9.0 gates ci; rc=$?
 rm -rf "$T/h/logs/.driver.lock"
 eq  "release: gates refuse while the loop holds the lock" 1 "$rc"
-has "release: and say how to stop it" "stop-after-cycle" "$(cat "$T/rel.out")"
+has "release: and say how to stop it, on every server" "scripts/loop.zsh stop" "$(cat "$T/rel.out")"
 # lem behind develop (the notes merge moved it): check deploys develop when
 # no loop is running, and leaves it to the loop when one is
 cp "$T/bin/ssh" "$T/ssh.saved"
@@ -582,6 +582,29 @@ has "  pointing at the Python loop" "needs the Python loop" "$(cat "$T/loop-agen
 (cd "$T/h" && env AGENT_USERS=all SOURCE_DIR="$T/src" ./run-regression.sh smoke) > "$T/reg-agents.out" 2>&1
 eq  "regression: AGENT_USERS on is refused" 1 $?
 has "  pointing at the Python driver" "needs the Python regression driver" "$(cat "$T/reg-agents.out")"
+# unset, in the loop's checkout, is what the loop runs at
+mkdir -p "$T/ra" "$T/h/logs/loop"; ln -s "$T/h" "$T/ra/harnest"
+had_state="$(cat "$T/h/logs/loop/state.json" 2>/dev/null || true)"
+reg_as() {  # <recorded> [VAR=value ...]: a run stopped, when it is let on, at a SOURCE_DIR that is not there
+  echo "{\"agent_users\": \"$1\"}" > "$T/h/logs/loop/state.json"; shift
+  (cd "$T/h" && env -u AGENT_USERS -u HARNEST_HELD_LOCK AGENT_ROOT="$T/ra" SOURCE_DIR="$T/none" "$@" ./run-regression.sh smoke) > "$T/reg-agents.out" 2>&1
+}
+for users in all consumer; do
+  reg_as "$users"
+  eq  "regression: unset where the loop runs at $users is refused" 1 $?
+  has "  naming the driver to run" "AGENT_USERS=$users needs the Python regression driver (python3 -m harness.drivers.regression)" "$(cat "$T/reg-agents.out")"
+done
+reg_as nonsense
+has "regression: a recorded value that is no mode is refused" "expected one of" "$(cat "$T/reg-agents.out")"
+fails "  before it goes on" grep -q "SOURCE_DIR not found" "$T/reg-agents.out"
+reg_as 0
+has "regression: a loop at 0 lets it run" "SOURCE_DIR not found" "$(cat "$T/reg-agents.out")"
+reg_as all AGENT_USERS=0
+has "regression: a given 0 wins" "SOURCE_DIR not found" "$(cat "$T/reg-agents.out")"
+reg_as all HARNEST_HELD_LOCK="1 run-loop"
+has "regression: under a driver's lock that driver's 0 stands" "SOURCE_DIR not found" "$(cat "$T/reg-agents.out")"
+if [ -n "$had_state" ]; then printf '%s\n' "$had_state" > "$T/h/logs/loop/state.json"; else rm -f "$T/h/logs/loop/state.json"; fi
+rm -rf "$T/ra"
 
 # --- 10. lib/features-pass.sh on the mini-ai test bed, and the closures it
 # answers (the mini-ai loop's claims, deploys and code passes are

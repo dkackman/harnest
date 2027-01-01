@@ -297,6 +297,28 @@ for f in refused.loop.log lem.out lem.loop.log lem.calls lem.prompt.chunk.md lem
   eq "parity: $f" "" "$d"
 done
 
+# --- the Python driver holds lem's own regression_skip_cases back too (the bash one does not)
+cat > "$T/h/regression-suite-tinyheld.md" <<'EOM'
+# tiny suite with a case the profile holds back on lem
+## Fixtures
+none
+### S-F001 — first
+steps
+### C-F1665 — dw setup on the host
+steps
+EOM
+held() { : > "$FAKE_CLAUDE_LOG"; : > "$T/h/logs/loop.log"; reg py held.out PLUGIN_TREE="$T/plugin" CASES_PER_SESSION=1 "$@" -- smoke regression-suite-tinyheld.md; }
+held
+eq  "py lem held: exits cleanly" 0 $?
+eq  "py lem held: one chunk and a sweep" 2 "$(calls)"
+has "py lem held: the chunk is the other case" "smoke session 1 of 1: S-F001 ---" "$(cat "$T/h/logs/loop.log")"
+has "py lem held: logged as skipped, and why" "REGRESSION-SKIP: C-F1665 held back (regression_skip_cases: not run on this server)" "$(cat "$T/py/held.out")"
+has "py lem held: and counted" "1 case(s) skipped" "$(cat "$T/py/held.out")"
+held TARGET_SKIP_CASES=
+eq  "py lem held: an empty TARGET_SKIP_CASES hands it out" 3 "$(calls)"
+fails "  with nothing skipped" grep -q "REGRESSION-SKIP" "$T/py/held.out"
+rm -f "$T/h/regression-suite-tinyheld.md"
+
 # --- R18: as harnest-tester a level's sessions edit a suite tree, which the driver lands. The
 # fake sudo runs what follows agent-exec as this user (test-fleet.sh has the same one).
 if id harnest-tester >/dev/null 2>&1 && id -Gn | tr ' ' '\n' | grep -qx harnest-consumer; then

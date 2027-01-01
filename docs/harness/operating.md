@@ -55,7 +55,7 @@ scripts/loop.zsh dashboard                # print the dashboard address
 ./run-digest.sh                           # everything waiting on you, with the commands to act on it
 ./scripts/file-advisory.sh --list         # private security findings
 
-# Regression (run-regression.sh takes the same levels, but only at AGENT_USERS=0, which is what unset means to it)
+# Regression (run-regression.sh takes the same levels, but only at AGENT_USERS=0: unset in the loop's checkout, it refuses unless the loop is at 0)
 python3 -m harness.drivers.regression [smoke|complete|model-specific|security|preflight|all]
 DW_TARGET=mini-ai python3 -m harness.drivers.regression smoke
 python3 -m harness.drivers.fleet --plan all   # where each case would run, across servers
@@ -67,7 +67,7 @@ scripts/fleet-resume.sh                       # re-run the cases the last fleet 
 scripts/testbed.sh <lem|mini-ai> status|update|restart|logs
 
 # Occasional
-AGENT_USERS=all ./run-features.sh         # lead design/decompose by hand (the loop runs these); give the loop's value, unset runs it as you
+./run-features.sh                         # lead design/decompose by hand (the loop runs these), at the loop's AGENT_USERS
 ./run-curate.sh / ./run-retro.sh          # suite curation audit / harness retro
 ./run-release.sh <version> freeze|check|review|notes|gates|cut
 ./run-bench.sh                            # implementer replay benchmark (offline)

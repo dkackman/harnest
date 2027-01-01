@@ -163,7 +163,8 @@ Twenty-nine files:
 - `test-ratchet.sh`: the architecture ratchet (`lib/arch_ratchet.py`, the guard's
   `arch_gate`) on fixture repos with a stand-in `arch_metrics.py`.
 - `test-regression-py.sh`: the Python regression driver against `run-regression.sh`, same
-  scenarios, outputs diffed (parity).
+  scenarios, outputs diffed (parity); and, for the Python one alone, lem's own
+  `regression_skip_cases` held back.
 - `test-release.sh`: `lib/release.sh`'s gate markers, board check, findings validation and
   notes insertion.
 - `test-requirements-py.sh`: the requirements generator (`harness/drivers/requirements.py`)

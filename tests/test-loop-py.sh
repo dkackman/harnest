@@ -649,6 +649,26 @@ s_features() {
   ok  "  and so is its stop flag" test -e "$T/h/logs/stop-after-cycle"
   eq  "  and its state.json" '{"live": true}' "$(cat "$T/h/logs/loop/state.json")"
   eq  "run-features: nothing deployed" "" "$(cat "$T/deploys")"
+  # unset, in the loop's checkout, is what the loop runs at; a given value wins
+  mkdir "$T/ra"; ln -s "$T/h" "$T/ra/harnest"
+  feat_as() {  # <recorded> [VAR=value ...]: with nothing of the lead's waiting
+    echo "{\"agent_users\": \"$1\"}" > "$T/h/logs/loop/state.json"; shift
+    (cd "$T/h" && env -u AGENT_USERS AGENT_ROOT="$T/ra" FAKE_GH_BOARD="$T/board.json" TICKET_REPO=o/r HARNESS_REPO=h/r \
+       TICKET_OWNER=dkackman SOURCE_DIR="$T/src" PLUGIN_TREE="$T/plugin" LEAD_TREE="$T/lead" LOOP_POLL_SECS=5 \
+       ONLY_ISSUES=161 "$@" ./run-features.sh) > "$T/loop.out" 2>&1
+  }
+  feat_as consumer
+  eq  "run-features: runs at the loop's AGENT_USERS" 0 $?
+  has "  and says so" "AGENT_USERS=consumer, as the loop runs" "$(cat "$T/loop.out")"
+  feat_as all
+  eq  "run-features: at the loop's all, a SOURCE_DIR is refused" 1 $?
+  has "  by the driver, which was handed the value" "SOURCE_DIR is set, which AGENT_USERS=all does not support" "$(cat "$T/loop.out")"
+  feat_as all AGENT_USERS=0
+  eq  "run-features: a given 0 wins" 0 $?
+  fails "  and nothing is taken from the loop" grep -q "as the loop runs" "$T/loop.out"
+  feat_as nonsense
+  eq  "run-features: a recorded value that is no mode stops it" 1 $?
+  has "  saying so" "expected one of" "$(cat "$T/loop.out")"
   kill "$live" 2>/dev/null
 }
 scenario features s_features

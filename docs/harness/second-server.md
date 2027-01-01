@@ -180,10 +180,11 @@ system prompt:
 - **Security probes:** Linux-only paths get macOS stand-ins for reads, and leak checks
   also catch `/Users/` and `/private/`.
 
-The single-server drivers never hand out the cases in `TARGET_SKIP_CASES` on another target; the
-fleet reads only the server's `regression_skip_cases` in `targets/dw/profile.toml`. The
-default for mini-ai is S-F079, C-F005, C-F007, C-F023 and C-F047, each of which can run a 64 GB
-machine out of memory. It logs them as skipped. `all` on another target is smoke, complete
+The Python drivers never hand out a server's `regression_skip_cases` (`targets/dw/profile.toml`),
+lem's included. `TARGET_SKIP_CASES`, when set, replaces that list for `harness.drivers.regression`;
+the fleet ignores it. `run-regression.sh` reads only `TARGET_SKIP_CASES`, and only on another
+target than lem. The list for mini-ai is S-F079, C-F005, C-F007, C-F023 and C-F047, each of which
+can run a 64 GB machine out of memory. The single-server drivers log them as skipped. `all` on another target is smoke, complete
 and security. `model-specific` runs only when you
 name it, since H3 and LTX at full size are a memory risk on 64 GB of unified memory.
 

@@ -10,6 +10,8 @@ refuses to; at AGENT_USERS=0 both still run the bash driver. Started in the live
 without an AGENT_USERS, it takes the loop's (agent_user.recorded_mode).
 
 Where it differs:
+- a server's regression_skip_cases (targets/dw/profile.toml) hold on every
+  server; run-regression.sh holds cases back on another server than lem only;
 - the session runs in its own process group, and stopping the driver
   stops the session (harness/session.py);
 - tool-result sizes are counted on the decoded text: jq 1.7.1's raw-input
@@ -469,15 +471,14 @@ class Regression:
             self.log.say(f"[{self.rpfx}:{level}] could not read case ids from {suite_file}")
             raise Abort(1)
         held = []
-        if sfx:
-            for cid in self.skip_cases:
-                if cid not in ids_in_file:
-                    continue
-                held.append(cid)
-                self.level_skips += 1
-                self.log.say(
-                    f"[{self.rpfx}:{level}] REGRESSION-SKIP: {cid} memory (TARGET_SKIP_CASES: not run on this server)"
-                )
+        # lem's are held for other reasons than memory (targets/dw/profile.toml)
+        why = "memory (TARGET_SKIP_CASES" if sfx else "held back (regression_skip_cases"
+        for cid in self.skip_cases:
+            if cid not in ids_in_file:
+                continue
+            held.append(cid)
+            self.level_skips += 1
+            self.log.say(f"[{self.rpfx}:{level}] REGRESSION-SKIP: {cid} {why}: not run on this server)")
         held_clause = (
             (
                 " Never run these cases on this server, whatever the suite says; the driver already counted "
@@ -549,7 +550,7 @@ class Regression:
                     head,
                 )
 
-        if sfx:
+        if sfx or held:
             self.log.say(
                 f"[{self.rpfx}:{level}] {self.level_skips} case(s) skipped, {self.level_differs} expectation(s) "
                 "differ on this server (REGRESSION-SKIP / REGRESSION-DIFFERS lines above)"

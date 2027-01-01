@@ -22,7 +22,9 @@
 #   REGRESSION_BUDGET_USD=0 ./run-regression.sh  # no per-session cap (default $6)
 #
 # Runs only at AGENT_USERS=0. With agent users on, use
-# `python3 -m harness.drivers.regression` (same arguments) or the fleet.
+# `python3 -m harness.drivers.regression` (same arguments) or the fleet. In the
+# loop's checkout unset means the loop's own value, so there it refuses too
+# unless the loop runs at 0 or you give 0.
 #
 # Waits for the loop if it is running (logs/.driver.lock), and stops the
 # run when a session reports the MCP server unreachable (REGRESSION-ABORT).
@@ -78,13 +80,20 @@
 set -euo pipefail
 
 # R18: agent users need the Python drivers (harness.drivers.regression and
-# fleet), which put their trees under AGENT_ROOT; this one runs only at 0
-case "${AGENT_USERS:-0}" in
+# fleet), which put their trees under AGENT_ROOT; this one runs only at 0.
+# Unset in the loop's checkout is the loop's value (harness/agent_user.py
+# recorded_mode), unless a driver started this one under its lock: that
+# driver has already settled on 0, whatever an earlier loop recorded
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+users="${AGENT_USERS:-}"
+if [ -z "$users" ] && [ -z "${HARNEST_HELD_LOCK:-}" ]; then
+  users="$(PYTHONPATH="$REPO" python3 -m harness.agent_user recorded "$REPO")" || exit 1
+fi
+case "${users:-0}" in
   0) ;;
-  *) echo "AGENT_USERS=$AGENT_USERS needs the Python regression driver (python3 -m harness.drivers.regression); run-regression.sh runs only at AGENT_USERS=0" >&2; exit 1 ;;
+  *) echo "AGENT_USERS=$users needs the Python regression driver (python3 -m harness.drivers.regression); run-regression.sh runs only at AGENT_USERS=0" >&2; exit 1 ;;
 esac
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tsfx="$( [ "${DW_TARGET:-lem}" = lem ] || echo "-$DW_TARGET" )"   # per-target clones, as in the loop
 SOURCE_DIR="${SOURCE_DIR:-$HOME/src/dkackman/dw-agent$tsfx}"          # the agents' clone (harness/drivers/loop.py)
 PLUGIN_TREE="${PLUGIN_TREE:-$HOME/src/dkackman/dw-agent-plugin$tsfx}"  # origin/develop, shared with this target's loop
