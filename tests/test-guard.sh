@@ -1293,8 +1293,10 @@ for r in implementer consumer; do
   row 2 $r "" $none 'gh issue create --repo $R --title "x $Y" --body x'
   row 2 $r "" $none 'gh issue comment 5 --repo $R --body "x $Y"'  # an unassigned $VAR in a body: the guard never read it
   row 0 $r "" $none 'gh -R $R issue view 5'
-  row 0 $r "" $none 'gh issue view 5 --repo=$R --json labels > $OUT'
+  row 0 $r "" $none 'gh issue view 5 --repo=$R --json labels > /tmp/out.json'
 done
+row 0 implementer "" $none 'gh issue view 5 --repo=$R --json labels > $OUT'
+row 2 consumer "" $none 'gh issue view 5 --repo=$R --json labels > $OUT'  # a consumer's redirect names its file
 row 0 implementer "" $none 'gh api repos/$R/issues/5'
 # "$(cat <<'EOF' ... EOF)" is literal text: read as the value it is
 for r in implementer consumer; do
@@ -1456,7 +1458,7 @@ done
 row 0 consumer "" $none "gh issue comment 5 --body-file $T/plain3.md"
 # a line continuation (backslash-newline) joins a line; it is not a word
 for r in implementer consumer; do
-  row 0 $r "" $none "cat > $T/cv.md <<'EOF'${nl}ok${nl}EOF${nl}gh issue comment 5 --body-file $T/cv.md && \\${nl}gh issue edit 5 --add-label bug"
+  row 0 $r "" $none "cat > /tmp/dw-guard-cv.md <<'EOF'${nl}ok${nl}EOF${nl}gh issue comment 5 --body-file /tmp/dw-guard-cv.md && \\${nl}gh issue edit 5 --add-label bug"
 done
 # fix round 4: an escaped backslash (\\) ends a line; only an unescaped one continues it
 for r in implementer consumer; do
@@ -1777,6 +1779,57 @@ for r in implementer consumer; do
   row 0 $r "" $none 'timeout 60 pytest -k "$K"'
   row 0 $r "" $none 'nice -n 5 make "$TARGET"'
 done
+# --- a consumer's redirect writes only to /dev/null or under /tmp: Edit and Write are held to the
+# add-only rules, and a redirect into the same files would go round them
+ln -s "$HARNEST" "/tmp/dw-redir-link-$$"
+for f in regression-suite-smoke.md "$HARNEST/regression-suite-smoke.md" contract/cases/C-F001.json \
+  regression-perf/S-P001.jsonl regression-perf/mini-ai/S-P001.jsonl qa-bible.md ./notes.md; do
+  for op in '>' '>>' '>|' '1>' '2>' '&>' '&>>' '>&' '<>' '>!'; do
+    row 2 consumer "" $none "date $op $f"
+  done
+  row 2 consumer "" $none "date >$f"
+  row 2 consumer "" $none "> $f"
+  row 2 consumer "" $none "> $f date"
+done
+S=regression-suite-smoke.md tab=$'\t'
+for c in "date > /tmp/a > $S" "date 2>&1 > $S" "(date) > $S" "{ date; } > $S" "(date > $S)" "date; date > $S" \
+  "date${nl}date > $S" "date > \\${nl}$S" "echo \"\$(date > $S)\"" "echo \$(echo ')' > $S)" "echo \`date > $S\`" \
+  "echo \"\`date > $S\`\"" "echo \"\$(echo \"\$(date > $S)\")\"" "wc -l <(date > $S)" "cat > $S <<'EOF'${nl}x${nl}EOF" \
+  "cat <<'EOF' > $S${nl}x${nl}EOF" "cat <<EOF${nl}\$(date > $S)${nl}EOF" "cat <<'EOF'${nl}x${nl}EOF${nl}date > $S" \
+  "date # it's${nl}date > $S # '" "echo a\\${nl}#b > $S" "echo \$((1<<2))${nl}date > $S${nl}2" \
+  "((1<<2))${nl}date > $S${nl}2" "cat <<E(${nl}date > $S${nl}E" "((1 # 2)) > $S" "date \$\$'\\'' > $S #'" "{# it's${nl}date > $S # it's${nl}}" "{# a${nl}date > $S${nl}}" \
+  "date \"+\$({case x in x) date > $S;; esac})\"" "echo \$(\\${nl}(1<<'2'${nl}\$(date > $S)${nl}2${nl}))" "(date; date) > /tmp/a.txt" \
+  "date # > x" "date & date > $S" "date \"+\$(ca\\${nl}se x in \$(echo x)) date > $S;; esac)\"" "cat <\\${nl}<<'E'${nl}date > $S${nl}E" "date &!# '${nl}date > $S${nl}#'" "date >>&1" "date >&1-" "date \$(wc -l <<'E'${nl}E) > $S${nl}E${nl})" "fish <<'E'${nl}date > $S${nl}E" "BASH <<'E'${nl}date > $S${nl}E" ".<<'E' /dev/stdin${nl}date > $S${nl}E" \
+  "cat <<E${nl}\$(sh <<'F'${nl}date > $S${nl}F${nl})${nl}E" ". /dev/stdin <<'E'${nl}date > $S${nl}E" "sh <<-'E'${nl}cat <<F${nl}${tab}F${nl}date > $S${nl}F${nl}E" \
+  "cat <<'E' | \\${nl}sh${nl}date > $S${nl}E" "{ cat <<'E'${nl}date > $S${nl}E${nl}} | b\\ash" "cat <<E | sh${nl}echo #\$1<<2 > $S${nl}E" "cat <<E | sh${nl}# \$(date > $S)${nl}E" "cat <<E | sh${nl}'\$(date > $S)'${nl}E" \
+  "echo \"\$\$(echo \" > $S #)\"" "echo \$\$'\\' > $S #'" "cat <<-E${nl}\$(cat <<'F'${nl}${tab}F${nl}date > $S${nl}F${nl})${nl}E" "cat <<E${nl}\$(echo ')' > $S)${nl}E" "cat <<E${nl}\$(echo \")\" > $S)${nl}E" \
+  "cat <<E${nl}\\\\\" # \$(date > $S)${nl}\\\\\"${nl}E" "cat <<E${nl}E\\${nl}${nl}date > $S${nl}E" "((')) > $S #'" "(date # )) > $S" "wc <()#> $S" "echo a(#| # > $S)" "(cat <<E)${nl}date > $S${nl}E" \
+  "echo \"\${x:-\$(date > $S)}\"" "echo \$(case x in x) date > $S;; esac)" \
+  "$HARNEST/scripts/perf-check.sh S-P001 wall warm 3 > $S" \
+  "date > \"$S\"" "date > '$S'" "date > \$'$S'" "f=$S; date > \$f" "date > \$HARNEST_SESSION_TREE/$S" \
+  "cd $HARNEST && date > $S" "date > ~/$S" "date > /tmp/../$HARNEST/$S" "date > /tmp/.\\./x" "date > /tmp/\$X" \
+  "date > /tmp/{a,b}" "date > /tmp/*" "date > /tmp" "date > /tmpx/a" "date > /dev/../$HARNEST/$S" \
+  "date > /tmp/dw-redir-link-$$/$S" "date > /tmp/\$(date)" "date >" "date > >(wc -l)"; do
+  row 2 consumer "" $none "$c"
+done
+for c in "date > /tmp/a.txt" "date >> /tmp/a.txt" "date >/private/tmp/a.txt" "date > '/tmp/a b.txt'" "date &> /tmp/a.txt" \
+  "date >| /tmp/a.txt" "ls ~/a/*.json 2>/dev/null | head -3; date" "date \"+\$(date +%s) \$HOME\" 2>/dev/null" "date && \\${nl}  date \\${nl}  > /tmp/a.txt" "date > /dev/null 2>&1" "date 2>/dev/null" "date &>/dev/null" "date >&2" "date 2>&-" \
+  "cat > /tmp/a.md <<'EOF'${nl}> quoted > $S${nl}it's${nl}EOF" \
+  "cat <<'EOF' > /tmp/a.md${nl}> $S${nl}EOF" "echo \"a > $S\"" "echo 'a > $S'" "echo a \\> $S" \
+  "gh issue comment 5 --body 'x > $S'" "gh issue create --repo o/r --title \"the source clip isn't here\" --body \"\$(cat <<'EOF'${nl}> x${nl}EOF${nl})\"" "gh issue comment 5 --title 'ran (x). Then y' --body \"\$(cat <<'EOF'${nl}> x${nl}EOF${nl})\"" "gh issue view 5 --json body --jq '.body | length > 3' 2>/dev/null" \
+  "gh issue comment 5 --body \"\$(cat <<'EOF'${nl}> it's \"quoted${nl}> $S${nl}EOF${nl})\"" "wc -l < $S"; do
+  row 0 consumer "" $none "$c"
+done
+# a harness checkout kept under /tmp is still the harness
+mkdir -p "/tmp/dw-redir-root-$$"
+jq -n --arg c "date > /tmp/dw-redir-root-$$/$S" '{tool_name: "Bash", tool_input: {command: $c}, transcript_path: "/nonexistent", cwd: "/tmp"}' \
+  | genv HARNEST_SESSION_TREE="/tmp/dw-redir-root-$$" gd consumer >/dev/null 2>&1
+eq "consumer redirect into a session tree under /tmp" 2 $?
+rm -f "/tmp/dw-redir-link-$$"; rmdir "/tmp/dw-redir-root-$$"
+# the rule is the consumer's alone
+row 0 implementer "" $none 'date > notes.md'
+row 0 curator "" $none 'date > notes.md'
+
 # --- ui-check (Task 8b): the consumer runs node only as the fixed runner on a /tmp/dw-ui-*.json spec
 uic="$HARNEST/tools/ui-check/ui-check.mjs"
 uspec="/tmp/dw-ui-guard-$$.json"

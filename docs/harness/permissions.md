@@ -110,6 +110,15 @@ them all by role):
   `git diff *`, which would write any file with it;
 - `status:verified` from the reviewer, which closes as `completed` without an MCP call
   and marks it `status:reviewed` instead.
+- a consumer's shell redirect that can write, unless its target is `/dev/null` or a literal absolute
+  path under `/tmp` (outside this harness checkout and the session tree). The add-only rules read only `Edit` and
+  `Write`, while the allowlist's path rules for those two also cover a redirect's target, so without
+  this a redirect could go round them into the suite files, `contract/cases`, `regression-perf/` or
+  `qa-bible.md`. Quoted text handed to a shell, `eval` or `trap` is not read; the consumer allowlist runs none of
+  them. The line is read as zsh, the agents' shell, reads it, not as bash 3.2 does.
+  A variable, `~`, glob or relative path as the target is refused, and so is a line holding a `>`, quoted
+  or not, that is not all plain forms: words, simple quotes, `$NAME`, a `"$(cat <<'EOF' … EOF)"` body, pipes,
+  `&&` and `;`, but no comment, group or nested substitution (`REDIRECT_TOKEN` in `guard.py`).
 
 Reply size (harnest#422): `guard_settings consumer` also installs
 `agent-settings/hooks/reply_size.py`, a `PostToolUse` hook on `mcp__.*`. It hands the agent one

@@ -307,6 +307,9 @@ and any `Edit`/`Write` under `tools/ui-check`.
 It also refuses an `Edit`/`Write` to a suite file that removes or changes a committed
 line other than a `pending:` line ("The regression suites").
 
+It also refuses a shell redirect to anywhere but `/dev/null` or a plain `/tmp/...` path, and a `>` on a
+line with a comment, group or nested substitution.
+
 It also refuses any `python` but the contract runner's and the dw setup runner's one form
 each, any `Edit`/`Write` under `tools/dw-setup`, a change to a committed
 `contract/cases/<ID>.json`, and `runner: script` on a committed or `pending:` case ("Script
