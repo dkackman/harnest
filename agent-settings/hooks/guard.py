@@ -154,7 +154,7 @@ consumer (tester, regression):
     edit with nothing to verify; it still may not add status:verified
   - the same exactly-one-owner rule
   - perf-check and file-advisory run only as `<HARNEST_ROOT>/scripts/<name>.sh`, alone on the line,
-    and git writes no file (--output): the consumer may Write under /tmp, so any other path or
+    and git writes no file (--output; every role but the implementer): the consumer may Write under /tmp, so any other path or
     interpreter would run whatever it wrote to the cwd or sys.path first
   - node only as the UI runner (Task 8b): `node <HARNEST_ROOT>/tools/ui-check/ui-check.mjs
     /tmp/dw-ui-<name>.json`, alone on the line, the spec a regular file in /tmp (no symlink, at
@@ -3638,8 +3638,15 @@ def consumer_git_rule(words):
                 "the consumer reads no source: --git-dir/--work-tree/-C/--no-index reach another tree. "
                 "Work through the dw tools and the issue text."
             )
-        if w.startswith("--ou") and not w.startswith("--output-indicator-"):
-            deny("a consumer's git writes no file: no --output. Read what the command prints.")
+
+
+def git_output_rule(words):
+    """Only the implementer's sessions write a tree: a read-only role's allowlist takes `git diff *`, and
+    `git diff --output=<file>` writes any file."""
+    if os.path.basename(words[0]) != "git":
+        return
+    if any(w.startswith("--ou") and not w.startswith("--output-indicator-") for w in words[1:]):
+        deny("git writes no file in this session: no --output. Read what the command prints.")
 
 
 HARNESS_SCRIPTS = ("perf-check.sh", "file-advisory.sh")
@@ -4390,6 +4397,8 @@ def main():
             continue
         if role == "consumer":
             consumer_git_rule(words)
+        if role != "implementer":
+            git_output_rule(words)
         if role in ("implementer", "lead"):
             implementer_api_rule(words)
         if role in ("implementer", "lead"):

@@ -98,7 +98,7 @@ MCP_CONFIG_PATH="$(mcp_config_file "$DW_URL" "$DW_TOKEN")" || { echo "[features]
 LEAD_DESIGN_FLAGS=(
   --mcp-config "$MCP_CONFIG_PATH"
   --strict-mcp-config
-  "${ISOLATION_FLAGS[@]}"
+  "${NO_SETTINGS_FLAGS[@]}"
   --tools "$LEAD_DESIGN_TOOLS"
   "${LEAD_DESIGN_PERMISSION_FLAGS[@]}"
 )

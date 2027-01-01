@@ -14,6 +14,17 @@ REVIEWER_TOOLS = "Bash,Read,Glob,Grep,ToolSearch,TodoWrite"
 LEAD_DESIGN_TOOLS = "Bash,Read,Write,Glob,Grep,ToolSearch,Agent,WebFetch,TodoWrite"
 CURATOR_REVIEW_TOOLS = "Bash,Read,Edit,Write,Glob,Grep,ToolSearch,TodoWrite"
 DELEGATE_TOOLS = "Bash,Read,Write,Glob,Grep,ToolSearch,TodoWrite"
+# No settings file at all, for a session that reads dw's tree: a project or local file's allow rules
+# add to the role's list. dw's committed settings.json allows pip, pytest and curl (once its folder is
+# trusted), and a settings.local.json, which needs no trust, is read from the main checkout, where a
+# build session can write one. What is lost with them is dw's CLAUDE.md: the prompts say to Read it.
+NO_SETTINGS = ["--setting-sources="]
+# Write and Edit under /tmp, where a session stages its text. The CLI matches a path only in an Edit
+# rule, which covers Write too: Write(/tmp/**) is accepted and matches nothing. `//` is an absolute
+# path; macOS's /tmp is /private/tmp.
+STAGING = ("Edit(//tmp/**)", "Edit(//private/tmp/**)")
+# What a curator's ruling changes: a suite file, and the script case beside one. `/` is the session's cwd.
+CURATOR_WRITABLE = ("Edit(/regression-suite-*.md)", "Edit(/contract/cases/*.json)")
 NO_MCP = ["--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": {}}, separators=(",", ":"))]
 
 
@@ -53,7 +64,7 @@ def delegate():
     swaps the labels the ruling names. No MCP, no edits. The guard lets it act on a ruling only
     after its own comment on that issue."""
     return [
-        *session.ISOLATION_FLAGS,
+        *NO_SETTINGS,
         "--tools",
         DELEGATE_TOOLS,
         *_dontask(
@@ -61,8 +72,7 @@ def delegate():
             *NO_MCP,
             "--allowedTools",
             *("ToolSearch", "TodoWrite", "Read", "Glob", "Grep"),
-            # /tmp three ways: the prompt's form, the absolute rule form, and where macOS puts it
-            *("Write(/tmp/**)", "Write(//tmp/**)", "Write(//private/tmp/**)"),
+            *STAGING,
             *("Bash(gh issue *)", "Bash(date *)", "Bash(wc *)"),
             *("Bash(git log *)", "Bash(git status*)", "Bash(git diff *)", "Bash(git show *)", "Bash(git blame *)"),
             "--disallowedTools",
@@ -74,24 +84,28 @@ def delegate():
 
 def lead_design(mcp):
     """The feature lead's design and decompose sessions (R11): source and dw discovery read-only.
-    Write stages a plan or a stage body in /tmp; staying out of the checkout is on the prompt. `gh
-    api PATCH` edits the plan comment in place: every agent posts as one login, so `gh issue comment
-    --edit-last` would edit Don's reply. Agent is the one read-only Explore sweep a design owes; a
-    subagent inherits this list. The guard refuses status:plan-approved."""
+    Write stages a plan or a stage body in /tmp, and nowhere else. `gh api PATCH` edits the plan
+    comment in place: every agent posts as one login, so `gh issue comment --edit-last` would edit
+    Don's reply. Agent is the one read-only Explore sweep a design owes; a subagent inherits this
+    list. `file` needs no rule: the CLI lets the plain command run, and a rule would add `file -C`,
+    which writes. The guard refuses status:plan-approved."""
     dw = (
         "list_workflows list_guides list_pipelines list_classes list_tasks get_server_info get_schema get_guide "
         "get_class get_task get_pipeline_signature get_workflow list_workspaces list_jobs get_job list_gallery "
         "get_gallery_metadata list_assets"
     )
     return [
+        *NO_SETTINGS,
         "--tools",
         LEAD_DESIGN_TOOLS,
         *_dontask(
             "lead",
             "--allowedTools",
             *[f"mcp__{mcp}__{t}" for t in dw.split()],
-            *("ToolSearch", "WebFetch", "TodoWrite", "Agent", "Read", "Glob", "Grep", "Write"),
-            *("Bash(gh issue *)", "Bash(gh api -X PATCH repos/*/issues/comments/*)", "Bash(date *)", "Bash(file *)"),
+            *("ToolSearch", "WebFetch", "TodoWrite", "Agent", "Read", "Glob", "Grep"),
+            *STAGING,
+            *[f"Bash(gh issue {sub} *)" for sub in ("view", "list", "create", "comment", "edit", "close")],
+            *("Bash(gh api -X PATCH repos/*/issues/comments/*)", "Bash(date *)"),
             *("Bash(git log *)", "Bash(git status*)", "Bash(git diff *)", "Bash(git show *)", "Bash(git blame *)"),
             "--disallowedTools",
             *session.RELEASE_KEY_RULES,
@@ -101,9 +115,9 @@ def lead_design(mcp):
 
 def curator_review(mcp):
     """The curator's ruling on a suite-change request: it applies what it approves, so it gets Edit
-    (unscoped by path, as the tester's; the prompt limits it to the suite files). Write stages the
-    ruling in /tmp, as a multi-line command never matches a Bash rule. Read-only dw discovery confirms
-    a renamed tool. The guard refuses lifting Don's owner:don and adding status:plan-approved."""
+    on the suite files and the contract cases (CURATOR_WRITABLE). Write stages the ruling in /tmp, as
+    a multi-line command never matches a Bash rule. Read-only dw discovery confirms a renamed tool.
+    The guard refuses lifting Don's owner:don and adding status:plan-approved."""
     dw = ("get_schema", "list_tasks", "get_task", "list_workflows", "get_workflow", "get_guide", "list_guides")
     return [
         "--tools",
@@ -112,7 +126,9 @@ def curator_review(mcp):
             "curator",
             "--allowedTools",
             *[f"mcp__{mcp}__{t}" for t in dw],
-            *("ToolSearch", "TodoWrite", "Read", "Glob", "Grep", "Edit", "Write"),
+            *("ToolSearch", "TodoWrite", "Read", "Glob", "Grep"),
+            *CURATOR_WRITABLE,
+            *STAGING,
             *("Bash(gh issue *)", "Bash(date *)", "Bash(wc *)"),
             *("Bash(git log *)", "Bash(git diff *)", "Bash(git show *)"),
             "--disallowedTools",

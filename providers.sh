@@ -411,15 +411,19 @@ CONSUMER_PERMISSION_FLAGS=(
     "${CONSUMER_PLUGIN_CACHE_RULES[@]}"
 )
 
+# Write and Edit under /tmp, and no settings file at all: harness/passes/flags.py
+# (STAGING, NO_SETTINGS) says why each is spelled as it is.
+STAGING_RULES=("Edit(//tmp/**)" "Edit(//private/tmp/**)")
+NO_SETTINGS_FLAGS=(--setting-sources=)
+
 # Permission flags for the feature lead's design and decompose sessions
 # (roadmap R11). Read-only against the source checkout (Read/Glob/Grep and
 # read-only git: no Edit, no git writes, no ssh, no curl), read-only dw
 # discovery, gh issue, and WebFetch for links an issue cites. This was the
 # researcher's fence until R12 folded that role into the lead's design
 # session. On top of it, what these sessions write:
-# - Write, to stage a plan or stage body in /tmp. Unscoped by path like
-#   the tester's, so staying out of the checkout is on the prompt, as it is
-#   there.
+# - Write, to stage a plan or stage body in /tmp and nowhere else
+#   (STAGING_RULES).
 # - gh api PATCH on issue comments, to edit the plan in place. Every agent
 #   posts as the same login, so `gh issue comment --edit-last` would edit
 #   Don's reply rather than the plan.
@@ -441,9 +445,10 @@ LEAD_DESIGN_PERMISSION_FLAGS=(
     "mcp__dw__list_workspaces" "mcp__dw__list_jobs" "mcp__dw__get_job"
     "mcp__dw__list_gallery" "mcp__dw__get_gallery_metadata" "mcp__dw__list_assets"
     "ToolSearch" "WebFetch" "TodoWrite" "Agent"
-    "Read" "Glob" "Grep" "Write"
-    "Bash(gh issue *)" "Bash(gh api -X PATCH repos/*/issues/comments/*)"
-    "Bash(date *)" "Bash(file *)"
+    "Read" "Glob" "Grep" "${STAGING_RULES[@]}"
+    "Bash(gh issue view *)" "Bash(gh issue list *)" "Bash(gh issue create *)"
+    "Bash(gh issue comment *)" "Bash(gh issue edit *)" "Bash(gh issue close *)"
+    "Bash(gh api -X PATCH repos/*/issues/comments/*)" "Bash(date *)"
     "Bash(git log *)" "Bash(git status*)" "Bash(git diff *)" "Bash(git show *)" "Bash(git blame *)"
   "${RELEASE_KEY_DENY[@]}"
 )
@@ -488,9 +493,7 @@ DELEGATE_PERMISSION_FLAGS=(
   --strict-mcp-config --mcp-config '{"mcpServers":{}}'
   --allowedTools
     "ToolSearch" "TodoWrite" "Read" "Glob" "Grep"
-    # /tmp three ways: the prompt's form, the absolute rule form, and where
-    # macOS puts it (the session's own scratchpad is under /private/tmp).
-    "Write(/tmp/**)" "Write(//tmp/**)" "Write(//private/tmp/**)"
+    "${STAGING_RULES[@]}"
     "Bash(gh issue *)" "Bash(date *)" "Bash(wc *)"
     "Bash(git log *)" "Bash(git status*)" "Bash(git diff *)" "Bash(git show *)" "Bash(git blame *)"
   --disallowedTools "${RELEASE_KEY_RULES[@]}" "Edit" "WebFetch" "WebSearch"
@@ -522,8 +525,7 @@ ISOLATION_FLAGS_RELEASE=(--setting-sources local)
 
 # Permission flags for the curator's review sessions (run-loop.sh,
 # curator_pass). The curator rules on suite-change requests and applies the
-# ones it approves, so it gets Edit on this repo's files. Edit is unscoped
-# by path, as it is for the tester; the prompt limits it to the suite files.
+# ones it approves, so it gets Edit on the suite files and contract cases.
 # Write stages the ruling comment in /tmp: a permission rule never matches a
 # Bash command with a newline in it, so a multi-line `gh issue comment --body`
 # is denied (#47-#49, 2026-10-03) while `--body-file` is one line.
@@ -538,7 +540,8 @@ CURATOR_REVIEW_PERMISSION_FLAGS=(
   --allowedTools
     "mcp__dw__get_schema" "mcp__dw__list_tasks" "mcp__dw__get_task"
     "mcp__dw__list_workflows" "mcp__dw__get_workflow" "mcp__dw__get_guide" "mcp__dw__list_guides"
-    "ToolSearch" "TodoWrite" "Read" "Glob" "Grep" "Edit" "Write"
+    "ToolSearch" "TodoWrite" "Read" "Glob" "Grep"
+    "Edit(/regression-suite-*.md)" "Edit(/contract/cases/*.json)" "${STAGING_RULES[@]}"
     "Bash(gh issue *)" "Bash(date *)" "Bash(wc *)"
     "Bash(git log *)" "Bash(git diff *)" "Bash(git show *)"
   "${RELEASE_KEY_DENY[@]}"
