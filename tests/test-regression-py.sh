@@ -319,11 +319,16 @@ eq  "py lem held: an empty TARGET_SKIP_CASES hands it out" 3 "$(calls)"
 fails "  with nothing skipped" grep -q "REGRESSION-SKIP" "$T/py/held.out"
 held TARGET_SKIP_CASES=S-F001
 has "py lem held: a set TARGET_SKIP_CASES is named as the reason" "REGRESSION-SKIP: S-F001 held back (TARGET_SKIP_CASES:" "$(cat "$T/py/held.out")"
+held TARGET_SKIP_CASES="S-F001 S-F001"
+eq  "py lem held: an ID listed twice still leaves the other case to run" 2 "$(calls)"
+has "  and is counted once" "1 case(s) skipped" "$(cat "$T/py/held.out")"
 # every case named is held: no session, whatever an older run left in the last-session file
+held REGRESSION_CASES=C-F1665
+eq  "py lem all held: no sweep either" 0 "$(calls)"
 echo "REGRESSION-ABORT: an older run's" > "$T/h/logs/.last-session.regression"
 held REGRESSION_CASES=C-F1665
-eq  "py lem all held: exits cleanly" 0 $?
-eq  "py lem all held: no session, not even the sweep" 0 "$(calls)"
+eq  "py lem all held: an older run's abort is not read as this one's" 0 $?
+eq  "  nor a session started" 0 "$(calls)"
 has "py lem all held: says so" "every case to run is held back on this server, skipping" "$(cat "$T/py/held.out")"
 rm -f "$T/h/regression-suite-tinyheld.md" "$T/h/logs/.last-session.regression"
 

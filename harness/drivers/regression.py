@@ -295,7 +295,8 @@ class Regression:
             raise Abort(1)
         self.cases_per_session = int(self.cases_per_session)
         skip = os.environ.get("TARGET_SKIP_CASES")
-        self.skip_cases = skip.split() if skip is not None else list(self.server.regression_skip_cases)
+        # each once: an ID given twice would be counted, and held, twice
+        self.skip_cases = list(dict.fromkeys(skip.split() if skip is not None else self.server.regression_skip_cases))
         mcp_path = session.mcp_config(self.mcp_name, self.url, self.token)
         # ui-check reads the UI's bearer token from this file (the path, never the token).
         self.session_env["HARNEST_MCP_CONFIG"] = mcp_path
