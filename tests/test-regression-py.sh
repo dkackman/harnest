@@ -317,7 +317,15 @@ has "py lem held: and counted" "1 case(s) skipped" "$(cat "$T/py/held.out")"
 held TARGET_SKIP_CASES=
 eq  "py lem held: an empty TARGET_SKIP_CASES hands it out" 3 "$(calls)"
 fails "  with nothing skipped" grep -q "REGRESSION-SKIP" "$T/py/held.out"
-rm -f "$T/h/regression-suite-tinyheld.md"
+held TARGET_SKIP_CASES=S-F001
+has "py lem held: a set TARGET_SKIP_CASES is named as the reason" "REGRESSION-SKIP: S-F001 held back (TARGET_SKIP_CASES:" "$(cat "$T/py/held.out")"
+# every case named is held: no session, whatever an older run left in the last-session file
+echo "REGRESSION-ABORT: an older run's" > "$T/h/logs/.last-session.regression"
+held REGRESSION_CASES=C-F1665
+eq  "py lem all held: exits cleanly" 0 $?
+eq  "py lem all held: no session, not even the sweep" 0 "$(calls)"
+has "py lem all held: says so" "every case to run is held back on this server, skipping" "$(cat "$T/py/held.out")"
+rm -f "$T/h/regression-suite-tinyheld.md" "$T/h/logs/.last-session.regression"
 
 # --- R18: as harnest-tester a level's sessions edit a suite tree, which the driver lands. The
 # fake sudo runs what follows agent-exec as this user (test-fleet.sh has the same one).
