@@ -28,8 +28,8 @@ differs by role is what gets approved automatically.
   passed with `--settings`.
 - **Feature lead, design and decompose:** `dontAsk` plus `lead_design()` in
   `harness/passes/flags.py` (`LEAD_DESIGN_PERMISSION_FLAGS` is `run-loop.sh`'s copy):
-  read-only source, read-only git, read-only `dw`, `gh issue`, `WebFetch`, `Write` (its prompt
-  keeps it to /tmp), and edits to its own plan comment. Its builds and close-outs use the implementer's
+  read-only source, read-only git, read-only `dw`, `gh issue`, `WebFetch`, `Write` under /tmp
+  only, and edits to its own plan comment. Its builds and close-outs use the implementer's
   flags.
 - **Reviewer, delegate, curator:** `dontAsk` plus a list each; see [permissions.md](permissions.md).
 
@@ -53,7 +53,7 @@ The hook is wired through `agent-settings/implementer.json` and
 determined workaround; the audit is still the backstop. The hard boundary is separate OS users for the sessions
 (`AGENT_USERS`, [agent-users.md](agent-users.md)).
 
-**What sessions don't get.** Every session runs with `--setting-sources project,local` (the reviewer and release sessions with `local` alone) and
+**What sessions don't get.** Every session runs with `--setting-sources project,local` (the reviewer and release sessions with `local` alone; the lead's design and decompose and the delegate with none) and
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, so no user-level plugins, hooks, memory or MCP servers
 reach an unattended agent. `--tools` limits each role to the built-in tools it uses.
 `--mcp-config` together with `--strict-mcp-config` gives each role at most the `dw` server,

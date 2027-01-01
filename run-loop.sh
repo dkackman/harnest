@@ -1129,7 +1129,7 @@ Your working directory is dw at origin/develop @ $(agent_clone_run "$PLUGIN_TREE
 The issue as of $(ts) — start from this rather than fetching it; gh is for acting on it and for anything newer:
 
 $(issue_context "$n")" \
-      "${ISOLATION_FLAGS[@]}" --tools "$DELEGATE_TOOLS" "${DELEGATE_PERMISSION_FLAGS[@]}"
+      "${NO_SETTINGS_FLAGS[@]}" --tools "$DELEGATE_TOOLS" "${DELEGATE_PERMISSION_FLAGS[@]}"
     delegate_record "$n"
     unset HARNEST_DELEGATE_NONCE
   done < <(queue_issues "delegate:rule" | cut -f1,2)
@@ -1202,7 +1202,7 @@ Your working directory is this repo's checkout (the suite files are regression-s
 The request as of $(ts):
 
 $(issue_context "$n")" \
-      "${ISOLATION_FLAGS[@]}" --tools "$DELEGATE_TOOLS" "${DELEGATE_PERMISSION_FLAGS[@]}"
+      "${NO_SETTINGS_FLAGS[@]}" --tools "$DELEGATE_TOOLS" "${DELEGATE_PERMISSION_FLAGS[@]}"
     delegate_record "$n"
     unset HARNEST_DELEGATE_NONCE
   done

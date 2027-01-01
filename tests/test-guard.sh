@@ -859,6 +859,13 @@ row 2 lead "" $none 'g"h issue comment 5 --body it'"'"'s'
 row 2 consumer "" $none 'git --git-dir=/Users/don/src/dkackman/dw-agent/.git log -p'
 row 2 consumer "" $none 'git diff --no-index a b'
 row 0 consumer "" $none 'git log --oneline -5'
+# a read-only role's list takes `git diff *`: --output would write any file
+for r in lead delegate curator reviewer; do
+  row 2 $r "" $none 'git diff --output=dw/x.py'
+  row 2 $r "" $none "git log -1 '--out'put dw/x.py"
+  row 0 $r "" $none 'git diff --output-indicator-new=+ HEAD'
+done
+row 0 implementer "" $none 'git diff --output=/tmp/x.patch'
 row 2 implementer "" $none 'gh api -X PATCH repos/o/r/issues/5 -f state=closed'
 row 2 implementer "" $none 'gh api repos/o/r/issues/5/labels -f "labels[]=status:verified"'
 row 0 implementer "" $none 'gh api repos/o/r/issues/5 --jq .state'

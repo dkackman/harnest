@@ -126,7 +126,9 @@ Twenty-nine files:
   prompts, flags and session environment are diffed against `lib/run-item.sh`'s), and the reviewer and
   delegate, tester, feature lead and curator passes (`test_passes_readers`, `test_passes_tester`,
   `test_passes_lead`, `test_passes_housekeeping`, on `passes_parity.py`, which also compares the prompt file, MCP
-  config, OS user, board, log and files left), and the UI review: `test_ui_invariant` (what a
+  config, OS user, board, log and files left), what the sessions that only read can really run
+  (`test_reader_fence`: the real `claude` CLI against a scripted local stand-in for the API, `claude_probe.py`, so no
+  model and no network; skipped where there is no `claude`), and the UI review: `test_ui_invariant` (what a
   ticket's block may say, and each check on a small tree with stand-in tools) and `test_passes_ui`
   (its prompt, when it may close, what goes to Don, the hand-off's marker). Also:
   `test_agent_clone` (a command run in the agent's clone, as `harnest-agent` at `all`),

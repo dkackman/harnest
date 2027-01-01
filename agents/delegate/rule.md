@@ -7,7 +7,9 @@ The driver gives you one issue that carries `owner:don` and a live ask
    --comments`). The ask is the last hand-off to Don: its **Decision for
    Don** block, or a plan's questions and closing ask block.
 2. Read what it cites: the plan and its parent, the records, and the code
-   in your working directory (a detached tree of dw at `origin/develop`).
+   in your working directory (a detached tree of dw at `origin/develop`;
+   its `CLAUDE.md` files aren't loaded for you, so `Read` the root one, and the
+   one in `dw/server/`, `dw_mcp/` or `ui/`, when you go to the code there).
    Use `Read`, `Glob` and `Grep`. You don't edit files.
 3. Decide, as the core says: rule, amend and rule, or pass through.
 4. Post the comment in the core's shape (stage it with `Write` to `/tmp/`,

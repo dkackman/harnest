@@ -29,8 +29,10 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
 - Feature lead, design and decompose: `--permission-mode dontAsk` +
   `lead_design()` in `harness/passes/flags.py` (the live loop; `LEAD_DESIGN_PERMISSION_FLAGS` in
   `providers.sh` is `run-loop.sh`'s copy) — read-only against the source
-  (`Read`/`Grep`/`Glob`, read-only `git`), read-only `dw` calls, `gh issue`, `WebFetch`,
-  `Write` for staging text in /tmp, and one `gh api` PATCH form for the plan comment. A
+  (`Read`/`Grep`/`Glob`, read-only `git`), read-only `dw` calls, `gh issue`
+  `view`/`list`/`create`/`comment`/`edit`/`close`, `WebFetch`,
+  `Write` under /tmp only, and one `gh api` PATCH form for the plan comment. It loads no settings
+  file ("Settings files and path rules", below). A
   third isolation shape: it sees source, like the implementer, but can never change it.
   Its build and close-out sessions run with the implementer's flags.
 - Reviewer (docs, architecture and UI reviews): `--permission-mode dontAsk` + `reviewer()` in
@@ -41,7 +43,7 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
   `pytest` and `curl`, which a project source would add to its allowlist.
 - Escalation delegate (R19): `--permission-mode dontAsk` + `delegate()` in
   `harness/passes/flags.py` (`DELEGATE_PERMISSION_FLAGS` in `providers.sh` is `run-loop.sh`'s copy) — the
-  docs reviewer's shape with no MCP, plus `Write` under /tmp to stage its ruling. Under
+  docs reviewer's shape with no MCP and no settings file, plus `Write` under /tmp to stage its ruling. Under
   `guard_settings delegate` it reads any issue but comments on and edits only the one it rules on
   (`HARNEST_ISSUE`, with `--repo` named), never creates, closes, reopens, deletes or transfers
   one, and lifts `owner:don` / `status:needs-approval` or adds `status:plan-approved` only
@@ -52,8 +54,21 @@ tool result — so the choice is what gets auto-approved vs. auto-denied, per ro
 - Curator, reviewing a suite-change request: `--permission-mode dontAsk` + `curator_review()` in
   `harness/passes/flags.py` (`CURATOR_REVIEW_PERMISSION_FLAGS` in `providers.sh` is
   `run-loop.sh`'s copy) — `Read`/`Grep`/`Glob`, read-only `git`, read-only `dw` discovery,
-  `gh issue`, and `Edit`/`Write`, which aren't path-scoped: the prompt keeps them to the suite
-  files and `/tmp`. The suite audit, retro and release sessions have their own lists in `providers.sh`.
+  `gh issue`, and `Edit`/`Write` on `regression-suite-*.md` and `contract/cases/*.json` at the top of
+  its tree and under `/tmp`, nowhere else. The suite audit, retro and release sessions have their own lists in `providers.sh`.
+
+Settings files and path rules: what the CLI does with them, checked against the real one by
+`tests/py/test_reader_fence.py`.
+- An allow rule in a settings file adds to a role's `--allowedTools`. A committed
+  `.claude/settings.json` counts only once its folder is trusted. No agent clone is today (each session
+  logs `Ignoring 8 permissions.allow entries`), but one accepted dialog would change that.
+  `.claude/settings.local.json` needs no trust, and a worktree reads the main checkout's, which a build
+  session can write. So the lead's design and decompose and the delegate run with `--setting-sources=`
+  (none); the guard comes from `--settings` and still loads. They don't get dw's `CLAUDE.md` either, so
+  their prompts say to `Read` it. The reviewer's `local` still reads `settings.local.json`.
+- A path in a `Write(...)` rule matches nothing. `Edit(<path>)` covers Write and Edit both. Until
+  2027-01 the delegate had only `Write(/tmp/**)` forms, and every ruling it staged in `/tmp` was denied.
+- `//tmp/**` is an absolute path. `/x` in a flag is the session's cwd, and a bare `x` matches at any depth.
 
 Guard hooks (roadmap R3): `agent-settings/hooks/guard.py` is a `PreToolUse` hook on `Bash`
 (and on `Edit`/`Write` for the implementer, lead, tester and regression).
@@ -91,6 +106,8 @@ them all by role):
   `rerun_job` there: a replay
   runs an old commit without the server's later guards (harnest#438). The consumer's hook
   matcher includes `mcp__.*__(run_workflow|rerun_job|save_workflow)` for this; outside a replay those calls pass;
+- `git … --output=<file>` from any role but the implementer: the read-only roles' lists take
+  `git diff *`, which would write any file with it;
 - `status:verified` from the reviewer, which closes as `completed` without an MCP call
   and marks it `status:reviewed` instead.
 
