@@ -189,8 +189,12 @@ consumer (tester, regression):
   - perf and result readings are add-only too (harnest#294): an Edit/Write
     to a `*.jsonl` under `regression-perf/` or `regression-results/` (any
     depth, so per-server dirs too) may not drop or change any committed
-    line, with no `pending:` exemption. Appends pass; Bash `>>` never
-    reaches this hook
+    line, with no `pending:` exemption. Appends pass
+  - a shell redirect that can write goes only to /dev/null or to a literal
+    absolute path under /tmp (outside this harness and session tree), so
+    a redirect cannot go round the add-only rules above. Text handed to another
+    shell is not read: the consumer allowlist runs none. A line with a > is refused unless
+    every token of it is a plain form (REDIRECT_TOKEN; consumer_redirect_rule)
   - `runner: script` (R6) goes only on a case added since the baseline: graduating a
     committed case is a change to it, Don's to approve (contract/README.md), and never on a
     case with a `pending:` line (the runner does not know `pending:`)
@@ -3273,7 +3277,7 @@ def suite_add_only_rule(tool, tool_input, cwd):
             deny(
                 "perf and result readings are append-only: this %s drops or rewrites a committed "
                 "reading in %s, which would erase the history perf-check compares against. Append "
-                "the new reading as a new last line (Edit keeping every existing line, or `>>`); "
+                "the new reading as a new last line (Edit keeping every existing line); "
                 "never Write the file whole." % (tool, rel)
             )
         elif not line.strip().startswith("pending:"):
@@ -3707,6 +3711,108 @@ def consumer_script_call_rule(line, segs):
             "no other command, assignment or prefix; put a summary holding a backtick or $( in single quotes)."
             % ((sorted(harness_roots())[0],) * 2)
         )
+
+
+REDIRECT_MSG = (
+    "a consumer's shell redirect writes only to /dev/null or to a literal absolute path under /tmp "
+    "(no variable, ~, glob, backslash or relative path). Suite cases, contract cases, perf readings and the QA bible are "
+    "changed with Edit or Write alone, which the add-only rules check."
+)
+REDIRECT_UNREAD_MSG = (
+    "a consumer line that holds a > is allowed only in plain forms the guard can read: words, simple quotes, $NAME, "
+    "a \"$(cat <<'EOF' ... EOF)\" body, pipes, && and ; (no comment, group or nested substitution). Put long text "
+    "in a --body-file, or write plain commands. It stopped at: %s"
+)
+# What a consumer line holding a > may be made of: an allowlist, token by token. Following the shell's
+# whole grammar instead (comments, groups, case, $'...', arithmetic, zsh's own operators) leaves too
+# many places where a quote or a ) means something else, and misreading one loses a redirect.
+PLAIN = r"[\w./:@%+,=-]"
+PLAIN_NAME = r"\$(?:[A-Za-z_]\w*(?![\w\[])|\{[A-Za-z_]\w*\})"
+PLAIN_RUN = r"\$\((?:date|git|gh|wc|file)(?:[ \t]+" + PLAIN + r"+)*[ \t]*\)"  # one named command, no quotes in it
+# read as zsh, the agents' shell, reads it: the body ends at the first line that is its end word
+# (bash 3.2 may end it at a `)` inside it, which the module docstring says is not modelled)
+PLAIN_CAT = r"\$\(cat <<'(?P<cat>\w+)'\n(?:(?!(?P=cat)[ \t]*[\n)])[^\n]*\n)*(?P=cat)\n[ \t\n]*\)"
+DOUBLE_QUOTED = r'"(?:[^"\\$`]|\\[\s\S]|\$(?=[ \n"])|' + "|".join((PLAIN_NAME, PLAIN_RUN, PLAIN_CAT)) + r')*"'
+REDIRECT_TARGET = r"""(?:[\w./+:@%,=-]|'[^'$`\\\n]*'|"[^"$`\\\n]*")+(?=[ \t\n;&|<>]|\Z)"""
+REDIRECT_TOKEN = re.compile(
+    "|".join(
+        (
+            r"(?P<blank>[ \t]+(?:\\\n[ \t]*)?)",  # a line continuation only after a blank: one inside a word joins it
+            r"(?P<quoted>'[^']*'|" + DOUBLE_QUOTED + ")",
+            r"(?P<dup>>&(?:[0-9]+|-)(?=[ \t\n;|]|\Z))",
+            r"(?P<write>&?>>?\|?[ \t]*(?P<target>" + REDIRECT_TARGET + "))",
+            r"(?P<heredoc><<(?P<quote>['\"]?)(?P<end>\w+)(?P=quote)(?=[ \t\n;&|>]|\Z))",
+            r"(?P<read><(?![<>&(]))",
+            r"(?P<line>\n)",
+            r"(?P<then>(?:&&|\|\||\||;)(?![;&|!]))",
+            r"(?P<word>" + "|".join((r"[\w./:@%+,=~*?-]+", PLAIN_NAME, PLAIN_RUN, r"\\[^\n]")) + ")",
+        )
+    ),
+    re.A,
+)
+# a word that may run the text it is given: a shell, eval, source or `.`
+READS_SCRIPT = re.compile(
+    r"(?<![\w.-])(?:%s|eval|source)(?![\w.-])|(?:\A|[\s;&|$])\.(?=[\s<>;&|]|\Z)" % "|".join(HEREDOC_SHELLS), re.I
+)
+
+
+def redirect_targets(text):
+    """(targets, stop): the target of every redirect in <text> that writes a file, None for one that is
+    not plain literal text, and where reading stopped at something REDIRECT_TOKEN does not
+    hold (-1 when all of it was read). Text handed to another shell is not read, except that a
+    heredoc body holding a > stops the reading when the line names a shell."""
+    targets, commands, bodies, i, heredoc = [], [], [], 0, None
+    while i < len(text):
+        m = REDIRECT_TOKEN.match(text, i)
+        if not m:
+            if re.match(r"&?>", text[i:]):
+                targets.append(None)
+            return targets, i
+        token = m.group(0)
+        if m.group("write"):
+            targets.append(re.sub("['\"]", "", m.group("target")))
+        if m.group("heredoc"):
+            if heredoc:
+                return targets, i
+            heredoc = m
+        elif heredoc and "\n" in token:
+            end = re.compile(r"^%s$" % heredoc.group("end"), re.M).search(text, m.end()) if m.group("line") else None
+            body = text[m.end() : end.start()] if end else ""
+            if not end or (not heredoc.group("quote") and re.search(r"[$`\\]", body)):
+                return targets, i
+            bodies.append(body)
+            commands.append("\n")
+            i, heredoc = end.end(), None
+            continue
+        if not (m.group("quoted") and re.search(r"\s", token)):  # a quoted phrase is no command word
+            commands.append(token)
+        i = m.end()
+    if heredoc or (any(">" in b for b in bodies) and READS_SCRIPT.search(UNQUOTE.sub("", "".join(commands)))):
+        return targets, 0
+    return targets, -1
+
+
+def consumer_redirect_rule(cmd):
+    """Every redirect on a consumer line that can write goes to /dev/null or under /tmp: the add-only
+    rules see only Edit and Write, and the allowlist's path rules for those two also let a redirect
+    into the same files. Read from the command as given, before any heredoc is cut from it."""
+    if ">" not in cmd:
+        return
+    targets, stop = redirect_targets(cmd)
+    tmp = {"/tmp", os.path.realpath("/tmp")}
+    roots = [os.path.realpath(r).lower() for r in (*harness_roots(), session_tree()) if r]
+    for target in targets:
+        if target == "/dev/null":
+            continue
+        if not target or not target.startswith("/"):
+            deny(REDIRECT_MSG)
+        real = os.path.realpath(target)
+        if not all(any(p.startswith(t + os.sep) for t in tmp) for p in (os.path.normpath(target), real)):
+            deny(REDIRECT_MSG)
+        if any((real.lower() + os.sep).startswith(r + os.sep) for r in roots):  # a checkout kept under /tmp
+            deny(REDIRECT_MSG)
+    if stop >= 0:
+        deny(REDIRECT_UNREAD_MSG % repr(cmd[stop : stop + 30]))
 
 
 UI_CHECK = os.path.join("tools", "ui-check", "ui-check.mjs")
@@ -4369,6 +4475,7 @@ def main():
     built_command_rule(stripped)
     if role == "consumer":
         consumer_root_rule(stripped)
+        consumer_redirect_rule(data.get("tool_input", {}).get("command", ""))
     if re.search(GH_WORD, stripped) and gh_git_backtick(stripped):
         deny(BACKTICK_MSG)
     if any(re.search(RELEASE_KEY_WORDS, t, re.I) for t in (cmd, bare)):
