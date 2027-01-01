@@ -50,5 +50,5 @@ new plan version for you to approve.
 ONLY_ISSUES=378 ./run-features.sh
 ```
 
-Give it the loop's `AGENT_USERS` (`AGENT_USERS=all ./run-features.sh`): it doesn't pick up the running
-loop's setting, and unset means `0`.
+In the loop's checkout it runs at the loop's `AGENT_USERS` unless you give it one. In any other
+checkout unset means `0`.

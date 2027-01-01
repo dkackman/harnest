@@ -526,7 +526,7 @@ class Loop:
         if self.drain not in ("0", "1"):
             raise ProfileError(f"DRAIN must be 0 or 1, got '{self.drain}'")
         self.nightly_at = os.environ.get("REGRESSION_NIGHTLY_AT") or ""
-        if self.nightly_at and not self.nightly_at.isdigit():
+        if self.nightly_at and not (self.nightly_at.isdecimal() and int(self.nightly_at) < 24):
             raise ProfileError(f"REGRESSION_NIGHTLY_AT must be an hour 0-23, got '{self.nightly_at}'")
         self.nightly_level = (os.environ.get("REGRESSION_NIGHTLY_LEVEL") or "all").split()
         self.only_issues = {x for x in (os.environ.get("ONLY_ISSUES") or "").replace(",", " ").split() if x}

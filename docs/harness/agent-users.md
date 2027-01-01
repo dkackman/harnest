@@ -412,7 +412,7 @@ it, set it empty (`TESTER_MODEL= scripts/loop.zsh restart`) to drop it, and
 
 At `consumer`, the loop's tester sessions run as `harnest-tester`, and so do regression sessions
 (section 15): the nightly, a Controls run, and a driver started by hand in the loop's checkout all
-take the loop's setting. `run-regression.sh` runs only at `0`, and takes unset as `0`.
+take the loop's setting. `run-regression.sh` runs only at `0`, so there it refuses and names the Python driver.
 
 1. Stop the loop and the dashboard. Then pull the merged `main` into the loop's checkout and
    start the loop with the consumer roles on (that also starts the dashboard):
@@ -581,10 +581,10 @@ The launchd jobs and hand tools follow the loop's recorded mode in its checkout:
 - The tools that only read the dw repo's history (`scripts/delegate-replay.py`,
   `bench/snapshot.py`, `bench/tester_snapshot.py`, the tester bench) read your mirror. The replay's
   sessions run as `harnest-agent` at `all`, in trees it can read and not write.
-- Three do not follow it. The tester bench's replay sessions always run as you
-  (`harness/tester_bench_session.py`). `run-features.sh` takes only an `AGENT_USERS` you give it: with
-  none it runs the lead as you, from `~/src/dkackman/dw-agent`, so run `AGENT_USERS=all ./run-features.sh`.
-  `run-regression.sh` takes unset as `0` too, and runs as you: use `python3 -m harness.drivers.regression`.
+- `run-features.sh` follows it too: with no `AGENT_USERS` of its own it runs the lead as the loop does.
+- Two do not. The tester bench's replay sessions always run as you
+  (`harness/tester_bench_session.py`). `run-regression.sh` runs only as you, so with the loop at
+  anything but `0` it refuses: use `python3 -m harness.drivers.regression`.
 - A release at `all` runs its review and notes sessions as `harnest-agent` and its regression gate
   as `harnest-tester`. The rest stays yours, because it runs dw's code as you: git, preflight and
   `release.sh` work from `AGENT_ROOT/tools/dw-agent`, a clone and venv only you can write, which the
